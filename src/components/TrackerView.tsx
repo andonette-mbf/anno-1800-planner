@@ -876,6 +876,21 @@ export function TrackerView({
   }
   const filterIslands = islands.filter((n) => anyTagged.has(n));
   const effFilter = isleFilter && anyTagged.has(isleFilter) ? isleFilter : null;
+  // The 🏝 picker on the add row STAYS picked (build 138). It used to type
+  // "Island: " into the box, which the add then wiped — so a run of tasks for
+  // one island meant re-picking it every time. Now the tag is applied as the
+  // task is added and the picker keeps its island until you change it.
+  // Tapping a filter chip moves it too: looking at one island's list is the
+  // clearest sign of where the next task belongs.
+  const [questIsle, setQuestIsle] = useState("");
+  const tagIsle = islands.includes(questIsle) ? questIsle : "";
+  const addTagged = () => {
+    const t = questDraft.trim();
+    if (!t) return;
+    // A tag typed by hand ("Crown Falls: …") wins — never double-prefix.
+    addQuest(tagIsle && !questIsland(t, islands) ? `${tagIsle}: ${t}` : t);
+    setQuestDraft("");
+  };
   // Switching islands changes what "clear" would take with it, so it disarms.
   useEffect(() => setArmClear(false), [effFilter]);
   const onIsland = <T extends { q: QuestItem }>(rows: T[]) =>
@@ -944,6 +959,7 @@ export function TrackerView({
   // else the only island — so the common case is tier + number and done.
   const goalIsle =
     (islands.includes(growthIsle) ? growthIsle : "") ||
+    tagIsle ||
     effFilter ||
     (islands.length === 1 ? islands[0] : "");
   const goalRegion = REGION_NUM[(data.islandRegions || {})[goalIsle]] || 0;
@@ -1296,7 +1312,12 @@ export function TrackerView({
               className="qisle"
               ariaLabel="Tag with one of your islands"
               placeholder="🏝 Island…"
-              value=""
+              title={
+                tagIsle
+                  ? `New tasks are tagged ${tagIsle} until you change this`
+                  : "Pick an island and every task you add is tagged with it"
+              }
+              value={tagIsle}
               onChange={(v) => {
                 if (v === "__add") {
                   const name = window.prompt("Island name to add:");
@@ -1311,18 +1332,19 @@ export function TrackerView({
                     ).trim();
                     const key = { "1": "ow", "2": "nw", "3": "ar", "4": "en" }[r];
                     addIsland(name, undefined, key);
-                    setQuestDraft((d) => `${name.trim()}: ${d}`);
+                    setQuestIsle(name.trim());
                   }
                 } else if (v === "__del") {
                   const name = window.prompt(
                     "Remove which island?\n" + islands.join(", ")
                   );
                   if (name?.trim()) removeIsland(name);
-                } else if (v) {
-                  setQuestDraft((d) => `${v}: ${d}`);
+                } else {
+                  setQuestIsle(v);
                 }
               }}
               options={[
+                ...(tagIsle ? [{ value: "", label: "No island" }] : []),
                 ...islands.map((n) => ({ value: n, label: n })),
                 { value: "__add", label: "＋ Add island…" },
                 ...(islands.length > 0
@@ -1336,10 +1358,7 @@ export function TrackerView({
               value={questDraft}
               onChange={(e) => setQuestDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  addQuest(questDraft);
-                  setQuestDraft("");
-                }
+                if (e.key === "Enter") addTagged();
               }}
             />
             <datalist id="questSuggest">
@@ -1349,10 +1368,7 @@ export function TrackerView({
             </datalist>
             <button
               className="linkbtn"
-              onClick={() => {
-                addQuest(questDraft);
-                setQuestDraft("");
-              }}
+              onClick={addTagged}
             >
               ＋ Add
             </button>
@@ -1424,7 +1440,7 @@ export function TrackerView({
                   className="linkbtn"
                   title="Task to come back to an island later — the 👁 on an island block does the same in one press"
                   onClick={() => {
-                    setCiIsle(effFilter || islands[0] || "");
+                    setCiIsle(tagIsle || effFilter || islands[0] || "");
                     setCiOpen(true);
                   }}
                 >
@@ -1475,7 +1491,10 @@ export function TrackerView({
                   key={n}
                   className={"chip" + (effFilter === n ? " on" : "")}
                   title={`Only ${n}'s quests`}
-                  onClick={() => setIsleFilter(isleFilter === n ? null : n)}
+                  onClick={() => {
+                    setIsleFilter(isleFilter === n ? null : n);
+                    if (isleFilter !== n) setQuestIsle(n);
+                  }}
                 >
                   🏝 {n}
                   {(openCounts.get(n) || 0) > 0 && <> · {openCounts.get(n)}</>}

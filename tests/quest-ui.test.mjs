@@ -540,9 +540,78 @@ check(
   String(localStorage.getItem("anno_quests"))
 );
 
-// A running countdown means a live interval, which would keep node alive after
-// the last check — the run ends by tearing the tracker down.
+// --- the 🏝 picker stays picked (build 138) --------------------------------
+// It used to type "Island: " into the box, which the add then wiped, so three
+// tasks for one island meant picking it three times. Fresh mount with islands.
 await act(async () => r3.unmount());
+document.getElementById("root").innerHTML = "";
+localStorage.setItem("anno_quests", "[]");
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
+const r4 = createRoot(document.getElementById("root"));
+await act(async () => {
+  r4.render(
+    React.createElement(
+      S.AppProviders,
+      null,
+      React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })
+    )
+  );
+});
+const draft = () => document.querySelector('input[list="questSuggest"]');
+const addTask = async (text) => {
+  const el = draft();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, text);
+    el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    el.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+};
+const pickIsle = async (label) => {
+  await fire(document.querySelector('.qisle[aria-label="Tag with one of your islands"]'), "click");
+  const opt = $(".ddpop .ddopt").find((el) => el.textContent.trim() === label);
+  if (!opt) throw new Error(`no island option "${label}"`);
+  await fire(opt, "click");
+};
+const stored = () => JSON.parse(localStorage.getItem("anno_quests") || "[]").map((q) => q.t);
+const has = (t) => openRows().some((el) => rowText(el).startsWith(t));
+await addTask("Scout the north");
+check("with no island picked, a task is added bare", has("Scout the north"), openRows().map(rowText).join(" | "));
+await pickIsle("Ditchwater");
+await addTask("Build a brickworks");
+await addTask("Plant an orchard");
+check(
+  "pick once — the next two tasks are both tagged",
+  has("Ditchwater: Build a brickworks") && has("Ditchwater: Plant an orchard"),
+  openRows().map(rowText).join(" | ")
+);
+check("the box is cleared, the picker still shows the island",
+  draft().value === "" && document.querySelector('.qisle[aria-label="Tag with one of your islands"]').textContent.includes("Ditchwater"),
+  document.querySelector('.qisle[aria-label="Tag with one of your islands"]').textContent
+);
+await addTask("Crown Falls: raise the palace");
+check(
+  "a tag typed by hand wins — no double prefix",
+  has("Crown Falls: raise the palace") && !openRows().some((el) => rowText(el).startsWith("Ditchwater: Crown Falls")),
+  openRows().map(rowText).join(" | ")
+);
+await pickIsle("No island");
+await addTask("Buy a clipper");
+check("“No island” switches it off again", has("Buy a clipper"), openRows().map(rowText).join(" | "));
+// Tapping a filter chip moves the picker with it.
+const chip = $(".qfilter .chip").find((b) => b.textContent.includes("Crown Falls"));
+await fire(chip, "click");
+await addTask("Open the zoo");
+check(
+  "filtering to an island tags what you add there",
+  has("Crown Falls: Open the zoo"),
+  openRows().map(rowText).join(" | ")
+);
+await act(async () => r4.unmount());
+
+// A running countdown means a live interval, which would keep node alive after
+// the last check — the run ends by tearing the tracker down (r4, above).
 
 let bad = 0;
 for (const x of results) {
