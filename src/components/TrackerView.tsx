@@ -691,6 +691,7 @@ export function TrackerView({
     setQuestWaiting,
     setQuestWaitNote,
     addQuestBlocker,
+    renameQuest,
     removeQuestBlocker,
     setQuestTimer,
     clearQuestRang,
@@ -909,6 +910,28 @@ export function TrackerView({
         const k = b.trim().toLowerCase();
         behind.set(k, (behind.get(k) || 0) + 1);
       }
+  // 🏝 on a row (build 139) — move a task to another island, or take its tag
+  // off. The add row's picker stays picked now, so a task filed under the
+  // wrong island needed a way out that wasn't delete-and-retype.
+  const islePick = (i: number, q: QuestItem) => {
+    if (!islands.length) return null;
+    const cur = questIsland(q.t, islands);
+    const body = cur ? q.t.replace(/^[^:]+:\s*/, "") : q.t;
+    return (
+      <Dropdown
+        className="bpick ipick"
+        ariaLabel={`Change the island on ${q.t}`}
+        title={cur ? `On ${cur} — move it to another island` : "Tag this task with an island"}
+        placeholder="🏝"
+        value=""
+        onChange={(v) => renameQuest(i, v === "__none" ? body : `${v}: ${body}`)}
+        options={[
+          ...islands.filter((n) => n !== cur).map((n) => ({ value: n, label: n })),
+          ...(cur ? [{ value: "__none", label: "No island" }] : []),
+        ]}
+      />
+    );
+  };
   // The label half of a quest row, shared by the open and waiting lists.
   const questBody = (q: QuestItem) => {
     const n = behind.get(q.t.trim().toLowerCase()) || 0;
@@ -1565,6 +1588,7 @@ export function TrackerView({
                   >
                     ⤓
                   </button>
+                  {islePick(i, q)}
                   {/* Wait on another task without parking this one first
                       (build 70) — picking a blocker parks it for you. Before
                       this you had to know to press ⏳ and then find the box,
@@ -1683,6 +1707,7 @@ export function TrackerView({
                           ⛓ {b} ✕
                         </button>
                       ))}
+                      {islePick(i, q)}
                       {(() => {
                         // Only tasks that aren't already blocking this one, and
                         // never itself. A menu rather than a type-in box: typing

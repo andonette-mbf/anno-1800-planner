@@ -1081,6 +1081,8 @@ interface CompanionCtx {
   setQuestWaiting: (i: number, w: boolean) => void;
   setQuestWaitNote: (i: number, wn: string) => void;
   /** Wait on another task by its text. Parks the quest if it wasn't already. */
+  /** Reword a task in place (build 139 — the 🏝 on a row retags it). */
+  renameQuest: (i: number, t: string) => void;
   addQuestBlocker: (i: number, blocker: string) => void;
   removeQuestBlocker: (i: number, blocker: string) => void;
   /** Park a task on the clock: `minutes` from now, or null to cancel. */
@@ -1512,6 +1514,29 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // Link/unlink one blocker directly (build 70) — what the ⛓ picker and the
       // ✕ on each chip call. Adding one to a task that is still open parks it:
       // something has to happen first, so it isn't actionable now.
+      // Tasks are linked by their TEXT (see QuestItem.wq), so rewording one
+      // has to reword every blocker reference to it too, or the tasks queued
+      // behind it would be waiting on a name that no longer exists. Refused
+      // when another open task already has the new wording — two tasks with
+      // one handle can't be told apart.
+      renameQuest: (i, t) =>
+        update((d) => {
+          const s = t.trim();
+          const cur = d.quests[i];
+          if (!cur || !s || s === cur.t) return d;
+          if (d.quests.some((x, j) => j !== i && !x.done && qkey(x.t) === qkey(s))) return d;
+          const old = qkey(cur.t);
+          return {
+            ...d,
+            quests: d.quests.map((x, j) => {
+              if (j === i) return { ...x, t: s };
+              const on = blockersOf(x);
+              return on.some((b) => qkey(b) === old)
+                ? { ...x, wq: on.map((b) => (qkey(b) === old ? s : b)) }
+                : x;
+            }),
+          };
+        }),
       addQuestBlocker: (i, blocker) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length || d.quests[i].done) return d;

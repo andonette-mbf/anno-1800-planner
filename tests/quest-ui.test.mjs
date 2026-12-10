@@ -608,6 +608,41 @@ check(
   has("Crown Falls: Open the zoo"),
   openRows().map(rowText).join(" | ")
 );
+// --- 🏝 on a row moves a task that landed on the wrong island (build 139) ---
+const retag = async (text, label) => {
+  const row = openRows().find((el) => rowText(el).startsWith(text)) ||
+    waitRows().find((el) => rowText(el).startsWith(text));
+  await fire(row.querySelector(".ipick"), "click");
+  const opt = $(".ddpop .ddopt").find((el) => el.textContent.trim() === label);
+  if (!opt) throw new Error(`no 🏝 option "${label}" on ${text}`);
+  await fire(opt, "click");
+};
+await fire($(".qfilter .chip").find((b) => b.textContent.trim() === "All"), "click");
+// Queue one task behind the one about to move, so the link has to follow it.
+await fire(rowFor("Ditchwater: Plant an orchard").querySelector(".bpick:not(.ipick)"), "click");
+await fire($(".ddpop .ddopt").find((el) => el.textContent.trim() === "Ditchwater: Build a brickworks"), "click");
+await retag("Ditchwater: Build a brickworks", "Crown Falls");
+check(
+  "the task moves to the other island, text intact",
+  has("Crown Falls: Build a brickworks") && !has("Ditchwater: Build a brickworks"),
+  stored().join(" | ")
+);
+const orchardQ = JSON.parse(localStorage.getItem("anno_quests")).find((q) => q.t.includes("orchard"));
+check(
+  "a task queued behind it now waits on the new name",
+  orchardQ.w && orchardQ.wq?.[0] === "Crown Falls: Build a brickworks",
+  JSON.stringify(orchardQ)
+);
+await retag("Crown Falls: Build a brickworks", "No island");
+check("“No island” takes the tag off", has("Build a brickworks"), stored().join(" | "));
+await retag("Scout the north", "Ditchwater");
+check("an untagged task can be given one", has("Ditchwater: Scout the north"), stored().join(" | "));
+await retag("Ditchwater: Plant an orchard", "Crown Falls");
+check(
+  "parked tasks can be moved too",
+  waitRows().some((el) => rowText(el).startsWith("Crown Falls: Plant an orchard")),
+  stored().join(" | ")
+);
 await act(async () => r4.unmount());
 
 // A running countdown means a live interval, which would keep node alive after
