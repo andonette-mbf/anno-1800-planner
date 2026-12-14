@@ -44,6 +44,11 @@ import {
   type QuestItem,
   type ShipItem,
 } from "@/lib/store";
+import { Chip } from "./ui/Chip";
+import { Checkbox } from "./ui/checkbox";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
 // quest list isn't feasible — these are just high-confidence quest givers and
@@ -405,24 +410,24 @@ function ModChip({
   const c = Math.min(Math.max(0, count), n);
   if (n === 1)
     return (
-      <button
-        className={"chip schip" + (c > 0 ? " on" : "")}
+      <Chip
+        on={c > 0} className="schip"
         title={title}
         onClick={() => onSet(c ? 0 : 1)}
       >
         {one}
-      </button>
+      </Chip>
     );
   return (
-    <span className={"chip schip" + (c > 0 ? " on" : "")} title={title}>
-      <button aria-label={`One ${unit} fewer`} disabled={c <= 0} onClick={() => onSet(c - 1)}>
+    <Chip as="span" lit={c > 0} className="schip" title={title}>
+      <Button aria-label={`One ${unit} fewer`} disabled={c <= 0} onClick={() => onSet(c - 1)}>
         −
-      </button>
+      </Button>
       {many} {c}/{n}
-      <button aria-label={`One ${unit} more`} disabled={c >= n} onClick={() => onSet(c + 1)}>
+      <Button aria-label={`One ${unit} more`} disabled={c >= n} onClick={() => onSet(c + 1)}>
         ＋
-      </button>
-    </span>
+      </Button>
+    </Chip>
   );
 }
 
@@ -472,8 +477,8 @@ function TeachChip({
   };
   if (!open)
     return (
-      <button
-        className={"chip schip" + (recipe ? " on" : "")}
+      <Chip
+        on={!!recipe} className="schip"
         title={
           recipe
             ? `Taught: makes ${recipe.amount ?? 1}t of ${recipe.good} every ${recipe.time}s` +
@@ -484,19 +489,19 @@ function TeachChip({
         onClick={openForm}
       >
         {recipe ? `⏱ ${userRate(recipe)} t/min` : "⏱ teach"}
-      </button>
+      </Chip>
     );
   return (
-    <span className="chip schip on teachform" title={`What the game shows on ${itemName}'s tile`}>
+    <Chip as="span" lit className="schip teachform" title={`What the game shows on ${itemName}'s tile`}>
       makes
-      <input
+      <Input
         placeholder="good… e.g. Bread"
         value={good}
         autoFocus
         onChange={(e) => setGood(e.target.value)}
         style={{ width: "8em" }}
       />
-      <input
+      <Input
         placeholder="t"
         title="Tons per cycle (blank = 1)"
         value={amount}
@@ -505,7 +510,7 @@ function TeachChip({
         style={{ width: "2.5em" }}
       />
       t every
-      <input
+      <Input
         placeholder="s"
         title="Seconds one production cycle takes"
         value={time}
@@ -514,7 +519,7 @@ function TeachChip({
         style={{ width: "3em" }}
       />
       s, eats
-      <input
+      <Input
         placeholder="nothing — or Flour, Water…"
         title="Goods eaten, comma-separated — one ton each per ton made"
         value={inputs}
@@ -524,11 +529,11 @@ function TeachChip({
           if (e.key === "Enter") save();
         }}
       />
-      <button disabled={!ok} title="Save these numbers" onClick={save}>
+      <Button disabled={!ok} title="Save these numbers" onClick={save}>
         ✓
-      </button>
+      </Button>
       {recipe && (
-        <button
+        <Button
           title="Forget this building's numbers"
           onClick={() => {
             onRemove();
@@ -536,12 +541,12 @@ function TeachChip({
           }}
         >
           🗑
-        </button>
+        </Button>
       )}
-      <button title="Never mind" onClick={() => setOpen(false)}>
+      <Button title="Never mind" onClick={() => setOpen(false)}>
         ✕
-      </button>
-    </span>
+      </Button>
+    </Chip>
   );
 }
 
@@ -576,7 +581,7 @@ function ResidentsBlock({
   const total = listed.reduce((n, t) => n + pop[t.tid], 0);
   return (
     <div className="ipop">
-      <button
+      <Button
         className="ipoptgl"
         aria-expanded={open}
         title={
@@ -592,13 +597,13 @@ function ResidentsBlock({
               .map((t) => `${t.lbl} ${fmt(pop[t.tid], 0)}`)
               .join(" · ")}`
           : "Residents…"}
-      </button>
+      </Button>
       {open && (
         <div className="ipopedit">
           {tiers.map((t) => (
-            <label className="ipoptier" key={t.tid}>
+            <Label className="ipoptier" key={t.tid}>
               {t.lbl}
-              <input
+              <Input
                 type="number"
                 min={0}
                 step={10}
@@ -612,16 +617,16 @@ function ResidentsBlock({
                   )
                 }
               />
-            </label>
+            </Label>
           ))}
           <span className="ipopcfg">
             {/* The dataset's needs model picks the control (M12): bands get
                 the band chips, thresholds the lifestyle toggle. */}
             {DATASETS[game].needsModel === "bands" ? (
               bandLabels(DATASETS[game]).map((label, i) => (
-                <button
+                <Chip
                   key={label}
-                  className={"chip schip" + (cfg.band === i ? " on" : "")}
+                  on={cfg.band === i} className="schip"
                   title={
                     (i === 0
                       ? "Count only the goods a fresh residence demands"
@@ -631,22 +636,22 @@ function ResidentsBlock({
                   onClick={() => setPopCfg({ band: i })}
                 >
                   {i === 0 ? label : `+ ${label}`}
-                </button>
+                </Chip>
               ))
             ) : (
-              <button
-                className={"chip schip" + (cfg.lifestyle ? " on" : "")}
+              <Chip
+                on={cfg.lifestyle} className="schip"
                 title="Count lifestyle needs too (optional bonus goods) — one setting for every island, like the calculator's"
                 onClick={() => setPopCfg({ lifestyle: !cfg.lifestyle })}
               >
                 lifestyle
-              </button>
+              </Chip>
             )}
-            <label
+            <Label
               className="ipopcons"
               title="Consumption rate — item buffs lower it. One setting for every island, like the calculator's."
             >
-              <input
+              <Input
                 type="number"
                 min={50}
                 max={150}
@@ -657,7 +662,7 @@ function ResidentsBlock({
                 }
               />
               %
-            </label>
+            </Label>
           </span>
         </div>
       )}
@@ -1310,7 +1315,7 @@ export function TrackerView({
                       : t.lbl,
                 }))}
               />
-              <input
+              <Input
                 type="number"
                 min={1}
                 style={{ width: 96, flex: "0 0 auto" }}
@@ -1322,13 +1327,13 @@ export function TrackerView({
                   if (e.key === "Enter") addGrowth();
                 }}
               />
-              <button
+              <Button variant="outline"
                 className="linkbtn"
                 disabled={!goalTid || !(Math.floor(Number(growthN)) > 0)}
                 onClick={addGrowth}
               >
                 ＋ Add
-              </button>
+              </Button>
             </div>
           )}
           <div className="plrow">
@@ -1385,23 +1390,23 @@ export function TrackerView({
                 if (e.key === "Enter") addTagged();
               }}
             />
-            <button
+            <Button variant="outline"
               className="linkbtn"
               onClick={addTagged}
             >
               ＋ Add
-            </button>
+            </Button>
           </div>
           {islands.length >= 2 && (
             <div className="plrow">
               {!routeOpen ? (
-                <button
+                <Button variant="outline"
                   className="linkbtn"
                   title="Task to set up a trade route — from island, to island, what good"
                   onClick={() => setRouteOpen(true)}
                 >
                   🚢 New route task…
-                </button>
+                </Button>
               ) : (
                 <>
                   <Dropdown
@@ -1433,7 +1438,7 @@ export function TrackerView({
                       if (e.key === "Enter") addRoute();
                     }}
                   />
-                  <button
+                  <Button variant="outline"
                     className="linkbtn"
                     disabled={!canAddRoute}
                     title={
@@ -1444,10 +1449,10 @@ export function TrackerView({
                     onClick={addRoute}
                   >
                     ＋ Add
-                  </button>
-                  <button className="plx" title="Close" onClick={() => setRouteOpen(false)}>
+                  </Button>
+                  <Button variant="ghost" className="plx" title="Close" onClick={() => setRouteOpen(false)}>
                     ✕
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
@@ -1455,7 +1460,7 @@ export function TrackerView({
           {islands.length > 0 && (
             <div className="plrow">
               {!ciOpen ? (
-                <button
+                <Button variant="outline"
                   className="linkbtn"
                   title="Task to come back to an island later — the 👁 on an island block does the same in one press"
                   onClick={() => {
@@ -1464,7 +1469,7 @@ export function TrackerView({
                   }}
                 >
                   👁 Check back in on…
-                </button>
+                </Button>
               ) : (
                 <>
                   <Dropdown
@@ -1474,7 +1479,7 @@ export function TrackerView({
                     onChange={setCiIsle}
                     options={islands.map((n) => ({ value: n, label: n }))}
                   />
-                  <button
+                  <Button variant="outline"
                     className="linkbtn"
                     disabled={!ciIsle || checkInQueued(ciIsle)}
                     title={
@@ -1488,27 +1493,27 @@ export function TrackerView({
                     }}
                   >
                     ＋ Add
-                  </button>
-                  <button className="plx" title="Close" onClick={() => setCiOpen(false)}>
+                  </Button>
+                  <Button variant="ghost" className="plx" title="Close" onClick={() => setCiOpen(false)}>
                     ✕
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
           )}
           {filterIslands.length > 0 && (
             <div className="chips qfilter">
-              <button
-                className={"chip" + (!effFilter ? " on" : "")}
+              <Chip
+                on={!effFilter}
                 title="Show every quest"
                 onClick={() => setIsleFilter(null)}
               >
                 All
-              </button>
+              </Chip>
               {filterIslands.map((n) => (
-                <button
+                <Chip
                   key={n}
-                  className={"chip" + (effFilter === n ? " on" : "")}
+                  on={effFilter === n}
                   title={`Only ${n}'s quests`}
                   onClick={() => {
                     setIsleFilter(isleFilter === n ? null : n);
@@ -1518,7 +1523,7 @@ export function TrackerView({
                   🏝 {n}
                   {(openCounts.get(n) || 0) > 0 && <> · {openCounts.get(n)}</>}
                   {(waitCounts.get(n) || 0) > 0 && <> ⏳{waitCounts.get(n)}</>}
-                </button>
+                </Chip>
               ))}
             </div>
           )}
@@ -1527,22 +1532,21 @@ export function TrackerView({
               visOpen.map(({ q, i }, k) => (
                 <div className="plitem questrow" key={`${i}:${q.t}`}>
                   {/* The box ticks the task, and nothing else does (build 78).
-                      This used to be a <label>, so any tap on the row — reading
+                      This used to be a <Label>, so any tap on the row — reading
                       it on a phone, following a link in the text — completed
                       the thing you were only looking at. */}
                   <div className="qmain">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={q.done}
                       title="Tick off"
                       aria-label={`Tick off ${q.t}`}
-                      onChange={(e) => toggleQuest(i, e.target.checked)}
+                      onCheckedChange={(v) => toggleQuest(i, v === true)}
                     />
                     {questBody(q)}
                   </div>
                   {q.wr && (
-                    <button
-                      className="chip schip qrang"
+                    <Chip
+                      className="schip qrang"
                       title={
                         q.wr === "deps"
                           ? "The last task it was waiting on got ticked off while you were playing, so it came back up here — press to clear the mark"
@@ -1551,32 +1555,32 @@ export function TrackerView({
                       onClick={() => clearQuestRang(i)}
                     >
                       {q.wr === "deps" ? "⛓ unblocked" : "⏰ time's up"}
-                    </button>
+                    </Chip>
                   )}
-                  <button
+                  <Button variant="ghost"
                     className="plx qmove"
                     title="Move up — do sooner"
                     disabled={k === 0}
                     onClick={() => swapQuests(i, visOpen[k - 1].i)}
                   >
                     ▲
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="ghost"
                     className="plx qmove"
                     title="Move down — do later"
                     disabled={k === visOpen.length - 1}
                     onClick={() => swapQuests(i, visOpen[k + 1].i)}
                   >
                     ▼
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="ghost"
                     className="plx qmove"
                     title="Send to the bottom — do last"
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                   >
                     ⤓
-                  </button>
+                  </Button>
                   {islePick(i, q)}
                   {/* Wait on another task without parking this one first
                       (build 70) — picking a blocker parks it for you. Before
@@ -1640,18 +1644,19 @@ export function TrackerView({
                       },
                     ]}
                   />
-                  <a
-                    className="plx"
-                    href={wikiUrl(q.t, game)}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Look up on the Anno 1800 wiki"
-                  >
-                    ↗
-                  </a>
-                  <button className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
+                  <Button asChild variant="ghost" className="plx">
+                    <a
+                      href={wikiUrl(q.t, game)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Look up on the Anno 1800 wiki"
+                    >
+                      ↗
+                    </a>
+                  </Button>
+                  <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
                     ✕
-                  </button>
+                  </Button>
                 </div>
               ))
             ) : (
@@ -1667,19 +1672,18 @@ export function TrackerView({
             )}
             {visWait.length > 0 && (
               <div className="waitblk">
-                <button className="linkbtn" onClick={() => setShowWait((v) => !v)}>
+                <Button variant="outline" className="linkbtn" onClick={() => setShowWait((v) => !v)}>
                   {showWait ? "▾" : "▸"} ⏳ {visWait.length} waiting
-                </button>
+                </Button>
                 {showWait &&
                   visWait.map(({ q, i }) => (
                     <div className="plitem questrow waiting" key={`${i}:${q.t}`}>
                       <div className="qmain">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={q.done}
                           title="Tick off"
                           aria-label={`Tick off ${q.t}`}
-                          onChange={(e) => toggleQuest(i, e.target.checked)}
+                          onCheckedChange={(v) => toggleQuest(i, v === true)}
                         />
                         {questBody(q)}
                       </div>
@@ -1687,14 +1691,14 @@ export function TrackerView({
                           comes back on its own when the LAST of them is ticked
                           off, so several can be queued up (build 70). */}
                       {blockersOf(q).map((b) => (
-                        <button
+                        <Chip
                           key={b}
-                          className="chip schip wqchip"
+                          className="schip wqchip"
                           title={`Waiting on “${b}” — press to unlink. This task frees itself once every blocker is ticked off.`}
                           onClick={() => removeQuestBlocker(i, b)}
                         >
                           ⛓ {b} ✕
-                        </button>
+                        </Chip>
                       ))}
                       {islePick(i, q)}
                       {(() => {
@@ -1739,8 +1743,8 @@ export function TrackerView({
                       {q.wt ? (
                         // On the clock: the countdown replaces the picker, and
                         // tapping it calls the wait off early.
-                        <button
-                          className="chip schip qtimer"
+                        <Chip
+                          className="schip qtimer"
                           title={`Frees itself at ${new Date(q.wt).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
@@ -1748,7 +1752,7 @@ export function TrackerView({
                           onClick={() => setQuestTimer(i, null)}
                         >
                           ⏱ {countdown(q.wt - now)}
-                        </button>
+                        </Chip>
                       ) : (
                         <Dropdown
                           className="tpick"
@@ -1763,30 +1767,30 @@ export function TrackerView({
                           }))}
                         />
                       )}
-                      <button
+                      <Button variant="ghost"
                         className="plx qmove qwait"
                         title="Unblocked — back to the top of the list"
                         onClick={() => setQuestWaiting(i, false)}
                       >
                         ⤒
-                      </button>
-                      <button className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
+                      </Button>
+                      <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
                         ✕
-                      </button>
+                      </Button>
                     </div>
                   ))}
               </div>
             )}
             {visDone.length > 0 && (
               <div className="doneblk">
-                <button className="linkbtn" onClick={() => setShowDone((v) => !v)}>
+                <Button variant="outline" className="linkbtn" onClick={() => setShowDone((v) => !v)}>
                   {showDone ? "▾" : "▸"} {visDone.length} completed
-                </button>
+                </Button>
                 {/* Clearing used to be inside the fold, so you had to open it
                     to find it — and it was missing entirely under an island
                     filter (build 78). It takes two taps: the list is history
                     you can't get back, and it now sits in easy reach. */}
-                <button
+                <Button variant="outline"
                   className={"linkbtn" + (armClear ? " arm" : "")}
                   title={
                     effFilter
@@ -1802,23 +1806,22 @@ export function TrackerView({
                   {armClear
                     ? `✕ Really clear ${visDone.length}?`
                     : `✕ Clear ${visDone.length} completed${effFilter ? ` on ${effFilter}` : ""}`}
-                </button>
+                </Button>
                 {showDone &&
                   visDone.map(({ q, i }) => (
                     <div className="plitem questrow done" key={`${i}:${q.t}`}>
                       <div className="qmain">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={q.done}
                           title="Untick to reopen"
                           aria-label={`Reopen ${q.t}`}
-                          onChange={(e) => toggleQuest(i, e.target.checked)}
+                          onCheckedChange={(v) => toggleQuest(i, v === true)}
                         />
                         <span style={{ flex: 1 }}>{linkify(q.t)}</span>
                       </div>
-                      <button className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
+                      <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
                         ✕
-                      </button>
+                      </Button>
                     </div>
                   ))}
               </div>
@@ -1843,17 +1846,17 @@ export function TrackerView({
           {(data.parkinglot || []).map((n, i) => (
             <div className="plitem questrow" key={`${i}:${n}`}>
               <span style={{ flex: 1 }}>{linkify(n)}</span>
-              <button
+              <Button variant="ghost"
                 className="plx"
                 title="Remove note"
                 onClick={() => setNotes((data.parkinglot || []).filter((_, j) => j !== i))}
               >
                 ✕
-              </button>
+              </Button>
             </div>
           ))}
           <div className="plrow">
-            <input
+            <Input
               placeholder="Leave yourself a note… (Enter to add)"
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
@@ -1896,7 +1899,7 @@ export function TrackerView({
                 🧭 Suggested:
               </span>
               {tradeIdeas.map((s) => (
-                <button
+                <Button
                   key={`${s.good}|${s.from}|${s.to}`}
                   className="trchip trsug"
                   title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
@@ -1904,7 +1907,7 @@ export function TrackerView({
                 >
                   <GoodIcon name={s.good} game={game} />
                   {s.good} {fmt(s.tpm)} · {s.from} → {s.to}
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -1965,7 +1968,7 @@ export function TrackerView({
               onChange={setIsleRegion}
               options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
             />
-            <input
+            <Input
               placeholder="Add island… (Enter to add)"
               value={isleDraft}
               onChange={(e) => setIsleDraft(e.target.value)}
@@ -1975,16 +1978,16 @@ export function TrackerView({
                 }
               }}
             />
-            <button className="linkbtn" onClick={addIslandTagged}>
+            <Button variant="outline" className="linkbtn" onClick={addIslandTagged}>
               ＋ Add
-            </button>
-            <button
+            </Button>
+            <Button variant="outline"
               className={"linkbtn" + (sortAZ ? " on" : "")}
               title="Show every island's items A→Z. Display only — the order you added them in is kept underneath."
               onClick={toggleSort}
             >
               A→Z
-            </button>
+            </Button>
           </div>
           {islands.length ? (
             islands.map((name, idx) => {
@@ -2025,21 +2028,21 @@ export function TrackerView({
                 >
                   <div className="islehd">
                     <h4>
-                      <button
+                      <Button
                         className="isletog"
                         aria-expanded={!shut}
                         title={shut ? `Open ${name}` : `Fold ${name} away`}
                         onClick={() => toggleIsle(name)}
                       >
                         {shut ? "▸" : "▾"} 🏝 {name}
-                      </button>
+                      </Button>
                     </h4>
                     {shut ? (
                       <span className="muted">
                         {have}/{items.length}
                       </span>
                     ) : (
-                      <button
+                      <Button
                         className="isletuck"
                         aria-expanded={!tuck}
                         title={
@@ -2050,7 +2053,7 @@ export function TrackerView({
                         onClick={() => toggleTuck(name)}
                       >
                         {tuck ? "▸" : "▾"} {have}/{items.length}
-                      </button>
+                      </Button>
                     )}
                     {/* The ledger now shows even folded (build 99), carrying
                         its own ⚠ line — no separate short badge needed. */}
@@ -2109,8 +2112,8 @@ export function TrackerView({
                       ]}
                     />
                     {plan ? (
-                      <button
-                        className="chip schip on"
+                      <Chip
+                        lit className="schip"
                         title={`Linked plan “${plan.name}” — built vs planned below. Press to unlink.`}
                         onClick={() => {
                           if (window.confirm(`Unlink plan “${plan.name}” from ${name}?`))
@@ -2118,7 +2121,7 @@ export function TrackerView({
                         }}
                       >
                         🎯 {plan.name}
-                      </button>
+                      </Chip>
                     ) : (
                       <Dropdown
                         className="planlink"
@@ -2154,7 +2157,7 @@ export function TrackerView({
                     )}
                       </>
                     )}
-                    <button
+                    <Button variant="ghost"
                       className={"plx qmove qeye" + (checkInQueued(name) ? " on" : "")}
                       title={
                         checkInQueued(name)
@@ -2165,8 +2168,8 @@ export function TrackerView({
                       onClick={() => addCheckIn(name)}
                     >
                       👁
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="ghost"
                       className="plx"
                       title="Remove island and its checklist"
                       onClick={() => {
@@ -2175,7 +2178,7 @@ export function TrackerView({
                       }}
                     >
                       ✕
-                    </button>
+                    </Button>
                   </div>
                   {!shut && (
                     <>
@@ -2223,28 +2226,27 @@ export function TrackerView({
                         }
                         key={`${i}:${c.t}`}
                       >
-                        <label className="qmain" title="Press to toggle">
-                          <input
-                            type="checkbox"
+                        <Label className="qmain" title="Press to toggle">
+                          <Checkbox
                             checked={c.done}
-                            onChange={(e) => toggleIslandCheck(name, i, e.target.checked)}
+                            onCheckedChange={(v) => toggleIslandCheck(name, i, v === true)}
                           />
                           <span style={{ flex: 1 }}>
                             <GoodIcon name={iconGoodName(c.t, game)} game={game} />
                             {c.t}
                             {(c.n || 1) > 1 && <b> ×{c.n}</b>}
                           </span>
-                        </label>
+                        </Label>
                         {/* Shut, the modules read as plain words — and pressing
                             them is a second way into the counters. */}
                         {!open && mods.length > 0 && (
-                          <button
+                          <Button
                             className="invmods"
                             title={`${c.t} — press to change what it has fitted`}
                             onClick={() => setEditItem({ isle: name, i })}
                           >
                             {mods.join(" · ")}
-                          </button>
+                          </Button>
                         )}
                         {open && silos && (
                           <ModChip
@@ -2286,7 +2288,7 @@ export function TrackerView({
                             stays on the shut row because you press it the
                             moment you do it in game. */}
                         {c.done && (
-                          <button
+                          <Button variant="ghost"
                             className={"plx qoff" + (c.off ? " on" : "")}
                             title={
                               c.off
@@ -2296,7 +2298,7 @@ export function TrackerView({
                             onClick={() => setIslandOff(name, i, !c.off)}
                           >
                             {c.off ? "▶" : "⏸"}
-                          </button>
+                          </Button>
                         )}
                         {/* Teach the ledger this building's numbers (M13) —
                             only in a game with no data pack, where every item
@@ -2317,29 +2319,29 @@ export function TrackerView({
                         )}
                         {open ? (
                           <>
-                            <button
+                            <Button variant="ghost"
                               className="plx qmove"
                               title="One fewer"
                               disabled={(c.n || 1) <= 1}
                               onClick={() => bumpIslandCheck(name, i, -1)}
                             >
                               −
-                            </button>
-                            <button
+                            </Button>
+                            <Button variant="ghost"
                               className="plx qmove"
                               title="One more"
                               onClick={() => bumpIslandCheck(name, i, 1)}
                             >
                               ＋
-                            </button>
-                            <button
+                            </Button>
+                            <Button variant="outline"
                               className="linkbtn shipdone"
                               title="Done — back to the list"
                               onClick={() => setEditItem(null)}
                             >
                               ✓ Done
-                            </button>
-                            <button
+                            </Button>
+                            <Button variant="ghost"
                               className="plx"
                               title="Remove item"
                               onClick={() => {
@@ -2348,16 +2350,16 @@ export function TrackerView({
                               }}
                             >
                               ✕
-                            </button>
+                            </Button>
                           </>
                         ) : (
-                          <button
+                          <Button variant="ghost"
                             className="plx"
                             title={`Change ${c.t} — count, modules, remove`}
                             onClick={() => setEditItem({ isle: name, i })}
                           >
                             ✎
-                          </button>
+                          </Button>
                         )}
                       </div>
                     );
@@ -2386,7 +2388,7 @@ export function TrackerView({
                     >
                       <div className="iledgrow iledghead">
                         <span>
-                          <button
+                          <Button
                             className="iledgtog"
                             aria-expanded={!lshut}
                             title={lshut ? "Open the ledger" : "Fold the ledger away — its count stays"}
@@ -2396,7 +2398,7 @@ export function TrackerView({
                             {lshut
                               ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
                               : " — t/min at base rates"}
-                          </button>
+                          </Button>
                           {lshut && shortN > 0 && (
                             <span
                               className="isleshort"
@@ -2407,7 +2409,7 @@ export function TrackerView({
                           )}
                           {/* A SHORT final never hides — count only the healthy ones. */}
                           {!lshut && ledger.some((r) => r.final && r.net > -1e-9) && (
-                            <button
+                            <Button
                               className="iledgtgl"
                               title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
                               onClick={toggleFin}
@@ -2415,10 +2417,10 @@ export function TrackerView({
                               {hideFin
                                 ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
                                 : "hide finals"}
-                            </button>
+                            </Button>
                           )}
                           {!lshut && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
-                            <button
+                            <Button
                               className="iledgtgl"
                               title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
                               onClick={toggleZero}
@@ -2426,7 +2428,7 @@ export function TrackerView({
                               {hideZero
                                 ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
                                 : "hide 0s"}
-                            </button>
+                            </Button>
                           )}
                         </span>
                         {!lshut && (
@@ -2465,14 +2467,14 @@ export function TrackerView({
                             {r.name}
                             {r.imp?.map((i) =>
                               manual(i.from, name) ? (
-                                <button
+                                <Button
                                   key={i.from}
                                   className="trchip"
                                   title={`${fmt(i.tpm)} t/min imported from ${i.from}${i.tpm <= 0 ? " — nothing spare there to send right now" : ""} — press to unlink`}
                                   onClick={() => removeIslandLink(r.name, i.from, name)}
                                 >
                                   🚢← {i.from} {fmt(i.tpm)} ✕
-                                </button>
+                                </Button>
                               ) : (
                                 <span
                                   key={i.from}
@@ -2497,7 +2499,7 @@ export function TrackerView({
                                   title={`${fmt(e.tpm)} t/min exported to ${e.to}${e.tpm <= 0 ? " — no surplus to send right now" : ""}`}
                                 >
                                   🚢→ {e.to}{" "}
-                                  <input
+                                  <Input
                                     className="trcapin"
                                     type="number"
                                     min={0}
@@ -2515,13 +2517,13 @@ export function TrackerView({
                                       )
                                     }
                                   />
-                                  <button
+                                  <Button
                                     className="trcapx"
                                     title={`Unlink ${r.name} to ${e.to}`}
                                     onClick={() => removeIslandLink(r.name, name, e.to)}
                                   >
                                     ✕
-                                  </button>
+                                  </Button>
                                 </span>
                               ) : (
                                 <span
@@ -2548,7 +2550,7 @@ export function TrackerView({
                                 quiet. Stays on show once ticked, so what is on
                                 contract is visible and untickable. */}
                             {(r.net < -1e-9 || r.traded) && (
-                              <label
+                              <Label
                                 className={"trbuy" + (r.traded ? " on" : "")}
                                 title={
                                   r.traded
@@ -2556,14 +2558,14 @@ export function TrackerView({
                                     : `Tick if you buy ${r.name} in — a Docklands contract, say — and this row stops counting as short`
                                 }
                               >
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   checked={!!r.traded}
                                   aria-label={`${r.name} bought in from outside ${name}`}
-                                  onChange={() => toggleIslandTrade(name, r.name)}
+                                  className="size-[11px] rounded-[2px]"
+                                  onCheckedChange={() => toggleIslandTrade(name, r.name)}
                                 />
                                 ⚓{r.traded ? " bought in" : ""}
-                              </label>
+                              </Label>
                             )}
                             {r.net > 1e-9 && exportable.length > 0 && (
                               <Dropdown
@@ -2675,7 +2677,7 @@ export function TrackerView({
                           )}
                           {seed.length > 0 && (
                             <div className="iseed">
-                              <button
+                              <Button variant="outline"
                                 className="linkbtn"
                                 title={`Adds the plan's buildings that ${name} doesn't list yet as unticked items — red gaps to build, like a new island's starter tasks. Nothing already listed is touched: ${seed
                                   .map((s) => `${s.t} ×${s.n}`)
@@ -2684,7 +2686,7 @@ export function TrackerView({
                               >
                                 ⤵ Add the plan&apos;s {seed.length} missing building
                                 {seed.length > 1 ? "s" : ""} as gaps
-                              </button>
+                              </Button>
                             </div>
                           )}
                           {pc.extra.length > 0 && (
@@ -2702,7 +2704,7 @@ export function TrackerView({
                   {/* The full collection panel lives in the 🏛 Culture tab
                       now (build 101) — here just the score and a way there. */}
                   {cul.length > 0 && (
-                    <button
+                    <Button
                       className="iledger culink"
                       title={
                         cul
@@ -2723,7 +2725,7 @@ export function TrackerView({
                         </span>
                       ))}
                       <span className="muted">→ 🏛 Culture</span>
-                    </button>
+                    </Button>
                   )}
                   {/* Which deity the island is devoted to (M11c) — 117 only,
                       patronsFor returns null for 1800 and the block hides. */}
@@ -2771,31 +2773,31 @@ export function TrackerView({
                       {chipsOpen[name] ? (
                         <>
                           {chips.map((s) => (
-                            <button
+                            <Chip
                               key={s}
-                              className="chip"
+                              
                               title={`One press: ${name} has ${s}`}
                               onClick={() => addIslandCheck(name, s)}
                             >
                               ＋ {s}
-                            </button>
+                            </Chip>
                           ))}
-                          <button
-                            className="chip"
+                          <Chip
+                            
                             title="Hide the quick-add chips"
                             onClick={() => setChipsOpen((s) => ({ ...s, [name]: false }))}
                           >
                             ▴ hide
-                          </button>
+                          </Chip>
                         </>
                       ) : (
-                        <button
-                          className="chip"
+                        <Chip
+                          
                           title="Quick-add the usual landmarks & facilities"
                           onClick={() => setChipsOpen((s) => ({ ...s, [name]: true }))}
                         >
                           ＋ Landmarks &amp; facilities…
-                        </button>
+                        </Chip>
                       )}
                     </div>
                   )}
@@ -2834,9 +2836,9 @@ export function TrackerView({
               {cultureByIsle.size > 1 && (
                 <p className="fleetsum cujumps">
                   {[...cultureByIsle].map(([isle, at]) => (
-                    <button
+                    <Chip
                       key={isle}
-                      className="chip cujump"
+                      className="cujump"
                       title={`Jump to ${isle}'s collections`}
                       onClick={() =>
                         cultRefs.current[isle]?.scrollIntoView({
@@ -2852,7 +2854,7 @@ export function TrackerView({
                           {a.nearly > 0 && <em className="cuflag">⚑{a.nearly}</em>}
                         </span>
                       ))}
-                    </button>
+                    </Chip>
                   ))}
                 </p>
               )}
@@ -2965,8 +2967,8 @@ function LapChip({
   };
   if (!open)
     return (
-      <button
-        className={"chip schip laptime" + (ship.moves !== undefined ? " on" : "")}
+      <Chip
+        on={ship.moves !== undefined} className="schip laptime"
         title={
           ship.moves !== undefined
             ? `${ship.name} laps this run in ${fmt(ship.rt!)} min, so it shifts ${fmt(
@@ -2984,12 +2986,12 @@ function LapChip({
         }}
       >
         {ship.moves !== undefined ? `⏱ ${fmt(ship.moves)} t/min` : "⏱ time a lap"}
-      </button>
+      </Chip>
     );
   return (
-    <span className="chip schip on teachform laptime">
+    <Chip as="span" lit className="schip teachform laptime">
       one lap takes
-      <input
+      <Input
         placeholder="min"
         title="Minutes there and back, including loading — 4, 4.5 or 4:30"
         value={v}
@@ -3003,11 +3005,11 @@ function LapChip({
         style={{ width: "4em" }}
       />
       min
-      <button disabled={val === null} title="Save this lap time" onClick={save}>
+      <Button disabled={val === null} title="Save this lap time" onClick={save}>
         ✓
-      </button>
+      </Button>
       {ship.rt !== undefined && (
-        <button
+        <Button
           title="Forget it — the route has changed"
           onClick={() => {
             onSave(0);
@@ -3015,12 +3017,12 @@ function LapChip({
           }}
         >
           🗑
-        </button>
+        </Button>
       )}
-      <button title="Never mind" onClick={() => setOpen(false)}>
+      <Button title="Never mind" onClick={() => setOpen(false)}>
         ✕
-      </button>
-    </span>
+      </Button>
+    </Chip>
   );
 }
 
@@ -3124,8 +3126,8 @@ function RouteBoardCard({
                   <p className="routeships">
                     {l.ships.map((sh) => (
                       <React.Fragment key={sh.idx}>
-                        <button
-                          className="chip schip routeship"
+                        <Chip
+                          className="schip routeship"
                           title={`Open ${sh.name} in the manifest below${
                             sh.holds === undefined ? "" : ` — ${sh.type} holds ${sh.holds}`
                           }`}
@@ -3133,7 +3135,7 @@ function RouteBoardCard({
                         >
                           🚢 {sh.name}
                           {sh.type && <em>{sh.type}</em>}
-                        </button>
+                        </Chip>
                         {/* Only worth asking for a lap time on a game that can
                             use one — no tons-per-slot, no arithmetic. */}
                         {!!GAME_CONTENT[game].slotTons && (
@@ -3167,9 +3169,9 @@ function RouteBoardCard({
               </div>
             ))}
             {flagged.length > 0 && fine.length > 0 && (
-              <button className="linkbtn foldbtn" onClick={() => setShowFine(!showFine)}>
+              <Button variant="outline" className="linkbtn foldbtn" onClick={() => setShowFine(!showFine)}>
                 {showFine ? "▾" : "▸"} {fine.length} running fine
-              </button>
+              </Button>
             )}
             {board.loose.map((n, i) => (
               <p className="routenote routeloosenote" key={i}>
@@ -3402,9 +3404,9 @@ function FleetCard({
           <div className="chips qfilter">
             <span className="muted fleetsortlbl">Sort by</span>
             {SHIP_SORTS.map((o) => (
-              <button
+              <Chip
                 key={o.key}
-                className={"chip" + (sort === o.key ? " on" : "")}
+                on={sort === o.key}
                 title={
                   o.key === "added"
                     ? "The order you added them"
@@ -3415,7 +3417,7 @@ function FleetCard({
                 onClick={() => sortBy(o.key)}
               >
                 {o.label}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
@@ -3427,17 +3429,17 @@ function FleetCard({
         {(jobCounts.length > 1 || job) && (
           <div className="chips qfilter">
             <span className="muted fleetsortlbl">Show</span>
-            <button
-              className={"chip" + (job === "" ? " on" : "")}
+            <Chip
+              on={job === ""}
               title="Every ship, whatever it's doing"
               onClick={() => setJob("")}
             >
               All {ships.length}
-            </button>
+            </Chip>
             {jobCounts.map(([k, n]) => (
-              <button
+              <Chip
                 key={k}
-                className={"chip" + (job === k ? " on" : "")}
+                on={job === k}
                 title={
                   k === NO_JOB
                     ? "Ships you haven't said what they're doing"
@@ -3446,16 +3448,16 @@ function FleetCard({
                 onClick={() => setJob(job === k ? "" : k)}
               >
                 {k === NO_JOB ? "Not saying" : k} {n}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
         {job && !shown.length && (
           <p className="muted">
             No ships on {job === NO_JOB ? "no status" : job.toLowerCase()}.{" "}
-            <button className="linkbtn" onClick={() => setJob("")}>
+            <Button variant="outline" className="linkbtn" onClick={() => setJob("")}>
               Show all
-            </button>
+            </Button>
           </p>
         )}
         {shown.map(({ s, i }) =>
@@ -3474,7 +3476,7 @@ function FleetCard({
                 rowRefs.current[i] = el;
               }}
             >
-              <button
+              <Button
                 className="shipsum"
                 title={
                   isGone(s)
@@ -3505,10 +3507,10 @@ function FleetCard({
                 )}
                 {!isGone(s) &&
                   (s.cargo || []).map((c) => (
-                    <span className="chip schip cargochip" key={c}>
+                    <Chip as="span" className="schip cargochip" key={c}>
                       <GoodIcon name={c} game={game} />
                       {c}
-                    </span>
+                    </Chip>
                   ))}
                 {/* Socketed items (M11b) — kept apart from cargo: these are
                     the ship's slots, not its hold, so they show even on a
@@ -3529,16 +3531,16 @@ function FleetCard({
                       </span>
                     );
                   })}
-              </button>
-              <button className="plx" title={`Edit ${s.name}`} onClick={() => setEditing(i)}>
+              </Button>
+              <Button variant="ghost" className="plx" title={`Edit ${s.name}`} onClick={() => setEditing(i)}>
                 ✎
-              </button>
+              </Button>
               {/* One tap for the thing that happens in a hurry (build 87): a
                   ship goes down mid-session and you want it off the count
                   without opening the row and hunting the job menu. Tapping it
                   again puts the ship back — on its route if it still has one,
                   since that's the job whose details the row was hiding. */}
-              <button
+              <Button variant="ghost"
                 className={"plx shipsink" + (isLost(s) ? " on" : "")}
                 title={
                   isLost(s)
@@ -3559,8 +3561,8 @@ function FleetCard({
                 }
               >
                 ☠
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost"
                 className="plx"
                 title={`Remove ${s.name} from the fleet`}
                 onClick={() => {
@@ -3571,7 +3573,7 @@ function FleetCard({
                 }}
               >
                 ✕
-              </button>
+              </Button>
             </div>
           ) : (
           <div
@@ -3581,7 +3583,7 @@ function FleetCard({
               rowRefs.current[i] = el;
             }}
           >
-            <input
+            <Input
               className="shipname"
               defaultValue={s.name}
               aria-label={`Name of ship ${i + 1}`}
@@ -3657,9 +3659,9 @@ function FleetCard({
                     chips with the good's picture on each — tap one to take it
                     off (build 80). */}
                 {(s.cargo || []).map((c) => (
-                  <button
+                  <Chip
                     key={c}
-                    className="chip schip cargochip"
+                    className="schip cargochip"
                     title={`${c} — press to take it off the run`}
                     onClick={() =>
                       setShip(i, { cargo: (s.cargo || []).filter((x) => x !== c) })
@@ -3667,7 +3669,7 @@ function FleetCard({
                   >
                     <GoodIcon name={c} game={game} />
                     {c} ✕
-                  </button>
+                  </Chip>
                 ))}
                 {(() => {
                   const carried = new Set((s.cargo || []).map((c) => c.toLowerCase()));
@@ -3707,10 +3709,10 @@ function FleetCard({
                 {(s.items || []).map((n) => {
                   const it = itemIn(shipItems, n);
                   return (
-                    <button
+                    <Chip
                       key={n}
                       className={
-                        "chip schip cuitem" +
+                        "schip cuitem" +
                         (it ? " rar" + it.r.replace(/\W+/g, "") : "")
                       }
                       title={
@@ -3721,7 +3723,7 @@ function FleetCard({
                       }
                     >
                       🎖 {n} ✕
-                    </button>
+                    </Chip>
                   );
                 })}
                 {(() => {
@@ -3750,14 +3752,14 @@ function FleetCard({
                 })()}
               </>
             )}
-            <button
+            <Button variant="outline"
               className="linkbtn shipdone"
               title="Done — back to the list"
               onClick={() => setEditing(null)}
             >
               ✓ Done
-            </button>
-            <button
+            </Button>
+            <Button variant="ghost"
               className="plx"
               title={`Remove ${s.name} from the fleet`}
               onClick={() => {
@@ -3768,7 +3770,7 @@ function FleetCard({
               }}
             >
               ✕
-            </button>
+            </Button>
           </div>
           )
         )}
@@ -3780,7 +3782,7 @@ function FleetCard({
             value={draftType}
             onChange={(e) => setDraftType(e.target.value)}
           />
-          <input
+          <Input
             placeholder="Add ship… name it as the game does (Enter to add)"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -3788,14 +3790,14 @@ function FleetCard({
               if (e.key === "Enter") add();
             }}
           />
-          <button
+          <Button variant="outline"
             className="linkbtn"
             disabled={!draft.trim() || dupe}
             title={dupe ? `You already have a ${draft.trim()}` : "Add it to the fleet"}
             onClick={add}
           >
             ＋ Add
-          </button>
+          </Button>
         </div>
         {!ships.length && (
           <div className="empty">

@@ -9,6 +9,12 @@ import { Dropdown } from "../ui/Dropdown";
 import { CatPill } from "./CatPill";
 import { SavedPlans } from "./SavedPlans";
 import { Suggest } from "../ui/Suggest";
+import { Button } from "../ui/button";
+import { Chip } from "../ui/Chip";
+import { Segmented } from "../ui/Segmented";
+import { Slider } from "../ui/slider";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
 
 interface Props {
   st: CalcState;
@@ -40,22 +46,18 @@ export function LeftPanel({ st, patch, gen, bumpGen, loadState }: Props) {
         </span>
       </div>
       <div className="bd">
-        <div className="toggle" id="modeTog" style={{ display: "flex", marginBottom: 12 }}>
-          <button
-            className={st.mode === "goods" ? "on" : ""}
-            style={{ flex: 1 }}
-            onClick={() => patch({ mode: "goods" })}
-          >
-            🎯 Final goods
-          </button>{" "}
-          <button
-            className={st.mode === "pop" ? "on" : ""}
-            style={{ flex: 1 }}
-            onClick={() => patch({ mode: "pop" })}
-          >
-            👥 Population
-          </button>
-        </div>
+        <Segmented
+          id="modeTog"
+          className="toggle"
+          grow
+          style={{ marginBottom: 12 }}
+          value={st.mode === "pop" ? "pop" : "goods"}
+          onPick={(mode) => st.mode !== mode && patch({ mode })}
+          options={[
+            { value: "goods", label: "🎯 Final goods" },
+            { value: "pop", label: "👥 Population" },
+          ]}
+        />
         <div id="goodsPanel" className={st.mode === "pop" ? "hidden" : ""}>
           <GoodsPanel st={st} patch={patch} gen={gen} bumpGen={bumpGen} />
         </div>
@@ -91,13 +93,9 @@ export function RegionChips({
       )}
       <div className="chips" id="regionChips">
         {chips.map(([r, label]) => (
-          <span
-            key={r}
-            className={`chip ${st.regionFilter === r ? "on" : ""}`}
-            onClick={() => patch({ regionFilter: r })}
-          >
+          <Chip key={r} on={st.regionFilter === r} onClick={() => patch({ regionFilter: r })}>
             {label}
-          </span>
+          </Chip>
         ))}
       </div>
     </>
@@ -192,7 +190,7 @@ function GoodsPanel({
       </div>
       <div className="presets" id="presets">
         {D.presets.map((p, i) => (
-          <button
+          <Button variant="dashed"
             key={i}
             className="pbtn"
             onClick={() => {
@@ -204,7 +202,7 @@ function GoodsPanel({
             }}
           >
             {p.name}
-          </button>
+          </Button>
         ))}
       </div>
     </>
@@ -235,7 +233,7 @@ function SelRow({
           {buildingName(st, id)} · {D.regionLabel(st, id)}
         </span>
       </div>
-      <input
+      <Input
         type="number"
         min={0}
         step={0.5}
@@ -258,8 +256,9 @@ function SelRow({
           { value: "tpm", label: "t/min" },
         ]}
       />
-      <button
-        className="x"
+      <Button
+        variant="ghost"
+        className="x px-1.5 text-[18px] text-muted-foreground hover:text-foreground"
         title="remove"
         onClick={() => {
           const sel = { ...st.sel };
@@ -268,7 +267,7 @@ function SelRow({
         }}
       >
         ×
-      </button>
+      </Button>
     </div>
   );
 }
@@ -339,14 +338,14 @@ function PopPanel({
         </span>
         <output id="consOut">{st.cons}%</output>
       </div>
-      <input
-        type="range"
+      <Slider
         id="consRange"
+        aria-label="Consumption rate"
         min={50}
         max={150}
         step={1}
-        value={st.cons}
-        onChange={(e) => patch({ cons: +e.target.value })}
+        value={[st.cons]}
+        onValueChange={([cons]) => patch({ cons })}
       />
       {regionIds.map((r) =>
         groups[r] ? (
@@ -378,7 +377,7 @@ function PopPanel({
                       {t.housed ? ` · house ${t.housed}` : ""}
                     </span>
                   </div>
-                  <input
+                  <Input
                     key={`${tid}:${gen}`}
                     type="number"
                     min={0}
@@ -401,7 +400,7 @@ function PopPanel({
         ) : null
       )}
       <div className="presets">
-        <button
+        <Button variant="dashed"
           className="pbtn"
           onClick={() => {
             patch({ pop: {} });
@@ -409,10 +408,10 @@ function PopPanel({
           }}
         >
           Clear
-        </button>{" "}
+        </Button>{" "}
         {demos.map((d) => (
           <React.Fragment key={d.label}>
-            <button
+            <Button variant="dashed"
               className="pbtn"
               onClick={() => {
                 patch({ pop: d.pop });
@@ -420,7 +419,7 @@ function PopPanel({
               }}
             >
               {d.label}
-            </button>{" "}
+            </Button>{" "}
           </React.Fragment>
         ))}
       </div>
@@ -448,14 +447,16 @@ function LifestyleToggle({
       <span>
         Lifestyle needs <span className="muted">(optional · bonus residents)</span>
       </span>{" "}
-      <span className="toggle" id="lifeTog">
-        <button className={st.lifestyle ? "" : "on"} onClick={() => patch({ lifestyle: false })}>
-          Off
-        </button>{" "}
-        <button className={st.lifestyle ? "on" : ""} onClick={() => patch({ lifestyle: true })}>
-          On
-        </button>
-      </span>
+      <Segmented
+        id="lifeTog"
+        className="toggle"
+        value={st.lifestyle ? "on" : "off"}
+        onPick={(v) => patch({ lifestyle: v === "on" })}
+        options={[
+          { value: "off", label: "Off" },
+          { value: "on", label: "On" },
+        ]}
+      />
     </div>
   );
 }
@@ -474,9 +475,9 @@ function BandPicker({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState
       </div>
       <div className="chips" style={{ marginBottom: 4 }}>
         {labels.map((label, i) => (
-          <span
+          <Chip
             key={label}
-            className={`chip ${band === i ? "on" : ""}`}
+            on={band === i}
             title={
               i === 0
                 ? "Only the goods a fresh residence demands"
@@ -485,7 +486,7 @@ function BandPicker({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState
             onClick={() => patch({ band: i })}
           >
             {i === 0 ? label : `+ ${label}`}
-          </span>
+          </Chip>
         ))}
       </div>
     </>
@@ -499,35 +500,31 @@ function Settings({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState>)
   return (
     <div className="settings">
       <div className="setrow">
-        <label htmlFor="prod">Productivity (items / trade union)</label>
+        <Label id="prodLbl">Productivity (items / trade union)</Label>
         <output id="prodOut">{st.prod}%</output>
       </div>
-      <input
-        type="range"
+      <Slider
         id="prod"
+        aria-labelledby="prodLbl"
         min={50}
         max={500}
         step={5}
-        value={st.prod}
-        onChange={(e) => patch({ prod: +e.target.value })}
+        value={[st.prod]}
+        onValueChange={([prod]) => patch({ prod })}
       />
       {hasCoalChoice && (
         <div className="setrow">
           <span>Coal source</span>{" "}
-          <span className="toggle" id="coalTog">
-            <button
-              className={st.coalTime === 30 ? "on" : ""}
-              onClick={() => patch({ coalTime: 30 })}
-            >
-              Charcoal Kiln · 2/min
-            </button>{" "}
-            <button
-              className={st.coalTime === 15 ? "on" : ""}
-              onClick={() => patch({ coalTime: 15 })}
-            >
-              Coal Mine · 4/min
-            </button>
-          </span>
+          <Segmented
+            id="coalTog"
+            className="toggle"
+            value={st.coalTime === 15 ? "15" : "30"}
+            onPick={(v) => patch({ coalTime: v === "15" ? 15 : 30 })}
+            options={[
+              { value: "30", label: "Charcoal Kiln · 2/min" },
+              { value: "15", label: "Coal Mine · 4/min" },
+            ]}
+          />
         </div>
       )}
       {hasElectricity && (
@@ -535,45 +532,45 @@ function Settings({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState>)
           <span>
             Electricity <span className="muted">(Old World ×2)</span>
           </span>{" "}
-          <span className="toggle" id="elecTog">
-            <button
-              className={st.electricity ? "" : "on"}
-              onClick={() => patch({ electricity: false })}
-            >
-              Off
-            </button>{" "}
-            <button
-              className={st.electricity ? "on" : ""}
-              onClick={() => patch({ electricity: true })}
-            >
-              On ⚡
-            </button>
-          </span>
+          <Segmented
+            id="elecTog"
+            className="toggle"
+            value={st.electricity ? "on" : "off"}
+            onPick={(v) => patch({ electricity: v === "on" })}
+            options={[
+              { value: "off", label: "Off" },
+              { value: "on", label: "On ⚡" },
+            ]}
+          />
         </div>
       )}
       <div className="setrow">
         <span>
           Silos <span className="muted">{GAME_CONTENT[D.game].siloHint}</span>
         </span>{" "}
-        <span className="toggle" id="siloTog">
-          <button className={st.silo ? "" : "on"} onClick={() => patch({ silo: false })}>
-            Off
-          </button>{" "}
-          <button className={st.silo ? "on" : ""} onClick={() => patch({ silo: true })}>
-            On 🌾
-          </button>
-        </span>
+        <Segmented
+          id="siloTog"
+          className="toggle"
+          value={st.silo ? "on" : "off"}
+          onPick={(v) => patch({ silo: v === "on" })}
+          options={[
+            { value: "off", label: "Off" },
+            { value: "on", label: "On 🌾" },
+          ]}
+        />
       </div>
       <div className="setrow">
         <span>Round buildings up</span>{" "}
-        <span className="toggle" id="roundTog">
-          <button className={st.round ? "on" : ""} onClick={() => patch({ round: true })}>
-            On
-          </button>{" "}
-          <button className={st.round ? "" : "on"} onClick={() => patch({ round: false })}>
-            Off (exact)
-          </button>
-        </span>
+        <Segmented
+          id="roundTog"
+          className="toggle"
+          value={st.round ? "on" : "off"}
+          onPick={(v) => patch({ round: v === "on" })}
+          options={[
+            { value: "on", label: "On" },
+            { value: "off", label: "Off (exact)" },
+          ]}
+        />
       </div>
       {D.fuelGood && (
         <div className="note">

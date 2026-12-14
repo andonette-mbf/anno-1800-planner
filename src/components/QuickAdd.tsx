@@ -19,6 +19,9 @@ import { useCompanion } from "@/lib/store";
 import { GROWTH_TIERS_BY_GAME } from "./TrackerView";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
+import { Chip } from "./ui/Chip";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 type Kind = "ship" | "building" | "pop";
 export type QuickTab = "islands" | "ships";
@@ -145,18 +148,18 @@ function QuickTimer() {
   };
   if (rang)
     return (
-      <button className="chip schip on" title="Dismiss" onClick={() => setRang(false)}>
+      <Chip lit className="schip" title="Dismiss" onClick={() => setRang(false)}>
         🔔 Time&rsquo;s up ✕
-      </button>
+      </Chip>
     );
   if (endsAt) {
     const left = Math.max(0, endsAt - Date.now());
     const mm = Math.floor(left / 60000);
     const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
     return (
-      <button className="chip schip on" title="Press to cancel the timer" onClick={cancel}>
+      <Chip lit className="schip" title="Press to cancel the timer" onClick={cancel}>
         ⏲ {mm}:{ss}
-      </button>
+      </Chip>
     );
   }
   return (
@@ -283,37 +286,37 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
       </div>
       <div className="bd">
         <div className="chips qakind">
-          <button
-            className={"chip" + (kind === "building" ? " on" : "")}
+          <Chip
+            on={kind === "building"}
             title="A building you've just put up — it joins that island's inventory"
             onClick={() => pick("building")}
           >
             🏭 Building
-          </button>
+          </Chip>
           {allTiers.length > 0 && (
-            <button
-              className={"chip" + (kind === "pop" ? " on" : "")}
+            <Chip
+              on={kind === "pop"}
               title="A headcount read off the game's population panel — it sets that island's 👥 count for the tier"
               onClick={() => pick("pop")}
             >
               👥 Residents
-            </button>
+            </Chip>
           )}
-          <button
-            className={"chip" + (kind === "ship" ? " on" : "")}
+          <Chip
+            on={kind === "ship"}
             title="A ship you've just bought or built — it joins the fleet"
             onClick={() => pick("ship")}
           >
             🚢 Ship
-          </button>
+          </Chip>
         </div>
         {needsIsle && !islands.length ? (
           <div className="empty">
             No islands yet — {kind === "pop" ? "residents have" : "a building has"} to go
             somewhere.{" "}
-            <button className="linkbtn" onClick={() => go("islands")}>
+            <Button variant="outline" className="linkbtn" onClick={() => go("islands")}>
               🏝 Add one
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="plrow qarow">
@@ -351,7 +354,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             )}
             {kind === "pop" ? (
               <>
-                <input
+                <Input
                   className="qacount qanum"
                   type="number"
                   min={0}
@@ -397,7 +400,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             )}
             {kind === "building" && (
               <>
-                <input
+                <Input
                   className="qacount"
                   type="number"
                   min={1}
@@ -412,7 +415,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
                 />
               </>
             )}
-            <button
+            <Button variant="outline"
               className="linkbtn qaadd"
               disabled={!canAdd}
               title={
@@ -425,16 +428,16 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
               onClick={add}
             >
               {kind === "pop" ? "✓ Set" : "＋ Add"}
-            </button>
+            </Button>
           </div>
         )}
         {dupe && <div className="note">You already have a ship called that.</div>}
         {said && (
           <div className="note qasaid">
             ✓ {said.text} —{" "}
-            <button className="linkbtn" onClick={() => go(said.tab)}>
+            <Button variant="outline" className="linkbtn" onClick={() => go(said.tab)}>
               {said.tab === "ships" ? "🚢 Ships" : "🏝 Islands"}
-            </button>
+            </Button>
           </div>
         )}
       </div>

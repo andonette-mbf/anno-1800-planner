@@ -17,6 +17,7 @@ import {
 } from "@/lib/engine";
 import { GAME_CONTENT } from "@/lib/games";
 import { GoodIcon } from "../GoodIcon";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { CatPill, FinalPill } from "./CatPill";
 
 interface Props {
@@ -67,18 +68,19 @@ export function Results({ st, patch }: Props) {
           <div className="v num">{regions}</div>
         </div>
       </div>
-      <div className="tabs" id="tabs">
-        {TABS.map((t) => (
-          <div
-            key={t.key}
-            className={`tab ${st.tab === t.key ? "on" : ""}`}
-            onClick={() => patch({ tab: t.key })}
-          >
-            {t.label}
-          </div>
-        ))}
-      </div>
-      <div className="card">
+      <Tabs value={st.tab} onValueChange={(tab) => patch({ tab: tab as CalcState["tab"] })}>
+        <TabsList variant="folder" className="tabs" id="tabs">
+          {TABS.map((t) => (
+            <TabsTrigger
+              key={t.key}
+              value={t.key}
+              className={`tab ${st.tab === t.key ? "on" : ""}`}
+            >
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={st.tab} className="card">
         <div className="bd">
           <div className="tabpane on">
             {!ids.length ? (
@@ -100,7 +102,8 @@ export function Results({ st, patch }: Props) {
             )}
           </div>
         </div>
-      </div>
+      </TabsContent>
+      </Tabs>
       <Footer st={st} />
     </section>
   );
@@ -115,7 +118,7 @@ function Footer({ st }: { st: CalcState }) {
       {/* Each game names its own sources (M12) — see GameContent.credits. */}
       {GAME_CONTENT[datasetFor(st).game].credits}
       <br />
-      <span style={{ opacity: 0.55 }}>build 141 · one look for every list</span>
+      <span style={{ opacity: 0.55 }}>build 142 · every control on shadcn</span>
     </div>
   );
 }

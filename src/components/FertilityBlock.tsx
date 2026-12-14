@@ -11,6 +11,7 @@ import React from "react";
 import { FERT_SOCKET, fertilitiesFor, regionFertility, shortFertName } from "@/lib/fertility";
 import type { Game } from "@/lib/games";
 import { useCompanion } from "@/lib/store";
+import { Chip } from "./ui/Chip";
 
 export default function FertilityBlock({
   island,
@@ -39,10 +40,9 @@ export default function FertilityBlock({
   const total = list.fert.length + list.deposits.length;
   const count = have.filter((n) => list.fert.includes(n) || list.deposits.includes(n)).length;
   const chip = (n: string, kind: "fert" | "deposit") => (
-    <button
+    <Chip
       key={n}
-      className={"chip schip fertchip" + (has(n) ? " on" : "")}
-      aria-pressed={has(n)}
+      on={has(n)} className="schip fertchip"
       title={
         (has(n) ? `${island} has ${n}` : `${island} lacks ${n}`) +
         (kind === "deposit" ? " (deposit)" : "") +
@@ -51,7 +51,7 @@ export default function FertilityBlock({
       onClick={() => setIslandItem(island, FERT_SOCKET, n, !has(n))}
     >
       {shortFertName(n)}
-    </button>
+    </Chip>
   );
   return (
     <div className="iledger itwrap fertblk">

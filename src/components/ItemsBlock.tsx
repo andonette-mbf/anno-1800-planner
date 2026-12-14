@@ -21,6 +21,8 @@ import type { Game } from "@/lib/games";
 import type { CheckItem } from "@/lib/store";
 import { useCompanion } from "@/lib/store";
 import { Suggest } from "./ui/Suggest";
+import { Button } from "./ui/button";
+import { Chip } from "./ui/Chip";
 
 function SocketPanel({
   island,
@@ -60,7 +62,7 @@ function SocketPanel({
             : `nothing socketed`}
         </span>
         {placed.length > 0 && (
-          <button
+          <Button variant="outline"
             className="linkbtn"
             title={`Take everything out of ${island}'s ${s.label}`}
             onClick={() => {
@@ -69,7 +71,7 @@ function SocketPanel({
             }}
           >
             Empty
-          </button>
+          </Button>
         )}
       </div>
       {placed.length > 0 && (
@@ -77,16 +79,16 @@ function SocketPanel({
           {placed.map((n) => {
             const it = itemIn(s, n);
             return (
-              <button
+              <Chip
                 key={n}
-                className={"chip cuitem" + (it ? " rar" + it.r.replace(/\W+/g, "") : "")}
+                className={"cuitem" + (it ? " rar" + it.r.replace(/\W+/g, "") : "")}
                 title={
                   (it ? itemTitle(it) + " — " : "") + `press to take it out of the ${s.label}`
                 }
                 onClick={() => setIslandItem(island, s.id, n, false)}
               >
                 {n} ✕
-              </button>
+              </Chip>
             );
           })}
         </div>
@@ -106,14 +108,14 @@ function SocketPanel({
             .filter((i) => !have.has(i.n.toLowerCase()))
             .map((i) => ({ value: i.n, hint: [i.r, i.tgt, i.fx].filter(Boolean).join(" · ") }))}
         />
-        <button
+        <Button variant="outline"
           className="linkbtn"
           disabled={!draft.trim()}
           title={`Socket it in ${island}'s ${s.label}`}
           onClick={add}
         >
           ＋ Add
-        </button>
+        </Button>
       </div>
     </div>
   );

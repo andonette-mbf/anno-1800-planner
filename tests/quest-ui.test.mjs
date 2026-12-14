@@ -197,7 +197,7 @@ check(
 );
 
 // Ticking only ONE of them leaves the task parked, minus that blocker.
-await fire(rowFor("Plant an orchard").querySelector("input[type=checkbox]"), "click");
+await fire(rowFor("Plant an orchard").querySelector("[role=checkbox]"), "click");
 check(
   "one down, still waiting",
   waitRows().length === 1 && rowText(waitRows()[0]).startsWith("Raise the basilica"),
@@ -211,7 +211,7 @@ check(
 );
 
 // --- ticking the LAST blocker frees it -----------------------------------
-await fire(rowFor("Build a brickworks").querySelector("input[type=checkbox]"), "click");
+await fire(rowFor("Build a brickworks").querySelector("[role=checkbox]"), "click");
 check(
   "the parked task comes back at the top",
   rowText(openRows()[0]).startsWith("Raise the basilica"),
@@ -507,10 +507,10 @@ await fire(readable.querySelector(".qmain > span"), "click");
 check(
   "touching the task text doesn't tick it off",
   openRows().some((el) => rowText(el) === beforeText) &&
-    !readable.querySelector("input[type=checkbox]").checked,
+    readable.querySelector("[role=checkbox]").getAttribute("aria-checked") === "false",
   openRows().map((el) => rowText(el).split("\n")[0]).join(" | ")
 );
-await fire(readable.querySelector("input[type=checkbox]"), "click");
+await fire(readable.querySelector("[role=checkbox]"), "click");
 check(
   "…but the box still does",
   !openRows().some((el) => rowText(el) === beforeText),

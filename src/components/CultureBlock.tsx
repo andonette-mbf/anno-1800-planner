@@ -21,6 +21,9 @@ import {
 import type { Game } from "@/lib/games";
 import type { CheckItem } from "@/lib/store";
 import { useCompanion } from "@/lib/store";
+import { Chip } from "./ui/Chip";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 /** Plural of the pack's noun — "6 animals", "1 artifact". */
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -45,15 +48,15 @@ function ItemChip({
   toggle: (on: boolean) => void;
 }) {
   return (
-    <button
-      className={"chip cuitem rar" + item.r + (on ? " on" : "")}
+    <Chip
+      on={on}
+      className={"cuitem rar" + item.r}
       title={itemTitle(item) + (on ? " — displayed here. Press to remove." : " — press once you display it here.")}
-      aria-pressed={on}
       onClick={() => toggle(!on)}
     >
       {on ? "✓ " : ""}
       {item.n}
-    </button>
+    </Chip>
   );
 }
 
@@ -77,7 +80,7 @@ function SetRow({
     : sp.set.items;
   return (
     <div className={"cuset" + (sp.done ? " done" : "")}>
-      <button className="cusethd" onClick={onOpen} aria-expanded={open}>
+      <Button className="cusethd" onClick={onOpen} aria-expanded={open}>
         <span className="cuarrow">{open ? "▾" : "▸"}</span>
         <span className="cusetnm">
           {sp.done ? "✓ " : ""}
@@ -97,7 +100,7 @@ function SetRow({
         >
           {sp.have}/{sp.total}
         </span>
-      </button>
+      </Button>
       {open && (
         <div className="cusetbd">
           {sp.set.effect && (
@@ -177,7 +180,7 @@ function BuildingPanel({
 
   return (
     <div className="cublk">
-      <button className="cuhd" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <Button className="cuhd" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="cuarrow">{open ? "▾" : "▸"}</span>
         <span className="cunm">
           {CULTURE_EMOJI[b.id] || "🏛"} {b.label}
@@ -186,7 +189,7 @@ function BuildingPanel({
           <b>{prog.have}</b>/{prog.total} · <b>{prog.complete}</b>/{b.sets.length} sets
           {prog.attract > 0 ? ` · +${prog.attract} attr` : ""}
         </span>
-      </button>
+      </Button>
       {open && (
         <div className="cubd">
           {next.length > 0 && !filter && (
@@ -199,14 +202,14 @@ function BuildingPanel({
             </p>
           )}
           <div className="curow">
-            <input
+            <Input
               className="cufind"
               placeholder={`Find a${/^[aeiou]/i.test(b.noun) ? "n" : ""} ${b.noun}…`}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             {placedNames.length > 0 && (
-              <button
+              <Button variant="outline"
                 className="linkbtn"
                 title={`Take all ${plural(placedNames.length, b.noun)} out of ${island}'s ${b.label}`}
                 onClick={() => {
@@ -222,7 +225,7 @@ function BuildingPanel({
                 }}
               >
                 Empty
-              </button>
+              </Button>
             )}
           </div>
           {shown.map((s) => (
@@ -240,7 +243,7 @@ function BuildingPanel({
           ))}
           {looseShown.length > 0 && (
             <div className="cuset">
-              <button
+              <Button
                 className="cusethd"
                 onClick={() => setOpenSets((o) => ({ ...o, __loose: !o.__loose }))}
                 aria-expanded={!!filter || !!openSets.__loose}
@@ -257,7 +260,7 @@ function BuildingPanel({
                 <span className="num cucount">
                   {prog.loose.length}/{b.loose.length}
                 </span>
-              </button>
+              </Button>
               {(filter || openSets.__loose) && (
                 <div className="cusetbd">
                   <div className="chips">

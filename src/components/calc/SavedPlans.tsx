@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CalcState } from "@/lib/engine";
 import { GAMES } from "@/lib/games";
 import { useAuth } from "@/lib/store";
+import { Input } from "../ui/input";
+import { Button } from "../ui/button";
 
 interface PlanRow {
   id: string;
@@ -54,16 +56,16 @@ export function SavedPlans({
       {status === "authed" && (
         <>
           <div className="plrow">
-            <input
+            <Input
               placeholder="Name this plan…"
               value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && save()}
             />
-            <button className="linkbtn" disabled={busy} onClick={save}>
+            <Button variant="outline" className="linkbtn" disabled={busy} onClick={save}>
               Save
-            </button>
+            </Button>
           </div>
           {mine === null ? (
             <div className="note">Loading plans…</div>
@@ -77,7 +79,7 @@ export function SavedPlans({
                 >
                   {p.name}
                 </span>
-                <button
+                <Button variant="ghost"
                   className="plx"
                   title="Delete plan"
                   onClick={async () => {
@@ -86,7 +88,7 @@ export function SavedPlans({
                   }}
                 >
                   ✕
-                </button>
+                </Button>
               </div>
             ))
           ) : (

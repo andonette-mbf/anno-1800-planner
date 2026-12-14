@@ -155,7 +155,7 @@ export function Dropdown({
         aria-label={ariaLabel}
         title={title}
         className={cn(
-          "ddbtn w-full min-w-0 cursor-pointer bg-background text-foreground data-[size=default]:h-auto *:data-[slot=select-value]:min-w-0",
+          "ddbtn w-full min-w-0 cursor-pointer bg-background text-[length:inherit] leading-[inherit] text-foreground data-[size=default]:h-auto *:data-[slot=select-value]:min-w-0",
           open && "open",
           className
         )}

@@ -13,8 +13,27 @@
  * the two apart. `input` is the control edge: --line is too faint to mark a
  * control against the page (1.7:1), --dim clears 3:1.
  */
+@layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+/* The slice of preflight the shadcn controls need (build 142): without it a
+ * <button> keeps the browser's grey face, bevelled border and its own font,
+ * and every Radix control is a button underneath. Scoped to form controls, so
+ * headings, lists and the rest of the legacy sheet keep their defaults. It
+ * sits BELOW utilities, so a component's own classes win over it. */
+@layer base {
+  button, input, textarea {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+  button {
+    border: 0 solid;
+    background: transparent;
+    padding: 0;
+  }
+}
 
 /* The app has no dark mode; without this, `dark:` follows the OS setting. */
 @custom-variant dark (&:is(.dark *));
@@ -31,4 +50,13 @@
   --color-input: var(--dim);
   --color-ring: var(--gold);
   --color-destructive: var(--red);
+  /* Build 142: the pressed/primary fill is the deep gold every lit chip and
+     switch already wore; secondary is the resting chip face. */
+  --color-primary: var(--gold2);
+  --color-primary-foreground: #fff;
+  --color-secondary: var(--panel2);
+  --color-secondary-foreground: var(--muted);
+  --color-muted: #e6dcc2;
+  --color-card: var(--panel);
+  --color-card-foreground: var(--ink);
 }

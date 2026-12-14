@@ -538,14 +538,14 @@ check(
 // off as arriving by contract and the row stops counting as short. Ditchwater
 // makes no Flour, so the link above moves 0 and Crown Falls is still short of
 // it — the state the tickbox is for.
-const buyBox = () => flourRow()?.querySelector(".trbuy input");
+const buyBox = () => flourRow()?.querySelector(".trbuy [role=checkbox]");
 const tick = async (el) => {
   await act(async () => {
     el.click();
   });
 };
 check("a short row carries the ⚓ tickbox", !!buyBox(), flourRow()?.textContent);
-check("…unticked to begin with", buyBox()?.checked === false);
+check("…unticked to begin with", buyBox()?.getAttribute("aria-checked") === "false");
 await tick(buyBox());
 check(
   "ticking records the good against this island",
@@ -571,7 +571,7 @@ document.getElementById("root").innerHTML = "";
 app = await mount();
 check(
   "the tick survives a reload",
-  buyBox()?.checked === true && !fixLine()?.textContent.includes("Flour"),
+  buyBox()?.getAttribute("aria-checked") === "true" && !fixLine()?.textContent.includes("Flour"),
   fixLine()?.textContent
 );
 
@@ -611,20 +611,20 @@ check(
   !bakery().querySelector(".invmods"),
   bakery().querySelector(".invmods")?.textContent
 );
-check("but the tick is still one press away", !!bakery().querySelector("input[type=checkbox]"));
+check("but the tick is still one press away", !!bakery().querySelector("[role=checkbox]"));
 check("and so is the ⏸", !!bakery().querySelector(".qoff"));
 check("with a ✎ for the rest", !!pencil(bakery()));
 
 // Ticking still works straight off the shut row — it's the row's whole job.
-await tick(bakery().querySelector("input[type=checkbox]"));
+await tick(bakery().querySelector("[role=checkbox]"));
 check(
   "unticking from the shut row still works",
   JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"].find(
     (c) => c.t === "Bakery"
   ).done === false
 );
-await tick(bakery().querySelector("input[type=checkbox]"));
-check("…and back", bakery().querySelector("input[type=checkbox]").checked === true);
+await tick(bakery().querySelector("[role=checkbox]"));
+check("…and back", bakery().querySelector("[role=checkbox]").getAttribute("aria-checked") === "true");
 
 // ✎ brings the controls out.
 await fire(pencil(bakery()));

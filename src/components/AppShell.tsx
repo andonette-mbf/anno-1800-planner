@@ -17,6 +17,9 @@ import { Results } from "./calc/Results";
 import { QuickAdd } from "./QuickAdd";
 import { TrackerView } from "./TrackerView";
 import { Dropdown } from "./ui/Dropdown";
+import { Button } from "./ui/button";
+import { Segmented } from "./ui/Segmented";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
 // The Tracker's three cards are three tabs of their own (build 84) — one page
 // of all three was a long scroll, and you are only ever in one of them.
@@ -159,22 +162,22 @@ export function AppShell() {
           </h1>
           {/* Each game keeps its own quests, islands and inventory. Hidden
               games (registered, unplayed) get no chip — see games.ts. */}
-          <nav className="gameswitch" id="gamenav" aria-label="Game">
-            {GAMES.filter((g) => !g.hidden).map((g) => (
-              <button
-                key={g.id}
-                className={game === g.id ? "on" : ""}
-                aria-pressed={game === g.id}
-                title={`Switch to ${g.label} — separate quests, islands and inventory`}
-                onClick={() => {
-                  setGame(g.id);
-                  window.scrollTo(0, 0);
-                }}
-              >
-                {g.short}
-              </button>
-            ))}
-          </nav>
+          <Segmented
+            id="gamenav"
+            aria-label="Game"
+            variant="bar"
+            className="gameswitch shrink-0"
+            value={game}
+            onPick={(g) => {
+              setGame(g);
+              window.scrollTo(0, 0);
+            }}
+            options={GAMES.filter((g) => !g.hidden).map((g) => ({
+              value: g.id,
+              label: g.short,
+              title: `Switch to ${g.label} — separate quests, islands and inventory`,
+            }))}
+          />
           <span className="badge" id="verBadge">
             {datasetFor(st).version}
           </span>
@@ -188,30 +191,34 @@ export function AppShell() {
           whole-building layouts.
           {C.lead && ` ${C.lead}`}
         </div>
-        <nav className="appnav" id="appnav">
-          {/* No culture pack (cultureFor null) means the tab would be
-              permanently empty — hide it for that game. Same for the
-              calculator of a game with no data pack (hasCalc false). */}
-          {VIEWS.filter(
-            ([v]) => (v !== "culture" || hasCulture) && (v !== "calc" || hasCalc)
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              // Highlight what's SHOWN, not what's stored — a hidden tab's id
-              // can be stored while its fallback tab is what renders.
-              className={`chip ${shown === v ? "on" : ""}`}
-              onClick={() => {
-                go(v);
-                window.scrollTo(0, 0);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-          {/* Not on the calculator: a save is a playthrough's tasks, islands and
-              ships, not a calculator setting. */}
-          {view !== "calc" && <SaveMenu />}
-        </nav>
+        {/* shadcn Tabs (build 142). The panes below stay as they were — always
+            mounted, shown and hidden by class — so only the row itself is here. */}
+        <Tabs asChild value={shown} onValueChange={(v) => go(v as typeof view)}>
+          <nav className="appnav" id="appnav">
+            <TabsList>
+              {/* No culture pack (cultureFor null) means the tab would be
+                  permanently empty — hide it for that game. Same for the
+                  calculator of a game with no data pack (hasCalc false). */}
+              {VIEWS.filter(
+                ([v]) => (v !== "culture" || hasCulture) && (v !== "calc" || hasCalc)
+              ).map(([v, label]) => (
+                // `shown`, not the stored view, is what's lit — a hidden tab's
+                // id can be stored while its fallback tab is what renders.
+                <TabsTrigger
+                  key={v}
+                  value={v}
+                  className={"chip" + (shown === v ? " on" : "")}
+                  onClick={() => window.scrollTo(0, 0)}
+                >
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {/* Not on the calculator: a save is a playthrough's tasks, islands and
+                ships, not a calculator setting. */}
+            {view !== "calc" && <SaveMenu />}
+          </nav>
+        </Tabs>
         {/* Above every view, not just the calculator (build 86 had it calc-only):
             "I've built X on Y" strikes wherever you happen to be looking, and
             hunting through the island cards for the right add box was the
@@ -392,7 +399,7 @@ function SaveMenu() {
 function ShareButton() {
   const [label, setLabel] = useState("🔗 Copy shareable link");
   return (
-    <button
+    <Button variant="outline"
       className="linkbtn"
       id="shareBtn"
       onClick={() => {
@@ -406,7 +413,7 @@ function ShareButton() {
       }}
     >
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -415,7 +422,7 @@ function AuthChip() {
   if (status === "loading" || status === "off") return null;
   if (status === "anon")
     return (
-      <button
+      <Button variant="outline"
         className="linkbtn"
         onClick={async () => {
           const pw = window.prompt("Passphrase to enable sync:");
@@ -423,11 +430,11 @@ function AuthChip() {
         }}
       >
         ☁️ Sign in to sync
-      </button>
+      </Button>
     );
   return (
-    <button className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
+    <Button variant="outline" className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
       ☁️ Synced ✓
-    </button>
+    </Button>
   );
 }
