@@ -43,6 +43,7 @@ localStorage.setItem("anno_island_regions", JSON.stringify({ Ditchwater: "ow", M
 const React = (await import("react")).default;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { offered } = (await import("./radix-env.mjs")).suggestTools(dom, act);
 const S = await import(path.join(out, "lib/store.js"));
 const QA = await import(path.join(out, "components/QuickAdd.js"));
 const QuickAdd = QA.QuickAdd ?? QA.default;
@@ -87,7 +88,6 @@ const nameBox = () => document.querySelector(".qaname");
 const said = () => document.querySelector(".qasaid")?.textContent || "";
 const checks = () => JSON.parse(localStorage.getItem("anno_island_checks") || "{}");
 const ships = () => JSON.parse(localStorage.getItem("anno_ships") || "[]");
-const options = (id) => [...document.querySelectorAll(`#${id} option`)].map((o) => o.value);
 const pickIsland = async (label) => {
   await fire(document.querySelector(".qaisle"));
   const opt = $(".ddpop .ddopt").find((el) => el.textContent.trim() === label);
@@ -109,8 +109,8 @@ check("nothing to add until you type", addBtn().disabled);
 // --- a building goes to the island you picked ----------------------------
 check(
   "the box suggests that island's buildings",
-  options("qaBuildings").includes("Sawmill"),
-  `${options("qaBuildings").length} offered`
+  (await offered(nameBox(), "saw")).includes("Sawmill"),
+  (await offered(nameBox(), "saw")).join(" | ")
 );
 await setValue(nameBox(), "Sawmill");
 await fire(addBtn());
@@ -144,9 +144,9 @@ check(
   // Sawmills exist in both worlds, so the proof is a plantation the Old World
   // can't have, and a bakery the New World can't.
   "a New World island suggests New World buildings",
-  options("qaBuildings").includes("Caoutchouc Plantation") &&
-    !options("qaBuildings").includes("Bakery"),
-  `${options("qaBuildings").length} offered`
+  (await offered(nameBox(), "caou")).includes("Caoutchouc Plantation") &&
+    !(await offered(nameBox(), "baker")).includes("Bakery"),
+  (await offered(nameBox(), "a")).join(" | ")
 );
 await setValue(nameBox(), "Caoutchouc Plantation");
 await fire(addBtn());
@@ -219,8 +219,8 @@ await fire(kindChip("Ship"));
 check("the island picker goes away", !document.querySelector(".qaisle"));
 check(
   "the type box offers the game's ships",
-  options("qaShipTypes").includes("Clipper"),
-  `${options("qaShipTypes").length} offered`
+  (await offered(document.querySelector(".qatype"), "clip")).includes("Clipper"),
+  (await offered(document.querySelector(".qatype"), "")).join(" | ")
 );
 await setValue(document.querySelector(".qatype"), "Clipper");
 await setValue(nameBox(), "Bessie");

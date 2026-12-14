@@ -339,8 +339,10 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .culink{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;width:100%;background:0 0;border:0;border-top:1px dashed var(--line);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .culink:hover{color:var(--gold)}
 .culink .muted{font-size:11px}
-/* The menus themselves are shadcn's Select since build 140 (components/ui);
-   only the size classes a call site hands its trigger live in this sheet. */
+/* The menus are shadcn's Select (build 140) and the search lists shadcn's
+   Command in a Popover (build 141) — both under components/ui. Only the size
+   classes a call site hands a trigger or a box live in this sheet; the
+   .pop/.opt rules in the ported line above no longer style anything. */
 /* Save picker in the tab row: sized to sit beside the .chip tabs, pushed to
    the far end so it reads as "which save", not a third tab. */
 .savemenu{width:auto;flex:0 0 auto;margin-left:auto;font-size:13px;padding:7px 12px;max-width:min(46vw,240px)}
@@ -384,12 +386,6 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    red/green nets render grey. The b/w look now lives in the palette tokens
    alone; emoji and the wiki's goods art keep their colour. */
 
-/* The goods picker's popup (build 90): elevation from an ink edge and a real
-   shadow. The row under the cursor is the warm band set in the build-127
-   block below, with the ink text left alone — build 90's white-on-black row
-   lost its black to that block and was white on cream until build 140. */
-.pop{border-color:var(--dim);box-shadow:0 14px 34px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.14)}
-
 /* ---------------------------------------------------- Phone polish (M6)
    Finger-sized targets on touch screens only. The desktop density is right
    for a pointer, but the chips, the little ✕s and the tab row all sit well
@@ -414,7 +410,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    same selectors, declared later, so they win. Two sizes and a pill — boxes
    --r, controls --rs, tiny status pills fully round. */
 :root{--r:12px;--rs:8px}
-.card,.pop,.callout{border-radius:var(--r)}
+.card,.callout{border-radius:var(--r)}
 .logo{border-radius:var(--rs)}
 .chip,.linkbtn,.pbtn,.toggle,input,select,textarea,.sel,.stat,.shareCard,.plitem,.isleblk,.trchip,.planlink,.iledgtgl,.teachform input{border-radius:var(--rs)}
 .tab{border-radius:var(--rs) var(--rs) 0 0}
@@ -429,9 +425,9 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    red/green); this block re-warms the literal greys the minified legacy line
    hardcodes past the tokens. */
 body{background:radial-gradient(1200px 600px at 80% -10%,#e4d6b6 0,var(--bg) 55%) fixed}
-.opt:hover,tbody tr:hover{background:#f4ecd9}
+tbody tr:hover{background:#f4ecd9}
 .grp td{background:#ece1c6}
-td,th,.opt,.checkrow{border-bottom-color:#e6dcc2}
+td,th,.checkrow{border-bottom-color:#e6dcc2}
 .tree ul{border-left-color:var(--line)}
 .toggle button{background:var(--bg2)}
 .toggle button.on{background:linear-gradient(145deg,var(--gold),var(--gold2));color:#fff}

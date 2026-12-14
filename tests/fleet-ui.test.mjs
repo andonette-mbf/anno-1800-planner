@@ -46,6 +46,7 @@ dom.window.confirm = () => confirmAnswer;
 const React = (await import("react")).default;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { offered } = (await import("./radix-env.mjs")).suggestTools(dom, act);
 const S = await import(path.join(out, "lib/store.js"));
 const E = await import(path.join(out, "lib/engine.js"));
 const TV = await import(path.join(out, "components/TrackerView.js"));
@@ -113,8 +114,8 @@ check("nothing running yet, so no runs are drawn", legs().length === 0, String(l
 check("no ships yet", rows().length === 0);
 check(
   "the type box offers the game's ships",
-  [...document.querySelectorAll("#shipTypes option")].map((o) => o.value).includes("Clipper"),
-  String(document.querySelectorAll("#shipTypes option").length)
+  (await offered(addRow().querySelector(".shiptype"), "clip")).includes("Clipper"),
+  (await offered(addRow().querySelector(".shiptype"), "")).join(" | ")
 );
 
 // --- add one --------------------------------------------------------------
@@ -224,7 +225,7 @@ check(
   rows()[0].className
 );
 await edit();
-const ends = [...document.querySelectorAll("#fleetPlaces option")].map((o) => o.value);
+const ends = await offered(rows()[0].querySelector(".shipfrom"), "");
 check(
   "your islands are suggested for the route's ends",
   ends.includes("Crown Falls") && ends.includes("Ditchwater") && !ends.includes("Old World"),

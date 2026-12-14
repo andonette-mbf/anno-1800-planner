@@ -20,6 +20,7 @@ import {
 import type { Game } from "@/lib/games";
 import type { CheckItem } from "@/lib/store";
 import { useCompanion } from "@/lib/store";
+import { Suggest } from "./ui/Suggest";
 
 function SocketPanel({
   island,
@@ -91,14 +92,19 @@ function SocketPanel({
         </div>
       )}
       <div className="plrow">
-        <input
+        <Suggest
+          id={dl}
           placeholder={`Add ${s.noun}… as the item card names it (Enter to add)`}
-          list={dl}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") add();
           }}
+          // The effect rides as the hint, so typing what an item DOES
+          // ("riots", "Charcoal") finds it too; picking inserts the name.
+          options={s.items
+            .filter((i) => !have.has(i.n.toLowerCase()))
+            .map((i) => ({ value: i.n, hint: [i.r, i.tgt, i.fx].filter(Boolean).join(" · ") }))}
         />
         <button
           className="linkbtn"
@@ -109,17 +115,6 @@ function SocketPanel({
           ＋ Add
         </button>
       </div>
-      <datalist id={dl}>
-        {s.items
-          .filter((i) => !have.has(i.n.toLowerCase()))
-          .map((i) => (
-            // The effect as the option's text, so typing what an item DOES
-            // ("riots", "Charcoal") finds it too; picking inserts the name.
-            <option key={i.n} value={i.n}>
-              {[i.r, i.tgt, i.fx].filter(Boolean).join(" · ")}
-            </option>
-          ))}
-      </datalist>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { GoodIcon } from "../GoodIcon";
 import { Dropdown } from "../ui/Dropdown";
 import { CatPill } from "./CatPill";
 import { SavedPlans } from "./SavedPlans";
+import { Suggest } from "../ui/Suggest";
 
 interface Props {
   st: CalcState;
@@ -116,17 +117,6 @@ function GoodsPanel({
 }) {
   const D = datasetFor(st);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const close = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest?.(".picker")) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-
   const tierName = (t: string | null) => (t ? D.tierLabels[t] || t : "—");
   const q = query.toLowerCase().trim();
   let options = finalGoodsList(st).filter((g) => !st.sel[g.id]);
@@ -153,47 +143,41 @@ function GoodsPanel({
   return (
     <>
       <RegionChips st={st} patch={patch} />
-      <div className="searchrow picker" ref={pickerRef}>
-        <div style={{ flex: 1, position: "relative" }}>
-          <input
-            id="search"
-            placeholder={`Add a good — search ${finalGoodsList({ ...st, regionFilter: 0 }).length} products…`}
-            autoComplete="off"
-            value={query}
-            onFocus={() => setOpen(true)}
-            onClick={() => setOpen(true)}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOpen(true);
-            }}
-          />
-          <div className={`pop ${open ? "open" : ""}`} id="pop">
-            {options.slice(0, 60).map((g) => (
-              <div
-                key={g.id}
-                className="opt"
-                onClick={() => {
-                  patch({ sel: { ...st.sel, [g.id]: { mode: "fac", val: 1 } } });
-                  setQuery("");
-                }}
-              >
-                <div className="optlbl">
-                  <b>
+      <div className="searchrow">
+        <Suggest
+          id="search"
+          placeholder={`Add a good — search ${finalGoodsList({ ...st, regionFilter: 0 }).length} products…`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          // The list is the choice here, and it is filtered above — by good,
+          // by building and by tier, which a plain text match can't do.
+          strict
+          filter={false}
+          empty="No matches"
+          onPick={(id) => {
+            patch({ sel: { ...st.sel, [id]: { mode: "fac", val: 1 } } });
+            setQuery("");
+          }}
+          options={options.map((g) => ({
+            value: g.id,
+            node: (
+              <span className="flex w-full items-start justify-between gap-3">
+                <span className="flex min-w-0 flex-col">
+                  <b className="font-semibold">
                     <GoodIcon name={g.name} game={D.game} />
                     {g.name} <CatPill st={st} id={g.id} />
                   </b>
-                  <span>
+                  <span className="text-xs text-muted-foreground">
                     {buildingName(st, g.id)} · {fmt(baseRate(st, g.id))}/min
                   </span>
-                </div>
-                <small>
+                </span>
+                <small className="shrink-0 text-muted-foreground">
                   {D.regionLabel(st, g.id)} · {tierName(g.tier)}
                 </small>
-              </div>
-            ))}
-            {!options.length && <div className="opt muted">No matches</div>}
-          </div>
-        </div>
+              </span>
+            ),
+          }))}
+        />
       </div>
       <div className="selected" id="selected">
         {selIds.length ? (

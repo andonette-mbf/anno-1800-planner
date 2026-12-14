@@ -50,6 +50,7 @@ localStorage.setItem(
 const React = (await import("react")).default;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { offered: suggested } = (await import("./radix-env.mjs")).suggestTools(dom, act);
 const S = await import(path.join(out, "lib/store.js"));
 const E = await import(path.join(out, "lib/engine.js"));
 const TV = await import(path.join(out, "components/TrackerView.js"));
@@ -249,13 +250,11 @@ check(
 );
 // --- a wait is usually for a material (build 71) --------------------------
 const waitBox = waitRows()[0].querySelector(".wnote");
-const goods = [...document.querySelectorAll(`#${waitBox.getAttribute("list")} option`)].map(
-  (o) => o.value
-);
+const goods = [...(await suggested(waitBox, "bri")), ...(await suggested(waitBox, "timb"))];
 check(
   "the box suggests the game's goods",
   goods.includes("Bricks") && goods.includes("Timber"),
-  `${goods.length} offered`
+  goods.join(" | ")
 );
 waitBox.value = "Bricks";
 await fire(waitBox, "focusout");
@@ -558,7 +557,7 @@ await act(async () => {
     )
   );
 });
-const draft = () => document.querySelector('input[list="questSuggest"]');
+const draft = () => document.querySelector('input[placeholder^="Quest or goal"]');
 const addTask = async (text) => {
   const el = draft();
   await act(async () => {

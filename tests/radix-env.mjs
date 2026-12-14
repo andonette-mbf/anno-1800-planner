@@ -28,3 +28,38 @@ export function radixEnv(dom) {
   P.setPointerCapture ??= () => {};
   P.releasePointerCapture ??= () => {};
 }
+
+// The search boxes are shadcn too (build 141, components/ui/Suggest): a real
+// <input> with a Command list in a popover where a <datalist> used to be.
+// `offered(el, q)` is what a test asks of one — type `q`, read what the list
+// offers, and leave the box as it was with its list shut. The list draws at
+// most 60 rows, so ask with a query that narrows it, not for "everything".
+export function suggestTools(dom, act) {
+  const w = dom.window;
+  const set = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
+  const type = (el, v) =>
+    act(async () => {
+      set.call(el, v);
+      el.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  const rows = (el) => [
+    ...(w.document.getElementById(el.getAttribute("aria-controls"))?.querySelectorAll(".sugopt") ?? []),
+  ];
+  const offered = async (el, q = "") => {
+    const was = el.value;
+    // Focus opens the list by itself — typing "" into an empty box is no
+    // change, so React would never hear it.
+    await act(async () => {
+      el.dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+    });
+    await type(el, q);
+    const out = rows(el).map((r) => r.getAttribute("data-value-text"));
+    await type(el, was);
+    await act(async () => {
+      el.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    return out;
+  };
+  return { type, rows, offered };
+}

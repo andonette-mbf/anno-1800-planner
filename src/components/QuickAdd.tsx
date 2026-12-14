@@ -18,6 +18,7 @@ import { buildingOptionsFor } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { GROWTH_TIERS_BY_GAME } from "./TrackerView";
 import { Dropdown } from "./ui/Dropdown";
+import { Suggest } from "./ui/Suggest";
 
 type Kind = "ship" | "building" | "pop";
 export type QuickTab = "islands" | "ships";
@@ -334,10 +335,10 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             )}
             {kind === "ship" && (
               <>
-                <input
+                <Suggest
+                  options={types}
                   className="qatype"
                   placeholder={types.length ? "type…" : "type… e.g. trireme"}
-                  list={types.length ? "qaShipTypes" : undefined}
                   value={type}
                   aria-label="Type of ship"
                   title="Which ship it is. Free text — the list is only the common ones."
@@ -346,11 +347,6 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
                     if (e.key === "Enter") add();
                   }}
                 />
-                <datalist id="qaShipTypes">
-                  {types.map((t) => (
-                    <option key={t} value={t} />
-                  ))}
-                </datalist>
               </>
             )}
             {kind === "pop" ? (
@@ -380,12 +376,12 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
                 />
               </>
             ) : (
-              <input
+              <Suggest
+                options={kind === "building" ? buildings : []}
                 className="qaname"
                 placeholder={
                   kind === "ship" ? "name it as the game does…" : "building… e.g. Sawmill"
                 }
-                list={kind === "building" ? "qaBuildings" : undefined}
                 value={name}
                 aria-label={kind === "ship" ? "Name of the ship" : "Building to add"}
                 title={
@@ -414,11 +410,6 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
                     if (e.key === "Enter") add();
                   }}
                 />
-                <datalist id="qaBuildings">
-                  {buildings.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
               </>
             )}
             <button

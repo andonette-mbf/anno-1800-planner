@@ -34,6 +34,7 @@ import { itemIn, itemTitle, shipSocket } from "@/lib/items";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon } from "./GoodIcon";
 import { Dropdown } from "./ui/Dropdown";
+import { Suggest } from "./ui/Suggest";
 import {
   blockersOf,
   DEFAULT_POP_CFG,
@@ -1375,20 +1376,15 @@ export function TrackerView({
                   : []),
               ]}
             />
-            <input
+            <Suggest
+              options={QUEST_SUGGESTIONS}
               placeholder="Quest or goal… (type for suggestions, Enter to add)"
-              list="questSuggest"
               value={questDraft}
               onChange={(e) => setQuestDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") addTagged();
               }}
             />
-            <datalist id="questSuggest">
-              {QUEST_SUGGESTIONS.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
             <button
               className="linkbtn"
               onClick={addTagged}
@@ -1428,9 +1424,9 @@ export function TrackerView({
                       ...islands.map((n) => ({ value: n, label: n })),
                     ]}
                   />
-                  <input
+                  <Suggest
+                    options={GOOD_NAMES}
                     placeholder="What… e.g. Rum (Enter to add)"
-                    list="waitGoods"
                     value={routeWhat}
                     onChange={(e) => setRouteWhat(e.target.value)}
                     onKeyDown={(e) => {
@@ -1526,13 +1522,6 @@ export function TrackerView({
               ))}
             </div>
           )}
-          {/* Shared by the 🚢 route row and every parked task's "waiting on"
-              box — both are asking which good you mean. */}
-          <datalist id="waitGoods">
-            {GOOD_NAMES.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
           <div id="questList">
             {visOpen.length ? (
               visOpen.map(({ q, i }, k) => (
@@ -1736,11 +1725,11 @@ export function TrackerView({
                           the note names one. Still free text: "a ship", "the
                           next region" and the like are just as valid. */}
                       <GoodIcon name={q.wn} game={game} />
-                      <input
+                      <Suggest
+                        options={GOOD_NAMES}
                         className="wnote"
                         placeholder="waiting on… e.g. Bricks"
                         title="What you're short of. Type any good for the list to suggest it, or anything else — a ship, an unlock. Use ⛓ to wait on another task instead."
-                        list="waitGoods"
                         defaultValue={q.wn || ""}
                         onBlur={(e) => setQuestWaitNote(i, e.target.value)}
                         onKeyDown={(e) => {
@@ -2034,22 +2023,6 @@ export function TrackerView({
                   key={name}
                   id={isleDomId(name)}
                 >
-                  {!shut && (
-                    <datalist id={`bldgSuggest${idx}`}>
-                      {itemSuggestions(region).map((b) => {
-                        // The good as the option's text, so the browser also
-                        // matches what a building MAKES — typing "Sausages"
-                        // offers the Slaughterhouse. Picking still inserts
-                        // the value (the building), which is what parses.
-                        const g = iconGoodName(b, game);
-                        return (
-                          <option key={b} value={b}>
-                            {g && g !== b ? g : null}
-                          </option>
-                        );
-                      })}
-                    </datalist>
-                  )}
                   <div className="islehd">
                     <h4>
                       <button
@@ -2772,9 +2745,16 @@ export function TrackerView({
 
                   {!tuck && (
                   <div className="plrow">
-                    <input
+                    <Suggest
+                      // The good rides as the hint, so the list also matches
+                      // what a building MAKES — typing "Sausages" offers the
+                      // Slaughterhouse. Picking still inserts the building,
+                      // which is what parses.
+                      options={itemSuggestions(region).map((b) => {
+                        const g = iconGoodName(b, game);
+                        return g && g !== b ? { value: b, hint: g } : b;
+                      })}
                       placeholder="Add building… e.g. Sheep Farm — Enter to add"
-                      list={`bldgSuggest${idx}`}
                       value={itemDrafts[name] || ""}
                       onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
                       onKeyDown={(e) => {
@@ -3611,10 +3591,10 @@ function FleetCard({
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
-            <input
+            <Suggest
+              options={types}
               className="shiptype"
               placeholder={types.length ? "type…" : "type… e.g. trireme"}
-              list={types.length ? "shipTypes" : undefined}
               defaultValue={s.type || ""}
               aria-label={`Type of ${s.name}`}
               title="Which ship it is. Free text — the list is only the common ones."
@@ -3646,10 +3626,10 @@ function FleetCard({
                     neutral trader's harbour or another player, not to an
                     island of yours. Your islands are suggested; anything else
                     you can just write. */}
-                <input
+                <Suggest
+                  options={islands}
                   className="shipfrom"
                   placeholder="🏝 from…"
-                  list="fleetPlaces"
                   defaultValue={s.from || ""}
                   aria-label={`Where ${s.name} loads`}
                   title="Where it loads — one of your islands, a neutral trader, anyone."
@@ -3661,10 +3641,10 @@ function FleetCard({
                 <span className="shiparrow" aria-hidden="true">
                   →
                 </span>
-                <input
+                <Suggest
+                  options={islands}
                   className="shipto"
                   placeholder="🏝 to…"
-                  list="fleetPlaces"
                   defaultValue={s.to || ""}
                   aria-label={`Where ${s.name} delivers`}
                   title="Where it delivers — one of your islands, a neutral trader, anyone."
@@ -3792,27 +3772,11 @@ function FleetCard({
           </div>
           )
         )}
-        {/* Route ends: your islands as suggestions only, since the other end
-            is as often a neutral trader or another player. */}
-        {islands.length > 0 && (
-          <datalist id="fleetPlaces">
-            {islands.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
-        )}
-        {types.length > 0 && (
-          <datalist id="shipTypes">
-            {types.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        )}
         <div className="plrow">
-          <input
+          <Suggest
+            options={types}
             className="shiptype"
             placeholder="type…"
-            list={types.length ? "shipTypes" : undefined}
             value={draftType}
             onChange={(e) => setDraftType(e.target.value)}
           />

@@ -55,6 +55,7 @@ localStorage.setItem(
 const React = (await import("react")).default;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { offered } = (await import("./radix-env.mjs")).suggestTools(dom, act);
 const S = await import(path.join(out, "lib/store.js"));
 const I = await import(path.join(out, "lib/items.js"));
 const IB = await import(path.join(out, "components/ItemsBlock.js"));
@@ -130,14 +131,27 @@ check("the unbuilt Town Hall does not", !text().includes("Town Hall"));
 check("one socket panel", $(".itsock").length === 1, String($(".itsock").length));
 check("it starts empty", text().includes("nothing socketed"));
 
-// --- the datalist offers the pack ----------------------------------------
+// --- the list offers the pack ----------------------------------------------
+// The box draws 60 rows at most, so the proof is by asking: any item in the
+// pack is found by its name, and by what it DOES (the effect rides as the
+// row's hint, as it did as the datalist option's text).
 const tu = I.ITEM_SOCKETS.find((s) => s.id === "tu");
+const tuBox = () => document.getElementById("isle-ditchwater-it-tu");
 {
-  const opts = $("#isle-ditchwater-it-tu option");
+  const last = tu.items[tu.items.length - 1];
   check(
-    "datalist carries the whole Trade Union list",
-    opts.length === tu.items.length,
-    `${opts.length} vs ${tu.items.length}`
+    "the list reaches the whole Trade Union pack, first item to last",
+    // A letter short: a row that only repeats the box back is left out.
+    (await offered(tuBox(), tu.items[0].n.slice(0, -1))).includes(tu.items[0].n) &&
+      (await offered(tuBox(), last.n.slice(0, -1))).includes(last.n),
+    `${tu.items[0].n} / ${last.n}`
+  );
+  check("an empty box offers a first screenful, not all 445", (await offered(tuBox(), "")).length === 60);
+  const burner = tu.items.find((i) => i.n === "Burner");
+  check(
+    "typing what an item does finds it",
+    (await offered(tuBox(), burner.fx.slice(0, 18))).includes("Burner"),
+    burner.fx
   );
 }
 
@@ -169,8 +183,8 @@ check(
   String(localStorage.getItem("anno_island_items"))
 );
 check(
-  "the datalist stops offering what's socketed",
-  $("#isle-ditchwater-it-tu option").length === tu.items.length - 1
+  "the list stops offering what's socketed",
+  !(await offered(tuBox(), "Burne")).includes("Burner")
 );
 
 // --- free text the pack doesn't know -------------------------------------
@@ -246,8 +260,8 @@ await act(async () => {
 });
 check("a ticked Villa opens its panel", text().includes("Villa") && $(".itsock").length === 1);
 {
-  const opts = $("#isle-ditchwater-it-villa option");
-  check("the datalist offers the 117 pack", opts.length >= 170, String(opts.length));
+  const opts = await offered(document.getElementById("isle-ditchwater-it-villa"), "Elephant");
+  check("the list offers the 117 pack", opts.includes("Elephant Handler"), opts.join(" | "));
 }
 {
   const input = $(".itsock input")[0];
