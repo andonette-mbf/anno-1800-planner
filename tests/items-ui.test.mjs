@@ -33,6 +33,7 @@ Object.defineProperty(global, "navigator", {
   configurable: true,
 });
 global.localStorage = dom.window.localStorage;
+(await import("./radix-env.mjs")).radixEnv(dom);
 dom.window.fetch = () => Promise.reject(new Error("no server"));
 global.fetch = dom.window.fetch;
 // Empty asks first.
@@ -261,15 +262,19 @@ check("a ticked Villa opens its panel", text().includes("Villa") && $(".itsock")
 
 // --- picking a patron ------------------------------------------------------
 {
-  const sel = $(".patronblk select")[0];
-  const selSetter = Object.getOwnPropertyDescriptor(
-    dom.window.HTMLSelectElement.prototype,
-    "value"
-  ).set;
-  await act(async () => {
-    selSetter.call(sel, "Mars");
-    sel.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-  });
+  // The picker is the shared Dropdown (build 140): open it, click the deity.
+  const pickPatron = async (name) => {
+    const click = (el) =>
+      act(async () => {
+        el.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await click($(".patronblk .ddbtn")[0]);
+    const opt = [...$(".ddpop .ddopt")].find((el) => el.textContent.trim().startsWith(name));
+    if (!opt) throw new Error(`no patron option "${name}"`);
+    await click(opt);
+  };
+  await pickPatron("Mars");
   check(
     "the pick lands under the patron pseudo-socket",
     (api.data.islandItems?.Ditchwater?.patron || []).join() === "Mars",
@@ -277,10 +282,7 @@ check("a ticked Villa opens its panel", text().includes("Villa") && $(".itsock")
   );
   check("the devotion ceiling shows", text().includes("+150% productivity"), text().slice(0, 200));
   // Re-picking replaces — one deity per island, never a list.
-  await act(async () => {
-    selSetter.call(sel, "Ceres");
-    sel.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-  });
+  await pickPatron("Ceres");
   check(
     "re-picking replaces rather than appends",
     (api.data.islandItems?.Ditchwater?.patron || []).join() === "Ceres",

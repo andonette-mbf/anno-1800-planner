@@ -146,7 +146,7 @@ a.plx:hover{color:var(--accent)}
 .trchip{font:inherit;font-size:10px;border:1px solid var(--line);background:0 0;color:var(--muted);padding:1px 5px;margin-left:6px;white-space:nowrap;cursor:default}
 button.trchip{cursor:pointer}
 button.trchip:hover{color:var(--ink);border-color:var(--ink)}
-.ddbtn.trlink{width:auto;display:inline-flex;padding:1px 7px;margin-left:6px;font-size:10px;color:var(--muted);background:0 0;border-color:var(--line)}
+.trlink{width:auto;display:inline-flex;padding:1px 7px;margin-left:6px;font-size:10px;color:var(--muted);background:0 0;border-color:var(--line)}
 /* The cap box inside an export chip: grey placeholder = what actually moved
    ("everything spare"), a typed number = the ceiling. */
 .trcapchip{display:inline-flex;align-items:center;gap:3px}
@@ -243,7 +243,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .wpick{width:auto;flex:0 0 auto;font-size:12px;padding:2px 4px;gap:0;border:0;background:0 0;color:var(--dim)}
 .wpick:hover{color:var(--gold);border:0;background:0 0}
 .wpick.open{border:0;color:var(--gold)}
-.wpick .ddcar{display:none}
+.wpick svg{display:none}
 /* Live markers: brass used to say "this is running". Filled black now,
    because a bordered chip among bordered chips says nothing. */
 .qtimer{cursor:pointer;background:#111;color:#fff;border-color:#111;font-variant-numeric:tabular-nums}
@@ -319,7 +319,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 /* Patron (M11c, 117 only): one deity per island — a picker row and what full
    devotion pays, in the item-block frame but without sockets or chips. */
 .patronblk .ithd{align-items:center}
-.patronblk select{font-size:12px;padding:2px 4px}
+.patronpick{width:auto;font-size:12px;padding:2px 6px}
 .patronfx{margin-top:3px;font-size:11.5px;line-height:1.5}
 /* Fertilities (build 122): the region's list as toggles on the island card,
    and the per-region "lacks" strip up top in the trade-suggestion frame. */
@@ -339,45 +339,11 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .culink{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;width:100%;background:0 0;border:0;border-top:1px dashed var(--line);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .culink:hover{color:var(--gold)}
 .culink .muted{font-size:11px}
-/* Dropdown (build 65): replaces every native <select>, so the open list is
-   ours — parchment, sepia ink, square — instead of the OS popup. The base is
-   :where() so it carries ZERO specificity: the size variants that used to sit
-   on a <select> (.qisle, .planlink, .unit) still win on padding/width/font
-   even though this block is appended after them. State rules are plain
-   classes, which is what lets .ddbtn:hover beat .planlink's muted colour. */
-:where(.ddbtn){display:flex;align-items:center;gap:8px;width:100%;font:inherit;text-align:left;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:0;padding:9px 11px;outline:0;cursor:pointer}
-.ddval{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ddval.ph{color:var(--muted)}
-/* Solid triangle, not a chevron — every other corner in this app is square. */
-.ddcar{flex:0 0 auto;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--dim);transition:transform .12s}
-.ddbtn:hover{color:var(--ink);border-color:var(--dim)}
-.ddbtn:hover .ddcar{border-top-color:var(--gold)}
-.ddbtn.open{border-color:var(--accent)}
-.ddbtn.open .ddcar{transform:rotate(180deg);border-top-color:var(--accent)}
-.ddbtn:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,0,0,.22)}
-.ddbtn:disabled{opacity:.5;cursor:default}
-/* Portalled to <body>, so every offset .pop sets for an in-flow popup has to
-   be cleared — `top:calc(100% + 6px)` against the viewport puts a menu that
-   flips upward (bottom set, top unset) a screen-height below the fold. */
-.ddpop{position:fixed;top:auto;bottom:auto;left:auto;right:auto;z-index:200;overscroll-behavior:contain}
-.ddopt .optlbl span{white-space:normal;line-height:1.35;margin-top:1px}
-.ddgrp{padding:7px 12px 4px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--gold);background:#e9e9e9;font-weight:700;position:sticky;top:0}
-.ddopt{gap:8px;align-items:flex-start}
+/* The menus themselves are shadcn's Select since build 140 (components/ui);
+   only the size classes a call site hands its trigger live in this sheet. */
 /* Save picker in the tab row: sized to sit beside the .chip tabs, pushed to
    the far end so it reads as "which save", not a third tab. */
 .savemenu{width:auto;flex:0 0 auto;margin-left:auto;font-size:13px;padding:7px 12px;max-width:min(46vw,240px)}
-.ddopt:last-child{border-bottom:0}
-.ddopt .optlbl{min-width:0}
-.ddopt .optlbl b{font-weight:500}
-.ddopt.act{background:#ededed}
-.ddopt.on .optlbl b{font-weight:700;color:var(--gold)}
-/* Selected gets a tick in the gutter rather than a colour alone. */
-.ddopt.on::after{content:"✓";color:var(--gold);font-weight:700;flex:0 0 auto}
-.ddopt.off{cursor:default;color:var(--muted);background:0 0}
-.ddopt.off .optlbl b{font-weight:400;font-size:11.5px;font-style:italic}
-/* The ＋Add menus sit on an empty value, so the closed button would render a
-   blank strip; their first option carries the label and this keeps it lit. */
-.ddbtn .ddval:empty::before{content:"…";color:var(--dim)}
 
 /* ---------------------------------------------------------- Top bar (build 89)
    Black, full-bleed, and it carries the game switch — the one control that
@@ -418,31 +384,11 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    red/green nets render grey. The b/w look now lives in the palette tokens
    alone; emoji and the wiki's goods art keep their colour. */
 
-/* ------------------------------------------------------- Menus (build 90)
-   Colour used to do the lifting here: a cream panel on parchment, with a warm
-   shadow under it. On white cards the same panel is white-on-white and reads
-   as a flat box that has lost its styling — which is exactly what it looked
-   like. Elevation now comes from an ink border and a real shadow, and the row
-   under the cursor inverts to black. Covers both popups: the goods picker
-   (.pop) and the portalled menus (.ddpop). */
-.pop{border-color:#111;box-shadow:0 14px 34px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.14)}
-.opt:hover,.ddopt.act{background:#111;color:#fff}
-.opt:hover small,.opt:hover .optlbl span,.ddopt.act .optlbl span{color:#c4c4c4}
-.ddopt.act .optlbl b{color:#fff}
-/* The selected row's tick and its bold label are black; on the inverted row
-   they have to flip too, or the option under the cursor loses its ✓. */
-.ddopt.act.on .optlbl b,.ddopt.act.on::after{color:#fff}
-/* Group headings sit against the inverted rows, so they take the ink band
-   rather than a grey one — the menu reads as one object. */
-.ddgrp{background:#f4f4f4;color:#111;border-bottom:1px solid #e6e6e6}
-/* A disabled row must not look picked when the pointer crosses it. */
-.ddopt.off.act{background:#f4f4f4;color:var(--muted)}
-.ddopt.off.act .optlbl b{color:var(--muted)}
-/* The closed control: a black caret and a black edge on hover, so a menu is
-   visibly a menu among the plain boxes it sits beside. */
-.ddbtn:hover{border-color:#111}
-.ddbtn:hover .ddcar{border-top-color:#111}
-.ddbtn.open{border-color:#111;box-shadow:0 0 0 1px #111}
+/* The goods picker's popup (build 90): elevation from an ink edge and a real
+   shadow. The row under the cursor is the warm band set in the build-127
+   block below, with the ink text left alone — build 90's white-on-black row
+   lost its black to that block and was white on cream until build 140. */
+.pop{border-color:var(--dim);box-shadow:0 14px 34px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.14)}
 
 /* ---------------------------------------------------- Phone polish (M6)
    Finger-sized targets on touch screens only. The desktop density is right
@@ -470,7 +416,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 :root{--r:12px;--rs:8px}
 .card,.pop,.callout{border-radius:var(--r)}
 .logo{border-radius:var(--rs)}
-.chip,.linkbtn,.pbtn,.toggle,.ddbtn,input,select,textarea,.sel,.stat,.shareCard,.plitem,.isleblk,.trchip,.planlink,.iledgtgl,.teachform input{border-radius:var(--rs)}
+.chip,.linkbtn,.pbtn,.toggle,input,select,textarea,.sel,.stat,.shareCard,.plitem,.isleblk,.trchip,.planlink,.iledgtgl,.teachform input{border-radius:var(--rs)}
 .tab{border-radius:var(--rs) var(--rs) 0 0}
 .badge,.qage,.pill,.tag,.isleshort{border-radius:999px}
 .dot{border-radius:50%}
@@ -491,7 +437,7 @@ td,th,.opt,.checkrow{border-bottom-color:#e6dcc2}
 .toggle button.on{background:linear-gradient(145deg,var(--gold),var(--gold2));color:#fff}
 .pill.pn{background:var(--gold2);border-color:var(--gold2)}
 .pill.pw{border-color:var(--gold)}
-input,select,.ddbtn{background:var(--bg2)}
+input,select{background:var(--bg2)}
 .tag{background:var(--bg2)}
 .plitem{background:var(--bg2)}
 .isleblk{background:var(--bg2)}

@@ -26,6 +26,7 @@ Module._resolveFilename = function (req, ...rest) {
 const dom = new JSDOM("<!doctype html><div id=root></div>", { url: "https://x.test/" });
 global.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.Element.prototype.scrollIntoView = function () {};
+(await import("./radix-env.mjs")).radixEnv(dom);
 global.window = dom.window;
 global.document = dom.window.document;
 Object.defineProperty(global, "navigator", {

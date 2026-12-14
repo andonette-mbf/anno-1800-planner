@@ -1,34 +1,35 @@
 "use client";
 
-/* One dropdown for the whole app (build 65).
+/* One dropdown for the whole app — since build 140 a thin adapter over
+ * shadcn's Select (./select.tsx, Radix underneath).
  *
- * Every menu used to be a native <select>, so the closed control was ours but
- * the open list was the OS's — grey Aqua popup, system font, no way to show a
- * quest note next to the quest. This renders the list itself, in the same
- * language as the calculator's good picker (`.pop`/`.opt`), so the two kinds
- * of menu in the app finally look like one thing.
+ * Build 65 hand-rolled the list, its positioning, its keyboard handling and
+ * its CSS; a later palette pass then left the row under the cursor white on
+ * cream. Radix now owns behaviour and shadcn owns the look, themed through
+ * the tokens in app/tailwind.css. What stays here is the <select>-shaped
+ * contract the ~30 call sites were written against:
  *
- * It stays a drop-in for <select>: same controlled `value`/`onChange(value)`,
- * same "placeholder option with value=''" idiom the ＋Add menus rely on, and
- * it fires onChange on every pick — including re-picking what is already
- * selected — because that is what the native element does and what those
- * menus need to fire twice.
+ *  - controlled `value` / `onChange(value)`, options flat or grouped;
+ *  - "" is a legal value (Radix forbids it on an item, so it is encoded);
+ *  - a menu parked on "" forever (the ＋Add menus) fires on EVERY pick, and
+ *    re-picking the selected row fires too, as a native <select> does;
+ *  - a disabled option is a readable note: inert, never the button's label.
  *
- * The list is portalled to <body> and positioned fixed: several of these sit
- * inside island cards and scrolling wrappers that would otherwise clip a
- * popup, and an absolute one inside `.islehd` gets cut off at the card edge.
+ * The dd* class names carry no styling any more — they are the hooks the
+ * jsdom tests find the parts by.
  */
 
+import { useMemo, useRef, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "./select";
+import { cn } from "../../lib/utils";
 
 export type DropOption = {
   value: string;
@@ -47,14 +48,10 @@ function isGroup(i: DropItem): i is DropGroup {
   return (i as DropGroup).options !== undefined;
 }
 
-/** Groups flattened to rows, so keyboard nav and rendering share one index. */
-type Row =
-  | { kind: "group"; label: string }
-  | { kind: "option"; opt: DropOption };
-
-const MENU_MAX_H = 320; // matches .pop's max-height
-const MIN_W = 220;
-const GAP = 6;
+/** Radix rejects an empty-string item value; "" is ordinary here. */
+const EMPTY = "__dd_empty__";
+const enc = (v: string) => (v === "" ? EMPTY : v);
+const dec = (v: string) => (v === EMPTY ? "" : v);
 
 export function Dropdown({
   value,
@@ -84,271 +81,109 @@ export function Dropdown({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-  const [pos, setPos] = useState<{
-    left: number;
-    top?: number;
-    bottom?: number;
-    width: number;
-    maxH: number;
-  } | null>(null);
+  // A mouse pick lands on pointerup, a touch or synthetic one on click; this
+  // stops the pair counting twice if the row outlives the pointerup.
+  const viaPointer = useRef(false);
 
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  const typed = useRef({ str: "", at: 0 });
-  const id = useId();
-
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = [];
-    for (const item of options) {
-      if (isGroup(item)) {
-        out.push({ kind: "group", label: item.group });
-        for (const opt of item.options) out.push({ kind: "option", opt });
-      } else {
-        out.push({ kind: "option", opt: item });
-      }
-    }
-    return out;
-  }, [options]);
-
-  const pickable = useCallback(
-    (i: number) => rows[i]?.kind === "option" && !(rows[i] as { opt: DropOption }).opt.disabled,
-    [rows]
-  );
-
+  // Disabled rows are skipped: the growth menu's "no residents" notes also
+  // carry an empty value, and one of those would otherwise become the
+  // button's label for every menu sitting on "".
   const current = useMemo(() => {
-    // Disabled rows are skipped: the growth menu's "no residents" notes also
-    // carry an empty value, and one of those would otherwise become the
-    // button's label for every menu sitting on "".
-    for (const r of rows)
-      if (r.kind === "option" && !r.opt.disabled && r.opt.value === value) return r.opt;
+    for (const item of options)
+      for (const o of isGroup(item) ? item.options : [item])
+        if (!o.disabled && o.value === value) return o;
     return null;
-  }, [rows, value]);
+  }, [options, value]);
 
-  /* Anchor the portalled list to the button. Flips above when the space below
-     can't hold it and there is more room up top. */
-  const place = useCallback(() => {
-    const b = btnRef.current;
-    if (!b) return;
-    const r = b.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - GAP - 8;
-    const above = r.top - GAP - 8;
-    const flip = below < Math.min(MENU_MAX_H, 180) && above > below;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8));
-    setPos({
-      left,
-      ...(flip
-        ? { bottom: window.innerHeight - r.top + GAP }
-        : { top: r.bottom + GAP }),
-      // Pinned to the control's own width rather than left to size itself:
-      // a hint line is a whole sentence, and content-sizing let the storyline
-      // menu run to the edge of the window. Narrow controls (the t/min unit,
-      // the region chip) get a floor so their labels still fit.
-      width: Math.min(Math.max(r.width, MIN_W), window.innerWidth - left - 8),
-      maxH: Math.min(MENU_MAX_H, Math.max(120, flip ? above : below)),
-    });
-  }, []);
-
-  useLayoutEffect(() => {
-    if (open) place();
-  }, [open, place]);
-
-  useEffect(() => {
-    if (!open) return;
-    const reposition = () => place();
-    // `true` so a scroll in any ancestor container moves the list with us.
-    window.addEventListener("scroll", reposition, true);
-    window.addEventListener("resize", reposition);
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!btnRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => {
-      window.removeEventListener("scroll", reposition, true);
-      window.removeEventListener("resize", reposition);
-      document.removeEventListener("pointerdown", onDown, true);
-    };
-  }, [open, place]);
-
-  // Keep the highlighted row in view for arrow-key and type-ahead nav.
-  useEffect(() => {
-    if (!open || active < 0) return;
-    popRef.current
-      ?.querySelector(`[data-i="${active}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
-
-  const openWith = (from: "first" | "last" | "current") => {
-    let i = -1;
-    if (from === "current") i = rows.findIndex((r) => r.kind === "option" && r.opt === current);
-    if (i < 0) {
-      i = from === "last" ? rows.length - 1 : 0;
-      while (i >= 0 && i < rows.length && !pickable(i)) i += from === "last" ? -1 : 1;
-    }
-    setActive(i);
-    setOpen(true);
-  };
-
-  const step = (dir: 1 | -1) => {
-    let i = active;
-    for (let n = 0; n < rows.length; n++) {
-      i += dir;
-      if (i < 0) i = rows.length - 1;
-      if (i >= rows.length) i = 0;
-      if (pickable(i)) break;
-    }
-    setActive(i);
-  };
-
-  const commit = (i: number) => {
-    const r = rows[i];
-    if (!r || r.kind !== "option" || r.opt.disabled) return;
-    // Fires even when the value is unchanged — the ＋Add menus sit on value=""
-    // permanently and need every pick to come through.
-    onChange(r.opt.value);
-    setOpen(false);
-    btnRef.current?.focus();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!open) {
-      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
-        e.preventDefault();
-        openWith(e.key === "ArrowDown" ? "current" : "current");
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        openWith("last");
-      }
-      return;
-    }
-    switch (e.key) {
-      case "Escape":
-        e.preventDefault();
-        setOpen(false);
-        btnRef.current?.focus();
-        break;
-      case "ArrowDown":
-        e.preventDefault();
-        step(1);
-        break;
-      case "ArrowUp":
-        e.preventDefault();
-        step(-1);
-        break;
-      case "Home":
-      case "End": {
-        e.preventDefault();
-        let i = e.key === "Home" ? 0 : rows.length - 1;
-        while (i >= 0 && i < rows.length && !pickable(i)) i += e.key === "Home" ? 1 : -1;
-        setActive(i);
-        break;
-      }
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        commit(active);
-        break;
-      case "Tab":
-        setOpen(false);
-        break;
-      default:
-        // Type-ahead: island lists get long, and typing "Cr" should still work.
-        if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          const now = performance.now();
-          const t = typed.current;
-          t.str = now - t.at > 900 ? e.key : t.str + e.key;
-          t.at = now;
-          const q = t.str.toLowerCase();
-          const hit = rows.findIndex(
-            (r, i) => pickable(i) && r.kind === "option" && r.opt.label.toLowerCase().startsWith(q)
-          );
-          if (hit >= 0) setActive(hit);
+  let n = 0;
+  const item = (o: DropOption) => {
+    const i = n++;
+    const picked = !o.disabled && o === current;
+    // Radix only reports a CHANGE; the selected row reports itself.
+    const again = picked ? () => onChange(o.value) : undefined;
+    return (
+      <SelectItem
+        key={i}
+        // Notes may share a value (usually ""), so each gets its own.
+        value={o.disabled ? `__dd_note_${i}__` : enc(o.value)}
+        textValue={o.label}
+        disabled={o.disabled}
+        title={hints ? undefined : o.title}
+        onPointerUp={
+          again &&
+          ((e) => {
+            if (e.pointerType !== "mouse") return;
+            viaPointer.current = true;
+            again();
+          })
         }
-    }
+        onClick={
+          again &&
+          (() => {
+            if (!viaPointer.current) again();
+            viaPointer.current = false;
+          })
+        }
+        onKeyDown={again && ((e) => (e.key === "Enter" || e.key === " ") && again())}
+        className={cn(
+          "ddopt items-start",
+          // A note is there to be read: shadcn's half-opacity would fade it.
+          o.disabled && "text-xs italic text-muted-foreground data-[disabled]:opacity-100"
+        )}
+      >
+        {hints && o.title ? (
+          <span className="flex flex-col gap-0.5">
+            <span>{o.label}</span>
+            <span className="text-xs text-muted-foreground">{o.title}</span>
+          </span>
+        ) : (
+          o.label
+        )}
+      </SelectItem>
+    );
   };
-
-  const cls = ["ddbtn", className, open ? "open" : ""].filter(Boolean).join(" ");
 
   return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        className={cls}
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? `${id}-list` : undefined}
-        aria-activedescendant={open && active >= 0 ? `${id}-o${active}` : undefined}
+    <Select
+      value={current ? enc(current.value) : ""}
+      onValueChange={(v) => onChange(dec(v))}
+      open={open}
+      onOpenChange={setOpen}
+      disabled={disabled}
+    >
+      <SelectTrigger
         aria-label={ariaLabel}
         title={title}
-        disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openWith("current"))}
-        onKeyDown={onKeyDown}
-      >
-        <span className={current ? "ddval" : "ddval ph"}>
-          {current ? current.label : placeholder ?? ""}
-        </span>
-        <span className="ddcar" aria-hidden="true" />
-      </button>
-      {open &&
-        pos &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            ref={popRef}
-            id={`${id}-list`}
-            className="pop ddpop open"
-            role="listbox"
-            aria-label={ariaLabel}
-            tabIndex={-1}
-            onKeyDown={onKeyDown}
-            style={{
-              left: pos.left,
-              top: pos.top,
-              bottom: pos.bottom,
-              width: pos.width,
-              maxHeight: pos.maxH,
-            }}
-          >
-            {rows.map((r, i) =>
-              r.kind === "group" ? (
-                <div key={`g${i}`} className="ddgrp">
-                  {r.label}
-                </div>
-              ) : (
-                <div
-                  key={`o${i}`}
-                  id={`${id}-o${i}`}
-                  data-i={i}
-                  role="option"
-                  aria-selected={r.opt.value === value}
-                  aria-disabled={r.opt.disabled || undefined}
-                  title={hints ? undefined : r.opt.title}
-                  className={[
-                    "opt",
-                    "ddopt",
-                    r.opt.disabled ? "off" : "",
-                    i === active ? "act" : "",
-                    r.opt.value === value && !r.opt.disabled ? "on" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onPointerEnter={() => pickable(i) && setActive(i)}
-                  onClick={() => commit(i)}
-                >
-                  <span className="optlbl">
-                    <b>{r.opt.label}</b>
-                    {hints && r.opt.title && <span>{r.opt.title}</span>}
-                  </span>
-                </div>
-              )
-            )}
-          </div>,
-          document.body
+        className={cn(
+          "ddbtn w-full min-w-0 cursor-pointer bg-background text-foreground data-[size=default]:h-auto *:data-[slot=select-value]:min-w-0",
+          open && "open",
+          className
         )}
-    </>
+      >
+        <SelectValue placeholder={placeholder ?? "…"}>
+          {current && <span className="ddval truncate">{current.label}</span>}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        position="popper"
+        align="start"
+        aria-label={ariaLabel}
+        className="ddpop z-[200] max-h-[min(20rem,var(--radix-select-content-available-height))] max-w-[min(26rem,calc(100vw-16px))] min-w-[220px] border-border"
+      >
+        {options.map((it, g) =>
+          isGroup(it) ? (
+            <SelectGroup key={`g${g}`}>
+              <SelectLabel className="ddgrp font-semibold tracking-wide uppercase">
+                {it.group}
+              </SelectLabel>
+              {it.options.map(item)}
+            </SelectGroup>
+          ) : (
+            item(it)
+          )
+        )}
+      </SelectContent>
+    </Select>
   );
 }
 

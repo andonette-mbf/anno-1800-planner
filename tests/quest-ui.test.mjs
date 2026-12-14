@@ -29,6 +29,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has no layout, so it ships no scrollIntoView — the ⛓ blocker picker is
 // a real Dropdown and calls it when the menu opens.
 dom.window.Element.prototype.scrollIntoView = function () {};
+(await import("./radix-env.mjs")).radixEnv(dom);
 global.window = dom.window;
 global.document = dom.window.document;
 Object.defineProperty(global, "navigator", {

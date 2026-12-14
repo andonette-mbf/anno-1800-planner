@@ -2647,7 +2647,7 @@ export function TrackerView({
                               return (
                                 <Dropdown
                                   key={r.name}
-                                  className="ddbtn trlink"
+                                  className="trlink"
                                   ariaLabel={`Import ${r.name} from another island`}
                                   title={`…or ship ${r.name} in instead of building — link the island that sends it, and this advice re-prices on what's left uncovered`}
                                   placeholder={`← import ${r.name}…`}

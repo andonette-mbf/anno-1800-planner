@@ -12,6 +12,7 @@ import React from "react";
 import { patronsFor } from "@/lib/items";
 import type { Game } from "@/lib/games";
 import { useCompanion } from "@/lib/store";
+import { Dropdown } from "./ui/Dropdown";
 
 export default function PatronBlock({ island, game }: { island: string; game: Game }) {
   const { data, setIslandItem, clearIslandItems } = useCompanion();
@@ -28,19 +29,17 @@ export default function PatronBlock({ island, game }: { island: string; game: Ga
     <div className="iledger itwrap patronblk">
       <div className="ithd">
         <span className="itnm">⚜️ Patron</span>
-        <select
-          value={current}
+        <Dropdown
+          className="patronpick"
+          ariaLabel={`Patron deity of ${island}`}
           title={`The deity ${island} is devoted to — one per island, buffs grow with devotion`}
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="">— none chosen —</option>
-          {patrons.map((x) => (
-            <option key={x.n} value={x.n}>
-              {x.n}
-              {x.dlc ? ` (${x.dlc})` : ""}
-            </option>
-          ))}
-        </select>
+          value={current}
+          onChange={pick}
+          options={[
+            { value: "", label: "— none chosen —" },
+            ...patrons.map((x) => ({ value: x.n, label: x.n + (x.dlc ? ` (${x.dlc})` : "") })),
+          ]}
+        />
       </div>
       {p && (
         <div className="patronfx muted">

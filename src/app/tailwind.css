@@ -1,0 +1,34 @@
+/* Tailwind + shadcn (build 140), for the components under components/ui.
+ *
+ * Theme and utilities only — NO preflight. globals.css is the legacy sheet and
+ * leans on browser defaults (list bullets, heading margins, button faces) that
+ * the reset would flatten across the whole app. Both imports sit in cascade
+ * layers, so any unlayered rule in globals.css still wins where they overlap:
+ * that is what lets the old size classes a menu is given (.qisle, .planlink,
+ * .wpick…) keep their widths and padding on a shadcn trigger.
+ *
+ * The colours are shadcn's token names pointed at the parchment palette, so a
+ * shadcn component is on-theme as shipped. `accent` here is shadcn's meaning
+ * (the highlighted row), not the legacy --accent link colour — @theme keeps
+ * the two apart. `input` is the control edge: --line is too faint to mark a
+ * control against the page (1.7:1), --dim clears 3:1.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* The app has no dark mode; without this, `dark:` follows the OS setting. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--bg2);
+  --color-foreground: var(--ink);
+  --color-popover: var(--bg2);
+  --color-popover-foreground: var(--ink);
+  --color-accent: #ece1c6;
+  --color-accent-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--dim);
+  --color-input: var(--dim);
+  --color-ring: var(--gold);
+  --color-destructive: var(--red);
+}

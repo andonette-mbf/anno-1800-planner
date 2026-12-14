@@ -1,12 +1,13 @@
-// The shared Dropdown (build 65), driven in jsdom the way a player drives it.
+// The shared Dropdown, driven in jsdom the way a player drives it.
 //
-// This replaced eleven native <select>s, and the browser used to supply the
-// behaviour for free. Now we own it, so the things a <select> did without
-// being asked are exactly what can regress silently:
+// Build 65 replaced eleven native <select>s with a hand-rolled menu; build 140
+// put shadcn's Select (Radix) underneath. Radix owns the popup and the keys
+// now, so what this pins is the <select>-shaped contract our adapter adds on
+// top — the things a <select> did without being asked:
 //
-//  - picking the value that is ALREADY selected still fires onChange. Every
-//    ＋Add menu sits on value="" forever and needs the second pick to fire,
-//    which is what the native element does.
+//  - picking the value that is ALREADY selected still fires onChange, and a
+//    ＋Add menu that sits on value="" forever fires on every pick.
+//  - "" is an ordinary option value (Radix refuses it; the adapter encodes it).
 //  - a disabled option is inert AND never becomes the button's label. The
 //    growth menu's "no residents" notes carry an empty value, so a naive
 //    lookup shows one of those instead of the placeholder on every empty menu.
@@ -33,6 +34,7 @@ Object.defineProperty(global, "navigator", {
 // jsdom has no layout, so it ships no scrollIntoView — the component calls it
 // to keep the highlighted row visible.
 dom.window.Element.prototype.scrollIntoView = function () {};
+(await import("./radix-env.mjs")).radixEnv(dom);
 
 const React = (await import("react")).default;
 const { act } = await import("react");
@@ -70,16 +72,20 @@ function App() {
   });
 }
 
-const render = () => act(() => reactRoot.render(React.createElement(App)));
+const render = () => act(async () => reactRoot.render(React.createElement(App)));
 const btn = () => container.querySelector(".ddbtn");
 const pop = () => document.body.querySelector(".ddpop");
 const opts = () => [...(pop()?.querySelectorAll('[role="option"]') ?? [])];
 const groups = () => [...(pop()?.querySelectorAll(".ddgrp") ?? [])].map((e) => e.textContent);
-const label = () => btn().querySelector(".ddval").textContent;
+const label = () => btn().textContent;
 const fire = (el, type, init = {}) =>
-  act(() => {
-    el.dispatchEvent(new dom.window[type === "click" ? "MouseEvent" : "KeyboardEvent"](type, { bubbles: true, ...init }));
+  act(async () => {
+    el.dispatchEvent(new dom.window[type === "click" ? "MouseEvent" : "KeyboardEvent"](type, { bubbles: true, cancelable: true, ...init }));
+    // Radix moves focus into the open list on a timer.
+    await new Promise((r) => setTimeout(r, 20));
   });
+// Once open, the list has the focus and the keys — as in a browser.
+const key = (k) => fire(document.activeElement, "keydown", { key: k });
 
 // ---- rendering -----------------------------------------------------------
 options = [
@@ -87,13 +93,13 @@ options = [
   { group: "Group B", options: [{ value: "b", label: "Beta" }, { value: "c", label: "Gamma" }] },
 ];
 placeholder = "Pick one…";
-render();
+await render();
 
 eq(btn().tagName, "BUTTON", "renders a button, not a native select");
 eq(label(), "Pick one…", "empty value shows the placeholder");
 eq(pop(), null, "list is closed until asked for");
 
-fire(btn(), "click");
+await fire(btn(), "click");
 eq(
   opts().map((o) => o.textContent),
   ["Alpha", "Beta", "Gamma"],
@@ -102,24 +108,43 @@ eq(
 eq(groups(), ["Group B"], "optgroup labels survive as group headers");
 
 // ---- picking -------------------------------------------------------------
-fire(opts()[2], "click");
+await fire(opts()[2], "click");
 eq(picks, ["c"], "clicking an option reports its value");
 eq(pop(), null, "picking closes the list");
 
+// The ＋Add menus depend on this: the parent never takes the value, the menu
+// stays on "", and the second "add this questline" must not be swallowed.
+await fire(btn(), "click");
+await fire(opts()[2], "click");
+eq(picks, ["c", "c"], "a menu parked on the empty value fires on every pick");
+
 value = "c";
-render();
+await render();
 eq(label(), "Gamma", "the button shows the selected option's label");
 
-fire(btn(), "click");
+await fire(btn(), "click");
 eq(
   opts().filter((o) => o.getAttribute("aria-selected") === "true").map((o) => o.textContent),
   ["Gamma"],
   "the selected row is marked selected"
 );
-// The ＋Add menus depend on this: native <select> fires change on re-pick, and
-// so must we, or the second "add this questline" is silently swallowed.
-fire(opts()[2], "click");
-eq(picks, ["c", "c"], "re-picking the current value fires again, as a <select> does");
+await fire(opts()[2], "click");
+eq(picks, ["c", "c", "c"], "re-picking the current value fires again, as a <select> does");
+
+// ---- the empty value is a real choice ------------------------------------
+picks.length = 0;
+options = [
+  { value: "", label: "— none —" },
+  { value: "a", label: "Alpha" },
+];
+value = "a";
+await render();
+await fire(btn(), "click");
+await fire(opts()[0], "click");
+eq(picks, [""], "an option whose value is the empty string reports it as such");
+value = "";
+await render();
+eq(label(), "— none —", "and it labels the button when it is the value");
 
 // ---- disabled notes ------------------------------------------------------
 picks.length = 0;
@@ -128,22 +153,23 @@ options = [
   { value: "x", label: "Real choice" },
   { value: "", label: "— no residents: Beer, Wine", disabled: true },
 ];
-render();
+await render();
 eq(label(), "Pick one…", "a disabled empty-value note never becomes the button label");
 
-fire(btn(), "click");
-fire(opts()[1], "click");
+await fire(btn(), "click");
+await fire(opts()[1], "click");
 eq(picks, [], "a disabled option cannot be picked");
 eq(!!pop(), true, "clicking a disabled option leaves the list open");
 
 // ---- keyboard ------------------------------------------------------------
-fire(btn(), "keydown", { key: "Escape" });
+await key("Escape");
 eq(pop(), null, "Escape closes the list");
 
-fire(btn(), "keydown", { key: "ArrowDown" });
+await fire(btn(), "keydown", { key: "ArrowDown" });
 eq(!!pop(), true, "ArrowDown opens the list");
-fire(btn(), "keydown", { key: "ArrowDown" });
-fire(btn(), "keydown", { key: "Enter" });
+await key("ArrowDown");
+await key("ArrowUp");
+await key("Enter");
 eq(picks, ["x"], "arrow keys move and Enter commits, skipping the disabled note");
 
 console.log(`\nDROPDOWN UI TESTS PASSED (${ok} checks)`);
