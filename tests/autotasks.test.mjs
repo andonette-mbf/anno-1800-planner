@@ -1,0 +1,192 @@
+// Build 144: the to-do list writes itself from the island ledgers.
+//
+// Two layers. planBuildTasks is pure — every case below is a hand-written
+// before/after pair of shortfalls, so the expectation is the comment. Then the
+// real store is driven in jsdom the way a player would (add an island, type
+// its residents, record a building) and the tasks are read back, checked
+// against the ledger's own advice so the two can never disagree.
+import { execSync } from "node:child_process";
+import { JSDOM } from "jsdom";
+import Module from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const out = path.join(here, "build");
+
+execSync("npx tsc -p tests/tsconfig.items.json", { cwd: root, stdio: "inherit" });
+
+const resolve = Module._resolveFilename;
+Module._resolveFilename = function (req, ...rest) {
+  return resolve.call(this, req.startsWith("@/") ? path.join(out, req.slice(2)) : req, ...rest);
+};
+
+const dom = new JSDOM("<!doctype html><div id=root></div>", { url: "https://x.test/" });
+global.IS_REACT_ACT_ENVIRONMENT = true;
+global.window = dom.window;
+global.document = dom.window.document;
+Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true });
+global.localStorage = dom.window.localStorage;
+dom.window.fetch = () => Promise.reject(new Error("no server"));
+global.fetch = dom.window.fetch;
+
+const React = (await import("react")).default;
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const S = await import(path.join(out, "lib/store.js"));
+const A = await import(path.join(out, "lib/autotasks.js"));
+
+const results = [];
+const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
+
+// --- the pure plan -----------------------------------------------------------
+{
+  const q = (t, extra = {}) => ({ t, done: false, added: 0, sess: 0, ...extra });
+  const plan = (quests, before, after, demand) => A.planBuildTasks(quests, before, after, demand);
+
+  // Nothing short before, a Bakery short now → one task, tagged with the island.
+  let p = plan([], {}, { Ditchwater: { Bakery: 2 } });
+  check("a new shortfall adds a tagged task", p.add.length === 1 && p.add[0].t === "Ditchwater: build 2× Bakery", JSON.stringify(p));
+
+  // Already on the list (any capitalisation) → nothing added.
+  p = plan([q("ditchwater: build 2× bakery")], {}, { Ditchwater: { Bakery: 2 } });
+  check("a task that is already there is not added twice", !p.add.length && !p.retext.length, JSON.stringify(p));
+
+  // The need grew 2 → 3 and the task is open → reword it, don't stack another.
+  p = plan([q("Ditchwater: build 2× Bakery")], { Ditchwater: { Bakery: 2 } }, { Ditchwater: { Bakery: 3 } });
+  check(
+    "a grown shortfall rewords the open task",
+    !p.add.length && p.retext[0]?.from === "Ditchwater: build 2× Bakery" && p.retext[0]?.to === "Ditchwater: build 3× Bakery",
+    JSON.stringify(p)
+  );
+
+  // Unchanged shortfall whose task you deleted → stays deleted.
+  p = plan([], { Ditchwater: { Bakery: 2 } }, { Ditchwater: { Bakery: 2 } });
+  check("a deleted task is not re-added while nothing changed", !p.add.length, JSON.stringify(p));
+
+  // Shrunk 3 → 1 with no open task: you're part-way through — nothing new.
+  p = plan([], { Ditchwater: { Bakery: 3 } }, { Ditchwater: { Bakery: 1 } });
+  check("a shrinking need with no open task adds nothing", !p.add.length && !p.retext.length, JSON.stringify(p));
+
+  // Grown past a task you already ticked → a fresh one.
+  p = plan([q("Ditchwater: build 1× Bakery", { done: true })], { Ditchwater: { Bakery: 1 } }, { Ditchwater: { Bakery: 2 } });
+  check("growth past a ticked task adds a fresh one", p.add[0]?.t === "Ditchwater: build 2× Bakery", JSON.stringify(p));
+
+  // The shortfall is gone because something was built → tick it.
+  p = plan([q("Ditchwater: build 2× Bakery")], { Ditchwater: { Bakery: 2 } }, {});
+  check("a met shortfall ticks its task", p.done[0] === "Ditchwater: build 2× Bakery" && !p.drop.length, JSON.stringify(p));
+
+  // …gone because the residents were removed → withdraw it, don't "complete" it.
+  p = plan([q("Ditchwater: build 2× Bakery")], { Ditchwater: { Bakery: 2 } }, {}, true);
+  check("a vanished demand withdraws its task instead", p.drop[0] === "Ditchwater: build 2× Bakery" && !p.done.length, JSON.stringify(p));
+
+  // The same building short on two islands → one task each, on the right one.
+  p = plan([q("Ditchwater: build 1× Bakery")], {}, { Ditchwater: { Bakery: 1 }, Crown: { Bakery: 1 } });
+  check("each island gets its own task", p.add.length === 1 && p.add[0].t === "Crown: build 1× Bakery", JSON.stringify(p));
+}
+
+// --- through the real store --------------------------------------------------
+let api = null;
+function Probe() {
+  api = S.useCompanion();
+  return null;
+}
+const r = createRoot(document.getElementById("root"));
+await act(async () => {
+  r.render(React.createElement(S.AppProviders, null, React.createElement(Probe)));
+});
+const open = () => api.data.quests.filter((q) => !q.done).map((q) => q.t);
+const needs = () => A.buildNeeds(api.data, "anno1800");
+const expected = (isle) =>
+  Object.entries(needs()[isle] || {})
+    .map(([b, n]) => A.buildTaskText(isle, b, n))
+    .sort();
+const autoOpen = (isle) => open().filter((t) => t.startsWith(isle + ": build ")).sort();
+
+await act(async () => api.addIsland("Ditchwater", [], "ow"));
+await act(async () => api.addIsland("Ironside", [], "ow"));
+check("an island with no residents gets no tasks", open().length === 0, open().join(" / "));
+
+// An industry island: a Bakery with no flour is short, but nobody lives
+// there, so it stays off the list.
+await act(async () => api.addIslandCheck("Ironside", "Bakery", 1));
+const bi = api.data.islandChecks.Ironside.findIndex((c) => c.t === "Bakery");
+await act(async () => api.toggleIslandCheck("Ironside", bi, true));
+check("an island without residents is left alone", open().length === 0, open().join(" / "));
+
+// 400 workers move in. Workers eat fish, schnapps, work clothes, sausages,
+// bread, soap, beer — none of it made here, so every one prices a fix.
+await act(async () => api.setIslandPop("Ditchwater", "workers", 400));
+const first = expected("Ditchwater");
+check("entering residents creates tasks", first.length > 3, first.join(" / "));
+check("…exactly the ledger's own advice", autoOpen("Ditchwater").join("|") === first.join("|"), autoOpen("Ditchwater").join(" / "));
+check("…all on the right island", open().every((t) => t.startsWith("Ditchwater: ")), open().join(" / "));
+check(
+  "…each carrying the note that marks it automatic",
+  api.data.quests.every((q) => q.note === A.BUILD_TASK_NOTE)
+);
+
+// Same number again: nothing changes, nothing duplicates.
+const n1 = api.data.quests.length;
+await act(async () => api.setIslandPop("Ditchwater", "workers", 400));
+check("re-entering the same number adds nothing", api.data.quests.length === n1, String(api.data.quests.length));
+
+// Delete one; an unrelated edit must not bring it back.
+const gone = open()[0];
+await act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === gone)));
+await act(async () => api.addQuest("Ditchwater: look at the harbour"));
+await act(async () => api.addIslandCheck("Ironside", "Sawmill", 1));
+check("a deleted task stays deleted", !open().includes(gone), gone);
+
+// Build what one task asks for and it ticks itself — and whatever that
+// building needs in turn joins the list.
+const task = open().find((t) => /build \d+× Fishery$/.test(t));
+check("the fish shortfall is a Fishery task", !!task, open().join(" / "));
+const count = Number(/build (\d+)×/.exec(task)[1]);
+const before = new Set(open());
+await act(async () => api.addIslandCheck("Ditchwater", "Fishery", count));
+const fi = api.data.islandChecks.Ditchwater.findIndex((c) => c.t === "Fishery");
+if (!api.data.islandChecks.Ditchwater[fi].done)
+  await act(async () => api.toggleIslandCheck("Ditchwater", fi, true));
+check("recording the building ticks the task", api.data.quests.some((q) => q.t === task && q.done), open().join(" / "));
+
+const slaughter = open().find((t) => /build \d+× Slaughterhouse$/.test(t));
+const sc = Number(/build (\d+)×/.exec(slaughter)[1]);
+await act(async () => api.addIslandCheck("Ditchwater", "Slaughterhouse", sc));
+const si = api.data.islandChecks.Ditchwater.findIndex((c) => c.t === "Slaughterhouse");
+if (!api.data.islandChecks.Ditchwater[si].done)
+  await act(async () => api.toggleIslandCheck("Ditchwater", si, true));
+// A Slaughterhouse eats pigs, which nothing here makes: the chain's next link.
+check(
+  "the new building's own input becomes the next task",
+  open().some((t) => /^Ditchwater: build \d+× Pig Farm$/.test(t)) && ![...before].some((t) => /Pig Farm$/.test(t)),
+  open().join(" / ")
+);
+
+// More residents: the open tasks reword rather than stack.
+const openBefore = open().length;
+await act(async () => api.setIslandPop("Ditchwater", "workers", 4000));
+const perBuilding = autoOpen("Ditchwater").map((t) => t.replace(/build \d+× /, ""));
+check("a bigger population rewords, never duplicates", new Set(perBuilding).size === perBuilding.length, autoOpen("Ditchwater").join(" / "));
+check("…and the counts follow the ledger", expected("Ditchwater").every((t) => open().includes(t) || t.replace(/build \d+× /, "") === gone.replace(/build \d+× /, "")), expected("Ditchwater").join(" / "));
+check("(something actually changed)", open().length >= openBefore);
+
+// Clear the residents box to retype it: the automatic tasks are withdrawn, not
+// marked done, and the hand-typed one survives.
+const doneBefore = api.data.quests.filter((q) => q.done).length;
+await act(async () => api.setIslandPop("Ditchwater", "workers", 0));
+check("clearing the residents withdraws the automatic tasks", autoOpen("Ditchwater").length === 0, autoOpen("Ditchwater").join(" / "));
+check("…without ticking any of them", api.data.quests.filter((q) => q.done).length === doneBefore);
+check("…and a task you typed yourself stays", open().includes("Ditchwater: look at the harbour"), open().join(" / "));
+
+let bad = 0;
+for (const t of results) {
+  console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
+  if (!t.ok) bad++;
+}
+if (bad) {
+  console.error(`\n${bad} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nAUTOMATIC BUILD TASKS VERIFIED");

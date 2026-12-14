@@ -179,11 +179,9 @@ export const SOCKET_EMOJI: Record<string, string> = {
 // writes itself — a pure view, like suggestTrades: nothing stored, and it
 // knows nothing about which items you OWN, only which would earn their slot.
 
-/** One thing on the island an item could touch. `kind` feeds the two class
- *  targets we can resolve honestly: "All Production Buildings" and
- *  "Residences". Every other "All …" class (Mountain Mines, Orchards…) would
- *  need a membership table no pack carries, so those match nothing rather
- *  than a guess. */
+/** One thing on the island an item could touch. `kind` feeds the class
+ *  targets that are about what a line IS rather than what it is called:
+ *  "All Production Buildings" and "Residences". */
 export interface IslandThing {
   name: string;
   n: number;
@@ -202,7 +200,76 @@ export interface ItemSuggestion {
 
 // Ledger names can carry a suffix the item card doesn't ("Tannery (Albion)",
 // "Pig Farm (silo)").
-const bare = (s: string) => norm(s.replace(/\s*\([^)]*\)\s*$/, ""));
+const unsuffixed = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "");
+/** The comparison key. The wiki's item cards and the inventory spell the same
+ *  building differently — Bootmakers / Bootmaker's, Saltpetre / Saltpeter
+ *  Works, Lumberjacks' Huts / Lumberjack's Hut, Oil Lamp / Oil Lamps Factory —
+ *  so both sides lose apostrophes and each word's plural s before they meet. */
+const stem = (s: string) =>
+  norm(unsuffixed(s))
+    .replace(/[’']/g, "")
+    .replace(/saltpetre/g, "saltpeter")
+    .split(/\s+/)
+    .map((w) => w.replace(/s$/, ""))
+    .join(" ");
+
+// --- building groups (build 144) -------------------------------------------
+// "All Cloth Industries", "All Mountain Mines"… The pack teaches these itself:
+// nearly every item that names a group ALSO lists that group's buildings in
+// the same target line, so those already match by name. What is left are the
+// targets that are a group name and nothing else, resolved by three rules, in
+// order, none of them a guess:
+//  1. the name minus "All" IS a building ("All Clay Pits" → Clay Pit);
+//  2. …or a family prefix in the inventory ("All Orchards" → "Orchard: Jam",
+//     likewise Chemical Plants, Artisan's Workshops, Assembly Lines);
+//  3. …or it is spelled out in ROLLUP below, as other groups whose members
+//     the pack lists (read off the items that name exactly that one group).
+// Region-wide production ("All Arctic Production Buildings") needs the
+// island's region. Anything else — All Skyscrapers, Harbour Buildings, All
+// Buildings — still matches nothing: no pack says what belongs.
+const isGroup = (t: string) => /^all /i.test(t);
+const groupBase = (t: string) => stem(t.replace(/^all\s+/i, ""));
+
+/** Group → member stems, learned from the items that name that one group. */
+function learnGroups(socket: ItemSocket): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const it of socket.items) {
+    const ts = (it.tgt || "").split(", ");
+    const groups = ts.filter(isGroup);
+    if (groups.length !== 1) continue;
+    const members = ts.filter((t) => !isGroup(t)).map(stem);
+    if (!members.length) continue;
+    const key = groupBase(groups[0]);
+    const was = out.get(key);
+    // Intersection: one item restricted to part of a group mustn't shrink it,
+    // but a stray extra on one card mustn't grow it either — the cards that
+    // agree define it.
+    out.set(key, was ? new Set(members.filter((m) => was.has(m))) : new Set(members));
+  }
+  return out;
+}
+const LEARNED = new WeakMap<ItemSocket, Map<string, Set<string>>>();
+const learned = (s: ItemSocket) => {
+  let g = LEARNED.get(s);
+  if (!g) LEARNED.set(s, (g = learnGroups(s)));
+  return g;
+};
+
+/** A bare group name that is the sum of groups the pack does spell out. The
+ *  wiki's "Crop Farm" category lists Old and New World crops only, so
+ *  Enbesa's stay out. */
+const ROLLUP: Record<string, string[]> = {
+  "crop farm": ["old world crop farm", "new world crop farm"],
+};
+
+/** The island's region tag in the words item cards use. */
+const REGION_WORDS: Record<string, string> = {
+  ow: "old world",
+  ct: "old world",
+  nw: "new world",
+  ar: "arctic",
+  en: "enbesan",
+};
 
 /** How much one touched building gains — a rough ladder, not a simulation:
  *  productivity by its size (+50% = 5), free extra goods / power / residents
@@ -234,17 +301,50 @@ export function suggestItems(
   socket: ItemSocket,
   have: IslandThing[],
   placed: string[],
-  limit = 5
+  limit = 5,
+  /** The island's region tag ("ow", "ar"…), for region-wide groups. */
+  region = "",
+  /** Rows allowed per identical set of buildings (tests lift it to see all). */
+  perSetCap = 2
 ): ItemSuggestion[] {
-  const count = new Map<string, { name: string; n: number; kind?: string }>();
+  type Have = { name: string; n: number; kind?: string };
+  const count = new Map<string, Have>();
   for (const h of have) {
     if (!(h.n > 0)) continue;
-    const k = bare(h.name);
+    const k = stem(h.name);
     const was = count.get(k);
     if (was) was.n += h.n;
-    else count.set(k, { name: h.name.replace(/\s*\([^)]*\)\s*$/, ""), n: h.n, kind: h.kind });
+    else count.set(k, { name: unsuffixed(h.name), n: h.n, kind: h.kind });
   }
   if (!count.size) return [];
+  const groups = learned(socket);
+  const here = REGION_WORDS[region] || "";
+  /** Everything on the island one target phrase reaches. */
+  const reach = (t: string): [string, Have][] => {
+    const k = stem(t);
+    if (k === "all production building" || k === "residence") {
+      const kind = k === "residence" ? "res" : "prod";
+      return [...count].filter(([, c]) => c.kind === kind);
+    }
+    const exact = count.get(k);
+    if (exact) return [[k, exact]];
+    // Group-style targets: "All …" always, and the pack's bare plurals
+    // ("Crop Farms", "Shipyards") fall through the same three rules.
+    const base = groupBase(t);
+    if (here && base === `${here} production building`)
+      return [...count].filter(([, c]) => c.kind === "prod");
+    const one = count.get(base);
+    if (one) return [[base, one]];
+    const family = [...count].filter(([ck]) => ck.startsWith(base + ":"));
+    if (family.length) return family;
+    const out: [string, Have][] = [];
+    for (const g of ROLLUP[base] || [])
+      for (const m of groups.get(g) || []) {
+        const c = count.get(m);
+        if (c) out.push([m, c]);
+      }
+    return out;
+  };
   const taken = new Set(placed.map(norm));
   const out: ItemSuggestion[] = [];
   for (const item of socket.items) {
@@ -252,16 +352,7 @@ export function suggestItems(
     const worth = itemWorth(item.fx);
     if (!worth) continue;
     const hit = new Map<string, { name: string; n: number }>();
-    for (const t of item.tgt.split(", ")) {
-      const k = norm(t);
-      if (k === "all production buildings" || k === "residences") {
-        const kind = k === "residences" ? "res" : "prod";
-        for (const [ck, c] of count) if (c.kind === kind) hit.set(ck, c);
-      } else {
-        const c = count.get(k);
-        if (c) hit.set(k, c);
-      }
-    }
+    for (const t of item.tgt.split(", ")) for (const [k, c] of reach(t)) hit.set(k, c);
     if (!hit.size) continue;
     const hits = [...hit.values()]
       .map(({ name, n }) => ({ name, n }))
@@ -287,7 +378,7 @@ export function suggestItems(
   for (const s of out) {
     const key = s.hits.map((h) => h.name).sort().join("|");
     const seen = perSet.get(key) || 0;
-    if (seen >= 2) continue;
+    if (seen >= perSetCap) continue;
     perSet.set(key, seen + 1);
     picked.push(s);
     if (picked.length >= limit) break;

@@ -21,6 +21,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { teachRecipes, type PopSettings, type UserRecipe } from "./ledger";
+import { BUILD_TASK_NOTE, buildTaskPlan, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -374,6 +375,66 @@ function firstIndexOf(quests: QuestItem[], pred: (q: QuestItem) => boolean): num
 }
 
 const qkey = (t: string) => t.trim().toLowerCase();
+
+/** Carry out autotasks.ts's plan on the edit that caused it. Uses the same
+ *  moves a hand edit would: a new task joins the end of the open list, a
+ *  reworded one takes its blocker references with it, a finished one sinks to
+ *  the completed block and frees whatever was queued behind it. */
+function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
+  let quests = d.quests.slice();
+  for (const r of plan.retext) {
+    const old = qkey(r.from);
+    if (quests.some((x) => !x.done && qkey(x.t) === qkey(r.to))) continue;
+    quests = quests.map((x) => {
+      if (!x.done && qkey(x.t) === old) return { ...x, t: r.to };
+      const on = blockersOf(x);
+      return on.some((b) => qkey(b) === old)
+        ? { ...x, wq: on.map((b) => (qkey(b) === old ? r.to : b)) }
+        : x;
+    });
+  }
+  for (const t of plan.done) {
+    const i = quests.findIndex((x) => !x.done && qkey(x.t) === qkey(t));
+    if (i < 0) continue;
+    const [q] = quests.splice(i, 1);
+    const next: QuestItem = { ...q, done: true };
+    delete next.w;
+    delete next.wn;
+    delete next.wq;
+    delete next.wt;
+    delete next.wr;
+    quests.push(next);
+    quests = freeBlockedBy(quests, q.t);
+  }
+  for (const t of plan.drop) {
+    const i = quests.findIndex(
+      (x) => !x.done && qkey(x.t) === qkey(t) && x.note === BUILD_TASK_NOTE
+    );
+    if (i < 0) continue;
+    const [q] = quests.splice(i, 1);
+    quests = freeBlockedBy(quests, q.t);
+  }
+  for (const a of plan.add) {
+    if (quests.some((x) => !x.done && qkey(x.t) === qkey(a.t))) continue;
+    // End of the open list, above the waiting block — where addQuest's own
+    // entries end up once the list is partitioned.
+    const at = firstIndexOf(quests, (x) => !!x.w || x.done);
+    quests.splice(at, 0, {
+      t: a.t,
+      done: false,
+      added: Date.now(),
+      sess: d.sessions || 0,
+      note: a.note,
+    });
+  }
+  return { ...d, quests };
+}
+
+function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
+  if (prev === next) return next;
+  const plan = buildTaskPlan(prev, next, game);
+  return plan ? applyTaskPlan(next, plan) : next;
+}
 
 /** Blocker texts out of stored data: an array, or the pre-build-70 single
  *  string. Trimmed, de-duplicated, empties dropped. */
@@ -1266,7 +1327,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setAll((prev) => {
         const g = prev[game];
         const cur = g.cur;
-        const one = fn(g.data[cur] ?? EMPTY_DATA);
+        const was = g.data[cur] ?? EMPTY_DATA;
+        // Build 144: an edit that moves an island's shortfalls writes (or
+        // rewords, or ticks) the matching "build N× …" tasks in the same step.
+        const one = withBuildTasks(was, fn(was), game);
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

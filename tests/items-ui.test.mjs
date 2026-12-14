@@ -379,6 +379,36 @@ check(
     I.suggestItems(tu, [{ name: "Pub", n: 1 }], []).every((g) => !/All Production Buildings/.test(g.item.tgt))
   );
 
+  // --- build 144: building groups ---------------------------------------
+  const P = (name, n = 1) => ({ name, n, kind: "prod" });
+  const names = (have, placed = [], region = "") =>
+    I.suggestItems(tu, have, placed, 999, region, 999).map((g) => g.item.n);
+  // Furrow Plough's whole target line is "Crop Farms". The pack spells the
+  // group out on other cards: "All Old World Crop Farms, …, Grain Farm, …".
+  check("a bare group reaches its members (Crop Farms → Grain Farm)", names([P("Grain Farm")]).includes("Superphosphate Fertiliser"), names([P("Grain Farm")]).join());
+  check("…in the New World too (Corn Farm)", names([P("Corn Farm")]).includes("Superphosphate Fertiliser"));
+  // The wiki's Crop Farm category is Old + New World only.
+  check("…but not Enbesa's crops", !names([P("Teff Farm")]).includes("Superphosphate Fertiliser"));
+  check("…and not a building outside the group", !names([P("Sawmill")]).includes("Superphosphate Fertiliser"));
+  // "All Orchards" is a family prefix in the inventory: "Orchard: Jam".
+  const orchard = tu.items.find((i) => i.tgt.split(", ").includes("All Orchards"));
+  check("a family group reaches its prefix (All Orchards → Orchard: Jam)", names([P("Orchard: Jam")]).includes(orchard.n), orchard.n);
+  // The card says Bootmakers, the inventory Bootmaker's.
+  const boots = tu.items.find((i) => i.tgt.split(", ").includes("Bootmakers") && !/^All /.test(i.tgt));
+  check("spelling variants meet (Bootmakers = Bootmaker's)", names([P("Bootmaker's")]).includes(boots.n), boots.n);
+  // "All Arctic Production Buildings" needs the island's region.
+  const al = I.itemsFor("anno1800").find((x) => x.id === "al");
+  const arctic = al.items.find((i) => i.tgt === "All Arctic Production Buildings");
+  const alNames = (region) => I.suggestItems(al, [P("Parka Factory")], [], 999, region, 999).map((g) => g.item.n);
+  check("a region-wide group matches on that region", alNames("ar").includes(arctic.n), arctic.n);
+  check("…and nowhere else", !alNames("ow").includes(arctic.n) && !alNames("").includes(arctic.n));
+  // No pack says what a Skyscraper or a "Harbour Building" is.
+  const th = I.itemsFor("anno1800").find((x) => x.id === "th");
+  check(
+    "an unexplained group still matches nothing",
+    !I.suggestItems(th, [{ name: "Investor Residence", n: 1, kind: "res" }], [], 999, "ow", 999).some((g) => g.item.tgt === "All Skyscrapers")
+  );
+
   // The panel: three kilns ticked beside the Trade Union.
   items = [...ITEMS, { t: "Charcoal Kiln", done: true, n: 3 }];
   await act(async () => {

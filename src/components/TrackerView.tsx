@@ -12,6 +12,7 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
+import { settledLedgers } from "@/lib/autotasks";
 import {
   applyExternalTrade,
   applyTrade,
@@ -1062,27 +1063,8 @@ export function TrackerView({
   // Every island's ledger at once, because trade moves goods BETWEEN them:
   // an export subtracts from its source's surplus and lands on its
   // destination, so no island's rows can be finished in isolation.
-  const allLedgers = (() => {
-    const ledgers: Record<string, ReturnType<typeof islandLedger>> = {};
-    const regions: Record<string, number> = {};
-    for (const n of islands) {
-      ledgers[n] = islandLedger(
-        (data.islandChecks || {})[n] || [],
-        game,
-        REGION_NUM[(data.islandRegions || {})[n] || ""] || 0,
-        // Resident consumption (M8) lands here, BEFORE applyTrade below, so
-        // links serve what the population really leaves uncovered.
-        (data.islandPop || {})[n],
-        data.popCfg
-      );
-      regions[n] = REGION_NUM[(data.islandRegions || {})[n] || ""] || 0;
-    }
-    applyTrade(ledgers, regions, flows, game);
-    // ⚓ (build 132) — goods bought in from off the map. Last, because
-    // applyTrade re-prices every fix from what the islands left uncovered.
-    applyExternalTrade(ledgers, data.islandTrade || {});
-    return ledgers;
-  })();
+  // (Shared with the automatic build tasks since build 144 — autotasks.ts.)
+  const allLedgers = settledLedgers(data, game);
   // M9 — suggested trade flows: pair one island's leftover with another's
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the

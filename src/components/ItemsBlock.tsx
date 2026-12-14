@@ -33,11 +33,14 @@ function SocketPanel({
   s,
   dl,
   things,
+  region,
 }: {
   island: string;
   s: ItemSocket;
   /** What's on the island for an item to touch — drives the 💡 row. */
   things: IslandThing[];
+  /** The island's 🌍 tag — region-wide groups need it. */
+  region: string;
   /** Document-unique datalist id — several islands render the same socket. */
   dl: string;
 }) {
@@ -52,7 +55,7 @@ function SocketPanel({
     [placed]
   );
   // Build 143: the items that would touch the most of what's built here.
-  const ideas = useMemo(() => suggestItems(s, things, placed), [s, things, placed]);
+  const ideas = useMemo(() => suggestItems(s, things, placed, 5, region), [s, things, placed, region]);
   const add = () => {
     const n = draft.trim();
     if (!n) return;
@@ -164,6 +167,7 @@ export default function ItemsBlock({
 }) {
   const { data } = useCompanion();
   const built = socketsOn(items, game);
+  const region = (data.islandRegions || {})[island] || "";
   const pop = (data.islandPop || {})[island];
   // Everything built here an item could touch: ticked lines (producers
   // flagged, for "All Production Buildings") plus a residence per tier that
@@ -193,7 +197,7 @@ export default function ItemsBlock({
       title="Who is socketed in this island's item buildings. Tick a Trade Union, Town Hall, Harbourmaster's Office or Arctic Lodge (1800) — or a Villa or Guesthouse (117) — in the inventory above and its slots appear here; ship items live on the ship, in the 🚢 tab."
     >
       {built.map((s) => (
-        <SocketPanel key={s.id} island={island} s={s} things={things} dl={`${domId}-it-${s.id}`} />
+        <SocketPanel key={s.id} island={island} s={s} things={things} region={region} dl={`${domId}-it-${s.id}`} />
       ))}
     </div>
   );
