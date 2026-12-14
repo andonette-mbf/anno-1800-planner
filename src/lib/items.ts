@@ -172,3 +172,125 @@ export const SOCKET_EMOJI: Record<string, string> = {
   villa: "🏛",
   gh: "🍺",
 };
+
+// --- suggestions (build 143) ------------------------------------------------
+// "What should sit in this Trade Union?" The pack says what every item
+// touches; the island card says what is built. Pair them and the short list
+// writes itself — a pure view, like suggestTrades: nothing stored, and it
+// knows nothing about which items you OWN, only which would earn their slot.
+
+/** One thing on the island an item could touch. `kind` feeds the two class
+ *  targets we can resolve honestly: "All Production Buildings" and
+ *  "Residences". Every other "All …" class (Mountain Mines, Orchards…) would
+ *  need a membership table no pack carries, so those match nothing rather
+ *  than a guess. */
+export interface IslandThing {
+  name: string;
+  n: number;
+  kind?: "prod" | "res";
+}
+
+export interface ItemSuggestion {
+  item: SocketItem;
+  /** What it touches here, biggest first. */
+  hits: { name: string; n: number }[];
+  touched: number;
+  score: number;
+  /** The hits in words: "3× Sawmill, Charcoal Kiln +2 more". */
+  why: string;
+}
+
+// Ledger names can carry a suffix the item card doesn't ("Tannery (Albion)",
+// "Pig Farm (silo)").
+const bare = (s: string) => norm(s.replace(/\s*\([^)]*\)\s*$/, ""));
+
+/** How much one touched building gains — a rough ladder, not a simulation:
+ *  productivity by its size (+50% = 5), free extra goods / power / residents
+ *  / supplied needs 3, income 2, happiness 1.5, cheaper to run 1 (a saving only), anything
+ *  else (attractiveness, fire, riots) 0.5. Consumables are not something you
+ *  socket and forget, so they score 0 and are never suggested. */
+export function itemWorth(fx: string | undefined): number {
+  const f = fx || "";
+  if (/destroyed after use/i.test(f)) return 0;
+  let w = 0;
+  let pct = 0;
+  for (const m of f.matchAll(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/gi))
+    pct = Math.max(pct, Number(m[1] || m[2]));
+  w += pct / 10;
+  if (/extra goods|extra output|produces extra/i.test(f)) w += 3;
+  if (/provides electricity/i.test(f)) w += 3;
+  if (/bonus residents|provided needs|bonus supply/i.test(f)) w += 3;
+  if (/income/i.test(f)) w += 2;
+  if (/happiness/i.test(f)) w += 1.5;
+  // Only a SAVING counts — "+75% workforce upkeep" is the item's price.
+  if (/(workforce needed|maintenance cost):?\s*-\d|-\d+\s*%\s*workforce upkeep/i.test(f)) w += 1;
+  return w || 0.5;
+}
+
+/** The items worth socketing here: score = buildings touched × itemWorth,
+ *  rarity breaking ties. At most two per identical set of buildings, so one
+ *  big farm line can't fill the whole list with its five rarity tiers. */
+export function suggestItems(
+  socket: ItemSocket,
+  have: IslandThing[],
+  placed: string[],
+  limit = 5
+): ItemSuggestion[] {
+  const count = new Map<string, { name: string; n: number; kind?: string }>();
+  for (const h of have) {
+    if (!(h.n > 0)) continue;
+    const k = bare(h.name);
+    const was = count.get(k);
+    if (was) was.n += h.n;
+    else count.set(k, { name: h.name.replace(/\s*\([^)]*\)\s*$/, ""), n: h.n, kind: h.kind });
+  }
+  if (!count.size) return [];
+  const taken = new Set(placed.map(norm));
+  const out: ItemSuggestion[] = [];
+  for (const item of socket.items) {
+    if (taken.has(norm(item.n)) || !item.tgt) continue;
+    const worth = itemWorth(item.fx);
+    if (!worth) continue;
+    const hit = new Map<string, { name: string; n: number }>();
+    for (const t of item.tgt.split(", ")) {
+      const k = norm(t);
+      if (k === "all production buildings" || k === "residences") {
+        const kind = k === "residences" ? "res" : "prod";
+        for (const [ck, c] of count) if (c.kind === kind) hit.set(ck, c);
+      } else {
+        const c = count.get(k);
+        if (c) hit.set(k, c);
+      }
+    }
+    if (!hit.size) continue;
+    const hits = [...hit.values()]
+      .map(({ name, n }) => ({ name, n }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    const touched = hits.reduce((s, h) => s + h.n, 0);
+    const shown = hits.slice(0, 2).map((h) => (h.n > 1 ? `${h.n}× ` : "") + h.name);
+    out.push({
+      item,
+      hits,
+      touched,
+      score: touched * worth,
+      why: shown.join(", ") + (hits.length > 2 ? ` +${hits.length - 2} more` : ""),
+    });
+  }
+  out.sort(
+    (a, b) =>
+      b.score - a.score ||
+      (ITEM_RARITY_ORDER[b.item.r] ?? -1) - (ITEM_RARITY_ORDER[a.item.r] ?? -1) ||
+      a.item.n.localeCompare(b.item.n)
+  );
+  const perSet = new Map<string, number>();
+  const picked: ItemSuggestion[] = [];
+  for (const s of out) {
+    const key = s.hits.map((h) => h.name).sort().join("|");
+    const seen = perSet.get(key) || 0;
+    if (seen >= 2) continue;
+    perSet.set(key, seen + 1);
+    picked.push(s);
+    if (picked.length >= limit) break;
+  }
+  return picked;
+}

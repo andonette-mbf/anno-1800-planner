@@ -14,9 +14,13 @@ import {
   itemIn,
   itemTitle,
   socketsOn,
+  suggestItems,
   SOCKET_EMOJI,
+  type IslandThing,
   type ItemSocket,
 } from "@/lib/items";
+import { datasetFor } from "@/lib/dataset";
+import { itemGood } from "@/lib/ledger";
 import type { Game } from "@/lib/games";
 import type { CheckItem } from "@/lib/store";
 import { useCompanion } from "@/lib/store";
@@ -28,9 +32,12 @@ function SocketPanel({
   island,
   s,
   dl,
+  things,
 }: {
   island: string;
   s: ItemSocket;
+  /** What's on the island for an item to touch — drives the 💡 row. */
+  things: IslandThing[];
   /** Document-unique datalist id — several islands render the same socket. */
   dl: string;
 }) {
@@ -44,6 +51,8 @@ function SocketPanel({
     () => new Set(placed.map((n) => n.toLowerCase())),
     [placed]
   );
+  // Build 143: the items that would touch the most of what's built here.
+  const ideas = useMemo(() => suggestItems(s, things, placed), [s, things, placed]);
   const add = () => {
     const n = draft.trim();
     if (!n) return;
@@ -93,6 +102,26 @@ function SocketPanel({
           })}
         </div>
       )}
+      {ideas.length > 0 && (
+        <div
+          className="chips itsug"
+          title="Worked out from what is ticked on this island: the items that touch the most of your buildings, weighted by what they do. It doesn't know which items you own — treat it as a shopping list."
+        >
+          <span className="muted text-[11px]">💡 Would fit here:</span>
+          {ideas.map((g) => (
+            <Chip
+              key={g.item.n}
+              className={"cuitem rar" + g.item.r.replace(/\W+/g, "")}
+              title={`${itemTitle(g.item)} — touches ${g.hits
+                .map((h) => (h.n > 1 ? `${h.n}× ` : "") + h.name)
+                .join(", ")}. Press to socket it in the ${s.label}.`}
+              onClick={() => setIslandItem(island, s.id, g.item.n, true)}
+            >
+              ＋ {g.item.n} <span className="opacity-70">· {g.why}</span>
+            </Chip>
+          ))}
+        </div>
+      )}
       <div className="plrow">
         <Suggest
           id={dl}
@@ -133,7 +162,30 @@ export default function ItemsBlock({
   /** Island-unique prefix for the datalists (the island's DOM id). */
   domId: string;
 }) {
+  const { data } = useCompanion();
   const built = socketsOn(items, game);
+  const pop = (data.islandPop || {})[island];
+  // Everything built here an item could touch: ticked lines (producers
+  // flagged, for "All Production Buildings") plus a residence per tier that
+  // has people in it — Town Hall items name "Worker Residence", not Workers.
+  const things = useMemo(() => {
+    const out: IslandThing[] = items
+      .filter((c) => c.done)
+      .map((c) => ({
+        name: c.t,
+        n: c.n || 1,
+        kind: itemGood(c.t, game) ? ("prod" as const) : undefined,
+      }));
+    const labels = datasetFor({ game }).tierLabels;
+    for (const [tier, heads] of Object.entries(pop || {})) {
+      const one = (labels[tier] || "").replace(/s$/, "");
+      if (!one || !(heads > 0)) continue;
+      // The Arctic's two tiers live in Shelters; everyone else in Residences.
+      const home = /^(explorer|technician)$/i.test(one) ? "Shelter" : "Residence";
+      out.push({ name: `${one} ${home}`, n: 1, kind: "res" });
+    }
+    return out;
+  }, [items, pop, game]);
   if (!built.length) return null;
   return (
     <div
@@ -141,7 +193,7 @@ export default function ItemsBlock({
       title="Who is socketed in this island's item buildings. Tick a Trade Union, Town Hall, Harbourmaster's Office or Arctic Lodge (1800) — or a Villa or Guesthouse (117) — in the inventory above and its slots appear here; ship items live on the ship, in the 🚢 tab."
     >
       {built.map((s) => (
-        <SocketPanel key={s.id} island={island} s={s} dl={`${domId}-it-${s.id}`} />
+        <SocketPanel key={s.id} island={island} s={s} things={things} dl={`${domId}-it-${s.id}`} />
       ))}
     </div>
   );

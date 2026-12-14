@@ -323,6 +323,98 @@ check(
   String(localStorage.getItem("anno_island_items"))
 );
 
+// --- build 143: suggestions -------------------------------------------------
+// Every expectation is derived from the pack rows named in the comment.
+{
+  const tu = I.itemsFor("anno1800").find((x) => x.id === "tu");
+  const burner = tu.items.find((i) => i.n === "Burner"); // Charcoal Kiln · Productivity: +10%
+  check("worth: +10% productivity is 1", I.itemWorth(burner.fx) === 1, burner.fx);
+  check("worth: a consumable is never worth a slot", I.itemWorth("When activated · Destroyed after use") === 0);
+  check("worth: a saving counts", I.itemWorth("Maintenance Cost: -30%") === 1);
+  check("worth: a price does not", I.itemWorth("+75% workforce upkeep") === 0.5);
+  check("nothing built, nothing suggested", I.suggestItems(tu, [], []).length === 0);
+
+  const kilns = [{ name: "Charcoal Kiln", n: 3, kind: "prod" }];
+  const got = I.suggestItems(tu, kilns, []);
+  // One kind of building is one set of hits, and a set gets two rows at most —
+  // otherwise the kiln's rarity ladder would be the whole list.
+  check("one building type yields two rows at most", got.length === 2, String(got.length));
+  const mixed = ["Charcoal Kiln", "Sawmill", "Steelworks", "Pig Farm", "Bakery"].map((name) => ({
+    name,
+    n: 1,
+    kind: "prod",
+  }));
+  check("a mixed island is capped at five", I.suggestItems(tu, mixed, []).length === 5);
+  check(
+    "every suggestion touches something built here",
+    got.every((g) => g.touched >= 3 && g.hits.some((h) => h.name === "Charcoal Kiln")),
+    JSON.stringify(got.map((g) => [g.item.n, g.touched]))
+  );
+  check(
+    "best first",
+    got.every((g, i) => !i || got[i - 1].score >= g.score),
+    got.map((g) => g.score).join()
+  );
+  check(
+    "no consumables offered",
+    got.every((g) => !/destroyed after use/i.test(g.item.fx || ""))
+  );
+  check("the count reads in the reason", got[0].why.includes("3× Charcoal Kiln"), got[0].why);
+  const first = got[0].item.n;
+  check(
+    "a socketed item is not suggested again",
+    !I.suggestItems(tu, kilns, [first.toUpperCase()]).some((g) => g.item.n === first)
+  );
+  // "Pig Farm (silo)" is the ledger's name for a Pig Farm; the item card says Pig Farm.
+  check(
+    "a suffixed ledger name still matches",
+    I.suggestItems(tu, [{ name: "Pig Farm (silo)", n: 1, kind: "prod" }], []).some((g) =>
+      g.hits.some((h) => h.name === "Pig Farm")
+    )
+  );
+  // A Pub is not a production building: only items naming it may match, and
+  // none of the Trade Union's 37 "All Production Buildings" items do.
+  check(
+    "class targets only reach flagged producers",
+    I.suggestItems(tu, [{ name: "Pub", n: 1 }], []).every((g) => !/All Production Buildings/.test(g.item.tgt))
+  );
+
+  // The panel: three kilns ticked beside the Trade Union.
+  items = [...ITEMS, { t: "Charcoal Kiln", done: true, n: 3 }];
+  await act(async () => {
+    r.render(React.createElement(App));
+  });
+  const chips = () => [...$(".itsug .chip")];
+  check("the panel offers suggestions", chips().length > 0, text().slice(0, 200));
+  check(
+    "…and never one already socketed",
+    !chips().some((c) => c.textContent.includes("＋ Burner ·")),
+    chips().map((c) => c.textContent).join(" / ")
+  );
+  const pick = chips()[0];
+  const name = pick.textContent.replace(/^＋\s*/, "").split(" · ")[0].trim();
+  await click(pick);
+  check(
+    "pressing one sockets it",
+    (api.data.islandItems?.Ditchwater?.tu || []).includes(name),
+    name + " vs " + JSON.stringify(api.data.islandItems?.Ditchwater?.tu)
+  );
+  check(
+    "…and it leaves the suggestions",
+    !chips().some((c) => c.textContent.startsWith("＋ " + name + " ·"))
+  );
+  // A planned (unticked) line is not built — nothing to boost.
+  items = [...ITEMS, { t: "Charcoal Kiln", done: false, n: 3 }];
+  await act(async () => {
+    r.render(React.createElement(App));
+  });
+  check("an unticked building earns no suggestions", chips().length === 0, String(chips().length));
+  items = ITEMS;
+  await act(async () => {
+    r.render(React.createElement(App));
+  });
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
