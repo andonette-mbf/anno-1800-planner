@@ -12,7 +12,7 @@
 // the ledger entry to seed ("Tannery" in Latium, "Tannery (Albion)" in Albion).
 import { datasetFor } from "./dataset";
 import { CalcState, DEFAULT_STATE, buildingName, buildingRows, displaySort } from "./engine";
-import { itemGood, itemNameForGood } from "./ledger";
+import { islandLedger, itemGood, itemNameForGood } from "./ledger";
 import type { CheckItem } from "./store";
 
 export interface PlanCheckRow {
@@ -20,6 +20,8 @@ export interface PlanCheckRow {
   building: string; // building label, from the plan's side (coal source aware)
   built: number;
   planned: number;
+  item: string;
+  remaining: number;
 }
 
 export interface PlanCheckResult {
@@ -33,38 +35,21 @@ export interface PlanCheckResult {
  *  the ledger's own entries so the seeded lines feed the ledger and match the
  *  plan check; coal keeps the plan's chosen source (Coal Mine / Charcoal
  *  Kiln), which the ledger knows as an alternative producer. */
-export function planSeed(planSt: CalcState, items: CheckItem[]): { t: string; n: number }[] {
-  const st: CalcState = { ...DEFAULT_STATE, ...planSt, round: true };
-  const D = datasetFor(st);
-  const game = D.game;
-  const region = D.itemRegion(st);
-  const { rows } = buildingRows(st);
-  const have = new Set(items.map((c) => c.t.trim().toLowerCase()));
-  const seed: { t: string; n: number }[] = [];
-  const at = new Map<string, number>();
-  for (const r of rows.slice().sort((a, b) => displaySort(st, a.id, b.id))) {
-    // Gathered goods (117's Obsidian) have no building to seed.
-    if (r.cnt <= 0 || r.gathered) continue;
-    // 1800's coal source is a plan-wide toggle rather than a region, so the
-    // plan's chosen kiln/mine wins over the good's primary building.
-    const name =
-      game === "anno1800" && r.id === "coal"
-        ? buildingName(st, r.id)
-        : itemNameForGood(r.id, game, region);
-    if (!name) continue;
-    const k = name.toLowerCase();
-    if (have.has(k)) continue;
-    // Two goods can share one building name (Lumberjack's Hut) — one line.
-    const i = at.get(k);
-    if (i === undefined) {
-      at.set(k, seed.length);
-      seed.push({ t: name, n: r.cnt });
-    } else seed[i].n += r.cnt;
+export function planSeed(planSt: CalcState, items: CheckItem[], check = planCheck(planSt, items)) {
+  const have = new Set(items.map(c => c.t.trim().toLowerCase()));
+  const missing = new Map<string, number>();
+  for (const { item, remaining } of check.rows) {
+    if (!remaining || have.has(item.toLowerCase())) continue;
+    missing.set(item, (missing.get(item) || 0) + remaining);
   }
-  return seed;
+  return Array.from(missing, ([t, n]) => ({ t, n }));
 }
 
-export function planCheck(planSt: CalcState, items: CheckItem[]): PlanCheckResult {
+export function planCheck(
+  planSt: CalcState,
+  items: CheckItem[],
+  settled?: ReturnType<typeof islandLedger>
+): PlanCheckResult {
   // Old snapshots may predate newer CalcState fields; rounding is forced on.
   const st: CalcState = { ...DEFAULT_STATE, ...planSt, round: true };
   const D = datasetFor(st);
@@ -72,13 +57,18 @@ export function planCheck(planSt: CalcState, items: CheckItem[]): PlanCheckResul
   const ordered = brows.slice().sort((a, b) => displaySort(st, a.id, b.id));
   const rows: PlanCheckRow[] = [];
   const byGood = new Map<string, PlanCheckRow>();
+  const demand = new Map<string, number>();
   for (const r of ordered) {
     if (r.gathered) continue;
     const good = D.goods[r.id].name;
+    demand.set(good, (demand.get(good) || 0) + r.dem);
     const cur = byGood.get(good);
     if (cur) cur.planned += r.cnt;
     else {
-      const row = { good, building: buildingName(st, r.id), built: 0, planned: r.cnt };
+      const building = buildingName(st, r.id);
+      const item = D.game === "anno1800" && r.id === "coal" ? building :
+        itemNameForGood(r.id, D.game, D.itemRegion(st)) || building;
+      const row = { good, building, item, built: 0, planned: r.cnt, remaining: 0 };
       byGood.set(good, row);
       rows.push(row);
     }
@@ -99,11 +89,24 @@ export function planCheck(planSt: CalcState, items: CheckItem[]): PlanCheckResul
       else offPlan.set(good, { building: c.t.trim(), count: n });
     }
   }
+  // Keep the snapshot count for comparison. Credit actual running output
+  // (including alternate producers), pricing additions as plain buildings.
+  // Settled production already includes imports. Reserve outgoing cargo
+  // once, without subtracting local demand already represented by the plan.
+  const output = new Map((settled ?? islandLedger(items, D.game)).map(r => [
+    r.name, r.produced - (r.exp ?? []).reduce((sum, leg) => sum + leg.tpm, 0),
+  ]));
+  for (const r of rows) {
+    const rate = islandLedger([{ t: r.item, done: true }], D.game)
+      .find(x => x.name === r.good)?.produced;
+    r.remaining = rate ? Math.max(0, Math.ceil(((demand.get(r.good) || 0) -
+      (output.get(r.good) || 0)) / rate - 1e-9)) : Math.max(0, r.planned - r.built);
+  }
   return {
     rows,
     short: rows
-      .filter((r) => r.built < r.planned)
-      .map((r) => ({ building: r.building, count: r.planned - r.built })),
+      .filter((r) => r.remaining > 0)
+      .map((r) => ({ building: r.item, count: r.remaining })),
     extra: [
       ...rows
         .filter((r) => r.built > r.planned)

@@ -440,6 +440,11 @@ export function buildingOptionsFor(region?: number, game: Game = "anno1800"): st
   return I.options.filter((n) => I.nameRegions.get(n.toLowerCase())?.has(region));
 }
 
+/** Never offer a checklist action outside the region's own building picker. */
+export function canBuildHere(building: string, region: number, game: Game): boolean {
+  return !region || !!ix(game).nameRegions.get(building.toLowerCase())?.has(region);
+}
+
 /** Can this inventory item take a silo module? Animal farms in both games —
  *  1800's SILO goods, and 117's Sheep Farm / Pig Farm / Horse Breeder. */
 export function siloCapable(itemName: string, game: Game = "anno1800"): boolean {
@@ -866,7 +871,17 @@ export function islandLedger(
     // multipliers stack to ×4, as in `effRate`; with both counters partial the
     // powered ones are taken to be the silo'd ones first.
     const ec = elecCapable(c.t, game) ? Math.min(Math.max(0, c.e || 0), n) : 0;
-    const out = (n + sc + ec + Math.min(sc, ec)) * v.rate;
+    // Covered buildings overlap powered and silo-equipped ones first.
+    // Specialists add percentage points of base output. An observed total
+    // replaces all multipliers for those buildings, avoiding double counting.
+    let units = n + sc + ec + Math.min(sc, ec);
+    const mod = c.productivity;
+    if (mod) {
+      const k = Math.min(n, mod.covered);
+      units += k * (mod.percent / 100 - 1);
+      if (!mod.specialist) units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
+    }
+    const out = units * v.rate;
     const gname = I.goodName(v.good);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);

@@ -17,6 +17,7 @@ import {
   applyExternalTrade,
   applyTrade,
   buildingOptionsFor,
+  canBuildHere,
   powerKind,
   islandLedger,
   itemGood,
@@ -29,6 +30,7 @@ import { routeBoard, type RouteBoard, type RouteShipRef } from "@/lib/routes";
 import { planCheck, planSeed } from "@/lib/plancheck";
 import CultureBlock from "./CultureBlock";
 import FertilityBlock from "./FertilityBlock";
+import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
 import { itemIn, itemTitle, shipSocket } from "@/lib/items";
@@ -712,6 +714,8 @@ export function TrackerView({
     toggleIslandCheck,
     removeIslandCheck,
     bumpIslandCheck,
+    recordBuilt,
+    setProductivity,
     setIslandSilo,
     setIslandElec,
     setIslandOff,
@@ -1983,6 +1987,9 @@ export function TrackerView({
                   !items.some((c) => c.t.toLowerCase() === s.t.toLowerCase())
               ).map((s) => s.t);
               const ledger = allLedgers[name] || [];
+              const canBuild = (t: string) => canBuildHere(t, REGION_NUM[region], game);
+              const inventoryLine = (t: string) =>
+                items.find(c => c.t.trim().toLowerCase() === t.toLowerCase());
               const plan = (data.islandPlans || {})[name];
               const shut = !!isleShut[name];
               const tuck = !!isleTuck[name];
@@ -2197,6 +2204,10 @@ export function TrackerView({
                     // fitted, so a plain row says nothing rather than showing
                     // two empty counters.
                     const mods: string[] = [];
+                    const bonus = c.productivity;
+                    if (bonus) mods.push((bonus.specialist
+                      ? `${bonus.specialist} +${bonus.percent - 100}%`
+                      : `${bonus.percent}% total`) + ` · ${bonus.covered}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
                     return (
@@ -2229,6 +2240,11 @@ export function TrackerView({
                           >
                             {mods.join(" · ")}
                           </Button>
+                        )}
+                        {open && itemGood(c.t, game) && (
+                          <ProductivityEditor line={c} game={game} region={chipRegion}
+                            placed={data.islandItems?.[name] || {}}
+                            onChange={mod => setProductivity(name, i, mod)} />
                         )}
                         {open && silos && (
                           <ModChip
@@ -2366,7 +2382,7 @@ export function TrackerView({
                   {ledger.length > 0 && (
                     <div
                       className={"iledger" + (lshut ? " shut" : "")}
-                      title="Ticked buildings only, at 100% productivity. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
+                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
                     >
                       <div className="iledgrow iledghead">
                         <span>
@@ -2581,12 +2597,23 @@ export function TrackerView({
                       })}
                       {!lshut && ledger.some((r) => r.fix) && (
                         <div className="iledgfix">
-                          ⚠ Short — build{" "}
+                          ⚠ Short —{" "}
                           {ledger
                             .filter((r) => r.fix)
-                            .map((r) => `${r.fix!.count}× ${r.fix!.building}`)
-                            .join(" · ")}{" "}
-                          <span className="muted">(or equivalent)</span>
+                            .map(r => {
+                              const { building, count } = r.fix!;
+                              const line = inventoryLine(building);
+                              if (!canBuild(building)) return <span key={r.name}> · Import {r.name}</span>;
+                              if (line?.done && line.off) return <span key={r.name}> · Check paused {building}</span>;
+                              return (
+                                <Label key={r.name} className="inline-flex items-center gap-1 mr-2">
+                                  <Checkbox checked={false} aria-label={`Build ${count} × ${building}`}
+                                    onCheckedChange={() => recordBuilt(name, building,
+                                      (line?.done ? line.n || 1 : 0) + count)} />
+                                  {count}× {building}
+                                </Label>
+                              );
+                            })}
                           {/* …or ship it in (build 131): the import picker sits
                               here, on the line that says you're short — one per
                               short good, islands already sending it excluded. */}
@@ -2622,38 +2649,51 @@ export function TrackerView({
                     <>
                   {plan &&
                     (() => {
-                      const pc = planCheck(plan.st, items);
-                      const seed = planSeed(plan.st, items);
+                      const pc = planCheck(plan.st, items, ledger);
+                      const seed = planSeed(plan.st, items, pc).filter(c => canBuild(c.t));
                       return (
                         <div
                           className="iledger"
-                          title="Linked plan vs this island's ticked buildings — whole-building counts for the plan's full chain, at the plan's own settings. The plan is a snapshot from link time; re-link after editing it."
+                          aria-label="Construction checklist"
                         >
-                          <div className="iledgrow iledghead">
-                            <span>Plan check — {plan.name}</span>
-                            <span className="num">built</span>
-                            <span className="num">planned</span>
-                            <span className="num">Δ</span>
+                          <strong>Construction · {plan.name}</strong>
+                          <div className="muted">Plan shows the original count. Left uses output after trade and assumes new buildings start at 100%. Edit productivity with ✎ in the inventory.</div>
+                          <div className="constructionRow iledghead">
+                            <span>Building</span><span>Built</span><span>Plan</span><span>Left</span>
                           </div>
-                          {pc.rows.map((r) => {
-                            const d = r.built - r.planned;
+                          {pc.rows.map(r => {
+                            const line = inventoryLine(r.item);
+                            const count = line?.done ? line.n || 1 : 0;
+                            const paused = !!(line?.done && line.off);
+                            const available = canBuild(r.item);
+                            const record = (n: number) => recordBuilt(name, r.item, n);
                             return (
-                              <div className="iledgrow" key={r.good}>
-                                <span>
+                              <div className="constructionRow" key={r.good}>
+                                <Label>
+                                  <Checkbox checked={!r.remaining}
+                                    aria-label={`Complete ${r.item}`}
+                                    disabled={paused || !available || (!r.remaining && !count)}
+                                    onCheckedChange={v => record(v ? count + r.remaining : count - 1)}
+                                    title={r.remaining ? "Record all remaining buildings" : "Undo one building"}
+                                  />
                                   <GoodIcon name={r.good} game={game} />
-                                  {r.building}
+                                  {r.item}{paused ? " · paused" : !available ? " · import" : ""}
+                                </Label>
+                                <span>
+                                  <Button variant="outline" aria-label={`One fewer ${r.item}`}
+                                    disabled={!count} onClick={() => record(count - 1)}>−</Button>
+                                  {r.built}
+                                  <Button variant="outline" aria-label={`One more ${r.item}`}
+                                    disabled={paused || !available} onClick={() => record(count + 1)}>+</Button>
                                 </span>
-                                <span className="num muted">{r.built}</span>
-                                <span className="num muted">{r.planned}</span>
-                                <span className={"num net" + (d < 0 ? " neg" : "")}>
-                                  {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "✓"}
-                                </span>
+                                <span>{r.planned}</span>
+                                <b className={r.remaining ? "surplus-warn" : "save"}>{r.remaining || "✓"}</b>
                               </div>
                             );
                           })}
                           {pc.short.length > 0 && (
                             <div className="iledgfix">
-                              ⚠ To finish the plan — build{" "}
+                              Remaining building equivalents —{" "}
                               {pc.short.map((s) => `${s.count}× ${s.building}`).join(" · ")}
                             </div>
                           )}
@@ -2678,7 +2718,7 @@ export function TrackerView({
                             </div>
                           )}
                           {!pc.short.length && !pc.extra.length && (
-                            <div className="iplanok">✓ Built matches the plan.</div>
+                            <div className="iplanok">✓ Supply covers the plan.</div>
                           )}
                         </div>
                       );

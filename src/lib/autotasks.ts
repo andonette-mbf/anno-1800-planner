@@ -12,7 +12,7 @@
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
 import { GAME_CONTENT, type Game } from "./games";
-import { applyExternalTrade, applyTrade, islandLedger, type LedgerRow } from "./ledger";
+import { applyExternalTrade, applyTrade, canBuildHere, islandLedger, type LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
 
 type Slice = Pick<
@@ -73,9 +73,11 @@ export function buildNeeds(d: Slice, game: Game): BuildNeeds {
     const pop = (d.islandPop || {})[n] || {};
     if (!Object.values(pop).some((v) => v > 0)) continue;
     const need: Record<string, number> = {};
+    const region = GAME_CONTENT[game].regionNum[d.islandRegions?.[n] || ""] || 0;
     // Two short goods can want the same building; the task is for the total.
     for (const r of ledgers[n] || [])
-      if (r.fix) need[r.fix.building] = (need[r.fix.building] || 0) + r.fix.count;
+      if (r.fix && canBuildHere(r.fix.building, region, game))
+        need[r.fix.building] = (need[r.fix.building] || 0) + r.fix.count;
     if (Object.keys(need).length) out[n] = need;
   }
   return out;
@@ -163,7 +165,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   if (!WATCHED.some((k) => prev[k] !== next[k])) return null;
   const after = buildNeeds(next, game);
   const before = buildNeeds(prev, game);
-  const demandEdit = prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg;
+  const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg;
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit);
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan

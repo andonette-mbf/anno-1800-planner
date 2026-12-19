@@ -81,7 +81,14 @@ function newSaveId(): string {
   return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
 
+export interface Productivity {
+  percent: number; // total % for manual entries, base + bonus for specialists
+  covered: number;
+  specialist?: string;
+}
+
 export interface CheckItem {
+  productivity?: Productivity;
   t: string;
   done: boolean;
   n?: number; // count, for building items ("Sheep Farm ×2"); absent = 1
@@ -548,8 +555,14 @@ function parseChecks(raw: unknown): CheckItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((x) => {
-      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; off?: unknown };
+      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; off?: unknown; productivity?: Productivity };
       const n = Math.max(1, Math.floor(Number(o?.n)) || 1);
+      const mod = o?.productivity;
+      const productivity = mod && Number.isFinite(mod.percent) && mod.percent > 0 &&
+        Number.isInteger(mod.covered) && mod.covered > 0 ? {
+          percent: mod.percent, covered: Math.min(n, mod.covered),
+          ...(typeof mod.specialist === "string" && mod.specialist ? { specialist: mod.specialist } : {}),
+        } : undefined;
       // Electrified count (build 52) — no older form to migrate.
       const e = Math.min(n, Math.max(0, Math.floor(Number(o?.e)) || 0));
       let t = String(o?.t ?? "");
@@ -568,6 +581,7 @@ function parseChecks(raw: unknown): CheckItem[] {
       return {
         t,
         done: !!o?.done,
+        ...(productivity ? { productivity } : {}),
         ...(n > 1 ? { n } : {}),
         ...(s > 0 ? { s } : {}),
         ...(e > 0 ? { e } : {}),
@@ -1162,6 +1176,8 @@ interface CompanionCtx {
   toggleIslandCheck: (island: string, i: number, v: boolean) => void;
   removeIslandCheck: (island: string, i: number) => void;
   bumpIslandCheck: (island: string, i: number, delta: 1 | -1) => void;
+  setProductivity: (island: string, i: number, mod?: Productivity) => void;
+  recordBuilt: (island: string, building: string, count: number) => void;
   setIslandSilo: (island: string, i: number, count: number) => void;
   setIslandElec: (island: string, i: number, count: number) => void;
   /** Pause (or resume) a built line (build 129) — off means the ledger skips it. */
@@ -1837,6 +1853,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               const { n: _n, s: _s, e: _e, ...rest } = c;
               return {
                 ...rest,
+                ...(c.productivity && { productivity: { ...c.productivity, covered: Math.min(n, c.productivity.covered) } }),
                 ...(n > 1 ? { n } : {}),
                 ...(s > 0 ? { s } : {}),
                 ...(e > 0 ? { e } : {}),
@@ -1844,6 +1861,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             }),
           },
         })),
+      setProductivity: (island, i, productivity) =>
+        update((d) => ({
+          ...d,
+          islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
+            i === j ? { ...c, productivity } : c) },
+        })),
+      // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
+      recordBuilt: (island, building, count) =>
+        update((d) => {
+          const lines = [...(d.islandChecks[island] || [])];
+          const i = lines.findIndex(c => c.t.trim().toLowerCase() === building.toLowerCase());
+          const line = lines[i] ?? { t: building, done: false };
+          const n = Math.max(1, count);
+          lines[i < 0 ? lines.length : i] = {
+            ...line, done: count > 0, n,
+            s: Math.min(n, line.s || 0), e: Math.min(n, line.e || 0),
+            productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
+          };
+          return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
+        }),
       setIslandSilo: (island, i, count) =>
         update((d) => ({
           ...d,

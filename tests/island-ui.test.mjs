@@ -736,6 +736,49 @@ check(
   blockFor("Crown Falls").querySelector(".questrow .schip")?.textContent
 );
 
+// A linked four-bakery plan starts with two built, and a seeded gap.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_plans", JSON.stringify({
+  "Crown Falls": { name: "Bread", st: { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } } },
+}));
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  "Crown Falls": [{ t: "Bakery", done: true, n: 2 }, { t: "Flour Mill", done: false, n: 2 }],
+}));
+app = await mount();
+const control = label => blockFor("Crown Falls").querySelector(`[aria-label="${label}"]`);
+const left = () => control("Complete Bakery").closest(".constructionRow").lastElementChild.textContent;
+const saved = () => JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"];
+check("plan starts two bakeries short", left() === "2");
+await fire(pencil(bakery()));
+await fire(control("Specialist for Bakery"));
+await fire($(".ddpop .ddopt").find(o => o.textContent.includes("Feras")));
+check("50% specialist on both bakeries saves one build", left() === "1", left());
+const commitNumber = async (el, value) => {
+  await act(async () => { el.focus(); el.value = String(value); el.blur(); });
+};
+await commitNumber(control("Buildings covered for Bakery"), 1);
+check("one covered bakery leaves 1.5 buildings of demand", left() === "2", left());
+await commitNumber(control("Total productivity for Bakery"), 200);
+check("manual total replaces the specialist", left() === "1" && !saved()[0].productivity.specialist);
+await tick(control("Complete Bakery"));
+check("tick adds only the remaining bakery", left() === "✓" && saved()[0].n === 3);
+await tick(control("Complete Bakery"));
+check("untick removes one bakery", left() === "1" && saved()[0].n === 2);
+await fire(control("One more Flour Mill"));
+check("seeded two-mill gap starts at one built", saved()[1].done && (saved()[1].n || 1) === 1);
+await act(async () => app.unmount());
+app = await mount();
+check("manual productivity and coverage survive remount", left() === "1" && bakery().textContent.includes("200%"));
+await tick(control("Build 1 × Flour Mill"));
+check("ledger tick fills the shortage", saved()[1].n === 2 && !control("Build 1 × Flour Mill"));
+
+const { planCheck } = await import(path.join(out, "lib/plancheck.js"));
+const breadPlan = { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } };
+const afterTrade = planCheck(breadPlan, [], [
+  { name: "Bread", produced: 4, imp: [{ from: "A", tpm: 4 }], exp: [{ to: "B", tpm: 1 }] },
+]);
+check("plan credits imports once and reserves exports", afterTrade.rows.find(r => r.good === "Bread").remaining === 1);
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

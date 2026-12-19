@@ -682,6 +682,24 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   ok("⚓ bought in: the row goes quiet, per island, and trade stops offering it");
 }
 
+// Two bakeries, one powered. +50 points on one gives 2.5 + 1.
+{
+  const bakery = { t: "Bakery", done: true, n: 2, e: 1 };
+  const productivity = { specialist: "Feras", percent: 150, covered: 1 };
+  const boosted = rows([{ ...bakery, productivity }], OW);
+  if (boosted.find(r => r.name === "Bread").produced !== 3.5 ||
+      boosted.find(r => r.name === "Flour").used !== 3.5) fail("specialist must scale output and inputs");
+  const manual = rows([{ ...bakery, productivity: { percent: 175, covered: 1 } }], OW);
+  if (manual.find(r => r.name === "Bread").produced !== 2.75) fail("manual total includes power");
+  // Two breweries burn 1 coal/min even when one produces 50% more beer.
+  const beer = L.islandLedger([{ t: "Brewery", n: 2, done: true, productivity }], "anno117");
+  if (beer.find(r => r.name === "Beer").produced !== 2.5 ||
+      beer.find(r => r.name === "Malt").used !== 2.5 ||
+      beer.find(r => r.name === "Coal").used !== 1) fail("117 fuel must follow running count");
+  if (L.canBuildHere("Cotton Mill", OW, "anno1800") ||
+      !L.canBuildHere("Cotton Mill", NW, "anno1800")) fail("regional checklist eligibility");
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

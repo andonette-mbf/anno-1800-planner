@@ -470,3 +470,14 @@ td,th,.checkrow{border-bottom-color:#e6dcc2}
 /* Construction materials on a run (build 137) read quieter than the goods
    residents eat — a late brick costs you time, a late loaf costs you people. */
 .routegoods .routewait{opacity:.68}
+
+/* Island construction and productivity */
+.questrow.invopen{flex-wrap:wrap}
+.productionEdit{order:10;flex:1 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.productionEdit input{width:65px}
+.productionEdit small{flex-basis:100%}
+.productionEdit [role=combobox]{max-width:min(100%,300px)}
+.constructionRow{display:grid;grid-template-columns:minmax(0,1fr) 94px 38px 34px;align-items:center;gap:4px;text-align:center;padding:5px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.constructionRow>:first-child{text-align:left;display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.constructionRow>:nth-child(2){display:flex;align-items:center;justify-content:space-evenly}
+.constructionRow span button{min-width:26px;padding:4px}
