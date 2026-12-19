@@ -14,31 +14,19 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg }: {
   setPopCfg: (patch: Partial<PopCfg>) => void;
 }) {
   const current: IslandSupply = cfg.supply?.[island] ?? {
-    basic: true, wants: true, lifestyle: cfg.lifestyle ? "all" : [],
+    basic: true, wants: "all", lifestyle: cfg.lifestyle ? "all" : [],
   };
   const patch = (values: Partial<IslandSupply>) =>
     setPopCfg({ supply: { ...cfg.supply, [island]: { ...current, ...values } } });
-  const options = Object.keys(residentUse(pop, game, cfg, {
-    basic: false, wants: false, lifestyle: "all",
-  })).sort((a, b) => a.localeCompare(b));
-  const selected = new Set(current.lifestyle === "all" ? options : current.lifestyle);
-  const count = options.filter(g => selected.has(g)).length;
-  return (
-    <section className="supplyChoices" aria-label={`Supply priorities for ${island}`}>
-      <div className="supplyHeading">
-        <strong>Supply priorities</strong>
-        <span className="muted">{island} only</span>
-        <Label>
-          <Checkbox checked={current.basic} onCheckedChange={v => patch({ basic: v === true })} />
-          Basic needs
-        </Label>
-        <Label>
-          <Checkbox checked={current.wants} onCheckedChange={v => patch({ wants: v === true })} />
-          Happiness &amp; luxury
-        </Label>
-      </div>
+  const picker = (key: "wants" | "lifestyle", title: string) => {
+    const options = Object.keys(residentUse(pop, game, cfg, {
+      basic: false, wants: [], lifestyle: [], [key]: "all",
+    })).sort((a, b) => a.localeCompare(b));
+    const selected = new Set(current[key] === "all" ? options : current[key]);
+    const count = options.filter(g => selected.has(g)).length;
+    return (
       <details>
-        <summary>Lifestyle needs <span>{count} of {options.length} selected</span></summary>
+        <summary>{title} <span>{count} of {options.length} selected</span></summary>
         {options.length ? <>
           <div className="supplyGoods">
             {options.map(good => (
@@ -48,20 +36,34 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg }: {
                     const next = new Set(selected);
                     if (v) next.add(good);
                     else next.delete(good);
-                    patch({ lifestyle: [...next] });
+                    patch({ [key]: [...next] });
                   }} />
                 <GoodIcon game={game} name={good} />{good}
               </Label>
             ))}
           </div>
           <div className="supplyActions">
-            <Button variant="outline" title="Include future lifestyle unlocks too"
-              onClick={() => patch({ lifestyle: "all" })}>Select all</Button>
-            <Button variant="ghost" onClick={() => patch({ lifestyle: [] })}>Clear all</Button>
-            {current.lifestyle === "all" && <span>Includes future unlocks</span>}
+            <Button variant="outline" title="Include future unlocks too"
+              onClick={() => patch({ [key]: "all" })}>Select all</Button>
+            <Button variant="ghost" onClick={() => patch({ [key]: [] })}>Clear all</Button>
+            {current[key] === "all" && <span>Includes future unlocks</span>}
           </div>
         </> : <p>Available goods appear as residents move in and unlock them.</p>}
       </details>
+    );
+  };
+  return (
+    <section className="supplyChoices" aria-label={`Supply priorities for ${island}`}>
+      <div className="supplyHeading">
+        <strong>Supply priorities</strong>
+        <span className="muted">{island} only</span>
+        <Label>
+          <Checkbox checked={current.basic} onCheckedChange={v => patch({ basic: v === true })} />
+          Basic needs
+        </Label>
+      </div>
+      {picker("wants", "Happiness & luxury")}
+      {picker("lifestyle", "Lifestyle needs")}
     </section>
   );
 }

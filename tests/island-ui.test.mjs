@@ -798,8 +798,8 @@ check("recording the factory does not ask for the same farms twice", !toBuild("P
 await act(async () => app.unmount());
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
-localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 }, Ditchwater: { workers: 100 } }));
-localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 1000 }, Ditchwater: { workers: 1000 } }));
+localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true, supply: { "Crown Falls": { basic: true, wants: true, lifestyle: "all" } } }));
 app = await mount();
 const crown = "Crown Falls";
 const showsGood = (name, good) => [...blockFor(name).querySelectorAll(".productionLedger .iledgrow:not(.iledghead)")]
@@ -807,22 +807,40 @@ const showsGood = (name, good) => [...blockFor(name).querySelectorAll(".producti
 check("legacy lifestyle setting applies to both islands", showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
 await fire(popToggle(crown));
 const supplyPanel = () => blockFor(crown).querySelector(".supplyChoices");
-await fire(supplyPanel().querySelector("summary"));
-await fire(btnIn(supplyPanel(), "Clear all"));
+const choices = title => [...supplyPanel().querySelectorAll("details")].find(d => d.textContent.startsWith(title));
+await fire(choices("Lifestyle").querySelector("summary"));
+await fire(btnIn(choices("Lifestyle"), "Clear all"));
 check("clearing lifestyle only affects this island", !showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
 await tick(control("Supply Rum on Crown Falls"));
 check("one lifestyle good creates its own priority group", showsGood(crown,"Rum") &&
   !showsGood(crown,"Beef") && [...blockFor(crown).querySelectorAll(".buildList details")]
     .some(group => group.textContent.includes("Lifestyle needs") && group.textContent.includes("Rum")));
 const category = text => [...supplyPanel().querySelectorAll("label")].find(l => l.textContent.includes(text)).querySelector("[role=checkbox]");
-await tick(category("Happiness"));
+await fire(choices("Happiness").querySelector("summary"));
+check("legacy wants include both goods", showsGood(crown,"Beer") && showsGood(crown,"Schnapps"));
+await fire(btnIn(choices("Happiness"), "Clear all"));
 check("wants can be disabled separately", !showsGood(crown,"Schnapps") && showsGood(crown,"Fish") && showsGood(crown,"Rum"));
+await tick(control("Supply Beer on Crown Falls"));
+check("beer alone adds brewery but no distillery", showsGood(crown,"Beer") && !showsGood(crown,"Schnapps") &&
+  !!toBuild("Brewery") && !toBuild("Schnapps Distillery") && showsGood("Ditchwater","Schnapps"));
+await fire(btnIn(choices("Happiness"), "Select all"));
+check("all brings back schnapps", showsGood(crown,"Schnapps"));
+await tick(control("Supply Schnapps on Crown Falls"));
 await tick(category("Basic needs"));
 check("basic off keeps chosen lifestyle good", !showsGood(crown,"Fish") && showsGood(crown,"Rum"));
 await act(async () => app.unmount());
 app = await mount();
+check("beer selection survives reload", showsGood(crown,"Beer") && !showsGood(crown,"Schnapps"));
 check("individual choices persist on reload", showsGood(crown,"Rum") && !showsGood(crown,"Beef") &&
   !showsGood(crown,"Fish") && showsGood("Ditchwater","Beef") && showsGood("Ditchwater","Fish"));
+
+await act(async () => app.unmount());
+localStorage.setItem("anno_pop_cfg", JSON.stringify({
+  supply: { "Crown Falls": { basic: true, wants: false, lifestyle: ["Rum"] } },
+}));
+app = await mount();
+check("legacy disabled wants stay off without changing lifestyle", !showsGood(crown,"Beer") &&
+  !showsGood(crown,"Schnapps") && showsGood(crown,"Rum") && showsGood("Ditchwater","Beer"));
 
 let bad = 0;
 for (const x of results) {

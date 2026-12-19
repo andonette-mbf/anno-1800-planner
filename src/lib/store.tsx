@@ -665,13 +665,16 @@ function parsePopCfg(raw: unknown): PopCfg {
     cons?: unknown;
     lifestyle?: unknown;
     band?: unknown;
-    supply?: Record<string, IslandSupply>;
+    supply?: Record<string, { basic?: unknown; wants?: unknown; lifestyle?: unknown }>;
   };
+  const selection = (raw: unknown): "all" | string[] =>
+    raw === "all" ? "all" : Array.isArray(raw)
+      ? [...new Set(raw.filter((g): g is string => typeof g === "string" && !!g.trim()))] : [];
   const supply = Object.fromEntries<IslandSupply>(Object.entries(o.supply || {}).flatMap(([island, value]) => {
     if (!value || typeof value !== "object") return [];
-    const lifestyle = value.lifestyle === "all" ? "all" : Array.isArray(value.lifestyle)
-      ? [...new Set(value.lifestyle.filter(g => typeof g === "string" && g.trim()))] : [];
-    return [[island, { basic: value.basic !== false, wants: value.wants !== false, lifestyle }]];
+    // Build 147 stored wants as a switch. Enabled includes future unlocks.
+    const wants = value.wants === true || value.wants == null ? "all" : selection(value.wants);
+    return [[island, { basic: value.basic !== false, wants, lifestyle: selection(value.lifestyle) }]];
   }));
   const cons = Math.floor(Number(o.cons));
   const band = Math.floor(Number(o.band));

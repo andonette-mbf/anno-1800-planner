@@ -791,7 +791,7 @@ export function suggestTrades(
  *  band. Global per save, matching the calculator's single setting. */
 export interface IslandSupply {
   basic: boolean;
-  wants: boolean;
+  wants: "all" | string[];
   lifestyle: "all" | string[]; // display names, shared across resident tiers
 }
 
@@ -833,7 +833,7 @@ export function residentUse(
     const name = I.goodName(gid);
     if (supply && DATASETS[game].needsModel === "thresholds") {
       if (category === 0 && !supply.basic) return false;
-      if (category === 1 && !supply.wants) return false;
+      if (category === 1 && supply.wants !== "all" && !supply.wants.includes(name)) return false;
       if (category === 2 && supply.lifestyle !== "all" && !supply.lifestyle.includes(name)) return false;
     }
     priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
