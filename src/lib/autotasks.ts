@@ -53,7 +53,8 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
       game,
       regions[n],
       (d.islandPop || {})[n],
-      d.popCfg
+      d.popCfg,
+      d.popCfg?.supply?.[n]
     );
   }
   applyTrade(ledgers, regions, flows, game);

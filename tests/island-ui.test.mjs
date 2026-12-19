@@ -793,6 +793,37 @@ check("recording farms leaves the slaughterhouse outstanding", !toBuild("Pig Far
 await tick(toBuild("Slaughterhouse"));
 check("recording the factory does not ask for the same farms twice", !toBuild("Pig Farm") && !toBuild("Slaughterhouse"));
 
+// Two islands with identical populations. A legacy save-wide selection
+// remains the default until each island gets its own priorities.
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 }, Ditchwater: { workers: 100 } }));
+localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true }));
+app = await mount();
+const crown = "Crown Falls";
+const showsGood = (name, good) => [...blockFor(name).querySelectorAll(".productionLedger .iledgrow:not(.iledghead)")]
+  .some(row => row.textContent.startsWith(good));
+check("legacy lifestyle setting applies to both islands", showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
+await fire(popToggle(crown));
+const supplyPanel = () => blockFor(crown).querySelector(".supplyChoices");
+await fire(supplyPanel().querySelector("summary"));
+await fire(btnIn(supplyPanel(), "Clear all"));
+check("clearing lifestyle only affects this island", !showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
+await tick(control("Supply Rum on Crown Falls"));
+check("one lifestyle good creates its own priority group", showsGood(crown,"Rum") &&
+  !showsGood(crown,"Beef") && [...blockFor(crown).querySelectorAll(".buildList details")]
+    .some(group => group.textContent.includes("Lifestyle needs") && group.textContent.includes("Rum")));
+const category = text => [...supplyPanel().querySelectorAll("label")].find(l => l.textContent.includes(text)).querySelector("[role=checkbox]");
+await tick(category("Happiness"));
+check("wants can be disabled separately", !showsGood(crown,"Schnapps") && showsGood(crown,"Fish") && showsGood(crown,"Rum"));
+await tick(category("Basic needs"));
+check("basic off keeps chosen lifestyle good", !showsGood(crown,"Fish") && showsGood(crown,"Rum"));
+await act(async () => app.unmount());
+app = await mount();
+check("individual choices persist on reload", showsGood(crown,"Rum") && !showsGood(crown,"Beef") &&
+  !showsGood(crown,"Fish") && showsGood("Ditchwater","Beef") && showsGood("Ditchwater","Fish"));
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

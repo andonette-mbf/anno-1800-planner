@@ -20,7 +20,7 @@ import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
-import { teachRecipes, type PopSettings, type UserRecipe } from "./ledger";
+import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
 import { BUILD_TASK_NOTE, buildTaskPlan, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
@@ -312,7 +312,7 @@ function parseShips(raw: unknown): ShipItem[] {
 
 /** ledger.ts's PopSettings with every knob concrete, so the UI always has a
  *  definite value to show. */
-export type PopCfg = Required<PopSettings>;
+export type PopCfg = Required<PopSettings> & { supply?: Record<string, IslandSupply> };
 
 export const DEFAULT_POP_CFG: PopCfg = { cons: 100, lifestyle: false, band: DEFAULT_BAND };
 
@@ -665,10 +665,18 @@ function parsePopCfg(raw: unknown): PopCfg {
     cons?: unknown;
     lifestyle?: unknown;
     band?: unknown;
+    supply?: Record<string, IslandSupply>;
   };
+  const supply = Object.fromEntries<IslandSupply>(Object.entries(o.supply || {}).flatMap(([island, value]) => {
+    if (!value || typeof value !== "object") return [];
+    const lifestyle = value.lifestyle === "all" ? "all" : Array.isArray(value.lifestyle)
+      ? [...new Set(value.lifestyle.filter(g => typeof g === "string" && g.trim()))] : [];
+    return [[island, { basic: value.basic !== false, wants: value.wants !== false, lifestyle }]];
+  }));
   const cons = Math.floor(Number(o.cons));
   const band = Math.floor(Number(o.band));
   return {
+    ...(Object.keys(supply).length ? { supply } : {}),
     cons: Number.isFinite(cons) ? Math.min(150, Math.max(50, cons)) : DEFAULT_POP_CFG.cons,
     lifestyle: !!o.lifestyle,
     band: band >= 0 && band <= 3 ? band : DEFAULT_POP_CFG.band,
@@ -1782,6 +1790,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandPop = { ...(d.islandPop || {}) };
           for (const k of Object.keys(islandPop))
             if (k.toLowerCase() === n) delete islandPop[k];
+          const supply = { ...d.popCfg?.supply };
+          for (const k of Object.keys(supply))
+            if (k.toLowerCase() === n) delete supply[k];
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))
             if (k.toLowerCase() === n) delete islandTrade[k];
@@ -1794,6 +1805,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             islandCulture,
             islandItems,
             islandPop,
+            popCfg: parsePopCfg({ ...d.popCfg, supply }),
             islandTrade,
             // Links to or from a removed island go with it.
             islandLinks: (d.islandLinks || []).filter(

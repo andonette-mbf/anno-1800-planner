@@ -30,6 +30,7 @@ import { routeBoard, type RouteBoard, type RouteShipRef } from "@/lib/routes";
 import { planCheck, planSeed } from "@/lib/plancheck";
 import CultureBlock from "./CultureBlock";
 import FertilityBlock from "./FertilityBlock";
+import { SupplyPriorities } from "./SupplyPriorities";
 import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
@@ -558,8 +559,8 @@ function TeachChip({
 // it feeds the ledger right below it — and unfolds into per-tier headcount
 // inputs. Only the island's own region's tiers are offered (the way growth
 // goals scoped themselves in build 52); an untagged island gets them all.
-// The consumption knobs (1800's lifestyle + %, 117's band) are edited here
-// too but are ONE setting per save, like the calculator's.
+// Consumption and supply bands are save-wide. Threshold games can
+// choose categories and individual lifestyle goods for each island.
 function ResidentsBlock({
   island,
   tiers,
@@ -623,10 +624,11 @@ function ResidentsBlock({
               />
             </Label>
           ))}
+          {DATASETS[game].needsModel === "thresholds" && (
+            <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg} />
+          )}
           <span className="ipopcfg">
-            {/* The dataset's needs model picks the control (M12): bands get
-                the band chips, thresholds the lifestyle toggle. */}
-            {DATASETS[game].needsModel === "bands" ? (
+            {DATASETS[game].needsModel === "bands" && (
               bandLabels(DATASETS[game]).map((label, i) => (
                 <Chip
                   key={label}
@@ -642,20 +644,12 @@ function ResidentsBlock({
                   {i === 0 ? label : `+ ${label}`}
                 </Chip>
               ))
-            ) : (
-              <Chip
-                on={cfg.lifestyle} className="schip"
-                title="Count lifestyle needs too (optional bonus goods) — one setting for every island, like the calculator's"
-                onClick={() => setPopCfg({ lifestyle: !cfg.lifestyle })}
-              >
-                lifestyle
-              </Chip>
             )}
             <Label
               className="ipopcons"
               title="Consumption rate — item buffs lower it. One setting for every island, like the calculator's."
             >
-              Consumption
+              Consumption (all islands)
               <Input
                 type="number"
                 min={50}

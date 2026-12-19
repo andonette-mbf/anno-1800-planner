@@ -102,7 +102,10 @@ export function needActive(st: CalcState, d: NeedDef, tid: string): boolean {
   return datasetFor(st).needActive(st, d, tid);
 }
 
-export function popTargets(st: CalcState): Record<string, number> {
+export function popTargets(
+  st: CalcState,
+  include?: (good: string, category: number) => boolean
+): Record<string, number> {
   const D = datasetFor(st);
   const o: Record<string, number> = {};
   for (const tid in st.pop) {
@@ -112,7 +115,8 @@ export function popTargets(st: CalcState): Record<string, number> {
     for (const gid in n) {
       if (!D.goods[gid]) continue;
       const d = n[gid];
-      if (D.needActive(st, d, tid)) o[gid] = (o[gid] || 0) + res * d[0] * (st.cons / 100);
+      if (D.needActive(st, d, tid) && (!include || include(gid, d[1])))
+        o[gid] = (o[gid] || 0) + res * d[0] * (st.cons / 100);
     }
   }
   return o;

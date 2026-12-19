@@ -789,6 +789,12 @@ export function suggestTrades(
 /** The consumption knobs resident demand is scaled by (M8) — the calculator's
  *  own settings: 1800's lifestyle toggle + consumption slider, 117's needs
  *  band. Global per save, matching the calculator's single setting. */
+export interface IslandSupply {
+  basic: boolean;
+  wants: boolean;
+  lifestyle: "all" | string[]; // display names, shared across resident tiers
+}
+
 export interface PopSettings {
   /** Consumption rate %, default 100 (item buffs lower it). */
   cons?: number;
@@ -807,7 +813,9 @@ export interface PopSettings {
 export function residentUse(
   pop: Record<string, number>,
   game: Game = "anno1800",
-  cfg: PopSettings = {}
+  cfg: PopSettings = {},
+  supply?: IslandSupply,
+  priorities?: Map<string, number>
 ): Record<string, number> {
   const I = ix(game);
   const st: CalcState = {
@@ -817,11 +825,20 @@ export function residentUse(
     sel: {},
     pop,
     cons: cfg.cons ?? 100,
-    lifestyle: !!cfg.lifestyle,
+    lifestyle: !!supply || !!cfg.lifestyle,
     ...(cfg.band != null ? { band: cfg.band } : {}),
   };
   const out: Record<string, number> = {};
-  const t = popTargets(st);
+  const t = popTargets(st, (gid, category) => {
+    const name = I.goodName(gid);
+    if (supply && DATASETS[game].needsModel === "thresholds") {
+      if (category === 0 && !supply.basic) return false;
+      if (category === 1 && !supply.wants) return false;
+      if (category === 2 && supply.lifestyle !== "all" && !supply.lifestyle.includes(name)) return false;
+    }
+    priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
+    return true;
+  });
   for (const gid in t) {
     const nm = I.goodName(gid);
     out[nm] = (out[nm] || 0) + t[gid];
@@ -842,7 +859,8 @@ export function islandLedger(
   game: Game = "anno1800",
   region = 0,
   pop?: Record<string, number>,
-  cfg?: PopSettings
+  cfg?: PopSettings,
+  supply?: IslandSupply
 ): LedgerRow[] {
   const I = ix(game);
   const produced: Record<string, number> = {};
@@ -907,7 +925,8 @@ export function islandLedger(
   // Resident demand (M8) lands in `used` like any other consumption edge.
   // Everything popTargets emits is a pop good — final by definition — so the
   // rows dim like other end products, and a shortfall prices a fix as usual.
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg) : {};
+  const priorities = new Map<string, number>();
+  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);
@@ -920,7 +939,7 @@ export function islandLedger(
       const row: LedgerRow = { name, produced: p, used: u, net: p - u };
       if (resUse[name]) row.res = resUse[name];
       if (finals.has(name)) row.final = true;
-      const cat = I.goodCat(name);
+      const cat = priorities.get(name) ?? I.goodCat(name);
       if (cat !== null) {
         row.cat = cat;
         const lbl = I.catLabel(cat);
@@ -937,6 +956,7 @@ export interface BuildStep {
   count: number;
   forGoods: string[];
   importTpm: number;
+  priority: number;
 }
 
 /** Project whole new buildings at full output without changing the live ledger.
@@ -951,7 +971,7 @@ export function constructionSteps(
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
   const steps = new Map<string, BuildStep>();
   const visiting = new Set<string>();
-  function cover(good: string, parent?: string) {
+  function cover(good: string, priority: number, parent?: string) {
     if (external.has(good.toLowerCase()) || visiting.has(good)) return;
     const deficit = -(balances.get(good) || 0);
     const existing = steps.get(good);
@@ -959,7 +979,7 @@ export function constructionSteps(
     if (deficit <= 1e-9) return;
     const fix = priceFix(index, good, region, deficit);
     const step: BuildStep = existing ?? {
-      good, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
+      good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
     };
     if (!fix || !canBuildHere(fix.building, region, game)) {
       step.importTpm += deficit;
@@ -971,12 +991,16 @@ export function constructionSteps(
       visiting.add(good);
       for (const r of added) {
         balances.set(r.name, (balances.get(r.name) || 0) + r.net);
-        if (r.net < 0) cover(r.name, good);
+        if (r.net < 0) cover(r.name, priority, good);
       }
       visiting.delete(good);
     }
     steps.set(good, step);
   }
-  for (const row of rows) if (row.net < -1e-9) cover(row.name);
+  // Shared inputs belong to the highest-priority chain using them.
+  const rank = (r: LedgerRow) => r.res ? r.cat ?? 4 : 4;
+  for (const row of rows.slice().sort((a, b) => rank(a) - rank(b))) {
+    if (row.net < -1e-9) cover(row.name, rank(row));
+  }
   return [...steps.values()];
 }
