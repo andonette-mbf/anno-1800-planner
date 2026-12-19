@@ -930,3 +930,53 @@ export function islandLedger(
       return row;
     });
 }
+
+export interface BuildStep {
+  good: string;
+  building?: string;
+  count: number;
+  forGoods: string[];
+  importTpm: number;
+}
+
+/** Project whole new buildings at full output without changing the live ledger.
+ * Spend each surplus once, including overproduction from earlier branches.
+ * Postorder puts raw materials ahead of the buildings that need them. */
+export function constructionSteps(
+  rows: LedgerRow[], game: Game, region: number, bought: string[] = []
+): BuildStep[] {
+  const index = ix(game);
+  const balances = new Map(rows.map(r => [r.name, r.net]));
+  const external = new Set(bought.map(g => g.toLowerCase()));
+  for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
+  const steps = new Map<string, BuildStep>();
+  const visiting = new Set<string>();
+  function cover(good: string, parent?: string) {
+    if (external.has(good.toLowerCase()) || visiting.has(good)) return;
+    const deficit = -(balances.get(good) || 0);
+    const existing = steps.get(good);
+    if (parent && existing && !existing.forGoods.includes(parent)) existing.forGoods.push(parent);
+    if (deficit <= 1e-9) return;
+    const fix = priceFix(index, good, region, deficit);
+    const step: BuildStep = existing ?? {
+      good, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
+    };
+    if (!fix || !canBuildHere(fix.building, region, game)) {
+      step.importTpm += deficit;
+      balances.set(good, 0);
+    } else {
+      const added = islandLedger([{ t: fix.building, n: fix.count, done: true }], game, region);
+      step.building = fix.building;
+      step.count += fix.count;
+      visiting.add(good);
+      for (const r of added) {
+        balances.set(r.name, (balances.get(r.name) || 0) + r.net);
+        if (r.net < 0) cover(r.name, good);
+      }
+      visiting.delete(good);
+    }
+    steps.set(good, step);
+  }
+  for (const row of rows) if (row.net < -1e-9) cover(row.name);
+  return [...steps.values()];
+}

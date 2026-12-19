@@ -12,7 +12,7 @@
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
 import { GAME_CONTENT, type Game } from "./games";
-import { applyExternalTrade, applyTrade, canBuildHere, islandLedger, type LedgerRow } from "./ledger";
+import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
 
 type Slice = Pick<
@@ -74,10 +74,9 @@ export function buildNeeds(d: Slice, game: Game): BuildNeeds {
     if (!Object.values(pop).some((v) => v > 0)) continue;
     const need: Record<string, number> = {};
     const region = GAME_CONTENT[game].regionNum[d.islandRegions?.[n] || ""] || 0;
-    // Two short goods can want the same building; the task is for the total.
-    for (const r of ledgers[n] || [])
-      if (r.fix && canBuildHere(r.fix.building, region, game))
-        need[r.fix.building] = (need[r.fix.building] || 0) + r.fix.count;
+    for (const step of constructionSteps(ledgers[n] || [], game, region, d.islandTrade?.[n])) {
+      if (step.building) need[step.building] = (need[step.building] || 0) + step.count;
+    }
     if (Object.keys(need).length) out[n] = need;
   }
   return out;

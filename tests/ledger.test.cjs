@@ -700,6 +700,28 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
       !L.canBuildHere("Cotton Mill", NW, "anno1800")) fail("regional checklist eligibility");
 }
 
+// A fraction of a tonne still needs one whole slaughterhouse at 1 t/min.
+{
+  const demand = { name: "Sausages", net: -0.09 };
+  const chain = (extra = [], bought = []) =>
+    L.constructionSteps([demand, ...extra], "anno1800", OW, bought);
+  if (chain().map(s => s.building).join() !== "Pig Farm,Slaughterhouse")
+    fail("plan pigs ahead of slaughterhouse");
+  if (chain([{ name: "Pigs", net: 1 }]).length !== 1 || chain([], ["Pigs"]).length !== 1)
+    fail("credit surplus and contracted pigs");
+  const shared = chain([{ name: "Pigs", net: -1 }]);
+  if (shared.length !== 2 || shared[0].count !== 2) fail("merge current and future pig use");
+  const bread = L.constructionSteps([{ name: "Bread", net: -0.1 }], "anno1800", OW);
+  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 2)
+    fail("whole flour mill needs two grain farms");
+  const coat = L.constructionSteps([{ name: "Fur Coats", net: -1 }], "anno1800", OW);
+  if (!coat.some(s => s.good === "Cotton Fabric" && !s.building && s.importTpm > 0))
+    fail("stop at imported cotton");
+  const roman = L.constructionSteps([{ name: "Beer", net: -1 }], "anno117", 2);
+  if (!roman.some(s => s.good === "Coal") || !roman.some(s => s.good === "Malt"))
+    fail("include brewery fuel and malt");
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

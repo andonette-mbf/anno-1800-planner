@@ -481,3 +481,46 @@ td,th,.checkrow{border-bottom-color:#e6dcc2}
 .constructionRow>:first-child{text-align:left;display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
 .constructionRow>:nth-child(2){display:flex;align-items:center;justify-content:space-evenly}
 .constructionRow span button{min-width:26px;padding:4px}
+
+/* Island production, inventory and resource setup */
+.isleblk{padding:14px 16px}
+.inventoryTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inventoryTools:not(:empty){margin:12px 0}
+.inventoryTools .plrow{flex:1 1 240px;margin:0;min-width:0}
+.inventoryTools .ichips{margin:0}
+.ipopedit{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:8px 16px;background:var(--panel2);padding:12px;border-radius:var(--rs)}
+.ipoptier{justify-content:space-between;font-size:12px}
+.ipopcfg{grid-column:1/-1;margin:0;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}
+.productionLedger{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.productionLedger>.iledgrow{padding:7px 0;align-items:center;grid-template-columns:minmax(0,1fr) repeat(3,minmax(46px,10%))}
+.productionLedger>.iledgrow+.iledgrow{border-top:1px solid color-mix(in srgb,var(--line) 48%,transparent)}
+.productionLedger .iledgrow>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.productionLedger .iledgtgl{margin:0 0 0 6px;text-transform:none;letter-spacing:0;font-size:11px}
+.productionLedger .iledgtog{font-weight:700;color:var(--ink)}
+.productionLedger .trbuy{display:inline-flex;align-items:center;gap:4px;border:0;padding:2px;margin:0}
+.buildList{margin:10px 0 4px;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel);color:var(--ink);overflow:hidden}
+.buildList header,.buildLine,.buildActions,.buildLine label{display:flex;align-items:center;gap:8px}
+.buildList header,.buildLine{justify-content:space-between;flex-wrap:wrap;padding:10px 13px}
+.buildList header{background:var(--panel2);color:var(--teal);font-size:14px}
+.buildList header span,.buildLine small{font-size:11px;font-weight:400;color:var(--muted)}
+.buildLine{padding-block:8px;font-size:13px;border-top:1px solid var(--line)}
+.buildLine label{cursor:pointer;flex:1 1 160px}
+.buildLine small{display:block;margin-top:2px}
+.buildLine .trlink{font-size:11px;margin:0;max-width:190px;padding:4px 8px}
+.buildActions:empty{display:none}
+details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;padding:12px 0 2px}
+.fertblk summary{cursor:pointer;font-size:13px}
+.fertblk summary span{margin-left:10px;font-size:11px}
+.fertblk .fertchips{margin-top:10px;gap:6px}
+@media(max-width:560px){
+  .isleblk{padding:10px}
+  .productionLedger>.iledgrow{grid-template-columns:minmax(0,1fr) repeat(3,42px);gap:3px}
+  .productionLedger .iledgtgl{margin:0}
+  .buildActions{margin-left:auto}
+}
+
+.ipopcons{gap:5px}
+@media(min-width:700px){
+  .buildLine label>span{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+  .buildLine small{margin:0}
+}

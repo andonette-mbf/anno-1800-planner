@@ -30,6 +30,7 @@ import { routeBoard, type RouteBoard, type RouteShipRef } from "@/lib/routes";
 import { planCheck, planSeed } from "@/lib/plancheck";
 import CultureBlock from "./CultureBlock";
 import FertilityBlock from "./FertilityBlock";
+import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
@@ -654,6 +655,7 @@ function ResidentsBlock({
               className="ipopcons"
               title="Consumption rate — item buffs lower it. One setting for every island, like the calculator's."
             >
+              Consumption
               <Input
                 type="number"
                 min={50}
@@ -2171,6 +2173,64 @@ export function TrackerView({
                   </div>
                   {!shut && (
                     <>
+                  <div className="inventoryTools">
+                  {!tuck && (
+                  <div className="plrow">
+                    <Suggest
+                      // The good rides as the hint, so the list also matches
+                      // what a building MAKES — typing "Sausages" offers the
+                      // Slaughterhouse. Picking still inserts the building,
+                      // which is what parses.
+                      options={itemSuggestions(region).map((b) => {
+                        const g = iconGoodName(b, game);
+                        return g && g !== b ? { value: b, hint: g } : b;
+                      })}
+                      placeholder="Add building or search by good…"
+                      value={itemDrafts[name] || ""}
+                      onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          addIslandCheck(name, itemDrafts[name] || "");
+                          setItemDrafts((s) => ({ ...s, [name]: "" }));
+                        }
+                      }}
+                    />
+                  </div>
+                  )}
+                  {!tuck && chips.length > 0 && (
+                    <div className="ichips">
+                      {chipsOpen[name] ? (
+                        <>
+                          {chips.map((s) => (
+                            <Chip
+                              key={s}
+
+                              title={`One press: ${name} has ${s}`}
+                              onClick={() => addIslandCheck(name, s)}
+                            >
+                              ＋ {s}
+                            </Chip>
+                          ))}
+                          <Chip
+
+                            title="Hide the quick-add chips"
+                            onClick={() => setChipsOpen((s) => ({ ...s, [name]: false }))}
+                          >
+                            ▴ hide
+                          </Chip>
+                        </>
+                      ) : (
+                        <Chip
+
+                          title="Quick-add the usual landmarks & facilities"
+                          onClick={() => setChipsOpen((s) => ({ ...s, [name]: true }))}
+                        >
+                          ＋ Landmarks &amp; facilities…
+                        </Chip>
+                      )}
+                    </div>
+                  )}
+                  </div>
                   {!tuck &&
                   (sortAZ
                     ? items
@@ -2381,7 +2441,7 @@ export function TrackerView({
                       exactly its header plus this production list (build 99). */}
                   {ledger.length > 0 && (
                     <div
-                      className={"iledger" + (lshut ? " shut" : "")}
+                      className={"iledger productionLedger" + (lshut ? " shut" : "")}
                       title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
                     >
                       <div className="iledgrow iledghead">
@@ -2395,7 +2455,7 @@ export function TrackerView({
                             {lshut ? "▸" : "▾"} Ledger
                             {lshut
                               ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
-                              : " — t/min at base rates"}
+                              : " · t/min"}
                           </Button>
                           {lshut && shortN > 0 && (
                             <span
@@ -2562,7 +2622,7 @@ export function TrackerView({
                                   className="size-[11px] rounded-[2px]"
                                   onCheckedChange={() => toggleIslandTrade(name, r.name)}
                                 />
-                                ⚓{r.traded ? " bought in" : ""}
+                                {r.traded ? "bought in" : "buy in"}
                               </Label>
                             )}
                             {r.net > 1e-9 && exportable.length > 0 && (
@@ -2595,53 +2655,8 @@ export function TrackerView({
                         </div>
                         );
                       })}
-                      {!lshut && ledger.some((r) => r.fix) && (
-                        <div className="iledgfix">
-                          ⚠ Short —{" "}
-                          {ledger
-                            .filter((r) => r.fix)
-                            .map(r => {
-                              const { building, count } = r.fix!;
-                              const line = inventoryLine(building);
-                              if (!canBuild(building)) return <span key={r.name}> · Import {r.name}</span>;
-                              if (line?.done && line.off) return <span key={r.name}> · Check paused {building}</span>;
-                              return (
-                                <Label key={r.name} className="inline-flex items-center gap-1 mr-2">
-                                  <Checkbox checked={false} aria-label={`Build ${count} × ${building}`}
-                                    onCheckedChange={() => recordBuilt(name, building,
-                                      (line?.done ? line.n || 1 : 0) + count)} />
-                                  {count}× {building}
-                                </Label>
-                              );
-                            })}
-                          {/* …or ship it in (build 131): the import picker sits
-                              here, on the line that says you're short — one per
-                              short good, islands already sending it excluded. */}
-                          {ledger
-                            .filter((r) => r.fix)
-                            .map((r) => {
-                              const importable = islands.filter(
-                                (o) =>
-                                  o !== name &&
-                                  !r.imp?.some(
-                                    (d) => d.from.toLowerCase() === o.toLowerCase()
-                                  )
-                              );
-                              if (!importable.length) return null;
-                              return (
-                                <Dropdown
-                                  key={r.name}
-                                  className="trlink"
-                                  ariaLabel={`Import ${r.name} from another island`}
-                                  title={`…or ship ${r.name} in instead of building — link the island that sends it, and this advice re-prices on what's left uncovered`}
-                                  placeholder={`← import ${r.name}…`}
-                                  value=""
-                                  onChange={(v) => v && addIslandLink(r.name, v, name)}
-                                  options={importable.map((o) => ({ value: o, label: o }))}
-                                />
-                              );
-                            })}
-                        </div>
+                      {!lshut && (
+                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={ledger} />
                       )}
                     </div>
                   )}
@@ -2767,62 +2782,6 @@ export function TrackerView({
                     domId={isleDomId(name)}
                   />
 
-                  {!tuck && (
-                  <div className="plrow">
-                    <Suggest
-                      // The good rides as the hint, so the list also matches
-                      // what a building MAKES — typing "Sausages" offers the
-                      // Slaughterhouse. Picking still inserts the building,
-                      // which is what parses.
-                      options={itemSuggestions(region).map((b) => {
-                        const g = iconGoodName(b, game);
-                        return g && g !== b ? { value: b, hint: g } : b;
-                      })}
-                      placeholder="Add building… e.g. Sheep Farm — Enter to add"
-                      value={itemDrafts[name] || ""}
-                      onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          addIslandCheck(name, itemDrafts[name] || "");
-                          setItemDrafts((s) => ({ ...s, [name]: "" }));
-                        }
-                      }}
-                    />
-                  </div>
-                  )}
-                  {!tuck && chips.length > 0 && (
-                    <div className="ichips">
-                      {chipsOpen[name] ? (
-                        <>
-                          {chips.map((s) => (
-                            <Chip
-                              key={s}
-                              
-                              title={`One press: ${name} has ${s}`}
-                              onClick={() => addIslandCheck(name, s)}
-                            >
-                              ＋ {s}
-                            </Chip>
-                          ))}
-                          <Chip
-                            
-                            title="Hide the quick-add chips"
-                            onClick={() => setChipsOpen((s) => ({ ...s, [name]: false }))}
-                          >
-                            ▴ hide
-                          </Chip>
-                        </>
-                      ) : (
-                        <Chip
-                          
-                          title="Quick-add the usual landmarks & facilities"
-                          onClick={() => setChipsOpen((s) => ({ ...s, [name]: true }))}
-                        >
-                          ＋ Landmarks &amp; facilities…
-                        </Chip>
-                      )}
-                    </div>
-                  )}
                     </>
                   )}
                 </div>

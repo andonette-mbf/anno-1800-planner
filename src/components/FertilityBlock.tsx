@@ -54,16 +54,11 @@ export default function FertilityBlock({
     </Chip>
   );
   return (
-    <div className="iledger itwrap fertblk">
-      <div className="ithd">
-        <span className="itnm">🌱 Fertilities</span>
-        <span
-          className="muted"
-          title="Tick what the island's info panel shows. The 🌱 line at the top of the Islands card then lists what no island in the region has."
-        >
-          {count}/{total} — mark the ones this island has
-        </span>
-      </div>
+    <details className="iledger itwrap fertblk">
+      <summary>
+        <strong>Fertilities &amp; deposits</strong>
+        <span className="muted">{count} of {total} selected</span>
+      </summary>
       <div className="chips fertchips">
         {list.fert.map((n) => chip(n, "fert"))}
         {list.deposits.length > 0 && (
@@ -73,6 +68,6 @@ export default function FertilityBlock({
         )}
         {list.deposits.map((n) => chip(n, "deposit"))}
       </div>
-    </div>
+    </details>
   );
 }

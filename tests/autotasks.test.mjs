@@ -159,8 +159,9 @@ if (!api.data.islandChecks.Ditchwater[si].done)
   await act(async () => api.toggleIslandCheck("Ditchwater", si, true));
 // A Slaughterhouse eats pigs, which nothing here makes: the chain's next link.
 check(
-  "the new building's own input becomes the next task",
-  open().some((t) => /^Ditchwater: build \d+× Pig Farm$/.test(t)) && ![...before].some((t) => /Pig Farm$/.test(t)),
+  "pig farms are planned up front and stay on the list after building the slaughterhouse",
+  [...before].some(t => /Pig Farm$/.test(t) && open().includes(t)) &&
+    open().filter(t => /Pig Farm$/.test(t)).length === 1,
   open().join(" / ")
 );
 

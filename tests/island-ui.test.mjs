@@ -779,6 +779,20 @@ const afterTrade = planCheck(breadPlan, [], [
 ]);
 check("plan credits imports once and reserves exports", afterTrade.rows.find(r => r.good === "Bread").remaining === 1);
 
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 } }));
+app = await mount();
+const toBuild = building => [...blockFor("Crown Falls").querySelectorAll(".buildLine [role=checkbox]")]
+  .find(el => el.getAttribute("aria-label").endsWith("× " + building));
+check("pig farms appear before recording a slaughterhouse", !!toBuild("Pig Farm") && !!toBuild("Slaughterhouse"));
+await tick(toBuild("Pig Farm"));
+check("recording farms leaves the slaughterhouse outstanding", !toBuild("Pig Farm") && !!toBuild("Slaughterhouse"));
+await tick(toBuild("Slaughterhouse"));
+check("recording the factory does not ask for the same farms twice", !toBuild("Pig Farm") && !toBuild("Slaughterhouse"));
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);
