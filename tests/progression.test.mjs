@@ -195,6 +195,9 @@ await act(async () => api.addIsland("Tickton", [], "ow"));
 await tick("Tickton: reach 50 Farmers");
 check("ticking 'reach 50 Farmers' enters 50 Farmers", api.data.islandPop.Tickton?.farmers === 50, JSON.stringify(api.data.islandPop.Tickton));
 check("…and the next milestone is written", grow("Tickton").map((q) => q.t).join() === "Tickton: reach 100 Farmers", grow("Tickton").map((q) => q.t).join(" / "));
+// Fish is wanted from 50 Farmers (POP.farmers.fish threshold), nothing on
+// the island makes it, so the ledger prices a Fishery in the same step.
+check("…and 50 Farmers brings the Fishery task with it", open().some((t) => /^Tickton: build \d+× Fishery$/.test(t)), open().filter((t) => t.startsWith("Tickton")).join(" / "));
 check("…the ticked one stays ticked", api.data.quests.some((q) => q.done && q.t === "Tickton: reach 50 Farmers"));
 await tick("Tickton: reach 100 Farmers");
 await tick("Tickton: reach 150 Farmers");
