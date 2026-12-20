@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, reachedGrowth, seedGrowth } from "./progression";
+import { advancePopulation, leftIsland, reachedGrowth, seedGrowth, syncLeave } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1623,7 +1623,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (done) quests = freeBlockedBy(quests, q.t);
           const updated = done ? completeConstruction(d, q, game) : d;
           // Build 158: ticking a "reach N" task sets the headcount to N.
-          return done ? reachedGrowth({ ...updated, quests }, game, q) : { ...updated, quests };
+          // Build 159: ticking "move the residents out" clears them.
+          return done ? leftIsland(reachedGrowth({ ...updated, quests }, game, q), game, q) : { ...updated, quests };
         }),
       // Park a quest you can't do yet (build 60). Waiting sinks it to the
       // bottom of the waiting block — below everything actionable, above the
@@ -1851,10 +1852,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return next;
         });
       },
-      setIslandSetup: (island, patch) => update(d => ({
-        ...d,
-        islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...d.islandSetups?.[island], ...patch } }) },
-      })),
+      setIslandSetup: (island, patch) => update(d => {
+        const next = {
+          ...d,
+          islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...d.islandSetups?.[island], ...patch } }) },
+        };
+        // Build 159: becoming (or ceasing to be) a no-housing island swaps the
+        // "reach …" task for "move the residents out", or back.
+        return d.islandSetups?.[island]?.role !== next.islandSetups[island]?.role
+          ? syncLeave(next, game, island, true)
+          : next;
+      }),
       setIslandRegion: (island, region) =>
         update((d) => {
           const islandRegions = { ...(d.islandRegions || {}) };
@@ -2116,7 +2124,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete byT[tid];
           if (Object.keys(byT).length) all[island] = byT;
           else delete all[island];
-          return advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n);
+          return syncLeave(advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n), game, island);
         }),
       catchUp: (island) => update((d) => applyTaskPlan(d, catchUpPlan(d, game, island))),
       setPopCfg: (patch) =>

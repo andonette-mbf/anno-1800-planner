@@ -207,6 +207,32 @@ await act(async () => api.addQuest("Tickton: reach 900 Farmers"));
 await tick("Tickton: reach 900 Farmers");
 check("a hand-typed 'reach' task changes nothing", api.data.islandPop.Tickton.farmers === 150, String(api.data.islandPop.Tickton.farmers));
 
+// --- build 159: an island you are emptying ----------------------------------
+const OUT = "Tickton: move the residents out";
+const outTask = () => api.data.quests.find((q) => q.t === OUT);
+await act(async () => api.setIslandSetup("Tickton", { role: "industry" }));
+check("a no-housing island drops its 'reach' task", grow("Tickton").filter((q) => (q.note || "").startsWith("Next unlock — ") && !/test$/.test(q.note)).length === 0, grow("Tickton").map((q) => q.t).join(" / "));
+check("…and is told to move the residents out", !!outTask() && !outTask().done && /150 Farmers still live here/.test(outTask().note), outTask()?.note);
+await set("Tickton", "farmers", 40);
+check("the note counts who is left", /^No housing here — 40 Farmers/.test(outTask().note), outTask().note);
+check("…and no growth task comes back", !grow("Tickton").some((q) => /reach (50|100|150|300) /.test(q.t) && !q.done), grow("Tickton").map((q) => q.t).join(" / "));
+await set("Tickton", "farmers", 0);
+check("at zero it ticks itself", outTask().done === true);
+// Ticking it by hand clears the headcounts instead.
+await act(async () => api.addIsland("Leaveby", [], "ow"));
+await set("Leaveby", "farmers", 200);
+await set("Leaveby", "workers", 80);
+await act(async () => api.setIslandSetup("Leaveby", { role: "industry" }));
+await tick("Leaveby: move the residents out");
+check("ticking it clears the residents", !api.data.islandPop.Leaveby, JSON.stringify(api.data.islandPop.Leaveby));
+check("…and their build tasks are withdrawn", !open().some((t) => /^Leaveby: build /.test(t)), open().filter((t) => t.startsWith("Leaveby")).join(" / "));
+// Changing your mind: housing again, growth picks up.
+await act(async () => api.addIsland("Backton", [], "ow"));
+await set("Backton", "farmers", 60);
+await act(async () => api.setIslandSetup("Backton", { role: "industry" }));
+await act(async () => api.setIslandSetup("Backton", { role: "capital" }));
+check("switching back removes it and growth resumes", !has("Backton: move the residents out") && grow("Backton").map((q) => q.t).join() === "Backton: reach 100 Farmers", open().filter((t) => t.startsWith("Backton")).join(" / "));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

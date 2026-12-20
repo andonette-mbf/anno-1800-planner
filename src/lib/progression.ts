@@ -204,6 +204,59 @@ export function reachedGrowth(d: CompanionData, game: Game, task: QuestItem): Co
   return advancePopulation(d, { ...d, islandPop }, game, island, tier, at);
 }
 
+// Build 159 — an island you are emptying. Setting its role to "Dirty industry
+// · no housing" already stopped the growth and unlock tasks; what it did not
+// do is say so. Now the standing "reach …" task is withdrawn and ONE task
+// takes its place while anyone still lives there: "Island: move the residents
+// out", its note counting who is left. Type the headcounts down and it ticks
+// itself at zero; tick it yourself and the headcounts are cleared for you
+// (`leftIsland`) — either way the build tasks for those residents' needs are
+// withdrawn by autotasks, as for any drop in demand. Switch the role back and
+// it goes, and growth picks up where the island is.
+export const LEAVE_NOTE = "No housing here — ";
+export const leaveText = (island: string) => `${island}: move the residents out`;
+const lower = (t: string) => t.trim().toLowerCase();
+
+/** Bring the island's "move out" task in line with its role and headcount.
+ *  `start` = the role just changed, so a missing task may be written. */
+export function syncLeave(d: CompanionData, game: Game, island: string, start = false): CompanionData {
+  if (!GAME_CONTENT[game].populationGoals) return d;
+  let quests = d.quests || [];
+  const at = () => quests.findIndex(q => !q.done && !!q.note?.startsWith(LEAVE_NOTE) && lower(q.t) === lower(leaveText(island)));
+  if (d.islandSetups?.[island]?.role !== "industry") {
+    if (at() < 0 && !start) return d;
+    quests = quests.filter((_, j) => j !== at());
+    return { ...d, quests: start ? syncGrowth(quests, d, game, island, true) : quests };
+  }
+  const gi = growthAt(quests, island);
+  if (gi >= 0) quests = quests.filter((_, j) => j !== gi);
+  const left = Object.entries(d.islandPop?.[island] || {}).filter(([, n]) => n > 0);
+  const i = at();
+  if (!left.length) {
+    // Everyone is out: the task is done, at the bottom with the other ticks.
+    if (i >= 0) quests = [...quests.filter((_, j) => j !== i), { t: quests[i].t, note: quests[i].note, done: true, added: quests[i].added, sess: quests[i].sess }];
+  } else {
+    const note = `${LEAVE_NOTE}${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
+    if (i >= 0) quests = quests.map((q, j) => (j === i ? { ...q, note } : q));
+    else if (start) {
+      const pos = quests.findIndex(q => q.w || q.done);
+      quests = [...quests];
+      quests.splice(pos < 0 ? quests.length : pos, 0, { t: leaveText(island), note, done: false, added: Date.now(), sess: d.sessions || 0 });
+    }
+  }
+  return quests === d.quests ? d : { ...d, quests };
+}
+
+/** Ticking the "move out" task clears the island's headcounts. */
+export function leftIsland(d: CompanionData, game: Game, task: QuestItem): CompanionData {
+  if (!task.note?.startsWith(LEAVE_NOTE) || !GAME_CONTENT[game].populationGoals) return d;
+  const island = (d.islands || []).find(n => lower(leaveText(n)) === lower(task.t));
+  if (!island || !d.islandPop?.[island]) return d;
+  const islandPop = { ...d.islandPop };
+  delete islandPop[island];
+  return { ...d, islandPop };
+}
+
 /** Catch-up's share: the growth task an island should have and doesn't.
  *  Islands left off the 👥 Residents card are ones you aren't growing. */
 export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
