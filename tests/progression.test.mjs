@@ -258,6 +258,17 @@ await act(async () => api.setIslandSetup("Backton", { role: "industry" }));
 await act(async () => api.setIslandSetup("Backton", { role: "capital" }));
 check("switching back removes it and growth resumes", !has("Backton: move the residents out") && grow("Backton").map((q) => q.t).join() === "Backton: reach 100 Farmers", open().filter((t) => t.startsWith("Backton")).join(" / "));
 
+// --- build 160: new tasks always join the END of the open list --------------
+await act(async () => api.addIsland("Endby", [], "ow"));
+await act(async () => api.addQuest("Endby: lay the harbour road"));
+await set("Endby", "farmers", 60);
+{
+  const o = open().filter((t) => t.startsWith("Endby"));
+  check("a milestone that moves on goes below what was already queued", o.indexOf("Endby: reach 100 Farmers") > o.indexOf("Endby: lay the harbour road"), o.join(" / "));
+  const all = open();
+  check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers" || all[all.length - 1] === "Endby: build 1× Fishery", all.slice(-3).join(" / "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

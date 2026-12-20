@@ -21,6 +21,16 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
   "Oil Power Plant", "Steam Shipyard", "Bank", "Members Club", "World's Fair", "Chapel",
   "Boxing Arena", "Ranger Station", "Arctic Lodge", "Musicians' Court", "Monastery",
   "Mezcal Bar", "Beach", "Samba School", "Cinema", "Grand Stadium", "Sailing Shipyard"]);
+/** Where a NEW task goes: the end of the open list, always (build 160). That
+ *  is just after the last open task — NOT "before the first parked or done
+ *  one", which is only the same thing while the array is perfectly
+ *  partitioned. It wasn't: a typed task was appended after the completed
+ *  ones, so every automatic task written later landed above it. */
+export function openEnd(quests: QuestItem[]): number {
+  for (let i = quests.length - 1; i >= 0; i--) if (!quests[i].done && !quests[i].w) return i + 1;
+  const f = quests.findIndex(q => q.w || q.done);
+  return f < 0 ? quests.length : f;
+}
 type Step = { at: number; names: string[]; actions: string[] };
 function track(d: CompanionData, island: string) {
   const role = d.islandSetups?.[island]?.role;
@@ -94,8 +104,8 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
       const t = island + ": " + action;
       if (quests.some(q => q.t.toLowerCase() === t.toLowerCase() ||
           (action.endsWith(" expedition") && q.t.endsWith(": " + action)))) continue;
-      const pos = quests.findIndex(q => q.w || q.done);
-      quests.splice(pos < 0 ? quests.length : pos, 0, { t, note, done: false, added: Date.now(), sess: next.sessions || 0 });
+      const pos = openEnd(quests);
+      quests.splice(pos, 0, { t, note, done: false, added: Date.now(), sess: next.sessions || 0 });
     }
   }
   // The standing "what next" task follows the headcount: reworded when its
@@ -171,20 +181,29 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
   if (i < 0) {
     if (!add || quests.some(q => !q.done && key(q.t) === key(want.t))) return quests;
     const out = [...quests];
-    const pos = out.findIndex(q => q.w || q.done);
-    out.splice(pos < 0 ? out.length : pos, 0, { ...want, done: false, added: Date.now(), sess: d.sessions || 0 });
+    const pos = openEnd(out);
+    out.splice(pos, 0, { ...want, done: false, added: Date.now(), sess: d.sessions || 0 });
     return out;
   }
   const old = quests[i];
   if (old.t === want.t && old.note === want.note) return quests;
   // Tasks are linked by their text, so anything queued behind this one has
   // to follow the rewording (same rule as the store's renameQuest).
-  return quests.map((q, j) => {
+  const out = quests.map((q, j) => {
     if (j === i) return { ...q, ...want };
     return q.wq?.some(b => key(b) === key(old.t))
       ? { ...q, wq: q.wq.map(b => (key(b) === key(old.t) ? want.t : b)) }
       : q;
   });
+  // A new milestone is a new task, and new tasks ALWAYS join the END of the
+  // open list (build 160, asked for) — it used to keep the old one's place,
+  // which put "reach 100" ahead of things you had queued before it. A parked
+  // one stays where it is in the waiting block.
+  if (key(old.t) === key(want.t) || old.w) return out;
+  const [moved] = out.splice(i, 1);
+  const pos = openEnd(out);
+  out.splice(pos, 0, moved);
+  return out;
 }
 
 /** Build 158: ticking "Island: reach 50 Farmers" means you got there, so the
@@ -239,9 +258,9 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
     const note = `${LEAVE_NOTE}${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
     if (i >= 0) quests = quests.map((q, j) => (j === i ? { ...q, note } : q));
     else if (start) {
-      const pos = quests.findIndex(q => q.w || q.done);
+      const pos = openEnd(quests);
       quests = [...quests];
-      quests.splice(pos < 0 ? quests.length : pos, 0, { t: leaveText(island), note, done: false, added: Date.now(), sess: d.sessions || 0 });
+      quests.splice(pos, 0, { t: leaveText(island), note, done: false, added: Date.now(), sess: d.sessions || 0 });
     }
   }
   return quests === d.quests ? d : { ...d, quests };

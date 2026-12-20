@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, leftIsland, reachedGrowth, seedGrowth, syncLeave } from "./progression";
+import { advancePopulation, leftIsland, openEnd, reachedGrowth, seedGrowth, syncLeave } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -428,7 +428,7 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
     if (quests.some((x) => !x.done && qkey(x.t) === qkey(a.t))) continue;
     // End of the open list, above the waiting block — where addQuest's own
     // entries end up once the list is partitioned.
-    const at = firstIndexOf(quests, (x) => !!x.w || x.done);
+    const at = openEnd(quests);
     quests.splice(at, 0, {
       t: a.t,
       done: false,
@@ -1585,19 +1585,19 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
       addQuest: (t, note) =>
         t.trim()
-          ? update((d) => ({
-              ...d,
-              quests: [
-                ...d.quests,
-                {
-                  t: t.trim(),
-                  done: false,
-                  added: Date.now(),
-                  sess: d.sessions || 0,
-                  ...(note ? { note } : {}),
-                },
-              ],
-            }))
+          ? update((d) => {
+              // The end of the OPEN list, not the end of the array (build
+              // 160) — past the completed ones, later tasks slot in above it.
+              const quests = d.quests.slice();
+              quests.splice(openEnd(quests), 0, {
+                t: t.trim(),
+                done: false,
+                added: Date.now(),
+                sess: d.sessions || 0,
+                ...(note ? { note } : {}),
+              });
+              return { ...d, quests };
+            })
           : undefined,
       toggleQuest: (i, done) =>
         update((d) => {
@@ -1609,7 +1609,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // waiting on bricks once it's built.
           let quests = d.quests.slice();
           const [q] = quests.splice(i, 1);
-          const at = done ? quests.length : firstIndexOf(quests, (x) => !!x.w || x.done);
+          const at = done ? quests.length : openEnd(quests);
           const next = { ...q, done };
           if (done) {
             delete next.w;
