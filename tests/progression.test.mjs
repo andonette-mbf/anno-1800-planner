@@ -1,0 +1,131 @@
+// Build 153: the game's own unlocks join the queue as residents reach them.
+//
+// The unlock table (src/lib/unlocks-1800.json) is the wiki's building pages,
+// one row per [tier, residents, building, page revision]. The expectations
+// here are read straight off those rows, named in the comment above each.
+import { execSync } from "node:child_process";
+import { JSDOM } from "jsdom";
+import Module from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const out = path.join(here, "build");
+execSync("npx tsc -p tests/tsconfig.items.json", { cwd: root, stdio: "inherit" });
+const resolve = Module._resolveFilename;
+Module._resolveFilename = function (req, ...rest) {
+  return resolve.call(this, req.startsWith("@/") ? path.join(out, req.slice(2)) : req, ...rest);
+};
+const dom = new JSDOM("<!doctype html><div id=root></div>", { url: "https://x.test/" });
+global.IS_REACT_ACT_ENVIRONMENT = true;
+global.window = dom.window;
+global.document = dom.window.document;
+Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true });
+global.localStorage = dom.window.localStorage;
+dom.window.fetch = () => Promise.reject(new Error("no server"));
+global.fetch = dom.window.fetch;
+
+const React = (await import("react")).default;
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const S = await import(path.join(out, "lib/store.js"));
+const P = await import(path.join(out, "lib/progression.js"));
+const TABLE = JSON.parse(readFileSync(path.join(root, "src/lib/unlocks-1800.json"), "utf8"));
+
+const results = [];
+const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
+
+// --- the table itself --------------------------------------------------------
+check("the unlock table has its rows", TABLE.length > 200, String(TABLE.length));
+check(
+  "every row is [tier, residents, building, wiki revision]",
+  TABLE.every((r) => typeof r[0] === "string" && r[1] >= 1 && typeof r[2] === "string" && r[3] > 0)
+);
+const row = (tier, name) => TABLE.find((r) => r[0] === tier && r[2] === name);
+check("Pub unlocks at 150 Farmers", row("farmers", "Pub")?.[1] === 150);
+check("Fire Station unlocks at 150 Farmers", row("farmers", "Fire Station")?.[1] === 150);
+check("Church unlocks at 150 Workers", row("workers", "Church")?.[1] === 150);
+check("Police Station unlocks at 500 Workers", row("workers", "Police Station")?.[1] === 500);
+
+// --- through the store -------------------------------------------------------
+let api = null;
+function Probe() {
+  api = S.useCompanion();
+  return null;
+}
+const r = createRoot(document.getElementById("root"));
+await act(async () => {
+  r.render(React.createElement(S.AppProviders, null, React.createElement(Probe)));
+});
+const open = () => api.data.quests.filter((q) => !q.done).map((q) => q.t);
+const has = (t) => open().includes(t);
+const set = (isle, tier, n) => act(async () => api.setIslandPop(isle, tier, n));
+
+await act(async () => api.addIsland("Ditchwater", [], "ow"));
+
+// Below the first service unlock (Fishery at 50 is production — the ledger's
+// job, not a milestone task).
+await set("Ditchwater", "farmers", 149);
+check("149 Farmers: no unlock task yet", !open().some((t) => /: Build /.test(t)), open().join(" / "));
+let goal = P.populationGoal(api.data, "Ditchwater");
+check("…and the next unlock is named: 150 Farmers", goal.upcoming[0].at === 150 && goal.upcoming[0].tier === "farmers", JSON.stringify(goal.upcoming[0]));
+check("…with what it brings", goal.upcoming[0].names.includes("Pub") && goal.upcoming[0].names.includes("Fire Station"), goal.upcoming[0].names.join());
+
+// 150 Farmers: Fire Station and Pub (table rows above).
+await set("Ditchwater", "farmers", 150);
+check("150 Farmers queues the Pub", has("Ditchwater: Build Pub"), open().join(" / "));
+check("150 Farmers queues the Fire Station", has("Ditchwater: Build Fire Station"), open().join(" / "));
+check(
+  "the task says which milestone it came from",
+  api.data.quests.find((q) => q.t === "Ditchwater: Build Pub")?.note?.startsWith("150 Farmers"),
+  api.data.quests.find((q) => q.t === "Ditchwater: Build Pub")?.note
+);
+
+// Same number again, and a dip and recovery: nothing is queued twice, and a
+// task you removed stays removed (the peak is remembered).
+const count = () => open().filter((t) => /: Build /.test(t)).length;
+const c0 = count();
+await act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === "Ditchwater: Build Pub")));
+await set("Ditchwater", "farmers", 150);
+await set("Ditchwater", "farmers", 90);
+await set("Ditchwater", "farmers", 160);
+check("a milestone fires once", count() === c0 - 1 && !has("Ditchwater: Build Pub"), open().join(" / "));
+
+// Workers: Trade Union at 1, Church at 150, Police Station at 500. One jump
+// from 0 to 500 collects every milestone on the way.
+await set("Ditchwater", "workers", 500);
+for (const b of ["Trade Union", "Church", "Police Station"])
+  check(`a jump to 500 Workers queues the ${b}`, has(`Ditchwater: Build ${b}`), open().join(" / "));
+check("…but not the School (750)", !has("Ditchwater: Build School"));
+
+// A service already ticked on the island is not asked for again.
+await act(async () => api.addIslandCheck("Ditchwater", "School", 1));
+await set("Ditchwater", "workers", 750);
+check("a service you already built is not queued", !has("Ditchwater: Build School"), open().join(" / "));
+
+// Artisans open the New World (voyages table: artisans, 1).
+await set("Ditchwater", "artisans", 1);
+check("the first Artisan queues the New World expedition", has("Ditchwater: Prepare New World expedition"), open().join(" / "));
+// …once per save, not once per island.
+await act(async () => api.addIsland("Crown", [], "ow"));
+await set("Crown", "artisans", 5);
+check("an expedition is queued once per save", !has("Crown: Prepare New World expedition"), open().join(" / "));
+
+// Everything landed on the right island.
+check(
+  "every unlock task carries its island",
+  open().filter((t) => /: Build |expedition/.test(t)).every((t) => /^(Ditchwater|Crown): /.test(t))
+);
+
+let bad = 0;
+for (const t of results) {
+  console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
+  if (!t.ok) bad++;
+}
+if (bad) {
+  console.error(`\n${bad} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nPOPULATION UNLOCKS VERIFIED");

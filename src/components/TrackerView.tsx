@@ -13,6 +13,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, settledLedgers } from "@/lib/autotasks";
+import { populationGoal } from "@/lib/progression";
 import {
   applyExternalTrade,
   applyTrade,
@@ -1278,6 +1279,64 @@ export function TrackerView({
 
   return (
     <div className="docwrap">
+      {/* 👥 Residents on the Tasks page (build 153): the number you read off
+          the game is the thing that moves the queue — crossing an unlock
+          writes its tasks, and the ledger's shortfalls follow — so it is
+          editable here, beside the list it feeds, with the next unlock named.
+          Same store call as the island card's editor; nothing new is stored. */}
+      {section === "tasks" && GROWTH_TIERS.length > 0 && islands.length > 0 && (
+      <div className="card" id="taskpop">
+        <div className="hd">
+          <h2>👥 Residents</h2>
+          <span className="muted">type what the game shows — unlocks join the queue</span>
+        </div>
+        <div className="bd doc">
+          {(effFilter ? islands.filter((n) => n === effFilter) : islands).map((name) => {
+            const rn = REGION_NUM[(data.islandRegions || {})[name] || ""];
+            const tiers = rn ? GROWTH_TIERS.filter((t) => t.region === rn) : GROWTH_TIERS;
+            const pops = (data.islandPop || {})[name] || {};
+            const goal = GAME_CONTENT[game].populationGoals ? populationGoal(data, name) : null;
+            const next = goal?.upcoming[0];
+            const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
+            return (
+              <div className="taskpoprow" key={name}>
+                <strong>🏝 {name}</strong>
+                <div className="ipopedit">
+                  {tiers.map((t) => (
+                    <Label className="ipoptier" key={t.tid}>
+                      {t.lbl}
+                      <Input
+                        type="number"
+                        min={0}
+                        step={10}
+                        placeholder="0"
+                        aria-label={`${t.lbl} on ${name}`}
+                        value={pops[t.tid] || ""}
+                        onChange={(e) =>
+                          setIslandPop(
+                            name,
+                            t.tid,
+                            Math.max(0, Math.floor(Number(e.target.value)) || 0)
+                          )
+                        }
+                      />
+                    </Label>
+                  ))}
+                </div>
+                {next && nextLbl && (
+                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
+                    Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
+                    {(pops[next.tier] || 0) > 0 &&
+                      ` (${fmt(next.at - (pops[next.tier] || 0), 0)} to go)`}
+                    : {next.names.join(", ")}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      )}
       {section === "tasks" && (
       <div className="card">
         <div className="hd">

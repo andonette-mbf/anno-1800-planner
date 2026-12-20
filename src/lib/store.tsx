@@ -15,6 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { advancePopulation } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -2104,7 +2105,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete byT[tid];
           if (Object.keys(byT).length) all[island] = byT;
           else delete all[island];
-          return { ...d, islandPop: all };
+          return advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n);
         }),
       setPopCfg: (patch) =>
         update((d) => ({

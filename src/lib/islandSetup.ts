@@ -18,7 +18,15 @@ export interface Contract {
   takeTons: number;
   active: boolean;
 }
+export interface Growth {
+  paused?: boolean;
+  peak?: Record<string, number>;
+  skip?: string[];
+  off?: string[];
+  target?: Record<string, number>;
+}
 export interface IslandSetup {
+  growth?: Growth;
   role?: Role;
   planPier?: boolean;
   planFull?: boolean;
@@ -51,7 +59,20 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       const n = s.balances?.[tier];
       if (Number.isSafeInteger(n)) balances[tier] = n;
     }
+    const g = s.growth;
+    const growth: Growth = {};
+    if (g?.paused === true) growth.paused = true;
+    for (const key of ["peak", "target"] as const) {
+      const entries = Object.entries(g?.[key] || {}).filter(([tier, n]) =>
+        /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n));
+      if (entries.length) growth[key] = Object.fromEntries(entries);
+    }
+    for (const key of ["skip", "off"] as const) {
+      const list = g?.[key];
+      if (Array.isArray(list)) growth[key] = list.filter(x => typeof x === "string");
+    }
     result[name] = {
+      ...(Object.keys(growth).length && { growth }),
       ...(s.role && Object.prototype.hasOwnProperty.call(profiles, s.role) ? { role: s.role } : {}),
       ...(s.planPier === true && { planPier: true }),
       ...(s.planFull === true && { planFull: true }),

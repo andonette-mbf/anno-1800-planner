@@ -124,7 +124,9 @@ check("…exactly the ledger's own advice", autoOpen("Ditchwater").join("|") ===
 check("…all on the right island", open().every((t) => t.startsWith("Ditchwater: ")), open().join(" / "));
 check(
   "…each carrying the note that marks it automatic",
-  api.data.quests.every((q) => q.note === A.BUILD_TASK_NOTE)
+  // (Unlock tasks — "Build Church" at 150 Workers, build 153 — sit beside
+  // them with their own note; only the ledger's "build N× …" carry this one.)
+  api.data.quests.filter((q) => /: build \d+× /.test(q.t)).every((q) => q.note === A.BUILD_TASK_NOTE)
 );
 
 // Same number again: nothing changes, nothing duplicates.

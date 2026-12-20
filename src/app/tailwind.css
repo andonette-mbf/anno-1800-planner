@@ -43,7 +43,7 @@
   --color-foreground: var(--ink);
   --color-popover: var(--bg2);
   --color-popover-foreground: var(--ink);
-  --color-accent: #ece1c6;
+  --color-accent: #e6e6e6;
   --color-accent-foreground: var(--ink);
   --color-muted-foreground: var(--muted);
   --color-border: var(--dim);
@@ -56,7 +56,7 @@
   --color-primary-foreground: #fff;
   --color-secondary: var(--panel2);
   --color-secondary-foreground: var(--muted);
-  --color-muted: #e6dcc2;
+  --color-muted: #e2e2e2;
   --color-card: var(--panel);
   --color-card-foreground: var(--ink);
 }

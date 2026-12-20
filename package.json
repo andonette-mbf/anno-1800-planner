@@ -30,7 +30,8 @@
     "test:quickadd": "node tests/quickadd-ui.test.mjs",
     "test:ledger": "node tests/ledger.test.cjs",
     "test:routes": "node tests/routes.test.cjs",
-    "test:autotasks": "node tests/autotasks.test.mjs"
+    "test:autotasks": "node tests/autotasks.test.mjs",
+    "test:progression": "node tests/progression.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",
