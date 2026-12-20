@@ -181,6 +181,33 @@ check("clearing the residents withdraws the automatic tasks", autoOpen("Ditchwat
 check("…without ticking any of them", api.data.quests.filter((q) => q.done).length === doneBefore);
 check("…and a task you typed yourself stays", open().includes("Ditchwater: look at the harbour"), open().join(" / "));
 
+// Completing an automatic task in Tasks must update the same inventory as
+// ticking its construction step on Islands. Resident inputs save per keystroke.
+const town = "Crown Falls";
+await act(async () => api.addIsland(town, [], "ct"));
+await act(async () => api.seedIslandChecks(town, [{ t: "Fishery", n: 4 }]));
+const population = async n => act(async () => api.setIslandPop(town, "farmers", n));
+const fishTasks = () => autoOpen(town).filter(t => t.endsWith("× Fishery"));
+const builtFish = () => api.data.islandChecks[town].reduce((sum, c) =>
+  sum + (c.done && c.t === "Fishery" ? c.n || 1 : 0), 0);
+const complete = async text => {
+  const i = api.data.quests.findIndex(q => !q.done && q.t === text);
+  if (i < 0) throw new Error("Missing task " + text);
+  await act(async () => api.toggleQuest(i, true));
+};
+await population(50);
+await complete("Crown Falls: build 1× Fishery");
+check("task completion records exactly one fishery over an unticked gap", builtFish() === 1);
+for (const n of [0, 1, 10, 100]) await population(n);
+check("retyping 100 residents does not bring the fishery back", fishTasks().length === 0, fishTasks().join());
+await population(4000);
+const additional = Number(/build (\d+)×/.exec(fishTasks()[0])[1]);
+await complete(fishTasks()[0]);
+check("higher demand adds only the extra fisheries requested", additional > 1 && builtFish() === 1 + additional && !fishTasks().length);
+await act(async () => api.addQuest("Crown Falls: build 2× Fishery"));
+await complete("Crown Falls: build 2× Fishery");
+check("a handwritten build task never mutates inventory", builtFish() === 1 + additional);
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

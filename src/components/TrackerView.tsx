@@ -12,7 +12,7 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
-import { settledLedgers } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, settledLedgers } from "@/lib/autotasks";
 import {
   applyExternalTrade,
   applyTrade,
@@ -995,7 +995,9 @@ export function TrackerView({
     return (
       <span style={{ flex: 1 }}>
         {linkify(q.t)}
-        {q.note && <small className="qnote">{q.note}</small>}
+        {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
+          ? "Tick to record the build in the island inventory."
+          : q.note}</small>}
         {n > 0 && (
           <small
             className="qnote qdep"

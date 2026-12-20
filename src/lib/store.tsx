@@ -21,7 +21,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildTaskPlan, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -435,6 +435,40 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
     });
   }
   return { ...d, quests };
+}
+
+/** Shared by the construction checklist and completed build tasks. */
+function recordConstruction(d: CompanionData, island: string, building: string, count: number): CompanionData {
+  const lines = [...(d.islandChecks[island] || [])];
+  const i = lines.findIndex(c => c.t.trim().toLowerCase() === building.toLowerCase());
+  const line = lines[i] ?? { t: building, done: false };
+  const n = Math.max(1, count);
+  lines[i < 0 ? lines.length : i] = {
+    ...line, done: count > 0, n,
+    s: Math.min(n, line.s || 0), e: Math.min(n, line.e || 0),
+    productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
+  };
+  return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
+}
+
+// Only a generated task that still matches a live requirement can add stock.
+// Never infer construction from a free-text task, a stale completion or sync.
+function completeConstruction(d: CompanionData, task: QuestItem, game: Game): CompanionData {
+  if (task.done || task.note !== BUILD_TASK_NOTE) return d;
+  for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
+    for (const [building, count] of Object.entries(needs)) {
+      if (qkey(buildTaskText(island, building, count)) !== qkey(task.t)) continue;
+      const lines = d.islandChecks[island] || [];
+      const line = lines.find(c => qkey(c.t) === qkey(building));
+      // A paused group stays paused. New running buildings get their own line.
+      if (line?.done && line.off) {
+        const added = { t: building, n: count, done: true };
+        return { ...d, islandChecks: { ...d.islandChecks, [island]: [added, ...lines] } };
+      }
+      return recordConstruction(d, island, building, (line?.done ? line.n || 1 : 0) + count);
+    }
+  }
+  return d;
 }
 
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
@@ -1569,7 +1603,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q.t);
-          return { ...d, quests };
+          const updated = done ? completeConstruction(d, q, game) : d;
+          return { ...updated, quests };
         }),
       // Park a quest you can't do yet (build 60). Waiting sinks it to the
       // bottom of the waiting block — below everything actionable, above the
@@ -1915,18 +1950,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         })),
       // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
       recordBuilt: (island, building, count) =>
-        update((d) => {
-          const lines = [...(d.islandChecks[island] || [])];
-          const i = lines.findIndex(c => c.t.trim().toLowerCase() === building.toLowerCase());
-          const line = lines[i] ?? { t: building, done: false };
-          const n = Math.max(1, count);
-          lines[i < 0 ? lines.length : i] = {
-            ...line, done: count > 0, n,
-            s: Math.min(n, line.s || 0), e: Math.min(n, line.e || 0),
-            productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
-          };
-          return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
-        }),
+        update(d => recordConstruction(d, island, building, count)),
       setIslandSilo: (island, i, count) =>
         update((d) => ({
           ...d,
