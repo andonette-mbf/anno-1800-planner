@@ -13,7 +13,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, catchUpPlan, settledLedgers } from "@/lib/autotasks";
-import { populationGoal } from "@/lib/progression";
+import { CHECK_IN, checkInText, populationGoal } from "@/lib/progression";
 import {
   applyExternalTrade,
   applyTrade,
@@ -1107,8 +1107,6 @@ export function TrackerView({
   // row here. It lands at the bottom of the open list, because a check-in is by
   // definition for later. Deliberately just the island: a typed detail only
   // ended up restating a task already on the list (build 66).
-  const CHECK_IN = "check back in";
-  const checkInText = (isle: string) => `${isle}: ${CHECK_IN}`;
   // Is this island already queued for a look? Keeps double-taps from stacking
   // duplicates, and lets the 👁 show it's already done.
   const checkInQueued = (isle: string) =>
@@ -2276,6 +2274,22 @@ export function TrackerView({
                     >
                       👁
                     </Button>
+                    {/* 💤 (build 161): finishing an island's tasks queues a
+                        check-in for it — unless it is asleep. */}
+                    <Chip
+                      className="qsleep"
+                      on={!!data.islandSetups?.[name]?.sleep}
+                      title={
+                        data.islandSetups?.[name]?.sleep
+                          ? `${name} is asleep — finishing its tasks won't queue a check-in. Press to wake it.`
+                          : `Put ${name} to sleep — no check-in task when its tasks are all done`
+                      }
+                      onClick={() =>
+                        setIslandSetup(name, { sleep: data.islandSetups?.[name]?.sleep ? undefined : true })
+                      }
+                    >
+                      💤
+                    </Chip>
                     <Button variant="ghost"
                       className="plx"
                       title="Remove island and its checklist"

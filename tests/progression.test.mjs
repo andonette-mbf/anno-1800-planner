@@ -269,6 +269,43 @@ await set("Endby", "farmers", 60);
   check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers" || all[all.length - 1] === "Endby: build 1× Fishery", all.slice(-3).join(" / "));
 }
 
+// --- build 161: finish an island's tasks → a check-in, unless it sleeps ------
+const CI = (isle) => `${isle}: check back in`;
+const openFor = (isle) => open().filter((t) => t.startsWith(isle + ": "));
+const drop = (t) => act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === t && !q.done)));
+// An industry island gets no growth task, so its list is only what we add.
+await act(async () => api.addIsland("Quarry", [], "ow"));
+await act(async () => api.setIslandSetup("Quarry", { role: "industry" }));
+for (const t of openFor("Quarry")) await drop(t);
+await act(async () => api.addQuest("Quarry: build the clay pit"));
+await act(async () => api.addQuest("Quarry: build the brick factory"));
+await tick("Quarry: build the clay pit");
+check("one task left: no check-in yet", !has(CI("Quarry")), openFor("Quarry").join(" / "));
+await tick("Quarry: build the brick factory");
+check("ticking the last task queues a check-in", openFor("Quarry").join() === CI("Quarry"), openFor("Quarry").join(" / "));
+check("…at the end of the open list", open()[open().length - 1] === CI("Quarry"), open().slice(-2).join(" / "));
+await tick(CI("Quarry"));
+check("ticking the check-in doesn't ask for another", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
+// Deleting the last task is not finishing it.
+await act(async () => api.addQuest("Quarry: survey the coast"));
+await drop("Quarry: survey the coast");
+check("deleting the last task queues nothing", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
+// A parked task is still to do, so the island isn't finished.
+await act(async () => api.addQuest("Quarry: a"));
+await act(async () => api.addQuest("Quarry: b"));
+await act(async () => api.setQuestWaiting(api.data.quests.findIndex((q) => q.t === "Quarry: b"), true));
+await tick("Quarry: a");
+check("a parked task still counts as to-do", !has(CI("Quarry")), api.data.quests.filter((q) => !q.done && q.t.startsWith("Quarry")).map((q) => q.t).join(" / "));
+// 💤 asleep: finishing its tasks queues nothing; awake again, it does.
+await act(async () => api.setIslandSetup("Quarry", { sleep: true }));
+check("sleep survives the setup parser", api.data.islandSetups.Quarry.sleep === true);
+await tick("Quarry: b");
+check("an island that is asleep gets no check-in", !has(CI("Quarry")), openFor("Quarry").join(" / "));
+await act(async () => api.setIslandSetup("Quarry", { sleep: undefined }));
+await act(async () => api.addQuest("Quarry: c"));
+await tick("Quarry: c");
+check("woken up, it does again", has(CI("Quarry")), openFor("Quarry").join(" / "));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

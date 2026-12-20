@@ -38,6 +38,8 @@ export interface IslandSetup {
   minutes?: number;
   deals?: Contract[];
   balances?: Partial<Record<typeof tiers[number], number>>;
+  /** Build 161: 💤 asleep — finishing its tasks queues no check-in. */
+  sleep?: boolean;
   /** Build 155: left off the Tasks page's 👥 Residents card. */
   hidePop?: boolean;
 }
@@ -88,6 +90,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(deals.length && { deals }),
       ...(Object.keys(balances).length && { balances }),
       ...(s.hidePop === true && { hidePop: true }),
+      ...(s.sleep === true && { sleep: true }),
     };
   }
   return result;

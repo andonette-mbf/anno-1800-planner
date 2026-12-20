@@ -276,6 +276,40 @@ export function leftIsland(d: CompanionData, game: Game, task: QuestItem): Compa
   return { ...d, islandPop };
 }
 
+// Build 161 — finish an island's tasks and it asks to be looked at again.
+// Ticking the LAST open task tagged with an island writes "Island: check
+// back in" at the end of the list, so an island never silently drops off it.
+// Unless the island is 💤 asleep (`IslandSetup.sleep`, the toggle on its
+// card) — that is how you say "this one is done, leave it". Only a TICK
+// counts: deleting the last task, or clearing completed ones, queues nothing;
+// and ticking the check-in itself doesn't ask for another. Every game.
+export const CHECK_IN = "check back in";
+export const checkInText = (island: string) => `${island}: ${CHECK_IN}`;
+export const CHECK_IN_NOTE = "Everything queued for this island is done — look it over, or mark it 💤 asleep on its card.";
+const tagOf = (t: string, islands: string[]) => {
+  const m = /^([^:]+):/.exec(t);
+  const p = m ? lower(m[1]) : "";
+  return (p && islands.find(n => lower(n) === p)) || null;
+};
+
+export function checkInAfter(prev: CompanionData, next: CompanionData): CompanionData {
+  if (prev.quests === next.quests) return next;
+  const islands = next.islands || [];
+  const open = (d: CompanionData, isle: string) => (d.quests || []).filter(q => !q.done && tagOf(q.t, islands) === isle);
+  let quests = next.quests;
+  for (const isle of islands) {
+    if (next.islandSetups?.[isle]?.sleep) continue;
+    const was = open(prev, isle);
+    if (!was.length || open(next, isle).length) continue;
+    const isCheck = (t: string) => lower(t).startsWith(lower(checkInText(isle)));
+    const ticked = was.filter(q => next.quests.some(x => x.done && lower(x.t) === lower(q.t)));
+    if (!ticked.some(q => !isCheck(q.t))) continue;
+    quests = quests === next.quests ? [...quests] : quests;
+    quests.splice(openEnd(quests), 0, { t: checkInText(isle), note: CHECK_IN_NOTE, done: false, added: Date.now(), sess: next.sessions || 0 });
+  }
+  return quests === next.quests ? next : { ...next, quests };
+}
+
 /** Catch-up's share: the growth task an island should have and doesn't.
  *  Islands left off the 👥 Residents card are ones you aren't growing. */
 export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
