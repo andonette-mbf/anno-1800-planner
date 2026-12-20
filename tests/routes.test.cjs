@@ -747,6 +747,38 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   ok("empty — no links and no ships means no board");
 }
 
+// 8 Wood + 2 Wool over 10 minutes is 100 t, but 80 + 20 occupy three slots.
+{
+  const { shippingPlan, lapMinutes } = require("./build/shipping.js");
+  const isles = { A: ["Lumberjack's Hut", "Lumberjack's Hut", "Sheep Farm"],
+    B: ["Sawmill", "Sawmill", "Framework Knitters"], Hub: [] };
+  const ship = { name: "Tiny", type: "Schooner", from: "A", to: "B", cargo: ["Wood","Wool"], rt: 10 };
+  const active = board({ isles, ships: [ship] });
+  if (!hasKind(active.legs[0], "short")) fail("separate goods need three slots despite nominal capacity");
+  const pair = board({ isles, ships: [ship, { ...ship, name: "Second", cargo: ["Wool"] }] });
+  if (hasKind(pair.legs[0], "merge")) fail("two slots cannot cover 80 Wood + 20 Wool");
+  const ledgers = settle(isles, []);
+  const input = { board: board({isles}), suggestions: L.suggestTrades(ledgers, []), ledgers,
+    fleet: [{ name: "Spare", type: "Clipper", doing: "Idle" }, { name: "Busy", type: "Cargo Ship", doing: "Escort" }],
+    holds: HOLDS, upkeep: UPKEEP, tons: 50, hub: "", estimates: {}, extraType: "Schooner" };
+  const direct = shippingPlan(input).plans[0];
+  if (!direct.needsEstimate || direct.loads.length || lapMinutes("4:30") !== 4.5) fail("wait for valid lap");
+  input.estimates[direct.id] = "10";
+  const load = shippingPlan(input).plans[0].loads[0];
+  if (load.name !== "Spare" || load.used !== 3 || !load.cargo.some(g => g.tons === 80 && g.slots === 2))
+    fail("match idle ship to mixed cargo");
+  input.hub = "Hub";
+  for (const p of shippingPlan(input).plans) input.estimates[p.id] = "10";
+  const via = shippingPlan(input);
+  const loads = via.plans.flatMap(p => p.loads);
+  if (via.plans.length !== 2 || via.missing.length || loads.filter(l => l.kind === "idle").length !== 1 ||
+      loads.filter(l => l.kind === "extra").length !== 2 || loads.some(l => l.used > l.holds || l.name === "Busy"))
+    fail("hub needs two legs, each idle ship can serve only one");
+  const timed = shippingPlan({...input, board: active, suggestions: [], estimates: {[direct.id]: "20"}});
+  if (timed.plans[0].loads[0].minutes !== 10) fail("measured times override estimates");
+  ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

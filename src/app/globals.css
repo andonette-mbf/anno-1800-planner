@@ -537,3 +537,18 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .supplyChoices p,.supplyActions{margin:6px 12px 10px;color:var(--muted)}
 .buildList summary{font-size:12px;border-top:1px solid var(--line);color:var(--teal)}
 .buildList details .buildLine{padding-left:22px}
+
+.shipPlanner{margin-bottom:14px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--rs);padding:12px 14px;font-size:13px}
+.shipPlanner summary{cursor:pointer;color:var(--teal);font-weight:700}
+.shipPlanner summary span{font-weight:400;color:var(--muted);margin-left:8px}
+.shippingTools,.shipTotals,.shipment header,.shipDemand,.shipment label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.shippingTools>div{flex:1 1 180px;min-width:0}
+.shippingTools button{margin-top:5px;width:100%}
+.shipTotals{color:var(--teal);padding:6px 0}
+.shipment{background:var(--panel);border:1px solid var(--line);border-radius:var(--rs);margin:8px 0;padding:10px 12px}
+.shipment header,.shipDemand{justify-content:space-between}
+.shipment header{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.shipment label,.shipDemand em,.shipLoad span{color:var(--muted);font-size:12px}
+.shipment input{width:78px;padding:5px 8px}
+.shipDemand{margin-top:6px;font-variant-numeric:tabular-nums}
+.shipLoad{margin-top:9px;border-left:3px solid var(--teal);padding:4px 10px;background:var(--panel2);line-height:1.65}

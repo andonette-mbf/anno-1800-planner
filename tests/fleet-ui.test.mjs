@@ -662,6 +662,24 @@ check(
   JSON.stringify(stored())
 );
 
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["A", "B"]));
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  A: [{ t: "Sheep Farm", done: true }], B: [{ t: "Framework Knitters", done: true }],
+}));
+localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
+app = await mount();
+await fire(document.querySelector(".shipPlanner summary"));
+await setValue(document.querySelector(".shipPlanner input"), "4:30");
+const preview = document.querySelector(".shipLoad")?.textContent || "";
+check("preview assigns the idle schooner 9 tonnes of wool", preview.includes("Spare") && preview.includes("9 t per lap"), preview);
+check("preview does not edit fleet or links", stored()[0].doing === "Idle" && !JSON.parse(localStorage.getItem("anno_island_links") || "[]").length);
+
+await act(async () => app.unmount());
+app = await mount();
+check("lap estimate survives returning to Ships", document.querySelector(".shipPlanner input").value === "4:30");
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

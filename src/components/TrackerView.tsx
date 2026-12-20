@@ -31,6 +31,8 @@ import { planCheck, planSeed } from "@/lib/plancheck";
 import CultureBlock from "./CultureBlock";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
+import { ShippingPlanner } from "./ShippingPlanner";
+import { lapMinutes } from "@/lib/shipping";
 import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
@@ -712,6 +714,7 @@ export function TrackerView({
     bumpIslandCheck,
     recordBuilt,
     setProductivity,
+    saveId,
     setIslandSilo,
     setIslandElec,
     setIslandOff,
@@ -1069,7 +1072,8 @@ export function TrackerView({
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
   // quest list filtered to one island, only its arrivals/departures show.
-  const tradeIdeas = suggestTrades(allLedgers, flows).filter(
+  const suggestions = suggestTrades(allLedgers, flows);
+  const tradeIdeas = suggestions.filter(
     (s) => !effFilter || s.from === effFilter || s.to === effFilter
   );
   // The route board (build 133) — the same links and ships `flows` was built
@@ -2858,6 +2862,7 @@ export function TrackerView({
       {section === "ships" && (
         <>
           <RouteBoardCard
+            planner={<ShippingPlanner key={JSON.stringify([game, saveId])} board={routes} game={game} suggestions={suggestions} ledgers={allLedgers} />}
             board={routes}
             game={game}
             onShip={setFocusShip}
@@ -2927,14 +2932,7 @@ function LapChip({
   const [open, setOpen] = useState(false);
   const [v, setV] = useState("");
   // "4:30" is how the game shows you a time, so take it as well as "4.5".
-  const parse = (raw: string): number | null => {
-    const t = raw.trim();
-    if (!t) return null;
-    const mmss = t.match(/^(\d+):([0-5]?\d)$/);
-    const n = mmss ? Number(mmss[1]) + Number(mmss[2]) / 60 : Number(t);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
-  const val = parse(v);
+  const val = lapMinutes(v) ?? null;
   const save = () => {
     if (val === null) return;
     onSave(val);
@@ -3015,11 +3013,13 @@ function LapChip({
 // DOES do is hand you the hull: tapping a ship opens its row in the manifest
 // below, because "which ship was that?" is the question that started this.
 function RouteBoardCard({
+  planner,
   board,
   game,
   onShip,
   onTime,
 }: {
+  planner: React.ReactNode;
   board: RouteBoard;
   game: Game;
   onShip: (idx: number) => void;
@@ -3047,6 +3047,7 @@ function RouteBoardCard({
         <span className="muted">{tally || "nothing running yet"}</span>
       </div>
       <div className="bd doc">
+        {planner}
         {!board.legs.length && !board.loose.length ? (
           <p className="muted">
             Every run you have going, in one list. Tick a spare good on an island&rsquo;s ledger to
@@ -3127,13 +3128,7 @@ function RouteBoardCard({
                 {l.needed > 0 && l.ships.length > 0 && !l.untimed.length && l.capacity > 0 && (
                   <p className="routecap">
                     shifts <b>{fmt(l.needed)}</b> t/min · {l.ships.length === 1 ? "hull moves" : "hulls move"}{" "}
-                    <b>{fmt(l.capacity)}</b>
-                    {l.capacity >= l.needed && (
-                      <span className="routespare">
-                        {" "}
-                        — covered {Math.floor(l.capacity / l.needed)}× over
-                      </span>
-                    )}
+                    <b>{fmt(l.capacity)}</b> at full load before slot rounding
                   </p>
                 )}
                 {l.notes.map((n, i) => (

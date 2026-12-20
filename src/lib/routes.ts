@@ -27,6 +27,7 @@
 // hand in three different places.
 
 import type { LedgerRow, TradeFlow } from "./ledger";
+import { cargoSlots } from "./shipping";
 import type { ShipItem } from "./store";
 
 const norm = (s: string | undefined) => (s || "").trim().toLowerCase();
@@ -486,12 +487,26 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const needed = goods.reduce((a, g) => a + (g.tpm ?? 0), 0);
     const capacity = d.ships.reduce((a, sh) => a + (sh.moves ?? 0), 0);
     const untimed = d.ships.filter((sh) => sh.moves === undefined).map((sh) => sh.name);
+    const slotsFor = (minutes: number) => goods.reduce((sum, g) =>
+      sum + cargoSlots(g.tpm ?? 0, minutes, slotTons!), 0);
+    const lap = d.ships[0]?.rt;
+    if (slotTons && lap && !untimed.length && d.ships.every(sh => sh.rt === lap) &&
+        capacity + EPS >= needed) {
+      const slots = slotsFor(lap);
+      const available = d.ships.reduce((sum, sh) => sum + (sh.holds || 0), 0);
+      if (slots > available) notes.push({
+        kind: "short",
+        text: `Separate goods need ${slots} slots per lap. This run has ${available}.`,
+      });
+    }
     if (!untimed.length && d.ships.length && needed > EPS && capacity + EPS < needed) {
       const gap = needed - capacity;
       // Another hull like the best one already on the run is the concrete
       // answer — "you need more tonnage" is not something you can act on.
       const best = [...d.ships].sort((a, b) => (b.moves || 0) - (a.moves || 0))[0];
-      const more = best?.moves ? Math.ceil(gap / best.moves - EPS) : 0;
+      const more = best?.moves && best.holds && lap && d.ships.every(sh => sh.rt === lap)
+        ? Math.ceil((slotsFor(lap) - d.ships.reduce((n, sh) => n + (sh.holds || 0), 0)) / best.holds)
+        : 0;
       // What a shortfall actually costs depends on what is on the run. Goods
       // residents eat hurt the population; a late construction material only
       // slows building down. Saying which it is stops the board treating a
@@ -542,7 +557,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
           all.size > 0 &&
           all.size <= sh.holds &&
           // Only hold it to the tonnage when the tonnage is actually known.
-          (!sized || (sh.moves ?? 0) + EPS >= needed)
+          (!sized || (sh.rt && slotsFor(sh.rt) <= sh.holds))
       );
       // Cheapest first; a hull with no upkeep figure can't be compared, so it
       // sorts last and never displaces one that can be. Ties fall back to the
