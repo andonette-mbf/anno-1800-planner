@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, leftIsland, openEnd, reachedGrowth, seedGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncLeave } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1429,7 +1429,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 144: an edit that moves an island's shortfalls writes (or
         // rewords, or ticks) the matching "build N× …" tasks in the same step.
         // Build 161: …and ticking an island's last task queues a check-in.
-        const one = checkInAfter(was, withBuildTasks(was, fn(was), game));
+        // Build 162: a Commuter Pier going up on a no-housing island is when
+        // its "move the residents out" task appears.
+        const one = checkInAfter(was, pierChanged(was, withBuildTasks(was, fn(was), game), game));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

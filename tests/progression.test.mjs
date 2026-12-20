@@ -235,11 +235,23 @@ check("a hand-typed 'reach' task changes nothing", api.data.islandPop.Tickton.fa
 // --- build 159: an island you are emptying ----------------------------------
 const OUT = "Tickton: move the residents out";
 const outTask = () => api.data.quests.find((q) => q.t === OUT);
+// Build 162: the residents stay until people can commute in — the move-out
+// task waits for the Commuter Pier to be built on the island.
+const buildPier = async (isle) => {
+  await act(async () => api.addIslandCheck(isle, "Commuter pier", 1));
+  await act(async () => api.toggleIslandCheck(isle, api.data.islandChecks[isle].findIndex((c) => c.t === "Commuter pier"), true));
+};
 await act(async () => api.setIslandSetup("Tickton", { role: "industry" }));
+check("no pier yet: not told to move anyone out", !outTask(), open().filter((t) => t.startsWith("Tickton")).join(" / "));
+check("…and not told to grow either", !grow("Tickton").some((q) => (q.note || "").startsWith("Next unlock — ") && !/test$/.test(q.note)), grow("Tickton").map((q) => q.t).join(" / "));
+await set("Tickton", "farmers", 140);
+check("typing residents before the pier still queues no move-out", !outTask());
+await set("Tickton", "farmers", 150);
+await buildPier("Tickton");
 check("a no-housing island drops its 'reach' task", grow("Tickton").filter((q) => (q.note || "").startsWith("Next unlock — ") && !/test$/.test(q.note)).length === 0, grow("Tickton").map((q) => q.t).join(" / "));
-check("…and is told to move the residents out", !!outTask() && !outTask().done && /150 Farmers still live here/.test(outTask().note), outTask()?.note);
+check("once the pier is built it is told to move the residents out", !!outTask() && !outTask().done && /150 Farmers still live here/.test(outTask().note), outTask()?.note);
 await set("Tickton", "farmers", 40);
-check("the note counts who is left", /^No housing here — 40 Farmers/.test(outTask().note), outTask().note);
+check("the note counts who is left", /^No housing here — .*40 Farmers still live here/.test(outTask().note), outTask().note);
 check("…and no growth task comes back", !grow("Tickton").some((q) => /reach (50|100|150|300) /.test(q.t) && !q.done), grow("Tickton").map((q) => q.t).join(" / "));
 await set("Tickton", "farmers", 0);
 check("at zero it ticks itself", outTask().done === true);
@@ -248,6 +260,7 @@ await act(async () => api.addIsland("Leaveby", [], "ow"));
 await set("Leaveby", "farmers", 200);
 await set("Leaveby", "workers", 80);
 await act(async () => api.setIslandSetup("Leaveby", { role: "industry" }));
+await buildPier("Leaveby");
 await tick("Leaveby: move the residents out");
 check("ticking it clears the residents", !api.data.islandPop.Leaveby, JSON.stringify(api.data.islandPop.Leaveby));
 check("…and their build tasks are withdrawn", !open().some((t) => /^Leaveby: build /.test(t)), open().filter((t) => t.startsWith("Leaveby")).join(" / "));

@@ -1,7 +1,7 @@
 import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
 import { GOODS, POP } from "./data";
-import { harbour, pier } from "./islandSetup";
+import { harbour, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 
 const home = ["farmers", "workers", "artisans", "engineers", "investors"];
@@ -249,13 +249,21 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
   }
   const gi = growthAt(quests, island);
   if (gi >= 0) quests = quests.filter((_, j) => j !== gi);
+  // Build 162: not before the Commuter Pier stands here. Until then the
+  // island needs its own Farmers to run the farms — the plan is "Farmers
+  // only, no growth, empty it once people can commute" — so it is left in
+  // peace: no growth task, and no move-out task either.
+  if (!running(d.islandChecks?.[island] || [], pier)) {
+    if (at() >= 0) quests = quests.filter((_, j) => j !== at());
+    return quests === d.quests ? d : { ...d, quests };
+  }
   const left = Object.entries(d.islandPop?.[island] || {}).filter(([, n]) => n > 0);
   const i = at();
   if (!left.length) {
     // Everyone is out: the task is done, at the bottom with the other ticks.
     if (i >= 0) quests = [...quests.filter((_, j) => j !== i), { t: quests[i].t, note: quests[i].note, done: true, added: quests[i].added, sess: quests[i].sess }];
   } else {
-    const note = `${LEAVE_NOTE}${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
+    const note = `${LEAVE_NOTE}the Commuter Pier is built, so workers can come from elsewhere. ${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
     if (i >= 0) quests = quests.map((q, j) => (j === i ? { ...q, note } : q));
     else if (start) {
       const pos = openEnd(quests);
@@ -264,6 +272,20 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
     }
   }
   return quests === d.quests ? d : { ...d, quests };
+}
+
+/** The Commuter Pier going up (or coming down) on a no-housing island is the
+ *  moment its move-out task appears (or is withdrawn). Run after every edit;
+ *  hands back `next` itself when no such island's pier changed. */
+export function pierChanged(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
+  if (prev.islandChecks === next.islandChecks) return next;
+  let out = next;
+  for (const isle of next.islands || []) {
+    if (next.islandSetups?.[isle]?.role !== "industry") continue;
+    if (running(prev.islandChecks?.[isle] || [], pier) === running(next.islandChecks?.[isle] || [], pier)) continue;
+    out = syncLeave(out, game, isle, true);
+  }
+  return out;
 }
 
 /** Ticking the "move out" task clears the island's headcounts. */
