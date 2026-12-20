@@ -200,7 +200,29 @@ check("…and the next milestone is written", grow("Tickton").map((q) => q.t).jo
 check("…and 50 Farmers brings the Fishery task with it", open().some((t) => /^Tickton: build \d+× Fishery$/.test(t)), open().filter((t) => t.startsWith("Tickton")).join(" / "));
 check("…the ticked one stays ticked", api.data.quests.some((q) => q.done && q.t === "Tickton: reach 50 Farmers"));
 await tick("Tickton: reach 100 Farmers");
+// Schnapps and Work Clothes are both wanted from 100 Farmers, and each is a
+// two-building chain: Potato Farm → Schnapps Distillery, Sheep Farm →
+// Framework Knitters.
+for (const b of ["Potato Farm", "Schnapps Distillery", "Sheep Farm", "Framework Knitters"])
+  check(`100 Farmers queues the ${b}`, open().some((t) => new RegExp(`^Tickton: build \\d+× ${b}$`).test(t)), open().filter((t) => t.startsWith("Tickton")).join(" / "));
+// …and so on up the ladder: keep ticking milestones and every good the
+// residents have come to want by then has its producer on the list.
 await tick("Tickton: reach 150 Farmers");
+{
+  // Walk a second island up through the Worker milestones by ticking alone.
+  await act(async () => api.addIsland("Ladder", [], "ow"));
+  const seen = [];
+  for (let k = 0; k < 14; k++) {
+    const g = grow("Ladder").find((q) => (q.note || "").startsWith("Next unlock — "));
+    if (!g) break;
+    seen.push(g.t.replace("Ladder: reach ", ""));
+    await tick(g.t);
+  }
+  console.log("   builds:", open().filter((t) => /^Ladder: build /.test(t)).map((t) => t.replace(/^Ladder: build \d+× /, "")).join(", "));
+  const builds = open().filter((t) => /^Ladder: build /.test(t)).join(" | ");
+  for (const b of ["Fishery", "Schnapps Distillery", "Framework Knitters", "Slaughterhouse", "Bakery", "Soap Factory", "Brewery"])
+    check(`ticking up the ladder queues the ${b}`, builds.includes(b), builds);
+}
 check("crossing 150 that way queues its unlocks too", has("Tickton: Build Pub"), open().join(" / "));
 // A default, not an override: a headcount already past the number stays.
 await act(async () => api.addQuest("Tickton: reach 60 Farmers", "Next unlock — test"));
