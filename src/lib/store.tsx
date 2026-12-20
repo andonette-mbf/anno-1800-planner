@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -1283,6 +1283,8 @@ interface CompanionCtx {
   clearIslandItems: (island: string, socket: string) => void;
   /** Set one tier's headcount on one island (M8). 0 clears the entry. */
   setIslandPop: (island: string, tid: string, count: number) => void;
+  /** Build 154: queue the shortfalls and passed unlocks that predate the watching. */
+  catchUp: () => void;
   /** Adjust the save-wide consumption knobs residents are fed at (M8). */
   setPopCfg: (patch: Partial<PopCfg>) => void;
   /** Fleet list (build 75). Ships are named, so `name` is the row's identity;
@@ -2107,6 +2109,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete all[island];
           return advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n);
         }),
+      catchUp: () => update((d) => applyTaskPlan(d, catchUpPlan(d, game))),
       setPopCfg: (patch) =>
         update((d) => ({
           ...d,

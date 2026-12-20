@@ -12,7 +12,7 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, settledLedgers } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, catchUpPlan, settledLedgers } from "@/lib/autotasks";
 import { populationGoal } from "@/lib/progression";
 import {
   applyExternalTrade,
@@ -771,6 +771,7 @@ export function TrackerView({
     setIslandPlan,
     setIslandRegion,
     setIslandPop,
+    catchUp,
     setPopCfg,
     toggleIslandTrade,
     addIslandLink,
@@ -1151,6 +1152,10 @@ export function TrackerView({
   // 🌱 (build 122) — per region, the fertilities and deposits no island you
   // hold there has. Cape Trelawney folds into the Old World (same list, and
   // the two trade freely). Silent for a region until something is ticked.
+  const catchN = useMemo(() => {
+    const p = catchUpPlan(data, game);
+    return p.add.length + p.retext.length;
+  }, [data, game]);
   const fertGaps = useMemo(
     () =>
       missingFertilities(
@@ -1341,6 +1346,18 @@ export function TrackerView({
       <div className="card">
         <div className="hd">
           <h2>📜 Quest Tracker</h2>
+          {/* Build 154: tasks for what was already short or already unlocked
+              before the app was watching. Shown only while there are some. */}
+          {catchN > 0 && (
+            <Button
+              variant="outline"
+              className="linkbtn catchup"
+              title="Add a task for every standing shortfall and every unlock your islands have already passed"
+              onClick={catchUp}
+            >
+              ⟳ Catch up · {catchN}
+            </Button>
+          )}
           <span className="muted">{savedLabel}</span>
         </div>
         <div className="bd doc">

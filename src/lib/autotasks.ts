@@ -14,6 +14,7 @@
 import { applyContracts, harbour, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
+import { passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 
 type Slice = Pick<
@@ -178,4 +179,24 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
     : null;
+}
+
+/** Build 154 — "catch up". Everything above reacts to a CHANGE, on purpose, so
+ *  a save that was already set up shows an empty list: its shortfalls and the
+ *  unlocks it passed all predate the watching. This is the one-press answer —
+ *  the same plan as if every island had just been entered from nothing:
+ *  a task per standing shortfall (an open one with a stale count is reworded,
+ *  never doubled) plus the unlock to-dos each island has already passed.
+ *  Pure; the store's `catchUp` applies it, and pressing twice adds nothing. */
+export function catchUpPlan(d: CompanionData, game: Game): TaskPlan {
+  const plan = planBuildTasks(d.quests || [], {}, buildNeeds(d, game));
+  for (const isle of d.islands || []) {
+    // An expedition is once per save: don't offer it from two islands at once.
+    for (const u of passedUnlocks(d, game, isle)) {
+      const trip = / expedition$/.test(u.t) ? u.t.slice(u.t.indexOf(": ")) : "";
+      if (trip && plan.add.some((a) => a.t.endsWith(trip))) continue;
+      plan.add.push(u);
+    }
+  }
+  return plan;
 }

@@ -100,3 +100,33 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   }
   return { ...result, quests };
 }
+
+/** Build 154 catch-up: the unlock to-dos an island has ALREADY passed and has
+ *  no task for — the same actions `advancePopulation` would have queued had
+ *  the app been watching when the headcount crossed them. Pure: the store's
+ *  `catchUp` adds them. A task that exists in any state (open, parked, ticked)
+ *  counts as "there", and a paused island is left alone. */
+export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string }[] {
+  if (!GAME_CONTENT[game].populationGoals) return [];
+  if (d.islandSetups?.[island]?.growth?.paused) return [];
+  const line = track(d, island);
+  const tiers = line === home ? [...line, "tourists", "scholars"] : line;
+  const out: { t: string; note: string }[] = [];
+  const taken = (t: string, action: string) =>
+    [...d.quests.map(q => q.t), ...out.map(o => o.t)].some(x => x.toLowerCase() === t.toLowerCase() ||
+      (action.endsWith(" expedition") && x.endsWith(": " + action)));
+  for (const tier of tiers) {
+    if (!POP[tier]) continue;
+    const reached = peak(d, island, tier);
+    if (!reached) continue;
+    for (const s of steps(d, island, tier)) {
+      if (s.at > reached) continue;
+      const note = s.at + " " + POP[tier].lbl + " · " + s.names.join(", ");
+      for (const action of s.actions) {
+        const t = island + ": " + action;
+        if (!taken(t, action)) out.push({ t, note });
+      }
+    }
+  }
+  return out;
+}

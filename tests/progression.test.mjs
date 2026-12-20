@@ -119,6 +119,25 @@ check(
   open().filter((t) => /: Build |expedition/.test(t)).every((t) => /^(Ditchwater|Crown): /.test(t))
 );
 
+// --- build 154: catch up -----------------------------------------------------
+// A save set up before the app was watching: tasks deleted, nothing queued.
+const A = await import(path.join(out, "lib/autotasks.js"));
+while (open().length) await act(async () => api.removeQuest(api.data.quests.findIndex((q) => !q.done)));
+check("the list is empty before catching up", open().length === 0, open().join(" / "));
+const plan = A.catchUpPlan(api.data, "anno1800");
+// Ditchwater passed 150 Farmers (Pub, Fire Station) and 500 Workers (Police
+// Station) — table rows — and its ledger is short, so both kinds are offered.
+check("catch-up offers passed unlocks", plan.add.some((a) => a.t === "Ditchwater: Build Pub"), plan.add.map((a) => a.t).join(" / "));
+check("catch-up offers standing shortfalls", plan.add.some((a) => /^Ditchwater: build \d+× /.test(a.t)), plan.add.map((a) => a.t).join(" / "));
+check("an expedition is offered once", plan.add.filter((a) => / expedition$/.test(a.t) && /New World/.test(a.t)).length <= 1);
+await act(async () => api.catchUp());
+check("catching up queues them", has("Ditchwater: Build Pub") && open().length === plan.add.length, open().length + " vs " + plan.add.length);
+const again = A.catchUpPlan(api.data, "anno1800");
+check("a second press has nothing to add", again.add.length + again.retext.length === 0, again.add.map((a) => a.t).join(" / "));
+// Tick a caught-up unlock task: it is done, and is not offered again.
+await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Ditchwater: Build Pub")));
+check("a ticked unlock task stays done", !A.catchUpPlan(api.data, "anno1800").add.some((a) => a.t === "Ditchwater: Build Pub"));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
