@@ -43,6 +43,7 @@ import { GoodIcon } from "./GoodIcon";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import {
+  availableBlockers,
   blockersOf,
   DEFAULT_POP_CFG,
   useAuth,
@@ -55,6 +56,7 @@ import { Chip } from "./ui/Chip";
 import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -364,6 +366,52 @@ function questIsland(t: string, islands: string[]): string | null {
   if (!m) return null;
   const p = m[1].trim().toLowerCase();
   return islands.find((n) => n.toLowerCase() === p) || null;
+}
+
+function TaskDependency({ index, task }: { index: number; task: QuestItem }) {
+  const { data, addQuestBlocker } = useCompanion();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const island = questIsland(task.t, data.islands);
+  const text = query.trim();
+  const proposed = island && !questIsland(text, data.islands) ? `${island}: ${text}` : text;
+  const matches = open ? availableBlockers(data.quests, index)
+    .filter(t => t.toLowerCase().includes(text.toLowerCase()))
+    .sort((a, b) => Number(questIsland(b, data.islands) === island) -
+      Number(questIsland(a, data.islands) === island)) : [];
+  const canCreate = text && !data.quests.some(q =>
+    !q.done && q.t.trim().toLowerCase() === proposed.toLowerCase());
+  const pick = (name: string, create = false) => {
+    addQuestBlocker(index, name, create);
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <Popover open={open} onOpenChange={v => { setOpen(v); setQuery(""); }}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="bpick taskWait" aria-label={`Wait for another task before ${task.t}`}>
+          {blockersOf(task).length ? "Add dependency" : "Wait for…"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="dependencyMenu" aria-label={`Prerequisites for ${task.t}`}>
+        <strong>What needs doing first?</strong>
+        <p>Choose a task or create one. This task returns to the top when all its prerequisites are done.</p>
+        <Input aria-label="Find or create a prerequisite" placeholder="Search or type a new task…"
+          value={query} onChange={e => setQuery(e.target.value)} />
+        <div className="dependencyOptions">
+          {matches.map(t => (
+            <Button key={t} variant="ghost" className="dependencyOption" onClick={() => pick(t)}>{t}</Button>
+          ))}
+          {!matches.length && <p>No matching tasks available.</p>}
+        </div>
+        {canCreate && (
+          <Button variant="outline" className="dependencyCreate" onClick={() => pick(proposed, true)}>
+            + Create and link “{proposed}”
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 // Render pasted URLs inside quest text as clickable links.
@@ -697,7 +745,6 @@ export function TrackerView({
     toggleQuest,
     setQuestWaiting,
     setQuestWaitNote,
-    addQuestBlocker,
     renameQuest,
     removeQuestBlocker,
     setQuestTimer,
@@ -1559,35 +1606,16 @@ export function TrackerView({
                   >
                     ▼
                   </Button>
-                  <Button variant="ghost"
-                    className="plx qmove"
-                    title="Send to the bottom — do last"
+                  <Button variant="outline"
+                    className="taskLater"
+                    title={effFilter ? `Move to the end of ${effFilter}’s open tasks` : "Move to the end of the open list"}
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                   >
-                    ⤓
+                    ↓ Move to end
                   </Button>
+                  <TaskDependency index={i} task={q} />
                   {islePick(i, q)}
-                  {/* Wait on another task without parking this one first
-                      (build 70) — picking a blocker parks it for you. Before
-                      this you had to know to press ⏳ and then find the box,
-                      which is why dependencies went unnoticed. */}
-                  {(() => {
-                    const opts = indexed
-                      .filter((x) => !x.q.done && x.i !== i)
-                      .map((x) => ({ value: x.q.t, label: x.q.t }));
-                    return opts.length ? (
-                      <Dropdown
-                        className="bpick"
-                        ariaLabel={`Wait for another task before ${q.t}`}
-                        title="Do something else first — pick the task this one has to wait for. It parks until every blocker you add is ticked off, then comes back to the top."
-                        placeholder="⛓"
-                        value=""
-                        onChange={(v) => addQuestBlocker(i, v)}
-                        options={opts}
-                      />
-                    ) : null;
-                  })()}
                   {/* Timers belong on any task, not only parked ones (build
                       77): you're usually still looking at "sail to Manola"
                       in the open list when you realise the crossing is the
@@ -1687,29 +1715,7 @@ export function TrackerView({
                         </Chip>
                       ))}
                       {islePick(i, q)}
-                      {(() => {
-                        // Only tasks that aren't already blocking this one, and
-                        // never itself. A menu rather than a type-in box: typing
-                        // a name that didn't match used to fail silently, and
-                        // leave a plain note where you expected a link.
-                        const on = new Set(blockersOf(q).map((b) => b.trim().toLowerCase()));
-                        const opts = indexed
-                          .filter(
-                            (x) => !x.q.done && x.i !== i && !on.has(x.q.t.trim().toLowerCase())
-                          )
-                          .map((x) => ({ value: x.q.t, label: x.q.t }));
-                        return opts.length ? (
-                          <Dropdown
-                            className="bpick"
-                            ariaLabel={`Wait for another task before ${q.t}`}
-                            title="Wait for another task on the list. Add as many as you need — this one comes back to the top when the last of them is ticked off."
-                            placeholder="⛓"
-                            value=""
-                            onChange={(v) => addQuestBlocker(i, v)}
-                            options={opts}
-                          />
-                        ) : null;
-                      })()}
+                      <TaskDependency index={i} task={q} />
                       {/* Most waits are for a material, so the box suggests the
                           game's goods (build 71) — and shows the picture once
                           the note names one. Still free text: "a ship", "the

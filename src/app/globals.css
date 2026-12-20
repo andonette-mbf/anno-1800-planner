@@ -552,3 +552,14 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .shipment input{width:78px;padding:5px 8px}
 .shipDemand{margin-top:6px;font-variant-numeric:tabular-nums}
 .shipLoad{margin-top:9px;border-left:3px solid var(--teal);padding:4px 10px;background:var(--panel2);line-height:1.65}
+
+#questList .questrow:not(.done){flex-wrap:wrap;gap:6px}
+#questList .questrow:not(.done) .qmain{flex:1 1 210px;overflow-wrap:anywhere}
+#questList .taskLater,#questList .taskWait{font-size:12px;padding:5px 8px;white-space:nowrap}
+#questList .taskLater:not(:disabled){color:var(--teal)}
+.dependencyMenu{width:min(350px,calc(100vw - 24px));max-height:var(--radix-popover-content-available-height);overflow:auto;font-size:13px}
+.dependencyMenu p{font-size:12px;color:var(--muted);margin:5px 0 10px}
+.dependencyOptions{display:grid;gap:2px;max-height:230px;overflow:auto;margin-top:6px}
+.dependencyMenu .dependencyOption,.dependencyMenu .dependencyCreate{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px;width:100%;min-width:0}
+.dependencyMenu .dependencyCreate{margin-top:6px;color:var(--teal)}
+@media(max-width:680px){#questList .questrow:not(.done) .qmain{flex-basis:100%}}

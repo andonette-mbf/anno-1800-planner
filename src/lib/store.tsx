@@ -463,6 +463,32 @@ export function blockersOf(q: QuestItem): string[] {
   return parseBlockers(q.wq);
 }
 
+/** Blockers are linked by text. Walk outward from this task to exclude
+ * anything already depending on it, even through several other islands. */
+export function availableBlockers(quests: QuestItem[], i: number): string[] {
+  const current = quests[i];
+  if (!current || current.done) return [];
+  const dependents = new Map<string, string[]>();
+  for (const q of quests) {
+    if (q.done) continue;
+    for (const b of blockersOf(q)) {
+      const key = qkey(b);
+      if (!dependents.has(key)) dependents.set(key, []);
+      dependents.get(key)!.push(qkey(q.t));
+    }
+  }
+  const excluded = new Set([qkey(current.t)]);
+  for (const key of excluded)
+    for (const child of dependents.get(key) || []) excluded.add(child);
+  for (const b of blockersOf(current)) excluded.add(qkey(b));
+  return quests.flatMap(q => {
+    const key = qkey(q.t);
+    if (q.done || excluded.has(key)) return [];
+    excluded.add(key);
+    return [q.t];
+  });
+}
+
 // Everything a freed task drops on its way back to the open list: it is out of
 // the waiting block now, and these fields only mean anything in there.
 function clearWait(q: QuestItem, why: "timer" | "deps"): QuestItem {
@@ -1169,7 +1195,7 @@ interface CompanionCtx {
   /** Wait on another task by its text. Parks the quest if it wasn't already. */
   /** Reword a task in place (build 139 — the 🏝 on a row retags it). */
   renameQuest: (i: number, t: string) => void;
-  addQuestBlocker: (i: number, blocker: string) => void;
+  addQuestBlocker: (i: number, blocker: string, create?: boolean) => void;
   removeQuestBlocker: (i: number, blocker: string) => void;
   /** Park a task on the clock: `minutes` from now, or null to cancel. */
   setQuestTimer: (i: number, minutes: number | null) => void;
@@ -1628,24 +1654,29 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             }),
           };
         }),
-      addQuestBlocker: (i, blocker) =>
+      addQuestBlocker: (i, blocker, create = false) =>
         update((d) => {
-          if (i < 0 || i >= d.quests.length || d.quests[i].done) return d;
-          const b = d.quests.find((x, j) => j !== i && !x.done && qkey(x.t) === qkey(blocker));
-          if (!b) return d;
-          const quests = d.quests.slice();
-          const cur = quests[i];
-          const on = blockersOf(cur);
-          if (on.some((x) => qkey(x) === qkey(b.t))) return d;
-          const next = { ...cur, wq: [...on, b.t] };
+          const cur = d.quests[i];
+          if (!cur || cur.done || !blocker.trim()) return d;
+          const key = qkey(blocker);
+          const existing = d.quests.find(q => !q.done && qkey(q.t) === key);
+          if (existing && !availableBlockers(d.quests, i).includes(existing.t)) return d;
+          if (!existing && !create) return d;
+          const text = existing?.t ?? blocker.trim();
+          const next = { ...cur, w: true, wq: [...blockersOf(cur), text] };
           delete next.wr;
-          if (cur.w) {
-            quests[i] = next;
-            return { ...d, quests };
+          const quests = d.quests.slice();
+          if (cur.w) quests[i] = next;
+          else {
+            quests.splice(i, 1);
+            quests.splice(firstIndexOf(quests, x => x.done), 0, next);
           }
-          next.w = true;
-          quests.splice(i, 1);
-          quests.splice(firstIndexOf(quests, (x) => x.done), 0, next);
+          // Create and link in one edit so moving the waiting row cannot
+          // accidentally attach the prerequisite to a different task.
+          if (!existing) {
+            const at = cur.w ? firstIndexOf(quests, q => !!q.w || q.done) : i;
+            quests.splice(at, 0, { t: text, done: false, added: Date.now(), sess: d.sessions || 0 });
+          }
           return { ...d, quests };
         }),
       // Unlinking by hand leaves the task parked even if that was its last

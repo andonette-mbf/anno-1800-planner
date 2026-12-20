@@ -120,21 +120,18 @@ check(
   openRows().map(rowText).join(" | ")
 );
 
-// --- the ⛓ picker offers the other tasks as blockers ----------------------
-// A menu, not a type-in box (build 70): a name that didn't match used to fail
-// silently and leave a plain note where you expected a link.
-const menuOpen = () => $(".ddpop .ddopt").length > 0;
+// Search existing tasks, or explicitly create a new prerequisite.
 const openPicker = async (row = 0) => {
-  if (!menuOpen()) await fire(waitRows()[row].querySelector(".bpick"), "click");
-  return $(".ddpop .ddopt").map((el) => el.textContent.trim());
+  await fire(waitRows()[row].querySelector(".taskWait"), "click");
+  return $(".dependencyOption").map(el => el.textContent.trim());
 };
 const closePicker = async () => {
-  if (menuOpen()) await fire(document.querySelector(".bpick.open"), "click");
+  await fire(document.querySelector('.taskWait[aria-expanded="true"]'), "click");
 };
 const pickBlocker = async (label, row = 0) => {
   await openPicker(row);
-  const opt = $(".ddpop .ddopt").find((el) => el.textContent.trim().startsWith(label));
-  if (!opt) throw new Error(`no blocker option "${label}" in: ${$(".ddpop .ddopt").map((e) => e.textContent.trim()).join(" | ")}`);
+  const opt = $(".dependencyOption").find(el => el.textContent.trim() === label);
+  if (!opt) throw new Error(`no blocker option "${label}"`);
   await fire(opt, "click");
 };
 const offered = await openPicker();
@@ -190,11 +187,8 @@ check(
     rowFor("Plant an orchard")?.querySelector(".qdep")?.textContent.includes("1 task queued"),
   rowFor("Plant an orchard")?.querySelector(".qdep")?.textContent
 );
-check(
-  "nothing left to offer, so the picker goes",
-  !waitRows()[0].querySelector(".bpick"),
-  String(waitRows()[0].querySelector(".bpick")?.textContent)
-);
+check("already linked tasks are hidden, creation stays available", (await openPicker()).length === 0);
+await closePicker();
 
 // Ticking only ONE of them leaves the task parked, minus that blocker.
 await fire(rowFor("Plant an orchard").querySelector("[role=checkbox]"), "click");
@@ -405,7 +399,7 @@ check(
 // picker sits on the open row and parks the task for you.
 const target = rowFor("Build a brickworks");
 await fire(target.querySelector(".bpick"), "click");
-const opt = $(".ddpop .ddopt").find((el) => el.textContent.trim().startsWith("Sail to La Isla"));
+const opt = $(".dependencyOption").find((el) => el.textContent.trim().startsWith("Sail to La Isla"));
 await fire(opt, "click");
 check(
   "⛓ on an open row parks it behind the task you pick",
@@ -620,7 +614,7 @@ const retag = async (text, label) => {
 await fire($(".qfilter .chip").find((b) => b.textContent.trim() === "All"), "click");
 // Queue one task behind the one about to move, so the link has to follow it.
 await fire(rowFor("Ditchwater: Plant an orchard").querySelector(".bpick:not(.ipick)"), "click");
-await fire($(".ddpop .ddopt").find((el) => el.textContent.trim() === "Ditchwater: Build a brickworks"), "click");
+await fire($(".dependencyOption").find((el) => el.textContent.trim() === "Ditchwater: Build a brickworks"), "click");
 await retag("Ditchwater: Build a brickworks", "Crown Falls");
 check(
   "the task moves to the other island, text intact",
@@ -643,6 +637,31 @@ check(
   waitRows().some((el) => rowText(el).startsWith("Crown Falls: Plant an orchard")),
   stored().join(" | ")
 );
+// Deferring leaves the task actionable, with no timer or wait flag.
+const firstTask = "Ditchwater: Scout the north";
+await fire(rowFor(firstTask).querySelector(".taskLater"), "click");
+check("move to end keeps it open, last and saved", rowText(openRows().at(-1)).startsWith(firstTask) &&
+  JSON.parse(localStorage.getItem("anno_quests")).filter(q => !q.done && !q.w).at(-1).t === firstTask);
+await fire(rowFor(firstTask).querySelector(".taskWait"), "click");
+const search = async value => {
+  const input = document.querySelector(".dependencyMenu input");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new dom.window.Event("input", {bubbles:true}));
+  });
+};
+await search("brickworks");
+check("search narrows existing tasks", $(".dependencyOption").length === 1);
+await search("Get bricks");
+await fire(document.querySelector(".dependencyCreate"), "click");
+const prereq = "Ditchwater: Get bricks";
+check("new prerequisite inherits island and parks original", has(prereq) && !has(firstTask) &&
+  waitRows().some(row => rowText(row).startsWith(firstTask) && rowText(row).includes(prereq)));
+await fire(rowFor(prereq).querySelector(".taskWait"), "click");
+check("can't create circular waits", !$(".dependencyOption").some(el => rowText(el) === firstTask));
+await closePicker();
+await fire(rowFor(prereq).querySelector("[role=checkbox]"), "click");
+check("ticking the new task puts the original first", rowText(openRows()[0]).startsWith(firstTask));
 await act(async () => r4.unmount());
 
 // A running countdown means a live interval, which would keep node alive after
