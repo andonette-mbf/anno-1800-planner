@@ -771,6 +771,7 @@ export function TrackerView({
     setIslandPlan,
     setIslandRegion,
     setIslandPop,
+    setIslandSetup,
     catchUp,
     setPopCfg,
     toggleIslandTrade,
@@ -935,8 +936,22 @@ export function TrackerView({
     const m = q.w ? waitCounts : openCounts;
     m.set(isle, (m.get(isle) || 0) + 1);
   }
-  const filterIslands = islands.filter((n) => anyTagged.has(n));
-  const effFilter = isleFilter && anyTagged.has(isleFilter) ? isleFilter : null;
+  // ⟳ Catch up (builds 154–155): what each island is behind by. An island
+  // with nothing queued yet but something to catch up on still gets a filter
+  // chip — otherwise a fresh save could never catch up one island at a time.
+  const owed = useMemo(() => {
+    const p = catchUpPlan(data, game);
+    const by = new Map<string, number>();
+    for (const t of [...p.add.map((a) => a.t), ...p.retext.map((r) => r.to)]) {
+      const isle = questIsland(t, data.islands || []) || "";
+      by.set(isle, (by.get(isle) || 0) + 1);
+    }
+    return by;
+  }, [data, game]);
+  const filterIslands = islands.filter((n) => anyTagged.has(n) || owed.has(n));
+  const effFilter = isleFilter && filterIslands.includes(isleFilter) ? isleFilter : null;
+  let catchN = 0;
+  for (const [isle, c] of owed) if (!effFilter || isle === effFilter) catchN += c;
   // The 🏝 picker on the add row STAYS picked (build 138). It used to type
   // "Island: " into the box, which the add then wiped — so a run of tasks for
   // one island meant re-picking it every time. Now the tag is applied as the
@@ -1152,10 +1167,6 @@ export function TrackerView({
   // 🌱 (build 122) — per region, the fertilities and deposits no island you
   // hold there has. Cape Trelawney folds into the Old World (same list, and
   // the two trade freely). Silent for a region until something is ticked.
-  const catchN = useMemo(() => {
-    const p = catchUpPlan(data, game);
-    return p.add.length + p.retext.length;
-  }, [data, game]);
   const fertGaps = useMemo(
     () =>
       missingFertilities(
@@ -1296,7 +1307,29 @@ export function TrackerView({
           <span className="muted">type what the game shows — unlocks join the queue</span>
         </div>
         <div className="bd doc">
-          {(effFilter ? islands.filter((n) => n === effFilter) : islands).map((name) => {
+          {/* Build 155: pick which islands this card lists. Lit = listed. The
+              choice rides the island's setup, so it syncs and survives renames. */}
+          {!effFilter && islands.length > 1 && (
+            <div className="chips taskpoppick mb-3">
+              {islands.map((n) => {
+                const shown = !data.islandSetups?.[n]?.hidePop;
+                return (
+                  <Chip
+                    key={n}
+                    on={shown}
+                    title={shown ? `Hide ${n} from this card` : `Show ${n} on this card`}
+                    onClick={() => setIslandSetup(n, { hidePop: shown ? true : undefined })}
+                  >
+                    🏝 {n}
+                  </Chip>
+                );
+              })}
+            </div>
+          )}
+          {(effFilter
+            ? islands.filter((n) => n === effFilter)
+            : islands.filter((n) => !data.islandSetups?.[n]?.hidePop)
+          ).map((name) => {
             const rn = REGION_NUM[(data.islandRegions || {})[name] || ""];
             const tiers = rn ? GROWTH_TIERS.filter((t) => t.region === rn) : GROWTH_TIERS;
             const pops = (data.islandPop || {})[name] || {};
@@ -1352,10 +1385,10 @@ export function TrackerView({
             <Button
               variant="outline"
               className="linkbtn catchup"
-              title="Add a task for every standing shortfall and every unlock your islands have already passed"
-              onClick={catchUp}
+              title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
+              onClick={() => catchUp(effFilter)}
             >
-              ⟳ Catch up · {catchN}
+              ⟳ Catch up{effFilter ? ` ${effFilter}` : ""} · {catchN}
             </Button>
           )}
           <span className="muted">{savedLabel}</span>

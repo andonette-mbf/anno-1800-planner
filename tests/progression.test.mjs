@@ -129,6 +129,19 @@ const plan = A.catchUpPlan(api.data, "anno1800");
 // Station) — table rows — and its ledger is short, so both kinds are offered.
 check("catch-up offers passed unlocks", plan.add.some((a) => a.t === "Ditchwater: Build Pub"), plan.add.map((a) => a.t).join(" / "));
 check("catch-up offers standing shortfalls", plan.add.some((a) => /^Ditchwater: build \d+× /.test(a.t)), plan.add.map((a) => a.t).join(" / "));
+// Build 155: one island's share. Crown's part plus Ditchwater's is the whole.
+const justCrown = A.catchUpPlan(api.data, "anno1800", "Crown");
+const justDitch = A.catchUpPlan(api.data, "anno1800", "Ditchwater");
+check("catch-up can be limited to one island", justCrown.add.length > 0 && justCrown.add.every((a) => a.t.startsWith("Crown: ")), justCrown.add.map((a) => a.t).join(" / "));
+// (An expedition is once per save, so each island alone may offer the one the
+// whole plan offers only once — hence "or one more".)
+const extra = justCrown.add.length + justDitch.add.length - plan.add.length;
+check("the islands' shares add up to the whole", extra === 0 || extra === 1, justCrown.add.length + "+" + justDitch.add.length + " vs " + plan.add.length);
+// hidePop survives the setup parser and can be cleared again.
+await act(async () => api.setIslandSetup("Crown", { hidePop: true }));
+check("an island can be hidden from the Residents card", api.data.islandSetups.Crown.hidePop === true);
+await act(async () => api.setIslandSetup("Crown", { hidePop: undefined }));
+check("…and shown again", !api.data.islandSetups.Crown.hidePop);
 check("an expedition is offered once", plan.add.filter((a) => / expedition$/.test(a.t) && /New World/.test(a.t)).length <= 1);
 await act(async () => api.catchUp());
 check("catching up queues them", has("Ditchwater: Build Pub") && open().length === plan.add.length, open().length + " vs " + plan.add.length);

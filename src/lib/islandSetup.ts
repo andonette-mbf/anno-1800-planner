@@ -35,6 +35,8 @@ export interface IslandSetup {
   minutes?: number;
   deals?: Contract[];
   balances?: Partial<Record<typeof tiers[number], number>>;
+  /** Build 155: left off the Tasks page's 👥 Residents card. */
+  hidePop?: boolean;
 }
 
 const positive = (n: unknown): n is number =>
@@ -81,6 +83,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(positive(s.minutes) && { minutes: s.minutes }),
       ...(deals.length && { deals }),
       ...(Object.keys(balances).length && { balances }),
+      ...(s.hidePop === true && { hidePop: true }),
     };
   }
   return result;

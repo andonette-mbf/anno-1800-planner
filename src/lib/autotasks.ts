@@ -188,9 +188,12 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
  *  a task per standing shortfall (an open one with a stale count is reworded,
  *  never doubled) plus the unlock to-dos each island has already passed.
  *  Pure; the store's `catchUp` applies it, and pressing twice adds nothing. */
-export function catchUpPlan(d: CompanionData, game: Game): TaskPlan {
-  const plan = planBuildTasks(d.quests || [], {}, buildNeeds(d, game));
-  for (const isle of d.islands || []) {
+export function catchUpPlan(d: CompanionData, game: Game, only?: string | null): TaskPlan {
+  // `only` (build 155): one island's share — the Tasks page's island filter.
+  const mine = (n: string) => !only || n.toLowerCase() === only.toLowerCase();
+  const needs = Object.fromEntries(Object.entries(buildNeeds(d, game)).filter(([n]) => mine(n)));
+  const plan = planBuildTasks(d.quests || [], {}, needs);
+  for (const isle of (d.islands || []).filter(mine)) {
     // An expedition is once per save: don't offer it from two islands at once.
     for (const u of passedUnlocks(d, game, isle)) {
       const trip = / expedition$/.test(u.t) ? u.t.slice(u.t.indexOf(": ")) : "";
