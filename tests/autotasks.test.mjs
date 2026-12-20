@@ -96,7 +96,12 @@ const r = createRoot(document.getElementById("root"));
 await act(async () => {
   r.render(React.createElement(S.AppProviders, null, React.createElement(Probe)));
 });
-const open = () => api.data.quests.filter((q) => !q.done).map((q) => q.t);
+// Every island also keeps one standing "reach the next milestone" task
+// (build 156, pinned in progression.test.mjs) — not what this file is about.
+const open = () =>
+  api.data.quests
+    .filter((q) => !q.done && !(q.note || "").startsWith("Next unlock — "))
+    .map((q) => q.t);
 const needs = () => A.buildNeeds(api.data, "anno1800");
 const expected = (isle) =>
   Object.entries(needs()[isle] || {})

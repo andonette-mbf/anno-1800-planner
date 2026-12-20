@@ -14,7 +14,7 @@
 import { applyContracts, harbour, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
-import { passedUnlocks } from "./progression";
+import { missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 
 type Slice = Pick<
@@ -200,6 +200,10 @@ export function catchUpPlan(d: CompanionData, game: Game, only?: string | null):
       if (trip && plan.add.some((a) => a.t.endsWith(trip))) continue;
       plan.add.push(u);
     }
+    // Build 156: and the standing "reach the next milestone" task, which is
+    // all a brand-new island has to be told.
+    const grow = missingGrowth(d, game, isle);
+    if (grow) plan.add.push(grow);
   }
   return plan;
 }

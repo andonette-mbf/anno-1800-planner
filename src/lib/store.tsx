@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation } from "./progression";
+import { advancePopulation, syncGrowth } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1839,6 +1839,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             };
           if (region)
             next.islandRegions = { ...(d.islandRegions || {}), [n]: region };
+          // Build 156: a new island opens with its first milestone on the
+          // list — otherwise nothing speaks until residents are typed in.
+          next.quests = syncGrowth(next.quests || [], next, game, n, true);
           return next;
         });
       },

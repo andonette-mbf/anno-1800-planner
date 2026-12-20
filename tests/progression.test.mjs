@@ -151,6 +151,39 @@ check("a second press has nothing to add", again.add.length + again.retext.lengt
 await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Ditchwater: Build Pub")));
 check("a ticked unlock task stays done", !A.catchUpPlan(api.data, "anno1800").add.some((a) => a.t === "Ditchwater: Build Pub"));
 
+// --- build 156: a new island says what to do next ---------------------------
+// Table rows: farmers 50 Fishery · 100 Potato Farm/Schnapps/Sheep/Knitters ·
+// 150 Fire Station/Pub. A new island has no residents, so no shortfalls and
+// no unlocks passed — the standing task is the only thing that can speak.
+const grow = (isle) => api.data.quests.filter((q) => !q.done && q.t.startsWith(isle + ": reach "));
+await act(async () => api.addIsland("Newport", [], "ow"));
+check("a new island opens with its first milestone", grow("Newport").map((q) => q.t).join() === "Newport: reach 50 Farmers", open().join(" / "));
+check("…and the note says what that opens", /^Next unlock — Fishery/.test(grow("Newport")[0]?.note || ""), grow("Newport")[0]?.note);
+await set("Newport", "farmers", 30);
+check("short of the milestone, the task stands", grow("Newport").map((q) => q.t).join() === "Newport: reach 50 Farmers", open().join(" / "));
+await set("Newport", "farmers", 60);
+check("past it, the same task moves on — never two", grow("Newport").map((q) => q.t).join() === "Newport: reach 100 Farmers", grow("Newport").map((q) => q.t).join(" / "));
+// Deleted stays deleted until the island actually gets somewhere.
+await act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === "Newport: reach 100 Farmers")));
+await set("Newport", "farmers", 70);
+check("a deleted one is not written back by a small change", grow("Newport").length === 0, grow("Newport").map((q) => q.t).join(" / "));
+check("…but catch-up offers it", A.catchUpPlan(api.data, "anno1800", "Newport").add.some((x) => x.t === "Newport: reach 100 Farmers"));
+await act(async () => api.setIslandSetup("Newport", { hidePop: true }));
+check("…unless the island is off the Residents card", !A.catchUpPlan(api.data, "anno1800", "Newport").add.some((x) => / reach /.test(x.t)));
+await act(async () => api.setIslandSetup("Newport", { hidePop: undefined }));
+await set("Newport", "farmers", 120);
+check("crossing the next milestone brings it back", grow("Newport").map((q) => q.t).join() === "Newport: reach 150 Farmers", grow("Newport").map((q) => q.t).join(" / "));
+// A "reach …" task typed by hand has no note, so it is never reworded.
+await act(async () => api.addQuest("Newport: reach 999 Farmers"));
+await set("Newport", "farmers", 160);
+check("a hand-typed one is left alone", api.data.quests.some((q) => q.t === "Newport: reach 999 Farmers"));
+// Row: jornaleros 50 Trade Union / Plantain Plantation / Fried Plantain Kitchen.
+await act(async () => api.addIsland("Isla", [], "nw"));
+check("a New World island aims at its own first tier", grow("Isla").map((q) => q.t).join() === "Isla: reach 50 Jornaleros", grow("Isla").map((q) => q.t).join(" / "));
+await act(async () => api.setIslandSetup("Isla", { growth: { paused: true } }));
+await act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === "Isla: reach 50 Jornaleros")));
+check("a paused island is not offered one", !A.catchUpPlan(api.data, "anno1800", "Isla").add.some((x) => / reach /.test(x.t)));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

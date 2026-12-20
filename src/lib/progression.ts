@@ -1,4 +1,4 @@
-import type { CompanionData } from "./store";
+import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
 import { GOODS, POP } from "./data";
 import { harbour, pier } from "./islandSetup";
@@ -98,7 +98,77 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
       quests.splice(pos < 0 ? quests.length : pos, 0, { t, note, done: false, added: Date.now(), sess: next.sessions || 0 });
     }
   }
-  return { ...result, quests };
+  // The standing "what next" task follows the headcount: reworded when its
+  // milestone is passed, and written fresh only when the milestone MOVED —
+  // so one you deleted stays deleted until the island actually gets somewhere.
+  const moved = growthStep(prev, game, island)?.t !== growthStep(result, game, island)?.t;
+  return { ...result, quests: syncGrowth(quests, result, game, island, moved) };
+}
+
+// Build 156 — every growing island keeps ONE standing task that says what to
+// aim for next: "Island: reach 50 Farmers", with what that opens in its note.
+// A new island used to be silent — no residents means no shortfalls and no
+// unlocks passed, so neither automatic queue had anything to say, and that is
+// exactly when you most want to be told. It is `populationGoal`'s first
+// upcoming step, written into the list: reach the number and it rewords
+// itself to the next one, while the unlock and build tasks arrive beside it.
+// Quests have no ids, so the handle is the wording plus this note prefix — a
+// "reach …" task you typed yourself is never touched.
+export const GROW_NOTE = "Next unlock — ";
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The island's next milestone as a task, or null: not this game, growth
+ *  paused, an industry island, or nothing left to unlock. */
+export function growthStep(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
+  if (!GAME_CONTENT[game].populationGoals) return null;
+  if (d.islandSetups?.[island]?.growth?.paused) return null;
+  const s = populationGoal(d, island)?.upcoming[0];
+  if (!s || !POP[s.tier]) return null;
+  const lbl = POP[s.tier].lbl;
+  return {
+    t: `${island}: reach ${s.at} ${lbl}`,
+    note: `${GROW_NOTE}${s.names.join(", ")}. Build ${lbl} houses, then type the headcount under 👥 Residents — this moves on by itself.`,
+  };
+}
+
+/** Where the island's open growth task sits in the list, or -1. */
+function growthAt(quests: QuestItem[], island: string): number {
+  const re = new RegExp(`^${esc(island)}:\\s*reach \\d+ .+$`, "i");
+  return quests.findIndex(q => !q.done && !!q.note?.startsWith(GROW_NOTE) && re.test(q.t.trim()));
+}
+
+/** Bring the island's growth task in line with where the island is now.
+ *  `add` = write one if there is none. Pure — returns the list to store. */
+export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, island: string, add: boolean): QuestItem[] {
+  const want = growthStep(d, game, island);
+  if (!want) return quests;
+  const key = (t: string) => t.trim().toLowerCase();
+  const i = growthAt(quests, island);
+  if (i < 0) {
+    if (!add || quests.some(q => !q.done && key(q.t) === key(want.t))) return quests;
+    const out = [...quests];
+    const pos = out.findIndex(q => q.w || q.done);
+    out.splice(pos < 0 ? out.length : pos, 0, { ...want, done: false, added: Date.now(), sess: d.sessions || 0 });
+    return out;
+  }
+  const old = quests[i];
+  if (old.t === want.t && old.note === want.note) return quests;
+  // Tasks are linked by their text, so anything queued behind this one has
+  // to follow the rewording (same rule as the store's renameQuest).
+  return quests.map((q, j) => {
+    if (j === i) return { ...q, ...want };
+    return q.wq?.some(b => key(b) === key(old.t))
+      ? { ...q, wq: q.wq.map(b => (key(b) === key(old.t) ? want.t : b)) }
+      : q;
+  });
+}
+
+/** Catch-up's share: the growth task an island should have and doesn't.
+ *  Islands left off the 👥 Residents card are ones you aren't growing. */
+export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
+  if (d.islandSetups?.[island]?.hidePop || growthAt(d.quests || [], island) >= 0) return null;
+  const want = growthStep(d, game, island);
+  return want && !(d.quests || []).some(q => !q.done && q.t.trim().toLowerCase() === want.t.toLowerCase()) ? want : null;
 }
 
 /** Build 154 catch-up: the unlock to-dos an island has ALREADY passed and has
