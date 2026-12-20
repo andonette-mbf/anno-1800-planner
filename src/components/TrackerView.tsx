@@ -12,8 +12,8 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, catchUpPlan, settledLedgers } from "@/lib/autotasks";
-import { CHECK_IN, checkInText, populationGoal } from "@/lib/progression";
+import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, settledLedgers, skipTarget } from "@/lib/autotasks";
+import { CHECK_IN, checkInText, populationGoal, tierLine } from "@/lib/progression";
 import {
   applyExternalTrade,
   applyTrade,
@@ -748,6 +748,7 @@ export function TrackerView({
     setQuestWaiting,
     setQuestWaitNote,
     renameQuest,
+    skipQuest,
     removeQuestBlocker,
     setQuestTimer,
     clearQuestRang,
@@ -1008,13 +1009,22 @@ export function TrackerView({
     );
   };
   // The label half of a quest row, shared by the open and waiting lists.
+  // What each "build N× X" is for (build 163) — "Pig Farm" alone doesn't say
+  // sausages. One pass over the ledgers, shared by the label and Skip.
+  const why = useMemo(() => buildSteps(data, game), [data, game]);
+  const whyOf = (q: QuestItem) => {
+    const isle = questIsland(q.t, islands);
+    const b = /build \d+× (.+)$/i.exec(q.t.trim())?.[1];
+    const w = isle && b ? why[isle]?.[b] : undefined;
+    return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
+  };
   const questBody = (q: QuestItem) => {
     const n = behind.get(q.t.trim().toLowerCase()) || 0;
     return (
       <span style={{ flex: 1 }}>
         {linkify(q.t)}
         {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
-          ? "Tick to record the build in the island inventory."
+          ? `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
           : q.note}</small>}
         {n > 0 && (
           <small
@@ -1359,6 +1369,49 @@ export function TrackerView({
                     </Label>
                   ))}
                 </div>
+                {/* Build 163: how far this island should grow, and what
+                    you've skipped on it (each one press to bring back). */}
+                {GAME_CONTENT[game].populationGoals && tierLine(data, name).length > 1 && (
+                  <div className="chips taskpopcap mt-1.5">
+                    <Dropdown
+                      className="qisle"
+                      ariaLabel={`Highest tier to grow ${name} to`}
+                      title="Cap this island at a tier — nothing past it is asked for"
+                      value={data.islandSetups?.[name]?.growth?.cap || ""}
+                      onChange={(v) =>
+                        setIslandSetup(name, {
+                          growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
+                        })
+                      }
+                      options={[
+                        { value: "", label: "Grow: no cap" },
+                        ...tierLine(data, name).map((t) => ({
+                          value: t,
+                          label: `Cap at ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}`,
+                        })),
+                      ]}
+                    />
+                    {(data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
+                      <span className="muted text-[12px]">Skipping:</span>
+                    )}
+                    {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
+                      <Chip
+                        key={x}
+                        lit
+                        className="schip"
+                        title={`Ask for ${x} on ${name} again`}
+                        onClick={() => {
+                          const g = data.islandSetups?.[name]?.growth;
+                          setIslandSetup(name, {
+                            growth: { ...g, off: (g?.off || []).filter((y) => y !== x) },
+                          });
+                        }}
+                      >
+                        {x} ✕
+                      </Chip>
+                    ))}
+                  </div>
+                )}
                 {next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
                     Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
@@ -1768,6 +1821,21 @@ export function TrackerView({
                       },
                     ]}
                   />
+                  {/* Skip (build 163): an automatic task for something you
+                      aren't making on this island — gone, and not asked again. */}
+                  {(() => {
+                    const sk = skipTarget(data, game, q, why);
+                    return sk ? (
+                      <Button
+                        variant="ghost"
+                        className="plx qskip"
+                        title={`Not doing ${sk.name} on ${sk.island} — remove this and stop asking. Bring it back from the 👥 Residents card.`}
+                        onClick={() => skipQuest(i)}
+                      >
+                        Skip
+                      </Button>
+                    ) : null;
+                  })()}
                   <Button asChild variant="ghost" className="plx">
                     <a
                       href={wikiUrl(q.t, game)}

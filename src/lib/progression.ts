@@ -31,11 +31,26 @@ export function openEnd(quests: QuestItem[]): number {
   const f = quests.findIndex(q => q.w || q.done);
   return f < 0 ? quests.length : f;
 }
+// Build 163: the four building materials. Nobody EATS bricks, so the ledger
+// never finds them short and never asks — yet they are what the next tier of
+// houses is made of. Their final building is queued at its unlock like a
+// service; once it is recorded, the ledger asks for its inputs (Clay Pit)
+// by itself. Not every construction good — sails and weapons are a choice.
+const materials = new Set(["Brick Factory", "Steelworks", "Window Makers", "Concrete Factory"]);
 type Step = { at: number; names: string[]; actions: string[] };
+/** The tiers this island's region can house, lowest first — what the cap
+ *  picker offers. */
+export function tierLine(d: CompanionData, island: string): string[] {
+  return lines[d.islandRegions?.[island] || "ow"] || [];
+}
 function track(d: CompanionData, island: string) {
   const role = d.islandSetups?.[island]?.role;
-  const line = lines[d.islandRegions?.[island] || "ow"] || [];
+  const line = tierLine(d, island);
   if (role === "industry") return [];
+  // Build 163: a cap ends the line at that tier — its own milestones still
+  // come, the next tier's never do.
+  const cap = d.islandSetups?.[island]?.growth?.cap;
+  if (cap && line.includes(cap)) return line.slice(0, line.indexOf(cap) + 1);
   if (role === "workforce" && line === home) return home.slice(0, 2);
   return line;
 }
@@ -60,7 +75,7 @@ function steps(d: CompanionData, island: string, tier: string) {
   for (const [id, at, name] of buildings as [string, number, string, number][]) {
     if (id !== tier || g?.off?.includes(name)) continue;
     // Not built here yet, so the to-do is to build it (build 153 wording).
-    let action = services.has(name) && !done(name) ? "Build " + name : undefined;
+    let action = (services.has(name) || materials.has(name)) && !done(name) ? "Build " + name : undefined;
     if (name === "Docklands" && !setup?.full && !done(harbour)) action = "Plan Docklands harbour";
     if (name === "Commuter Pier" && !done(pier)) action = "Plan Commuter Pier connections";
     add(at, name, action);
@@ -95,7 +110,7 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   const result = { ...next, islandSetups: { ...next.islandSetups, [island]: { ...setup, growth } } };
   const line = track(prev, island);
   if (g?.paused || n <= before || !(line.includes(tier) ||
-      (line === home && ["tourists", "scholars"].includes(tier)))) return result;
+      (tierLine(prev, island) === home && !setup?.growth?.cap && ["tourists", "scholars"].includes(tier)))) return result;
   const quests = [...next.quests];
   for (const s of steps(prev, island, tier)) {
     if (s.at <= before || s.at > n) continue;
@@ -175,9 +190,11 @@ function growthAt(quests: QuestItem[], island: string): number {
  *  `add` = write one if there is none. Pure — returns the list to store. */
 export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, island: string, add: boolean): QuestItem[] {
   const want = growthStep(d, game, island);
-  if (!want) return quests;
   const key = (t: string) => t.trim().toLowerCase();
   const i = growthAt(quests, island);
+  // Nothing left to aim for (capped, paused, no housing): the app's own
+  // task goes with it rather than pointing past the cap.
+  if (!want) return i < 0 || !GAME_CONTENT[game].populationGoals ? quests : quests.filter((_, j) => j !== i);
   if (i < 0) {
     if (!add || quests.some(q => !q.done && key(q.t) === key(want.t))) return quests;
     const out = [...quests];
@@ -350,6 +367,7 @@ export function passedUnlocks(d: CompanionData, game: Game, island: string): { t
   if (d.islandSetups?.[island]?.growth?.paused) return [];
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : line;
+  // (A capped line is a slice, so never `home` itself: no tourists/scholars.)
   const out: { t: string; note: string }[] = [];
   const taken = (t: string, action: string) =>
     [...d.quests.map(q => q.t), ...out.map(o => o.t)].some(x => x.toLowerCase() === t.toLowerCase() ||

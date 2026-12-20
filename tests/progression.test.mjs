@@ -319,6 +319,56 @@ await act(async () => api.addQuest("Quarry: c"));
 await tick("Quarry: c");
 check("woken up, it does again", has(CI("Quarry")), openFor("Quarry").join(" / "));
 
+// --- build 163: bricks, what a build is for, skip, and a cap ----------------
+// Rows: workers 1 Clay Pit / Brick Factory / Pig Farm / Slaughterhouse.
+// Sausages are wanted from the first Worker (POP.workers.sausages, no gate).
+await act(async () => api.addIsland("Brickby", [], "ow"));
+for (const t of ["Brickby: reach 50 Farmers", "Brickby: reach 100 Farmers", "Brickby: reach 150 Farmers", "Brickby: reach 1 Workers"]) await tick(t);
+const forB = () => open().filter((t) => t.startsWith("Brickby: ")).map((t) => t.slice(9));
+check("the first Worker asks for a Brick Factory — nobody eats bricks, so the ledger never would", forB().includes("Build Brick Factory"), forB().join(" / "));
+{
+  const w = A.buildSteps(api.data, "anno1800").Brickby || {};
+  check("a Pig Farm task knows it is for Sausages", w["Pig Farm"]?.root === "Sausages" && w["Pig Farm"]?.good === "Pigs", JSON.stringify(w["Pig Farm"]));
+  check("…and so does the Slaughterhouse", w["Slaughterhouse"]?.root === "Sausages", JSON.stringify(w["Slaughterhouse"]));
+}
+const skip = (t) => act(async () => api.skipQuest(api.data.quests.findIndex((q) => q.t === t && !q.done)));
+// Skip the Pig Farm: it is the SAUSAGES you aren't making, so the
+// Slaughterhouse task goes too, and neither is ticked as if built.
+await skip("Brickby: build 1× Pig Farm");
+check("skipping a build task skips the good at the top of its chain", (api.data.islandSetups.Brickby.growth.off || []).includes("Sausages"), JSON.stringify(api.data.islandSetups.Brickby.growth.off));
+check("…and withdraws the whole chain", !forB().some((t) => /Pig Farm|Slaughterhouse/.test(t)), forB().join(" / "));
+check("…without ticking anything as built", !api.data.quests.some((q) => q.done && /^Brickby: build \d+× (Pig Farm|Slaughterhouse)$/.test(q.t)));
+await set("Brickby", "workers", 40);
+check("more residents don't bring a skipped good back", !forB().some((t) => /Pig Farm|Slaughterhouse/.test(t)), forB().join(" / "));
+// Skip an unlock task: catch-up doesn't offer it again either.
+await skip("Brickby: Build Brick Factory");
+check("an unlock task can be skipped", !forB().includes("Build Brick Factory") && api.data.islandSetups.Brickby.growth.off.includes("Brick Factory"));
+check("…and catch-up leaves it skipped", !A.catchUpPlan(api.data, "anno1800", "Brickby").add.some((x) => /Brick Factory/.test(x.t)));
+// A task you typed yourself has no Skip.
+await act(async () => api.addQuest("Brickby: Build a lighthouse"));
+check("a hand-typed task isn't skippable", A.skipTarget(api.data, "anno1800", api.data.quests.find((q) => q.t === "Brickby: Build a lighthouse")) === null);
+// Bring sausages back: the chain is asked for again.
+await act(async () => api.setIslandSetup("Brickby", { growth: { ...api.data.islandSetups.Brickby.growth, off: ["Brick Factory"] } }));
+check("un-skipping asks for the chain again", forB().some((t) => /Slaughterhouse/.test(t)) && forB().some((t) => /Pig Farm/.test(t)), forB().join(" / "));
+
+// A cap: Farmers only. The Farmer milestones still come; Workers never do.
+await act(async () => api.addIsland("Capton", [], "ow"));
+await act(async () => api.setIslandSetup("Capton", { growth: { ...api.data.islandSetups.Capton?.growth, cap: "farmers" } }));
+check("the cap survives the setup parser", api.data.islandSetups.Capton.growth.cap === "farmers");
+for (const t of ["Capton: reach 50 Farmers", "Capton: reach 100 Farmers", "Capton: reach 150 Farmers"]) await tick(t);
+check("capped at Farmers: no Worker milestone after the last Farmer one", grow("Capton").length === 0, grow("Capton").map((q) => q.t).join(" / "));
+await set("Capton", "workers", 20);
+check("…and typing Workers there queues no Worker unlocks", !open().some((t) => /^Capton: Build (Trade Union|Brick Factory)$/.test(t)), open().filter((t) => t.startsWith("Capton")).join(" / "));
+// Lift the cap and the next tier is asked for; put it back and it is retired.
+await act(async () => api.setIslandSetup("Capton", { growth: { ...api.data.islandSetups.Capton.growth, cap: undefined } }));
+check("lifting the cap brings the next milestone", grow("Capton").some((q) => / Workers$/.test(q.t)), grow("Capton").map((q) => q.t).join(" / "));
+await act(async () => api.setIslandSetup("Capton", { growth: { ...api.data.islandSetups.Capton.growth, cap: "farmers" } }));
+check("capping again retires it", grow("Capton").length === 0, grow("Capton").map((q) => q.t).join(" / "));
+await act(async () => api.setIslandSetup("Capton", { growth: { ...api.data.islandSetups.Capton.growth, cap: "workers" } }));
+check("a Workers cap asks for Worker milestones, and stops there", grow("Capton").some((q) => / Workers$/.test(q.t)), grow("Capton").map((q) => q.t).join(" / "));
+for (let k = 0; k < 8 && grow("Capton")[0]; k++) await tick(grow("Capton")[0].t);
+check("…never an Artisan one", !api.data.quests.some((q) => /^Capton: reach \d+ Artisans$/.test(q.t)), api.data.quests.filter((q) => q.t.startsWith("Capton: reach")).map((q) => q.t).join(" / "));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

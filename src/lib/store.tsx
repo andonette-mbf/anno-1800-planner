@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, skipTarget, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -1244,6 +1244,9 @@ interface CompanionCtx {
   /** Drop the ⏰ mark left by a timer that rang. */
   clearQuestRang: (i: number) => void;
   removeQuest: (i: number) => void;
+  /** Build 163: "not doing this on that island" — removes an automatic task
+   *  and stops it (and, for a build task, its whole chain) being asked again. */
+  skipQuest: (i: number) => void;
   swapQuests: (i: number, j: number) => void;
   moveQuestAfter: (from: number, to: number) => void;
   /** Drop the completed tasks — all of them, or one island's. */
@@ -1800,6 +1803,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             ),
           };
         }),
+      skipQuest: (i) =>
+        update((d) => {
+          const q = d.quests[i];
+          const sk = q && skipTarget(d, game, q);
+          if (!sk) return d;
+          const s = d.islandSetups?.[sk.island];
+          const off = [...new Set([...(s?.growth?.off || []), sk.name])];
+          return {
+            ...d,
+            // The rest of a skipped chain is withdrawn by the build-task pass.
+            quests: freeBlockedBy(d.quests.filter((_, j) => j !== i), q.t),
+            islandSetups: { ...d.islandSetups, [sk.island]: { ...s, growth: { ...s?.growth, off } } },
+          };
+        }),
       swapQuests: (i, j) =>
         update((d) => {
           if (i < 0 || j < 0 || i >= d.quests.length || j >= d.quests.length || i === j)
@@ -1862,9 +1879,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         };
         // Build 159: becoming (or ceasing to be) a no-housing island swaps the
         // "reach …" task for "move the residents out", or back.
-        return d.islandSetups?.[island]?.role !== next.islandSetups[island]?.role
-          ? syncLeave(next, game, island, true)
-          : next;
+        if (d.islandSetups?.[island]?.role !== next.islandSetups[island]?.role)
+          return syncLeave(next, game, island, true);
+        // Build 163: a new cap moves (or retires) the standing "reach …" task.
+        if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap)
+          return { ...next, quests: syncGrowth(next.quests || [], next, game, island, true) };
+        return next;
       }),
       setIslandRegion: (island, region) =>
         update((d) => {

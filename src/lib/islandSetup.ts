@@ -20,6 +20,9 @@ export interface Contract {
 }
 export interface Growth {
   paused?: boolean;
+  /** Build 163: the highest tier this island should grow to (a tier id) —
+   *  "Farmers only", "stop at Workers". Nothing past it is asked for. */
+  cap?: string;
   /** Build 157: the island's first "reach …" task has been written once, so
    *  deleting it doesn't bring it straight back. */
   told?: boolean;
@@ -70,6 +73,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const growth: Growth = {};
     if (g?.paused === true) growth.paused = true;
     if (g?.told === true) growth.told = true;
+    if (typeof g?.cap === "string" && /^[a-z]+$/.test(g.cap)) growth.cap = g.cap;
     for (const key of ["peak", "target"] as const) {
       const entries = Object.entries(g?.[key] || {}).filter(([tier, n]) =>
         /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n));

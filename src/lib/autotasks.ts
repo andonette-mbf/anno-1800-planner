@@ -75,20 +75,85 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
 /** island → building → how many the ledger says to build. */
 export type BuildNeeds = Record<string, Record<string, number>>;
 
-export function buildNeeds(d: Slice, game: Game): BuildNeeds {
-  const out: BuildNeeds = {};
+/** What a "build N× X" is FOR (build 163): the good the building makes and
+ *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
+ *  list shows it, and skipping a task skips that top good. */
+export interface BuildWhy { count: number; good: string; root: string }
+
+/** Goods and buildings you've said you aren't doing on this island (the
+ *  Skip button, build 163). Rides `growth.off`, which the unlock steps
+ *  already honoured for building names. */
+const skipped = (d: Slice, n: string): string[] => d.islandSetups?.[n]?.growth?.off || [];
+
+/** island → building → count and what it is for. */
+export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
+  const out: Record<string, Record<string, BuildWhy>> = {};
   const ledgers = settledLedgers(d, game);
   for (const n of d.islands || []) {
     const pop = (d.islandPop || {})[n] || {};
     if (!Object.values(pop).some((v) => v > 0)) continue;
-    const need: Record<string, number> = {};
+    const need: Record<string, BuildWhy> = {};
     const region = GAME_CONTENT[game].regionNum[d.islandRegions?.[n] || ""] || 0;
-    for (const step of constructionSteps(ledgers[n] || [], game, region, d.islandTrade?.[n])) {
-      if (step.building) need[step.building] = (need[step.building] || 0) + step.count;
+    // A skipped good is treated like one bought in: nothing is priced for it
+    // or for the chain beneath it. (The ledger itself still shows it short —
+    // skipping silences the to-do, it doesn't pretend the island is supplied.)
+    const steps = constructionSteps(ledgers[n] || [], game, region, [
+      ...(d.islandTrade?.[n] || []),
+      ...skipped(d, n),
+    ]);
+    const by = new Map(steps.map((s) => [s.good, s]));
+    const rootOf = (good: string) => {
+      let g = good;
+      for (let k = 0; k < 12; k++) {
+        const up = by.get(g)?.forGoods[0];
+        if (!up || up === g) break;
+        g = up;
+      }
+      return g;
+    };
+    for (const step of steps) {
+      if (!step.building) continue;
+      const had = need[step.building];
+      need[step.building] = had
+        ? { ...had, count: had.count + step.count }
+        : { count: step.count, good: step.good, root: rootOf(step.good) };
     }
     if (Object.keys(need).length) out[n] = need;
   }
   return out;
+}
+
+export function buildNeeds(d: Slice, game: Game): BuildNeeds {
+  return Object.fromEntries(
+    Object.entries(buildSteps(d, game)).map(([n, need]) => [
+      n,
+      Object.fromEntries(Object.entries(need).map(([b, w]) => [b, w.count])),
+    ])
+  );
+}
+
+/** What pressing Skip on this task would switch off, or null if it isn't one
+ *  of the app's own: a "build N× X" skips the GOOD at the top of its chain
+ *  (skip the Pig Farm and the Slaughterhouse goes with it — nobody wants pigs
+ *  for their own sake); an unlock task ("Build Brick Factory") skips that
+ *  building. `steps` lets a caller that already has buildSteps() reuse it. */
+export function skipTarget(
+  d: CompanionData, game: Game, q: QuestItem,
+  steps: Record<string, Record<string, BuildWhy>> = buildSteps(d, game)
+): { island: string; name: string } | null {
+  if (q.done || !q.note) return null;
+  const t = q.t.trim().toLowerCase();
+  const island = (d.islands || []).find((n) => t.startsWith(n.toLowerCase() + ":"));
+  if (!island) return null;
+  if (q.note === BUILD_TASK_NOTE) {
+    for (const [b, w] of Object.entries(steps[island] || {}))
+      if (new RegExp(`^${esc(island)}:\\s*build \\d+× ${esc(b)}$`, "i").test(q.t.trim()))
+        return { island, name: w.root };
+    return null;
+  }
+  // The unlock queue's own wording and note ("150 Farmers · Pub, …").
+  const m = /^build (.+)$/i.exec(q.t.trim().slice(island.length + 1).trim());
+  return m && /^\d+ .+ · /.test(q.note) ? { island, name: m[1].trim() } : null;
 }
 
 /** The wording, and the only handle on an auto task — quests have no ids. */
@@ -97,7 +162,9 @@ export const buildTaskText = (isle: string, building: string, n: number) =>
 export const BUILD_TASK_NOTE =
   "Added from the island's ledger — record the building on the island and this ticks itself.";
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function esc(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 /** The open task for this island + building, whatever count it currently says. */
 function findTask(quests: QuestItem[], isle: string, building: string): number {
   const re = new RegExp(`^${esc(isle)}:\\s*build \\d+× ${esc(building)}$`, "i");
@@ -174,7 +241,10 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   if (!WATCHED.some((k) => prev[k] !== next[k])) return null;
   const after = buildNeeds(next, game);
   const before = buildNeeds(prev, game);
-  const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg;
+  // Skipping a good is not building it either: those tasks are withdrawn.
+  const offs = (d: CompanionData) => JSON.stringify((d.islands || []).map((n) => skipped(d, n)));
+  const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
+    (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit);
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
