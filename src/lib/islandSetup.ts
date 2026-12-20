@@ -20,6 +20,9 @@ export interface Contract {
 }
 export interface Growth {
   paused?: boolean;
+  /** Build 157: the island's first "reach …" task has been written once, so
+   *  deleting it doesn't bring it straight back. */
+  told?: boolean;
   peak?: Record<string, number>;
   skip?: string[];
   off?: string[];
@@ -64,6 +67,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const g = s.growth;
     const growth: Growth = {};
     if (g?.paused === true) growth.paused = true;
+    if (g?.told === true) growth.told = true;
     for (const key of ["peak", "target"] as const) {
       const entries = Object.entries(g?.[key] || {}).filter(([tier, n]) =>
         /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n));

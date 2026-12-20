@@ -40,6 +40,9 @@ localStorage.setItem(
   JSON.stringify([{ t: "Build the zoo", done: false, added: 1, sess: 0 }])
 );
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
+// Already told its first milestone (build 157) — an empty island that hasn't
+// been is written a "reach …" task on load, which is not what this file tests.
+localStorage.setItem("anno_island_setups", JSON.stringify({"Crown Falls": {"growth": {"told": true}}}));
 localStorage.setItem(
   "anno_island_checks",
   JSON.stringify({ "Crown Falls": [{ t: "Sawmill", done: true, n: 3 }] })

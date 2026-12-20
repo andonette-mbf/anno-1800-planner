@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, syncGrowth } from "./progression";
+import { advancePopulation, seedGrowth } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1442,6 +1442,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     [push, game]
   );
 
+  // Build 157: an island nobody lives on yet is told its first milestone —
+  // on load as much as on creation, so one made before this existed gets it
+  // too. Once per island; seedGrowth hands back `data` itself when idle.
+  useEffect(() => {
+    if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game));
+  }, [data, game, update]);
+
   // Save-list edits (add / rename / delete / switch). Same persistence path as
   // `update`, but they rewrite the list rather than one save's contents.
   const updateSaves = useCallback(
@@ -1839,9 +1846,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             };
           if (region)
             next.islandRegions = { ...(d.islandRegions || {}), [n]: region };
-          // Build 156: a new island opens with its first milestone on the
-          // list — otherwise nothing speaks until residents are typed in.
-          next.quests = syncGrowth(next.quests || [], next, game, n, true);
+          // (Its first "reach …" task is written by seedGrowth, below.)
           return next;
         });
       },

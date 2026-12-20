@@ -77,6 +77,9 @@ localStorage.setItem(
 localStorage.setItem("anno_island_setups", JSON.stringify({
   "Crown Falls": { role: "capital", planFull: true, minutes: 20, balances: { Workers: -40 },
     deals: [{ give: "Wool", giveTons: 50, take: "Fish", takeTons: 20, active: true }] },
+  // Nobody lives on Manola. Already told its first milestone (build 157) —
+  // otherwise loading writes it a "reach …" task, which this file isn't about.
+  Manola: { growth: { told: true } },
 }));
 localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 120, lifestyle: true, band: 1 }));
 localStorage.setItem(

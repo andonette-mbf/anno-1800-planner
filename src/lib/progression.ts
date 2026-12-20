@@ -125,10 +125,34 @@ export function growthStep(d: CompanionData, game: Game, island: string): { t: s
   const s = populationGoal(d, island)?.upcoming[0];
   if (!s || !POP[s.tier]) return null;
   const lbl = POP[s.tier].lbl;
+  const empty = !Object.values(d.islandPop?.[island] || {}).some(n => n > 0);
   return {
     t: `${island}: reach ${s.at} ${lbl}`,
-    note: `${GROW_NOTE}${s.names.join(", ")}. Build ${lbl} houses, then type the headcount under 👥 Residents — this moves on by itself.`,
+    note: `${GROW_NOTE}${s.names.join(", ")}. ${empty ? "Nobody lives here yet — build" : "Build"} ${lbl} houses, then type the headcount under 👥 Residents — this moves on by itself.`,
   };
+}
+
+/** Build 157: an island with NO residents is told its first milestone without
+ *  being asked — once (`growth.told`), so a deleted task stays deleted. Build
+ *  156 left this to ⟳ Catch up, which nobody presses for one new island. The
+ *  provider runs it after every change; it returns `d` itself when there is
+ *  nothing to do. Islands off the 👥 Residents card, paused or industry-only
+ *  are skipped and NOT marked, so they are told if that changes. */
+export function seedGrowth(d: CompanionData, game: Game): CompanionData {
+  if (!GAME_CONTENT[game].populationGoals) return d;
+  let out = d;
+  for (const isle of d.islands || []) {
+    const s = out.islandSetups?.[isle];
+    if (s?.growth?.told || s?.hidePop) continue;
+    if (Object.values(out.islandPop?.[isle] || {}).some(n => n > 0)) continue;
+    if (!growthStep(out, game, isle)) continue;
+    out = {
+      ...out,
+      quests: syncGrowth(out.quests || [], out, game, isle, true),
+      islandSetups: { ...out.islandSetups, [isle]: { ...s, growth: { ...s?.growth, told: true } } },
+    };
+  }
+  return out;
 }
 
 /** Where the island's open growth task sits in the list, or -1. */

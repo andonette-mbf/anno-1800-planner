@@ -180,8 +180,12 @@ check("a hand-typed one is left alone", api.data.quests.some((q) => q.t === "New
 // Row: jornaleros 50 Trade Union / Plantain Plantation / Fried Plantain Kitchen.
 await act(async () => api.addIsland("Isla", [], "nw"));
 check("a New World island aims at its own first tier", grow("Isla").map((q) => q.t).join() === "Isla: reach 50 Jornaleros", grow("Isla").map((q) => q.t).join(" / "));
-await act(async () => api.setIslandSetup("Isla", { growth: { paused: true } }));
+check("…marked as told, so it is only ever written once", api.data.islandSetups.Isla?.growth?.told === true);
 await act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === "Isla: reach 50 Jornaleros")));
+await act(async () => api.addQuest("something else"));
+check("deleted on an empty island, it stays deleted", grow("Isla").length === 0, grow("Isla").map((q) => q.t).join(" / "));
+check("an empty island's note says nobody lives there", /Nobody lives here yet/.test(A.catchUpPlan(api.data, "anno1800", "Isla").add.find((x) => / reach /.test(x.t))?.note || ""));
+await act(async () => api.setIslandSetup("Isla", { growth: { paused: true } }));
 check("a paused island is not offered one", !A.catchUpPlan(api.data, "anno1800", "Isla").add.some((x) => / reach /.test(x.t)));
 
 let bad = 0;
