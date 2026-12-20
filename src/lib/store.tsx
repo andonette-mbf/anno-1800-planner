@@ -15,6 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
@@ -353,6 +354,7 @@ export interface CompanionData {
   // islands. Keyed island → good names. The ledger keeps the row but stops
   // pricing a fix for it, so a good on contract stops reading as short.
   islandTrade: Record<string, string[]>;
+  islandSetups: Record<string, IslandSetup>;
   // The consumption knobs residents are fed at (M8) — ONE setting per save,
   // like the calculator's: 1800's lifestyle toggle + consumption %, 117's
   // needs band. Fields the game doesn't use just sit unread.
@@ -890,6 +892,7 @@ function loadLocal(game: Game = "anno1800", id = ""): CompanionData {
     islandCulture,
     islandItems,
     islandPop,
+    islandSetups: parseSetups(safeJSON(ls.get(k("anno_island_setups")))),
     islandTrade,
     popCfg,
     ships,
@@ -913,6 +916,7 @@ function saveLocal(d: CompanionData, game: Game = "anno1800", id = "") {
   ls.set(k("anno_island_culture"), JSON.stringify(d.islandCulture || {}));
   ls.set(k("anno_island_items"), JSON.stringify(d.islandItems || {}));
   ls.set(k("anno_island_pop"), JSON.stringify(d.islandPop || {}));
+  ls.set(k("anno_island_setups"), JSON.stringify(d.islandSetups || {}));
   ls.set(k("anno_island_trade"), JSON.stringify(d.islandTrade || {}));
   ls.set(k("anno_pop_cfg"), JSON.stringify(d.popCfg || DEFAULT_POP_CFG));
   ls.set(k("anno_ships"), JSON.stringify(d.ships || []));
@@ -934,6 +938,7 @@ const EMPTY_DATA: CompanionData = {
   islandCulture: {},
   islandItems: {},
   islandPop: {},
+  islandSetups: {},
   islandTrade: {},
   popCfg: DEFAULT_POP_CFG,
   ships: [],
@@ -1035,6 +1040,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     islandCulture: parseCulture(d.islandCulture),
     islandItems: parseCulture(d.islandItems),
     islandPop: parseIslandPop(d.islandPop),
+    islandSetups: parseSetups(d.islandSetups),
     islandTrade: parseIslandGoods(d.islandTrade),
     popCfg: parsePopCfg(d.popCfg),
     ships: parseShips(d.ships),
@@ -1147,6 +1153,7 @@ function parseSaveData(raw: unknown): CompanionData {
     islandCulture: parseCulture(o.islandCulture),
     islandItems: parseCulture(o.islandItems),
     islandPop: parseIslandPop(o.islandPop),
+    islandSetups: parseSetups(o.islandSetups),
     islandTrade: parseIslandGoods(o.islandTrade),
     popCfg: parsePopCfg(o.popCfg),
     ships: parseShips(o.ships),
@@ -1241,6 +1248,7 @@ interface CompanionCtx {
   /** Drop the completed tasks — all of them, or one island's. */
   clearDoneQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string) => void;
+  setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
   removeIsland: (name: string) => void;
   addIslandCheck: (island: string, t: string, n?: number) => void;
@@ -1831,6 +1839,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return next;
         });
       },
+      setIslandSetup: (island, patch) => update(d => ({
+        ...d,
+        islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...d.islandSetups?.[island], ...patch } }) },
+      })),
       setIslandRegion: (island, region) =>
         update((d) => {
           const islandRegions = { ...(d.islandRegions || {}) };
@@ -1862,6 +1874,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const supply = { ...d.popCfg?.supply };
           for (const k of Object.keys(supply))
             if (k.toLowerCase() === n) delete supply[k];
+          const islandSetups = { ...d.islandSetups };
+          for (const k of Object.keys(islandSetups))
+            if (k.toLowerCase() === n) delete islandSetups[k];
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))
             if (k.toLowerCase() === n) delete islandTrade[k];
@@ -1876,6 +1891,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             islandPop,
             popCfg: parsePopCfg({ ...d.popCfg, supply }),
             islandTrade,
+            islandSetups,
             // Links to or from a removed island go with it.
             islandLinks: (d.islandLinks || []).filter(
               (l) => l.from.toLowerCase() !== n && l.to.toLowerCase() !== n

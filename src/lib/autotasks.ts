@@ -11,6 +11,7 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
+import { applyContracts, harbour, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
@@ -24,6 +25,7 @@ type Slice = Pick<
   | "popCfg"
   | "islandLinks"
   | "ships"
+  | "islandSetups"
   | "islandTrade"
 >;
 
@@ -56,6 +58,11 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
       d.popCfg,
       d.popCfg?.supply?.[n]
     );
+    const setup = d.islandSetups?.[n];
+    if (setup && GAME_CONTENT[game].portRegions?.includes(d.islandRegions?.[n]) &&
+        running(d.islandChecks?.[n] || [], harbour)) {
+      applyContracts(ledgers[n], setup);
+    }
   }
   applyTrade(ledgers, regions, flows, game);
   // ⚓ goods bought in from off the map — last, because applyTrade re-prices
@@ -156,6 +163,7 @@ const WATCHED: (keyof Slice)[] = [
   "popCfg",
   "islandLinks",
   "ships",
+  "islandSetups",
   "islandTrade",
 ];
 

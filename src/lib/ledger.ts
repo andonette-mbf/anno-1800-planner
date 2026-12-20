@@ -507,6 +507,8 @@ export function itemGood(itemName: string, game: Game = "anno1800"): string | nu
 }
 
 export interface LedgerRow {
+  dockIn?: number;
+  dockOut?: number;
   name: string; // good display name (regions merged: Wood is Wood)
   produced: number; // t/min made by ticked buildings
   used: number; // t/min consumed by ticked buildings (inputs + silo feed)

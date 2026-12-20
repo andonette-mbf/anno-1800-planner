@@ -842,6 +842,60 @@ app = await mount();
 check("legacy disabled wants stay off without changing lifestyle", !showsGood(crown,"Beer") &&
   !showsGood(crown,"Schnapps") && showsGood(crown,"Rum") && showsGood("Ditchwater","Beer"));
 
+// Each harbour settles its own exchanges, even on an empty industry island.
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify([crown, "Foundry", "Farm", "Old", "Manola"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({
+  [crown]: "ct", Foundry: "ct", Farm: "ct", Old: "ow", Manola: "nw",
+}));
+const portItems = [{ t: "Docklands harbour", done: true }, { t: "Commuter pier", done: true }];
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  [crown]: portItems, Foundry: [{t: "Sheep Farm", done: true}], Farm: portItems, Old: portItems,
+}));
+localStorage.setItem("anno_island_setups", JSON.stringify({
+  [crown]: { role: "capital", minutes: 10, balances: { Workers: -100 },
+    deals: [{ give: "Soap", giveTons: 10, take: "Fish", takeTons: 30, active: true }] },
+  Farm: { role: "workforce", balances: { Workers: 500 } },
+  Old: { balances: { Workers: 999 } },
+}));
+app = await mount();
+const foundry = () => blockFor("Foundry");
+const port = () => foundry().querySelector(".portPlan");
+const expandPort = async () => {
+  await act(async () => {
+    port().open = true;
+    port().dispatchEvent(new dom.window.Event("toggle"));
+  });
+};
+await expandPort();
+check("no Docklands settings in New World", !blockFor("Manola").querySelector(".portPlan"));
+await fire(port().querySelector('[aria-label="Role of Foundry"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.includes("Dirty industry")));
+check("industry plans pier and full Docklands without building them", port().textContent.includes("Pier planned") &&
+  port().textContent.includes("Docklands planned") &&
+  JSON.parse(localStorage.getItem("anno_island_checks")).Foundry.every(c => c.t === "Sheep Farm"));
+const field = label => port().querySelector(`[aria-label="${label}"]`);
+await tick(field("Commuter pier built on Foundry"));
+await commitNumber(field("Foundry local Workers balance"), -200);
+check("commuter totals only include connected Cape islands", port().textContent.includes("Pool +200"), port().textContent);
+await tick(field("Docklands built on Foundry"));
+for (const [label, value] of [["Minutes per visit at Foundry","20"],["Export good","Wool"],["Tonnes exported","20"],
+  ["Import good","Fish"],["Tonnes imported","40"]]) await setValue(field(label), value);
+await fire(btnIn(port(), "Add contract"));
+const dockText = name => blockFor(name).querySelector(".productionLedger")?.textContent || "";
+check("planned contract leaves the ledger unchanged", !dockText("Foundry").includes("Docklands +"));
+await tick(field("Activate Fish contract at Foundry"));
+check("running harbour exchanges 1 Wool/min for 2 Fish/min", dockText("Foundry").includes("Docklands −1") &&
+  dockText("Foundry").includes("Docklands +2"), dockText("Foundry"));
+check("Crown Falls keeps separate contract", dockText(crown).includes("Docklands +3"), dockText(crown));
+await act(async () => app.unmount());
+app = await mount();
+check("independent running contracts survive reload", dockText(crown).includes("Docklands +3") && dockText("Foundry").includes("Docklands +2"));
+await expandPort();
+await tick(field("Docklands built on Foundry"));
+check("removing one harbour suspends only its contracts", !dockText("Foundry").includes("Docklands +") && dockText(crown).includes("Docklands +3"));
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

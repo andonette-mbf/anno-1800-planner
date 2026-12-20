@@ -94,7 +94,7 @@ export function planCheck(
   // Settled production already includes imports. Reserve outgoing cargo
   // once, without subtracting local demand already represented by the plan.
   const output = new Map((settled ?? islandLedger(items, D.game)).map(r => [
-    r.name, r.produced - (r.exp ?? []).reduce((sum, leg) => sum + leg.tpm, 0),
+    r.name, r.produced - (r.dockOut || 0) - (r.exp ?? []).reduce((sum, leg) => sum + leg.tpm, 0),
   ]));
   for (const r of rows) {
     const rate = islandLedger([{ t: r.item, done: true }], D.game)

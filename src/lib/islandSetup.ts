@@ -1,0 +1,112 @@
+import type { CheckItem, CompanionData } from "./store";
+import type { LedgerRow } from "./ledger";
+
+export const profiles = {
+  capital: "Capital",
+  workforce: "Farmer & Worker housing",
+  industry: "Dirty industry · no housing",
+};
+export type Role = keyof typeof profiles;
+export const pier = "Commuter pier";
+export const harbour = "Docklands harbour";
+export const tiers = ["Farmers", "Workers", "Artisans", "Engineers"] as const;
+
+export interface Contract {
+  give: string;
+  giveTons: number;
+  take: string;
+  takeTons: number;
+  active: boolean;
+}
+export interface IslandSetup {
+  role?: Role;
+  planPier?: boolean;
+  planFull?: boolean;
+  full?: boolean;
+  progress?: string;
+  minutes?: number;
+  deals?: Contract[];
+  balances?: Partial<Record<typeof tiers[number], number>>;
+}
+
+const positive = (n: unknown): n is number =>
+  typeof n === "number" && Number.isFinite(n) && n > 0;
+
+export function parseSetups(raw: unknown): Record<string, IslandSetup> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, IslandSetup> = Object.create(null);
+  for (const [name, value] of Object.entries(raw)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const s = value as IslandSetup;
+    const deals: Contract[] = [];
+    for (const c of Array.isArray(s.deals) ? s.deals : []) {
+      if (!c || typeof c.give !== "string" || typeof c.take !== "string" ||
+          !c.give.trim() || !c.take.trim() || c.give.trim().toLowerCase() === c.take.trim().toLowerCase() ||
+          !positive(c.giveTons) || !positive(c.takeTons)) continue;
+      deals.push({ give: c.give.trim(), take: c.take.trim(), giveTons: c.giveTons,
+        takeTons: c.takeTons, active: c.active === true });
+    }
+    const balances: IslandSetup["balances"] = {};
+    for (const tier of tiers) {
+      const n = s.balances?.[tier];
+      if (Number.isSafeInteger(n)) balances[tier] = n;
+    }
+    result[name] = {
+      ...(s.role && Object.prototype.hasOwnProperty.call(profiles, s.role) ? { role: s.role } : {}),
+      ...(s.planPier === true && { planPier: true }),
+      ...(s.planFull === true && { planFull: true }),
+      ...(s.full === true && { full: true }),
+      ...(typeof s.progress === "string" && s.progress && { progress: s.progress }),
+      ...(positive(s.minutes) && { minutes: s.minutes }),
+      ...(deals.length && { deals }),
+      ...(Object.keys(balances).length && { balances }),
+    };
+  }
+  return result;
+}
+
+export function running(items: CheckItem[], building: string) {
+  return items.some(c => c.done && !c.off && c.t.trim().toLowerCase() === building.toLowerCase());
+}
+
+// Pool only entered local balances, never entire populations. Cape and Old
+// World have the same building list but are separate commuter networks.
+export function commuterPool(data: Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandSetups">, region: string) {
+  const members = data.islands.filter(n => region && data.islandRegions?.[n] === region &&
+    running(data.islandChecks?.[n] || [], pier));
+  const totals = tiers.map(tier => {
+    let net = 0, entered = 0;
+    for (const n of members) {
+      const amount = data.islandSetups?.[n]?.balances?.[tier];
+      if (amount == null) continue;
+      net += amount;
+      entered++;
+    }
+    return { tier, net, entered };
+  });
+  return { members, totals };
+}
+
+// Quantities are the player's observed exchange per visit. Count both sides
+// before island-to-island trade so exports consume stock and imports can travel.
+export function applyContracts(rows: LedgerRow[], setup: IslandSetup) {
+  if (!setup.minutes) return;
+  function row(name: string) {
+    const existing = rows.find(r => r.name === name);
+    if (existing) return existing;
+    const added: LedgerRow = { name, produced: 0, used: 0, net: 0 };
+    rows.push(added);
+    return added;
+  }
+  for (const deal of setup.deals || []) {
+    if (!deal.active) continue;
+    const src = row(deal.give), dest = row(deal.take);
+    const out = deal.giveTons / setup.minutes, incoming = deal.takeTons / setup.minutes;
+    src.used += out;
+    src.net -= out;
+    src.dockOut = (src.dockOut || 0) + out;
+    dest.produced += incoming;
+    dest.net += incoming;
+    dest.dockIn = (dest.dockIn || 0) + incoming;
+  }
+}

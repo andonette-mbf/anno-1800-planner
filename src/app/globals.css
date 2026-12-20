@@ -563,3 +563,22 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .dependencyMenu .dependencyOption,.dependencyMenu .dependencyCreate{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px;width:100%;min-width:0}
 .dependencyMenu .dependencyCreate{margin-top:6px;color:var(--teal)}
 @media(max-width:680px){#questList .questrow:not(.done) .qmain{flex-basis:100%}}
+
+.portPlan{font-size:12px;margin:10px 0;border:1px solid var(--line);background:var(--panel);border-radius:var(--rs)}
+.portPlan summary{cursor:pointer;padding:9px 12px;color:var(--teal)}
+.portPlan summary span{color:var(--muted);margin-left:10px}
+.portPlan section{padding:11px 12px;border-top:1px solid var(--line)}
+.portPlan p{margin:8px 0;color:var(--muted);font-size:12px}
+.portRow,.portDeal,.portPlan label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.portRow,.portDeal{gap:10px 16px}
+.portPlan strong{font-size:13px}
+.portPlan input{font-size:12px;padding:6px 8px}
+.portPlan .visitTime{width:70px}
+.portRow:has(.visitTime){margin-bottom:8px}
+.portRow [role=combobox]{max-width:100%;width:auto}
+.portBalances,.portForm{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.portBalances small{color:var(--teal)}
+.portForm{grid-template-columns:minmax(0,1fr) 65px minmax(0,1fr) 65px auto;align-items:center;margin-top:10px}
+.portDeal{border-top:1px solid var(--line);padding:7px 0}
+.portDeal span{margin-left:auto;color:var(--teal)}
+@media(max-width:760px){.portForm{grid-template-columns:minmax(0,1fr) 70px}.portBalances{grid-template-columns:1fr 1fr}.portPlan summary span{display:block}}

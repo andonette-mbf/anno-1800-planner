@@ -100,7 +100,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
             </header>
             {p.goods.map(g => {
               const row = ledgers[p.to]?.find(r => r.name.toLowerCase() === g.good.toLowerCase());
-              const consumption = row && Math.max(0, row.used - (row.exp || []).reduce((n, x) => n + x.tpm, 0));
+              const consumption = row && Math.max(0, row.used - (row.dockOut || 0) - (row.exp || []).reduce((n, x) => n + x.tpm, 0));
               return (
                 <div className="shipDemand" key={g.good}>
                   <span><GoodIcon name={g.good} game={game} /> {g.good}

@@ -83,6 +83,8 @@ export interface GameContent {
    *  common ones, and the field is always free text. Empty is fine: 117's
    *  ships aren't in any data we've extracted, so it types its own. */
   shipTypes: string[];
+  /** Region tags supporting commuter and Docklands planning. */
+  portRegions?: string[];
   /** Cargo slots per ship type, for the route board's hold check (build 133).
    *  One slot holds up to 50 t of ONE good, so a route carrying N different
    *  goods needs N slots — that rule is what makes the number useful, and it
@@ -113,6 +115,7 @@ export interface GameContent {
 }
 
 const ANNO1800: GameContent = {
+  portRegions: ["ow", "ct"],
   logo: "A",
   lead: "",
   fileSlug: "1800",

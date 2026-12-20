@@ -74,6 +74,10 @@ localStorage.setItem(
   "anno_island_pop",
   JSON.stringify({ "Crown Falls": { farmers: 800, workers: 450 } })
 );
+localStorage.setItem("anno_island_setups", JSON.stringify({
+  "Crown Falls": { role: "capital", planFull: true, minutes: 20, balances: { Workers: -40 },
+    deals: [{ give: "Wool", giveTons: 50, take: "Fish", takeTons: 20, active: true }] },
+}));
 localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 120, lifestyle: true, band: 1 }));
 localStorage.setItem(
   "anno_ships",

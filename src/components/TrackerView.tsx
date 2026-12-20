@@ -33,6 +33,7 @@ import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { lapMinutes } from "@/lib/shipping";
+import { IslandSetupPanel } from "./IslandSetupPanel";
 import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
@@ -2179,6 +2180,9 @@ export function TrackerView({
                   </div>
                   {!shut && (
                     <>
+                  {GAME_CONTENT[game].portRegions?.includes(region) && (
+                    <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />
+                  )}
                   <div className="inventoryTools">
                   {!tuck && (
                   <div className="plrow">
@@ -2529,6 +2533,8 @@ export function TrackerView({
                           <span>
                             <GoodIcon name={r.name} game={game} />
                             {r.name}
+                            {!!r.dockIn && <span className="trchip">Docklands +{fmt(r.dockIn)}</span>}
+                            {!!r.dockOut && <span className="trchip">Docklands −{fmt(r.dockOut)}</span>}
                             {r.imp?.map((i) =>
                               manual(i.from, name) ? (
                                 <Button
