@@ -188,6 +188,25 @@ check("an empty island's note says nobody lives there", /Nobody lives here yet/.
 await act(async () => api.setIslandSetup("Isla", { growth: { paused: true } }));
 check("a paused island is not offered one", !A.catchUpPlan(api.data, "anno1800", "Isla").add.some((x) => / reach /.test(x.t)));
 
+// --- build 158: ticking a milestone sets the headcount ----------------------
+// Rows: farmers 50 Fishery · 100 … · 150 Fire Station, Pub.
+const tick = (t) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true));
+await act(async () => api.addIsland("Tickton", [], "ow"));
+await tick("Tickton: reach 50 Farmers");
+check("ticking 'reach 50 Farmers' enters 50 Farmers", api.data.islandPop.Tickton?.farmers === 50, JSON.stringify(api.data.islandPop.Tickton));
+check("…and the next milestone is written", grow("Tickton").map((q) => q.t).join() === "Tickton: reach 100 Farmers", grow("Tickton").map((q) => q.t).join(" / "));
+check("…the ticked one stays ticked", api.data.quests.some((q) => q.done && q.t === "Tickton: reach 50 Farmers"));
+await tick("Tickton: reach 100 Farmers");
+await tick("Tickton: reach 150 Farmers");
+check("crossing 150 that way queues its unlocks too", has("Tickton: Build Pub"), open().join(" / "));
+// A default, not an override: a headcount already past the number stays.
+await act(async () => api.addQuest("Tickton: reach 60 Farmers", "Next unlock — test"));
+await tick("Tickton: reach 60 Farmers");
+check("a higher headcount is never lowered", api.data.islandPop.Tickton.farmers === 150, String(api.data.islandPop.Tickton.farmers));
+await act(async () => api.addQuest("Tickton: reach 900 Farmers"));
+await tick("Tickton: reach 900 Farmers");
+check("a hand-typed 'reach' task changes nothing", api.data.islandPop.Tickton.farmers === 150, String(api.data.islandPop.Tickton.farmers));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

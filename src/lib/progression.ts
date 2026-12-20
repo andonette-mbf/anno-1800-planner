@@ -187,6 +187,23 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
   });
 }
 
+/** Build 158: ticking "Island: reach 50 Farmers" means you got there, so the
+ *  headcount is set to 50 for you — no second trip to the 👥 Residents box —
+ *  and that crossing does what typing it would: the next milestone and any
+ *  unlock tasks are written. A default, not an override: a headcount already
+ *  at or past the number is left alone. Only the app's own task (GROW_NOTE). */
+export function reachedGrowth(d: CompanionData, game: Game, task: QuestItem): CompanionData {
+  if (!task.note?.startsWith(GROW_NOTE) || !GAME_CONTENT[game].populationGoals) return d;
+  const island = (d.islands || []).find(n => new RegExp(`^${esc(n)}:\\s*reach \\d+ .+$`, "i").test(task.t.trim()));
+  if (!island) return d;
+  const m = /reach (\d+) (.+)$/i.exec(task.t.trim().slice(island.length + 1));
+  const tier = m && Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === m[2].trim().toLowerCase());
+  const at = m ? Number(m[1]) : 0;
+  if (!tier || !(at > (d.islandPop?.[island]?.[tier] || 0))) return d;
+  const islandPop = { ...d.islandPop, [island]: { ...d.islandPop?.[island], [tier]: at } };
+  return advancePopulation(d, { ...d, islandPop }, game, island, tier, at);
+}
+
 /** Catch-up's share: the growth task an island should have and doesn't.
  *  Islands left off the 👥 Residents card are ones you aren't growing. */
 export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {

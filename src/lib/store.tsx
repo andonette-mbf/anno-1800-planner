@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, seedGrowth } from "./progression";
+import { advancePopulation, reachedGrowth, seedGrowth } from "./progression";
 import { parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1622,7 +1622,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q.t);
           const updated = done ? completeConstruction(d, q, game) : d;
-          return { ...updated, quests };
+          // Build 158: ticking a "reach N" task sets the headcount to N.
+          return done ? reachedGrowth({ ...updated, quests }, game, q) : { ...updated, quests };
         }),
       // Park a quest you can't do yet (build 60). Waiting sinks it to the
       // bottom of the waiting block — below everything actionable, above the
