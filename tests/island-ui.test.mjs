@@ -98,7 +98,7 @@ const fire = async (el) => {
 };
 const blocks = () => $(".isleblk");
 const blockFor = (n) => blocks().find((el) => el.querySelector(".isletog")?.textContent.includes(n));
-const bodyOf = (n) => blockFor(n).querySelectorAll(".plitem").length;
+const bodyOf = (n) => blockFor(n).querySelectorAll(".invtile").length;
 
 // --- Cape Trelawney settles as its own island (build 84) ------------------
 const addIsleRow = () => $(".card")[0].querySelector(".plrow");
@@ -462,18 +462,43 @@ check(
 // built, still 2/2) but leaves the ledger — its output AND its inputs. Press
 // ▶ and it's back. Crown Falls' Sawmill: pausing drops Timber (+4); the Wood
 // row stays — the trade link still lands Ditchwater's surplus as stock.
-const rowOf = (isle, t) =>
-  [...blockFor(isle).querySelectorAll(".questrow")].find((r) => r.textContent.includes(t));
+const tileOf = (isle, t) =>
+  [...blockFor(isle).querySelectorAll(".invtile")].find((b) =>
+    (b.getAttribute("aria-label") || "").startsWith(t)
+  );
+// The open popover's row — it is portalled out of the island card.
+const popFor = (t) => {
+  const r = document.querySelector(".invpop .questrow");
+  return r && r.textContent.includes(t) ? r : null;
+};
+const shutRow = async () => {
+  const d = document.querySelector(".invpop .shipdone");
+  if (!d) return;
+  await fire(d);
+  // Radix hands focus back to the tile on a timer once the popover is gone.
+  // Let it land before the next press — a person cannot click that fast, and
+  // a late focus move would otherwise read as "focus left the NEXT popover".
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+};
+const openRow = async (isle, t) => {
+  if (popFor(t)) return popFor(t);
+  await shutRow();
+  await fire(tileOf(isle, t));
+  return popFor(t);
+};
 const ledgNames = (isle) =>
   [...blockFor(isle).querySelectorAll(".iledgrow:not(.iledghead)")].map(
     (r) => r.querySelector("span").textContent
   );
 if (ledgOf("Crown Falls").classList.contains("shut")) await fire(ledgTog("Crown Falls"));
-check("the built Sawmill row carries a ⏸", rowOf("Crown Falls", "Sawmill")?.querySelector(".qoff")?.textContent === "⏸");
-await fire(rowOf("Crown Falls", "Sawmill").querySelector(".qoff"));
+await openRow("Crown Falls", "Sawmill");
+check("the built Sawmill carries a ⏸", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "⏸");
+await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
-  "pausing marks the row off and stores the flag",
-  rowOf("Crown Falls", "Sawmill").classList.contains("off") &&
+  "pausing marks the tile off and stores the flag",
+  tileOf("Crown Falls", "Sawmill").classList.contains("off") &&
     JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"].some(
       (c) => c.t === "Sawmill" && c.off === true
     ),
@@ -488,13 +513,15 @@ check(
   "the island still counts it as built",
   blockFor("Crown Falls").textContent.includes("2/2")
 );
-await fire(rowOf("Crown Falls", "Sawmill").querySelector(".qoff"));
+await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
   "▶ brings it back",
-  !rowOf("Crown Falls", "Sawmill").classList.contains("off") &&
+  !tileOf("Crown Falls", "Sawmill").classList.contains("off") &&
     ledgNames("Crown Falls").some((n) => n.includes("Timber")),
+
   ledgNames("Crown Falls").join()
 );
+await shutRow();
 
 // --- import where it's short (builds 130–131) --------------------------------
 // The "← import Flour…" picker sits on the ⚠ Short line — the place that says
@@ -594,45 +621,47 @@ check(
 // Crown Falls' Bakery ×2 can be electrified and can't take a silo; the Sheep
 // Farm added below is the other way round, so between them they cover both
 // counters.
+// --- building tiles (build 173, replacing build 133's compact rows) -----------
+// A building is a small tile — picture and count. Pressing it opens a popover
+// carrying everything the row used to: the tick, ⏸, modules, −/＋ and ✕.
 const btnIn = (row, txt) =>
   [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === txt);
-const pencil = (row) => btnIn(row, "✎");
 // The count −/＋ are .qmove. The module chip carries its OWN ＋ and it comes
 // first in the row, so matching on the character alone reaches the wrong one.
 const countUp = (row) => row.querySelector('.qmove[title="One more"]');
-const doneIn = (row) => row.querySelector(".shipdone");
-const bakery = () => rowOf("Crown Falls", "Bakery");
+const bakeryTile = () => tileOf("Crown Falls", "Bakery");
+const bakery = () => popFor("Bakery");
 
-check("a shut row shows no module counters", !bakery().querySelector(".schip"));
-check("…no count buttons", !bakery().querySelector(".qmove"), String(bakery().querySelectorAll(".qmove").length));
-check("…and no remove", !btnIn(bakery(), "✕"));
+check("a tile carries no controls of its own", !bakeryTile().querySelector(".schip, .qmove, [role=checkbox]"));
+check("it names the building for a screen reader", bakeryTile().getAttribute("aria-label") === "Bakery ×2", bakeryTile().getAttribute("aria-label"));
+check("and shows the count", bakeryTile().textContent.includes("×2"), bakeryTile().textContent);
+check("nothing is open until a tile is pressed", !document.querySelector(".invpop"));
+
+await openRow("Crown Falls", "Bakery");
+check("pressing the tile opens its popover", !!bakery(), document.querySelector(".invpop")?.textContent);
+check("…with the tick", !!bakery().querySelector("[role=checkbox]"));
+check("…the ⏸", !!bakery().querySelector(".qoff"));
+check("…the counter for what it can have fitted", !!bakery().querySelector(".schip"), bakery().textContent);
+check("…the −/＋ count buttons", bakery().querySelectorAll(".qmove").length === 2);
+check("…the remove", !!btnIn(bakery(), "✕"));
+check("…and a ✓ Done to shut it", !!bakery().querySelector(".shipdone"));
 check(
-  "nothing fitted, so it says nothing rather than showing empty counters",
+  "nothing fitted, so it says nothing rather than showing empty words",
   !bakery().querySelector(".invmods"),
   bakery().querySelector(".invmods")?.textContent
 );
-check("but the tick is still one press away", !!bakery().querySelector("[role=checkbox]"));
-check("and so is the ⏸", !!bakery().querySelector(".qoff"));
-check("with a ✎ for the rest", !!pencil(bakery()));
 
-// Ticking still works straight off the shut row — it's the row's whole job.
+// Ticking works from the popover.
 await tick(bakery().querySelector("[role=checkbox]"));
 check(
-  "unticking from the shut row still works",
+  "unticking works",
   JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"].find(
     (c) => c.t === "Bakery"
   ).done === false
 );
+check("an unbuilt tile is marked", bakeryTile().classList.contains("todo") && /not built yet/.test(bakeryTile().getAttribute("aria-label")));
 await tick(bakery().querySelector("[role=checkbox]"));
-check("…and back", bakery().querySelector("[role=checkbox]").getAttribute("aria-checked") === "true");
-
-// ✎ brings the controls out.
-await fire(pencil(bakery()));
-check("✎ opens the counters", !!bakery().querySelector(".schip"), bakery().textContent);
-check("…and the −/＋ count buttons", bakery().querySelectorAll(".qmove").length === 2);
-check("…and the remove", !!btnIn(bakery(), "✕"));
-check("…with a ✓ Done to shut it", !!doneIn(bakery()));
-check("the ✎ is gone while it's open", !pencil(bakery()));
+check("…and back", bakery().querySelector("[role=checkbox]").getAttribute("aria-checked") === "true" && !bakeryTile().classList.contains("todo"));
 check(
   "a Bakery gets ⚡ and no silo — farms take silos, factories take power",
   bakery().querySelectorAll(".schip").length === 1 &&
@@ -640,29 +669,26 @@ check(
   bakery().querySelector(".schip")?.textContent
 );
 
-// One row open at a time, like the fleet's.
-await fire(pencil(rowOf("Crown Falls", "Sawmill")));
+// One popover at a time.
+await openRow("Crown Falls", "Sawmill");
 check(
-  "opening another row shuts the first",
-  !bakery().querySelector(".schip") && !!rowOf("Crown Falls", "Sawmill").querySelector(".schip")
+  "opening another tile shuts the first",
+  !bakery() && !!popFor("Sawmill") && document.querySelectorAll(".invpop").length === 1,
+  `${document.querySelectorAll(".invpop").length} open: ${[...document.querySelectorAll(".invpop")].map((e) => e.textContent.slice(0, 30)).join(" | ")}`
 );
-await fire(doneIn(rowOf("Crown Falls", "Sawmill")));
-check("✓ Done shuts it again", !rowOf("Crown Falls", "Sawmill").querySelector(".schip"));
+await shutRow();
+check("✓ Done shuts it again", !document.querySelector(".invpop"));
 
-// Power one of the two bakeries, and read it back as words.
-await fire(pencil(bakery()));
+// Power one of the two bakeries, and read it back on the tile.
+await openRow("Crown Falls", "Bakery");
 await fire(bakery().querySelector('.schip button[aria-label="One powered building more"]'));
-await fire(doneIn(bakery()));
+check("open, what's fitted reads as plain words", bakery().querySelector(".invmods")?.textContent.trim() === "⚡ 1/2", bakery().querySelector(".invmods")?.textContent);
+await shutRow();
 check(
-  "shut again, what's fitted reads as plain words",
-  bakery().querySelector(".invmods")?.textContent.trim() === "⚡ 1/2",
-  bakery().querySelector(".invmods")?.textContent
+  "shut again, the tile says what's fitted",
+  bakeryTile().textContent.includes("⚡ 1/2") && bakeryTile().getAttribute("aria-label") === "Bakery ×2 — ⚡ 1/2",
+  bakeryTile().getAttribute("aria-label")
 );
-check(
-  "and it's the way back in",
-  (await fire(bakery().querySelector(".invmods")), !!bakery().querySelector(".schip"))
-);
-await fire(doneIn(bakery()));
 
 // A silo'd farm is the other counter. Add one through the real add row.
 const addBldg = () =>
@@ -673,45 +699,40 @@ await setValue(addBldg(), "Sheep Farm");
 await act(async () => {
   addBldg().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 });
-const sheep = () => rowOf("Crown Falls", "Sheep Farm");
-check("the farm is listed", !!sheep(), blockFor("Crown Falls").textContent);
-await fire(pencil(sheep()));
+const sheepTile = () => tileOf("Crown Falls", "Sheep Farm");
+const sheep = () => popFor("Sheep Farm");
+check("the farm is listed", !!sheepTile(), blockFor("Crown Falls").textContent);
+await openRow("Crown Falls", "Sheep Farm");
 // Two more farms, then two of the three silo'd.
 await fire(countUp(sheep()));
 await fire(countUp(sheep()));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));
-await fire(doneIn(sheep()));
-check(
-  "a part-silo'd farm reads as words too",
-  sheep().querySelector(".invmods")?.textContent.trim() === "silos 2/3",
-  sheep().querySelector(".invmods")?.textContent
-);
 check(
   "a farm gets a silo and no ⚡",
-  (await fire(pencil(sheep())),
   sheep().querySelectorAll(".schip").length === 1 &&
-    /silo/.test(sheep().querySelector(".schip").textContent)),
+    /silo/.test(sheep().querySelector(".schip").textContent),
   sheep().querySelector(".schip")?.textContent
 );
-await fire(doneIn(sheep()));
+await shutRow();
+check(
+  "a part-silo'd farm reads as words too",
+  sheepTile().getAttribute("aria-label") === "Sheep Farm ×3 — silos 2/3",
+  sheepTile().getAttribute("aria-label")
+);
 
-// The A→Z sort reorders the rows on screen only, so the open row has to keep
+// The A→Z sort reorders the tiles on screen only, so the open one has to keep
 // pointing at the building you pressed — the lesson build 82 learnt on the
-// fleet. Sheep Farm was added last but sorts to the end anyway, so use the
-// Bakery, which sorts FIRST while it was added first too — Sawmill is the one
-// that moves.
-await fire(pencil(sheep()));
+// fleet.
+await openRow("Crown Falls", "Sheep Farm");
 const azBtn = [...$(".card")[0].querySelectorAll(".linkbtn")].find(
   (b) => b.textContent.trim() === "A→Z"
 );
 await fire(azBtn);
 check(
-  "after sorting, the open row is still the Sheep Farm",
-  !!sheep().querySelector(".schip") && !bakery().querySelector(".schip"),
-  [...blockFor("Crown Falls").querySelectorAll(".questrow")]
-    .map((r) => r.textContent.slice(0, 18))
-    .join(" | ")
+  "after sorting, the open popover is still the Sheep Farm",
+  !!sheep() && !bakery(),
+  document.querySelector(".invpop")?.textContent
 );
 // …and editing it still reaches the right building.
 await fire(countUp(sheep()));
@@ -722,18 +743,18 @@ check(
   ).n === 4,
   localStorage.getItem("anno_island_checks")
 );
-await fire(doneIn(sheep()));
+await shutRow();
 await fire(azBtn);
 
-// Removing the row from the open state clears it rather than leaving the next
-// building open in its place.
-await fire(pencil(sheep()));
+// Removing from the popover clears it rather than leaving the next building
+// open in its place.
+await openRow("Crown Falls", "Sheep Farm");
 await fire(btnIn(sheep(), "✕"));
-check("✕ removes the item", !sheep(), blockFor("Crown Falls").textContent);
+check("✕ removes the item", !sheepTile(), blockFor("Crown Falls").textContent);
 check(
-  "…and leaves no row open behind it",
-  !blockFor("Crown Falls").querySelector(".questrow .schip"),
-  blockFor("Crown Falls").querySelector(".questrow .schip")?.textContent
+  "…and leaves no popover open behind it",
+  !document.querySelector(".invpop"),
+  document.querySelector(".invpop")?.textContent
 );
 
 // A linked four-bakery plan starts with two built, and a seeded gap.
@@ -745,11 +766,13 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
   "Crown Falls": [{ t: "Bakery", done: true, n: 2 }, { t: "Flour Mill", done: false, n: 2 }],
 }));
 app = await mount();
-const control = label => blockFor("Crown Falls").querySelector(`[aria-label="${label}"]`);
+// A building's own controls live in its popover, portalled out of the card.
+const control = label => blockFor("Crown Falls").querySelector(`[aria-label="${label}"]`) ||
+  document.querySelector(`.invpop [aria-label="${label}"]`);
 const left = () => control("Complete Bakery").closest(".constructionRow").lastElementChild.textContent;
 const saved = () => JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"];
 check("plan starts two bakeries short", left() === "2");
-await fire(pencil(bakery()));
+await openRow("Crown Falls", "Bakery");
 await fire(control("Specialist for Bakery"));
 await fire($(".ddpop .ddopt").find(o => o.textContent.includes("Feras")));
 check("50% specialist on both bakeries saves one build", left() === "1", left());
@@ -768,7 +791,7 @@ await fire(control("One more Flour Mill"));
 check("seeded two-mill gap starts at one built", saved()[1].done && (saved()[1].n || 1) === 1);
 await act(async () => app.unmount());
 app = await mount();
-check("manual productivity and coverage survive remount", left() === "1" && bakery().textContent.includes("200%"));
+check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
 await tick(control("Build 1 × Flour Mill"));
 check("ledger tick fills the shortage", saved()[1].n === 2 && !control("Build 1 × Flour Mill"));
 

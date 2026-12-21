@@ -22,10 +22,19 @@ const ICONS: Record<Game, Record<string, string>> = {
   anno2205: {},
 };
 
-export function GoodIcon({ name, game }: { name?: string | null; game?: Game }) {
+/** Is there a picture for this good? A tile with none prints the name instead. */
+export const hasGoodIcon = (name?: string | null, game?: Game) =>
+  !!name && !!ICONS[game ?? "anno1800"][name];
+
+/** `size` (px) is for the building tiles — an inline size, because the legacy
+ *  sheet's `.gicon` rule is unlayered and would beat any utility class. */
+export function GoodIcon({ name, game, size }: { name?: string | null; game?: Game; size?: number }) {
   const set = ICONS[game ?? "anno1800"];
   const src = name ? set[name] : undefined;
   if (!src) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img className="gicon" src={src} alt="" aria-hidden loading="lazy" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="gicon" src={src} alt="" aria-hidden loading="lazy"
+      style={size ? { width: size, height: size, margin: 0 } : undefined} />
+  );
 }

@@ -47,7 +47,7 @@ import { islandPaused, pausePatch } from "@/lib/islandSetup";
 // Legendary down to Common; Quest items (a kind, not a level) last.
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
-import { GoodIcon } from "./GoodIcon";
+import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import {
@@ -2623,19 +2623,18 @@ export function TrackerView({
                     </div>
                   )}
                   </div>
-                  {!tuck &&
-                  (sortAZ
+                  {/* Building tiles (build 173): a whole row per building was a
+                      lot. Each is now a small rectangle — picture and count —
+                      and pressing one opens a popover with everything the row
+                      used to carry. One open at a time (editItem). */}
+                  {!tuck && items.length > 0 && (
+                  <div className="invtiles mt-2 flex flex-wrap gap-1.5">
+                  {(sortAZ
                     ? items
                         .map((c, i) => ({ c, i }))
                         .sort((a, b) => a.c.t.localeCompare(b.c.t))
                     : items.map((c, i) => ({ c, i }))
                   ).map(({ c, i }) => {
-                    // Compact rows (build 133) — the treatment build 81 gave a
-                    // ship. An inventory line is read far more often than it is
-                    // changed, and it was carrying up to seven controls at all
-                    // times. What stays out is what you reach for mid-session:
-                    // the tick, and ⏸ for a building you just switched off.
-                    // The rest waits behind ✎.
                     const open = editItem?.isle === name && editItem.i === i;
                     const nb = c.n || 1;
                     const sc = Math.min(c.s || 0, nb);
@@ -2662,14 +2661,56 @@ export function TrackerView({
                       : `${bonus.percent}% total`) + ` · ${bonus.covered}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
+                    const pic = iconGoodName(c.t, game);
+                    const state = !c.done ? "not built yet" : c.off ? "switched off" : "";
+                    const tileLabel =
+                      c.t + (nb > 1 ? ` ×${nb}` : "") +
+                      (mods.length ? ` — ${mods.join(" · ")}` : "") +
+                      (state ? ` — ${state}` : "");
+                    const under = [nb > 1 ? `×${nb}` : "", c.done && c.off ? "⏸" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ · .*$/, ""))]
+                      .filter(Boolean).join(" ");
                     return (
+                      <Popover
+                        key={`${i}:${c.t}`}
+                        open={open}
+                        // Closing only ever clears THIS tile — a popover that is
+                        // already on its way out must not shut the next one.
+                        onOpenChange={(v) =>
+                          setEditItem((cur) =>
+                            v ? { isle: name, i } : cur?.isle === name && cur.i === i ? null : cur
+                          )
+                        }
+                      >
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={
+                              "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 px-1.5 py-1 leading-tight text-foreground" +
+                              (c.done ? (c.off ? " off border-dashed opacity-50" : "") : " todo border-dashed opacity-70") +
+                              (open ? " ring-2 ring-ring/50" : "")
+                            }
+                            aria-label={tileLabel}
+                            title={tileLabel + " · press to change"}
+                          >
+                            {hasGoodIcon(pic, game) ? (
+                              <GoodIcon name={pic} game={game} size={26} />
+                            ) : (
+                              <span className="max-w-28 text-[11px]">{c.t}</span>
+                            )}
+                            {under && <span className="text-[11px] font-bold whitespace-nowrap">{under}</span>}
+                          </Button>
+                        </PopoverTrigger>
+                        {/* No focus hand-back on close: Radix returns focus to
+                            the tile on a timer, and when the close came from
+                            pressing ANOTHER tile that late focus move reads as
+                            "focus left the new popover" and shuts it. */}
+                        <PopoverContent align="start" className="invpop w-auto max-w-[min(92vw,30rem)] p-1.5"
+                          onCloseAutoFocus={(e) => e.preventDefault()}>
                       <div
                         className={
-                          "plitem questrow" +
-                          (c.done ? (c.off ? " off" : "") : " gap") +
-                          (open ? " invopen" : "")
+                          "plitem questrow invopen" +
+                          (c.done ? (c.off ? " off" : "") : " gap")
                         }
-                        key={`${i}:${c.t}`}
                       >
                         <Label className="qmain" title="Press to toggle">
                           <Checkbox
@@ -2682,17 +2723,7 @@ export function TrackerView({
                             {(c.n || 1) > 1 && <b> ×{c.n}</b>}
                           </span>
                         </Label>
-                        {/* Shut, the modules read as plain words — and pressing
-                            them is a second way into the counters. */}
-                        {!open && mods.length > 0 && (
-                          <Button
-                            className="invmods"
-                            title={`${c.t} — press to change what it has fitted`}
-                            onClick={() => setEditItem({ isle: name, i })}
-                          >
-                            {mods.join(" · ")}
-                          </Button>
-                        )}
+                        {mods.length > 0 && <span className="invmods">{mods.join(" · ")}</span>}
                         {open && itemGood(c.t, game) && (
                           <ProductivityEditor line={c} game={game} region={chipRegion}
                             placed={data.islandItems?.[name] || {}}
@@ -2767,8 +2798,7 @@ export function TrackerView({
                             onRemove={() => removeUserRecipe(c.t)}
                           />
                         )}
-                        {open ? (
-                          <>
+                        <>
                             <Button variant="ghost"
                               className="plx qmove"
                               title="One fewer"
@@ -2786,7 +2816,7 @@ export function TrackerView({
                             </Button>
                             <Button variant="outline"
                               className="linkbtn shipdone"
-                              title="Done — back to the list"
+                              title="Done — close"
                               onClick={() => setEditItem(null)}
                             >
                               ✓ Done
@@ -2801,19 +2831,14 @@ export function TrackerView({
                             >
                               ✕
                             </Button>
-                          </>
-                        ) : (
-                          <Button variant="ghost"
-                            className="plx"
-                            title={`Change ${c.t} — count, modules, remove`}
-                            onClick={() => setEditItem({ isle: name, i })}
-                          >
-                            ✎
-                          </Button>
-                        )}
+                        </>
                       </div>
+                        </PopoverContent>
+                      </Popover>
                     );
                   })}
+                  </div>
+                  )}
                     </>
                   )}
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
