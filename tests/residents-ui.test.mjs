@@ -70,6 +70,11 @@ check("Fish, at 40% spare, is not", !/Fish/.test(text(".taskpopthin")));
 // 942 Farmers wear Work Clothes and nobody makes any.
 check("what is actually short is named too", /Work Clothes/.test(text(".taskpopshort")), text(".taskpopshort"));
 
+// --- build 177: the workforce line -----------------------------------------
+// 3 Fisheries × 25 + 3 Schnapps Distilleries × 50 = 225 Farmers, 942 live here.
+check("the card says who staffs the buildings", /Farmers 225 needed \/ 942 here/.test(text(".taskpopwork")), text(".taskpopwork"));
+check("…and does not warn while there are enough", !/short/.test(text(".taskpopwork")));
+
 // --- the lifestyle switch, where the residents are typed -------------------
 const life = () => document.querySelector(`#taskpop [aria-label="Count lifestyle needs on ${ISLE}"]`);
 check("lifestyle needs start off", life()?.getAttribute("aria-pressed") === "false");
@@ -99,6 +104,25 @@ await type(box(`Workers houses on ${ISLE}`), "");
 check("clearing the houses withdraws the Fishery task", !/build 1× Fishery/.test(text("#questList")));
 
 await act(async () => r.unmount());
+// Build 177 — workforce. Rows are the wiki's building infoboxes
+// (src/lib/workforce-1800.json): Fishery 25, Sheep Farm 10, Framework Knitters
+// 50, Potato Farm 20, Schnapps Distillery 50, Pig Farm 30 Farmers;
+// Slaughterhouse 50, Brick Factory 25, Clay Pit 50 Workers.
+{
+  const W = await import(path.join(out, "lib/workforce.js"));
+  const isle = ["Fishery", "Sheep Farm", "Framework Knitters", "Potato Farm", "Schnapps Distillery", "Pig Farm", "Slaughterhouse", "Clay Pit"]
+    .map(t => ({ t, done: true }));
+  isle.push({ t: "Brick Factory", n: 2, done: true }, { t: "Bakery", done: false }, { t: "Sawmill", done: true, off: true });
+  const got = W.islandWorkforce(isle, { farmers: 230, workers: 100 }, "ow", "anno1800");
+  // Farmers 25+10+50+20+50+30 = 185; Workers 50 + 50 + 2×25 = 150. The
+  // unbuilt Bakery and the switched-off Sawmill employ nobody.
+  check("workforce needed beside living here", got.map(w => `${w.tier} ${w.need}/${w.have}`).join() === "farmers 185/230,workers 150/100", JSON.stringify(got));
+  check("New World Brick Factory: 50 Obreros", !(W.buildingWorkforce("Brick Factory", "nw", "anno1800")?.n !== 50));
+  check("Cape Trelawney uses the Old World row", !(W.buildingWorkforce("Brick Factory", "ct", "anno1800")?.tier !== "workers"));
+  check("no row, no figure", !(W.buildingWorkforce("Marketplace", "ow", "anno1800") !== null));
+  check("1800 only", !(W.buildingWorkforce("Fishery", "ow", "anno117") !== null));
+}
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

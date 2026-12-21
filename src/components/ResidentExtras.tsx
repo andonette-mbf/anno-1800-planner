@@ -13,11 +13,12 @@ import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
 import { THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
 import type { PopCfg } from "@/lib/store";
+import type { WorkRow } from "@/lib/workforce";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows, controls }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows, controls, work, pooled }: {
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
@@ -30,6 +31,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
   /** Build 167: the island's other switches (⏸ pause, the cap) — they share
    *  the lifestyle chips' row, and show alone on an island nobody lives on. */
   controls?: ReactNode;
+  /** Build 177: workers the island's running buildings need, per tier. */
+  work?: WorkRow[];
+  /** A Commuter Pier is running here: workforce is shared with other islands. */
+  pooled?: boolean;
 }) {
   const lived =
     DATASETS[game].needsModel === "thresholds"
@@ -121,6 +126,28 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
           </Chip>
         )}
       </div>
+      {/* Build 177: who staffs the buildings — needed beside living here. */}
+      {!!work?.length && (
+        <p
+          className="taskpopwork text-[12px] mt-1.5 mb-0"
+          title="Workers your running buildings need, beside who lives here (one resident is one worker). Items and tractor barns that change workforce are not counted."
+        >
+          Workforce:{" "}
+          {work.map((w, i) => {
+            const over = w.need > w.have && !pooled;
+            const body = `${w.lbl} ${fmt(w.need, 0)} needed / ${fmt(w.have, 0)} here`;
+            return (
+              <span key={w.tier} className={over ? "" : "muted"}>
+                {i > 0 && " · "}
+                {over ? <strong>⚠ {body} — {fmt(w.need - w.have, 0)} short</strong> : body}
+              </span>
+            );
+          })}
+          {pooled && work.some((w) => w.need > w.have) && (
+            <span className="muted"> — the Commuter Pier shares workforce with your other islands</span>
+          )}
+        </p>
+      )}
       {short.length > 0 && (
         <p className="taskpopshort text-[12px] mt-1.5 mb-0">
           <strong>

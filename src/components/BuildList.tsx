@@ -4,6 +4,9 @@ import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
 import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { empirePop } from "@/lib/lifestyle";
+import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
+import { POP } from "@/lib/data";
+import { pier, running } from "@/lib/islandSetup";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -30,6 +33,20 @@ export function BuildList({ island, game, region, rows }: {
   const steps = constructionSteps(rows, game, region, data.islandTrade?.[island],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)));
   if (!steps.length) return null;
+  // Build 177: spare workers per tier, so a chip can say when its building
+  // would need more people than live here. Not on a Commuter Pier island.
+  const regionKey = data.islandRegions?.[island] || "";
+  const pooled = running(items, pier);
+  const spare: Record<string, number> = {};
+  for (const w of islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game))
+    spare[w.tier] = w.have - w.need;
+  const staff = (building: string | undefined, count: number, silo?: boolean) => {
+    const w = building && !silo ? buildingWorkforce(building, regionKey, game) : null;
+    if (!w) return null;
+    const have = spare[w.tier] ?? (data.islandPop?.[island]?.[w.tier] || 0);
+    const need = w.n * count;
+    return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: !pooled && need > have, have: Math.max(0, have) };
+  };
   const total = steps.reduce((sum, s) => sum + (s.silo ? 0 : s.count), 0);
   const titles = DATASETS[game].needsModel === "thresholds"
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
@@ -53,6 +70,7 @@ export function BuildList({ island, game, region, rows }: {
     const what = silo ? `silo on ${building}` : building;
     const text = can ? `${count}× ${what}` : paused ? `Resume ${building}` : `Source ${good}`;
     const id = good + (silo ? "|silo" : "");
+    const crew = can ? staff(building, count, silo) : null;
     const isOpen = open === id;
     // A silo goes onto farms already listed: the first lines with room.
     const record = (n: number) => {
@@ -92,6 +110,7 @@ export function BuildList({ island, game, region, rows }: {
             >
               <GoodIcon name={good} game={game} />
               {text}
+              {crew?.over && <span className="font-normal" title={`${crew.text} — ${crew.have} spare`}>👥</span>}
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -106,6 +125,11 @@ export function BuildList({ island, game, region, rows }: {
             <div className="text-muted-foreground">
               {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
             </div>
+            {crew && (
+              <div className={crew.over ? "font-semibold" : "text-muted-foreground"}>
+                {crew.over ? "⚠ " : ""}{crew.text.replace(/^n/, "N")} — {crew.have} spare{crew.over ? ", so build houses first" : ""}
+              </div>
+            )}
             <div className="buildActions flex flex-wrap items-center gap-1.5">
               {can && (
                 <Button variant="outline" aria-label={`Record ${count} × ${what} as built`}

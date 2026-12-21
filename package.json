@@ -22,6 +22,7 @@
     "extract:culture": "node scripts/extract-culture.mjs",
     "extract:items": "node scripts/extract-items.mjs",
     "extract:lifestyle": "node scripts/extract-lifestyle.mjs",
+    "extract:workforce": "node scripts/extract-workforce.mjs",
     "extract:items117": "node scripts/extract-items-117.mjs",
     "test:games": "node tests/store-games.test.mjs",
     "test:saves": "node tests/store-saves.test.mjs",

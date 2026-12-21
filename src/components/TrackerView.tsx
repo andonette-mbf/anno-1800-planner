@@ -43,7 +43,8 @@ import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, shipSocket } from "@/lib/items";
-import { islandPaused, pausePatch } from "@/lib/islandSetup";
+import { islandPaused, pausePatch, pier, running } from "@/lib/islandSetup";
+import { islandWorkforce } from "@/lib/workforce";
 // Legendary down to Common; Quest items (a kind, not a level) last.
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
@@ -1438,6 +1439,8 @@ export function TrackerView({
                   cfg={data.popCfg || DEFAULT_POP_CFG}
                   setPopCfg={setPopCfg}
                   rows={allLedgers[name] || []}
+                  work={islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
+                  pooled={running(data.islandChecks?.[name] || [], pier)}
                   controls={
                     GAME_CONTENT[game].populationGoals ? (
                       <>
