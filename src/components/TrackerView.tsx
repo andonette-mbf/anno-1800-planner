@@ -338,6 +338,7 @@ export const GROWTH_TIERS_BY_GAME: Partial<Record<Game, GrowthTier[]>> = {
 // Which island blocks are folded up, per game. Presentation only — never
 // synced, and an absent key means every island is open, as it always was.
 const ISLE_SHUT_KEY = (g: Game) => gameKey(g, "anno_isle_shut");
+const AUTO_OFF_KEY = (g: Game) => gameKey(g, "anno_auto_off");
 // Islands whose CHECKLIST is tucked away (build 98) — the block stays open
 // with its ledger and summaries, only the item rows fold.
 const ISLE_TUCK_KEY = (g: Game) => gameKey(g, "anno_isle_tuck");
@@ -1002,14 +1003,37 @@ export function TrackerView({
   // behind the scenes, and resuming brings them back as they now stand.
   // Filtering to the paused island itself still shows them — you asked.
   const pausedIsles = new Set(islands.filter((n) => islandPaused(data.islandSetups?.[n])));
+  // Build 172: ONE switch for "I don't want the generated tasks right now".
+  // Off hides every task the app wrote, on every island, without deleting
+  // one — deleting was never the answer, a deleted automatic task doesn't
+  // come back. They are kept current underneath and return when it is
+  // switched on. Remembered per game in this browser, like the island folds.
+  const [autoOff, setAutoOff] = useState(false);
+  useEffect(() => {
+    try {
+      setAutoOff(localStorage.getItem(AUTO_OFF_KEY(game)) === "1");
+    } catch {}
+  }, [game]);
+  const toggleAuto = () =>
+    setAutoOff((cur) => {
+      try {
+        if (cur) localStorage.removeItem(AUTO_OFF_KEY(game));
+        else localStorage.setItem(AUTO_OFF_KEY(game), "1");
+      } catch {}
+      return !cur;
+    });
   const awake = <T extends { q: QuestItem }>(rows: T[]) =>
-    effFilter || !pausedIsles.size
-      ? rows
-      : rows.filter((x) => !pausedIsles.has(questIsland(x.q.t, islands) || ""));
+    rows.filter(
+      (x) =>
+        !(autoOff && isAutoTask(x.q)) &&
+        (!!effFilter || !pausedIsles.has(questIsland(x.q.t, islands) || ""))
+    );
+  const autoHidden = autoOff ? quests.filter((q) => isAutoTask(q)).length : 0;
   const visOpen = awake(onIsland(openQuests));
   const visWait = awake(onIsland(waitQuests));
   const hiddenBy = new Map<string, number>();
   for (const x of [...openQuests, ...waitQuests]) {
+    if (autoOff && isAutoTask(x.q)) continue; // already counted as automatic
     const isle = questIsland(x.q.t, islands) || "";
     if (pausedIsles.has(isle)) hiddenBy.set(isle, (hiddenBy.get(isle) || 0) + 1);
   }
@@ -1512,7 +1536,20 @@ export function TrackerView({
           <h2>📜 Quest Tracker</h2>
           {/* Build 154: tasks for what was already short or already unlocked
               before the app was watching. Shown only while there are some. */}
-          {catchN > 0 && (
+          <Chip
+            on={!autoOff}
+            className="qauto"
+            aria-label="Automatic tasks"
+            title={
+              autoOff
+                ? "The app's own tasks are hidden — press to show them again. Nothing was deleted."
+                : "Hide every task the app writes by itself (builds, unlocks, 'reach N'). Yours stay. Nothing is deleted — press again to bring them back."
+            }
+            onClick={toggleAuto}
+          >
+            Automatic tasks {autoOff ? "off" : "on"}
+          </Chip>
+          {!autoOff && catchN > 0 && (
             <Button
               variant="outline"
               className="linkbtn catchup"
@@ -1525,7 +1562,7 @@ export function TrackerView({
           {/* Build 171: "removing all of those generated tasks I don't want" —
               every open task the app wrote, in two presses. Not lost for good:
               ⟳ Catch up (above) offers back whatever is still owed. */}
-          {autoN > 0 && (
+          {!autoOff && autoN > 0 && (
             <Button
               variant="outline"
               className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
@@ -1546,9 +1583,12 @@ export function TrackerView({
               on hover; the paragraph that used to be here said it all again. */}
           {quests.length > 0 && (
             <p className="fleetsum">
-              <span>To do ×{effFilter ? openQuests.length : awake(openQuests).length}</span>
-              {(effFilter ? waitQuests : awake(waitQuests)).length > 0 && (
-                <span>Waiting ×{(effFilter ? waitQuests : awake(waitQuests)).length}</span>
+              <span>To do ×{awake(openQuests).length}</span>
+              {awake(waitQuests).length > 0 && <span>Waiting ×{awake(waitQuests).length}</span>}
+              {autoHidden > 0 && (
+                <span className="qautohid" title="The app's own tasks — builds, unlocks, 'reach N'. Kept, just out of the list. Switch Automatic tasks on to see them.">
+                  {autoHidden} automatic hidden
+                </span>
               )}
               {hiddenN > 0 && (
                 <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
@@ -1981,6 +2021,8 @@ export function TrackerView({
                     ? `Nothing open for ${effFilter}.`
                     : visDone.length
                       ? "All caught up — nothing open."
+                      : autoHidden > 0
+                        ? `Nothing of your own to do — ${autoHidden} automatic task${autoHidden > 1 ? "s" : ""} hidden. Switch "Automatic tasks" on to see them.`
                       : hiddenN > 0
                         ? `Nothing to do — ${hiddenN} task${hiddenN > 1 ? "s" : ""} hidden while ${[...hiddenBy.keys()].join(", ")} ${hiddenBy.size > 1 ? "are" : "is"} paused.`
                         : "No quests tracked — add one above."}
