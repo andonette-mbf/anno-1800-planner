@@ -24,6 +24,7 @@
 // one, and that is a fact about the building. Its Coal fuel has no 1800
 // counterpart: a fuel-burning building eats Coal per minute of RUN time whatever
 // it makes, so it is a consumption edge of its own rather than a rate modifier.
+import { lifestyleOpen, localGood } from "./lifestyle";
 import { CATLBL, GOODCAT, GOODS, SILO, SILO_FEED } from "./data";
 import { DATASETS, type Dataset, type DatasetState } from "./dataset";
 import { DEFAULT_STATE, popTargets, type CalcState } from "./engine";
@@ -794,7 +795,16 @@ export function suggestTrades(
 export interface IslandSupply {
   basic: boolean;
   wants: "all" | string[];
-  lifestyle: "all" | string[]; // display names, shared across resident tiers
+  /** "local" (build 165) = only the ones this island's region can make. */
+  lifestyle: "all" | "local" | string[]; // display names, shared across resident tiers
+}
+
+/** Build 165: what the save around an island knows that the island doesn't —
+ *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
+ *  another region) and the island's region number (for "local only"). */
+export interface ResidentCtx {
+  empire?: Record<string, number>;
+  region?: number;
 }
 
 export interface PopSettings {
@@ -824,9 +834,13 @@ export function residentUse(
    *  houses understates demand — and a shortage empties houses, which hides
    *  itself. Where a count is given, that tier eats as houses × full house.
    *  Unlock thresholds still gate on the real headcount. */
-  houses?: Record<string, number>
+  houses?: Record<string, number>,
+  /** Build 165: with `empire`, a lifestyle need only counts once the save has
+   *  reached its unlock — so they arrive one at a time, like every other need. */
+  ctx?: ResidentCtx
 ): Record<string, number> {
   const I = ix(game);
+  let cur = ""; // the tier being priced, when going one tier at a time
   const st: CalcState = {
     ...DEFAULT_STATE,
     game,
@@ -843,8 +857,11 @@ export function residentUse(
     if (supply && DATASETS[game].needsModel === "thresholds") {
       if (category === 0 && !supply.basic) return false;
       if (category === 1 && supply.wants !== "all" && !supply.wants.includes(name)) return false;
-      if (category === 2 && supply.lifestyle !== "all" && !supply.lifestyle.includes(name)) return false;
+      if (category === 2 && (supply.lifestyle === "local"
+        ? !localGood(game, name, ctx?.region || 0)
+        : supply.lifestyle !== "all" && !supply.lifestyle.includes(name))) return false;
     }
+    if (category === 2 && cur && ctx?.empire && !lifestyleOpen(game, cur, name, ctx.empire)) return false;
     priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
     return true;
   };
@@ -855,7 +872,7 @@ export function residentUse(
     }
   };
   const scale = houseScale(pop, game, houses);
-  if (!scale) add(popTargets(st, include));
+  if (!scale && !ctx?.empire) add(popTargets(st, include));
   else
     // One tier at a time, so each can be scaled by its own houses. The other
     // tiers stay readable (the unlock gates look them up) but are hidden from
@@ -864,7 +881,8 @@ export function residentUse(
       const only: Record<string, number> = {};
       for (const k in pop)
         Object.defineProperty(only, k, { value: pop[k], enumerable: k === tid });
-      add(popTargets({ ...st, pop: only }, include), scale[tid] ?? 1);
+      cur = tid;
+      add(popTargets({ ...st, pop: only }, include), scale?.[tid] ?? 1);
     }
   return out;
 }
@@ -912,7 +930,8 @@ export function islandLedger(
   pop?: Record<string, number>,
   cfg?: PopSettings,
   supply?: IslandSupply,
-  houses?: Record<string, number>
+  houses?: Record<string, number>,
+  ctx?: ResidentCtx
 ): LedgerRow[] {
   const I = ix(game);
   const produced: Record<string, number> = {};
@@ -978,7 +997,7 @@ export function islandLedger(
   // Everything popTargets emits is a pop good — final by definition — so the
   // rows dim like other end products, and a shortfall prices a fix as usual.
   const priorities = new Map<string, number>();
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses) : {};
+  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses, ctx) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);

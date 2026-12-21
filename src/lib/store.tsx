@@ -737,7 +737,7 @@ function parsePopCfg(raw: unknown): PopCfg {
     if (!value || typeof value !== "object") return [];
     // Build 147 stored wants as a switch. Enabled includes future unlocks.
     const wants = value.wants === true || value.wants == null ? "all" : selection(value.wants);
-    return [[island, { basic: value.basic !== false, wants, lifestyle: selection(value.lifestyle) }]];
+    return [[island, { basic: value.basic !== false, wants, lifestyle: value.lifestyle === "local" ? "local" : selection(value.lifestyle) }]];
   }));
   const cons = Math.floor(Number(o.cons));
   const band = Math.floor(Number(o.band));
@@ -1882,7 +1882,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (d.islandSetups?.[island]?.role !== next.islandSetups[island]?.role)
           return syncLeave(next, game, island, true);
         // Build 163: a new cap moves (or retires) the standing "reach …" task.
-        if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap)
+        // Build 165: so does pausing — the task goes, and comes back on resume.
+        if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap ||
+            !d.islandSetups?.[island]?.growth?.paused !== !next.islandSetups[island]?.growth?.paused)
           return { ...next, quests: syncGrowth(next.quests || [], next, game, island, true) };
         return next;
       }),

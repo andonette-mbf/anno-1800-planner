@@ -798,7 +798,9 @@ check("recording the factory does not ask for the same farms twice", !toBuild("P
 await act(async () => app.unmount());
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
-localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 1000 }, Ditchwater: { workers: 1000 } }));
+// (Build 165: lifestyle needs unlock off the SAVE's headcount — Workers' Rum
+// at 500 Artisans, Beef at 1 — so a third island supplies the Artisans.)
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 1000 }, Ditchwater: { workers: 1000 }, Uptown: { artisans: 500 } }));
 localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true, supply: { "Crown Falls": { basic: true, wants: true, lifestyle: "all" } } }));
 app = await mount();
 const crown = "Crown Falls";

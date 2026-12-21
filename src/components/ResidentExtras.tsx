@@ -34,6 +34,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
   const supply: IslandSupply = cfg.supply?.[island] ?? {
     basic: true, wants: "all", lifestyle: cfg.lifestyle ? "all" : [],
   };
+  const local = supply.lifestyle === "local";
   const life = supply.lifestyle === "all" || supply.lifestyle.length > 0;
   const short = rows.filter((r) => r.res && !r.traded && r.net < -1e-9);
   const thin = rows.filter(thinRow);
@@ -81,8 +82,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
           aria-label={`Count lifestyle needs on ${island}`}
           title={
             life
-              ? `Lifestyle needs are counted on ${island} — press to leave them out. Pick individual goods under Supply priorities on the island.`
-              : `Lifestyle needs are left out on ${island} — press to count them all`
+              ? `Lifestyle needs are counted on ${island}, each one from the moment your save unlocks it — press to leave them out. Pick individual goods under Supply priorities on the island.`
+              : `Lifestyle needs are left out on ${island} — press to count them as they unlock`
           }
           onClick={() =>
             setPopCfg({
@@ -90,8 +91,28 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
             })
           }
         >
-          Lifestyle needs {life ? (supply.lifestyle === "all" ? "on" : "· some") : "off"}
+          Lifestyle needs {life ? (supply.lifestyle === "all" ? "on" : local ? "· local" : "· some") : "off"}
         </Chip>
+        {/* Build 165: only what this island's region can make — no shipping in. */}
+        {life && (
+          <Chip
+            on={local}
+            className="schip"
+            aria-label={`Local lifestyle needs only on ${island}`}
+            title={
+              local
+                ? `Only lifestyle goods ${island}'s own region can make are counted — press to count them all`
+                : `Count only the lifestyle goods ${island}'s own region can make`
+            }
+            onClick={() =>
+              setPopCfg({
+                supply: { ...cfg.supply, [island]: { ...supply, lifestyle: local ? "all" : "local" } },
+              })
+            }
+          >
+            Local only
+          </Chip>
+        )}
       </div>
       {short.length > 0 && (
         <p className="taskpopshort text-[12px] mt-1.5 mb-0">

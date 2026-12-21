@@ -13,6 +13,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, settledLedgers, skipTarget } from "@/lib/autotasks";
+import { empirePop } from "@/lib/lifestyle";
 import { CHECK_IN, checkInText, populationGoal, tierLine } from "@/lib/progression";
 import {
   applyExternalTrade,
@@ -625,7 +626,11 @@ function ResidentsBlock({
   onToggle,
   setIslandPop,
   setPopCfg,
+  empire,
+  region,
 }: {
+  empire?: Record<string, number>;
+  region?: number;
   island: string;
   tiers: GrowthTier[];
   pop: Record<string, number>;
@@ -679,7 +684,8 @@ function ResidentsBlock({
             </Label>
           ))}
           {DATASETS[game].needsModel === "thresholds" && (
-            <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg} />
+            <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
+              empire={empire} region={region} />
           )}
           <span className="ipopcfg">
             {DATASETS[game].needsModel === "bands" && (
@@ -1386,6 +1392,29 @@ export function TrackerView({
                 />
                 {/* Build 163: how far this island should grow, and what
                     you've skipped on it (each one press to bring back). */}
+                {/* Build 165: ⏸ pause — no "reach …" task and no unlock tasks
+                    for this island until you resume. Its shortfall tasks
+                    carry on: the people already there still eat. */}
+                {GAME_CONTENT[game].populationGoals && (
+                  <div className="chips taskpoppause mt-1.5">
+                    <Chip
+                      on={!!data.islandSetups?.[name]?.growth?.paused}
+                      className="schip"
+                      aria-label={`Pause growing ${name}`}
+                      title={
+                        data.islandSetups?.[name]?.growth?.paused
+                          ? `${name} is paused — nothing asks you to grow it. Press to resume.`
+                          : `Pause ${name} — stop asking for more residents and new unlocks here until you resume`
+                      }
+                      onClick={() => {
+                        const g = data.islandSetups?.[name]?.growth;
+                        setIslandSetup(name, { growth: { ...g, paused: g?.paused ? undefined : true } });
+                      }}
+                    >
+                      {data.islandSetups?.[name]?.growth?.paused ? "⏸ Paused — resume" : "⏸ Pause growth"}
+                    </Chip>
+                  </div>
+                )}
                 {GAME_CONTENT[game].populationGoals && tierLine(data, name).length > 1 && (
                   <div className="chips taskpopcap mt-1.5">
                     <Dropdown
@@ -2652,6 +2681,8 @@ export function TrackerView({
                     onToggle={() => setPopOpen((s) => ({ ...s, [name]: !s[name] }))}
                     setIslandPop={setIslandPop}
                     setPopCfg={setPopCfg}
+                    empire={empirePop(data.islandPop)}
+                    region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
                   />
                   {/* The ledger stays OUTSIDE the fold — a collapsed island is
                       exactly its header plus this production list (build 99). */}

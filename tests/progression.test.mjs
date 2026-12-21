@@ -369,6 +369,42 @@ check("a Workers cap asks for Worker milestones, and stops there", grow("Capton"
 for (let k = 0; k < 8 && grow("Capton")[0]; k++) await tick(grow("Capton")[0].t);
 check("…never an Artisan one", !api.data.quests.some((q) => /^Capton: reach \d+ Artisans$/.test(q.t)), api.data.quests.filter((q) => q.t.startsWith("Capton: reach")).map((q) => q.t).join(" / "));
 
+// --- build 165: lifestyle needs unlock one at a time; local only; pause ------
+const Ld = await import(path.join(out, "lib/ledger.js"));
+const Lf = await import(path.join(out, "lib/lifestyle.js"));
+const ALL = { basic: true, wants: "all", lifestyle: "all" };
+const use = (empire, supply = ALL, region = 1) =>
+  Ld.residentUse({ farmers: 500 }, "anno1800", { cons: 100 }, supply, undefined, undefined, { empire, region });
+// Pack rows: farmers' Flour unlocks at 150 workers, Sugar at 500 artisans.
+check("the pack says Flour waits for 150 Workers", JSON.stringify(Lf.lifestyleGate("anno1800", "farmers", "Flour")) === '{"by":"workers","at":150}');
+check("no Workers yet: Farmers want no Flour", !("Flour" in use({ farmers: 500 })), Object.keys(use({ farmers: 500 })).join(","));
+check("149 Workers: still none", !("Flour" in use({ farmers: 500, workers: 149 })));
+check("150 Workers anywhere in the save: Flour is wanted", use({ farmers: 500, workers: 150 }).Flour > 0);
+check("…but Sugar still waits for Artisans", !("Sugar" in use({ farmers: 500, workers: 150 })));
+// Without save figures (the option list, the calculator) nothing is gated.
+check("no save figures, no gate", Ld.residentUse({ farmers: 500 }, "anno1800", { cons: 100 }, ALL).Flour > 0);
+// Everything unlocked, Old World island (region 1), "local": Flour, Jam and
+// Soap are Old World goods; Sugar and Herbs are New World, Hibiscus Enbesa.
+const rich = { farmers: 500, workers: 9999, artisans: 9999, tourists: 9999, artista: 9999, shepherds: 9999 };
+const loc = use(rich, { ...ALL, lifestyle: "local" });
+check("local only keeps the Old World goods", loc.Flour > 0 && loc.Jam > 0, Object.keys(loc).join(","));
+check("local only drops what must be shipped in", !("Sugar" in loc) && !("Herbs" in loc) && !("Hibiscus Petals" in loc), Object.keys(loc).join(","));
+check("all still counts them", use(rich).Sugar > 0 && use(rich).Herbs > 0);
+// "local" survives the store's parser.
+await act(async () => api.setPopCfg({ supply: { Crown: { ...ALL, lifestyle: "local" } } }));
+check("the local choice is kept", api.data.popCfg.supply.Crown.lifestyle === "local", JSON.stringify(api.data.popCfg.supply));
+// Pause: the island's standing "reach …" task goes, and comes back on resume.
+const reach = (isle) => open().filter((t) => t.startsWith(isle + ": reach "));
+await act(async () => api.addIsland("Farmstead", [], "ow"));
+await act(async () => api.setIslandPop("Farmstead", "farmers", 10));
+check("a growing island has its reach task", reach("Farmstead").length === 1, open().join(" / "));
+await act(async () => api.setIslandSetup("Farmstead", { growth: { ...api.data.islandSetups.Farmstead?.growth, paused: true } }));
+check("pausing withdraws it", reach("Farmstead").length === 0, reach("Farmstead").join(" / "));
+await set("Farmstead", "farmers", 160);
+check("a paused island queues no unlocks", !open().some((t) => t.startsWith("Farmstead: Build ")) && reach("Farmstead").length === 0, open().filter((t) => t.startsWith("Farmstead")).join(" / "));
+await act(async () => api.setIslandSetup("Farmstead", { growth: { ...api.data.islandSetups.Farmstead?.growth, paused: undefined } }));
+check("resuming brings the reach task back", reach("Farmstead").length === 1, open().filter((t) => t.startsWith("Farmstead")).join(" / "));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

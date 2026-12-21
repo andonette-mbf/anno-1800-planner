@@ -14,6 +14,7 @@
 import { applyContracts, harbour, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
+import { empirePop } from "./lifestyle";
 import { missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 
@@ -47,6 +48,7 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
   ];
   const ledgers: Record<string, LedgerRow[]> = {};
   const regions: Record<string, number> = {};
+  const empire = empirePop(d.islandPop);
   for (const n of d.islands || []) {
     regions[n] = regionNum[(d.islandRegions || {})[n] || ""] || 0;
     // Resident consumption lands here, BEFORE applyTrade, so links serve what
@@ -58,7 +60,8 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
       (d.islandPop || {})[n],
       d.popCfg,
       d.popCfg?.supply?.[n],
-      d.islandSetups?.[n]?.houses
+      d.islandSetups?.[n]?.houses,
+      { empire, region: regions[n] }
     );
     const setup = d.islandSetups?.[n];
     if (setup && GAME_CONTENT[game].portRegions?.includes(d.islandRegions?.[n]) &&
