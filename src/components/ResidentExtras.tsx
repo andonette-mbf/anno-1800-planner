@@ -88,6 +88,22 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
           </p>
         );
       })}
+      {/* Build 179: with no house count the app can only go by headcount,
+          which reads LOW whenever houses are not full — say so, where the
+          boxes are. */}
+      {lived.some((t) => pop[t.tid] > 0 && !(houses[t.tid] > 0)) && (
+        <p className="taskpopnohouses text-[12px] mt-1.5 mb-0">
+          <strong>The game charges needs per house, not per resident.</strong>{" "}
+          <span className="muted">
+            Without house counts this goes by headcount, which reads low when houses are not full — fill in{" "}
+            {lived
+              .filter((t) => pop[t.tid] > 0 && !(houses[t.tid] > 0))
+              .map((t) => `${t.lbl.replace(/s$/, "")} houses (at least ${Math.ceil(pop[t.tid] / (full(t.tid) || 1))})`)
+              .join(" and ")}{" "}
+            above.
+          </span>
+        </p>
+      )}
       <div className="chips taskpopctl mt-1.5 items-center">
         {controls}
         <Chip

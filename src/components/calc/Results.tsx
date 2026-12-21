@@ -118,7 +118,7 @@ function Footer({ st }: { st: CalcState }) {
       {/* Each game names its own sources (M12) — see GameContent.credits. */}
       {GAME_CONTENT[datasetFor(st).game].credits}
       <br />
-      <span style={{ opacity: 0.55 }}>build 178 · task icons</span>
+      <span style={{ opacity: 0.55 }}>build 179 · houses hint</span>
     </div>
   );
 }

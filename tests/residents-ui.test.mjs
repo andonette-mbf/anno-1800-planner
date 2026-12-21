@@ -70,6 +70,10 @@ check("Fish, at 40% spare, is not", !/Fish/.test(text(".taskpopthin")));
 // 942 Farmers wear Work Clothes and nobody makes any.
 check("what is actually short is named too", /Work Clothes/.test(text(".taskpopshort")), text(".taskpopshort"));
 
+// --- build 179: no house counts yet → say demand may read low ----------------
+// 942 Farmers need at least 95 houses of 10; 766 Workers at least 39 of 20.
+check("with no house counts, the card says needs go by house", /per house, not per resident/.test(text(".taskpopnohouses")) && /Farmer houses \(at least 95\)/.test(text(".taskpopnohouses")) && /Worker houses \(at least 39\)/.test(text(".taskpopnohouses")), text(".taskpopnohouses"));
+
 // --- build 177: the workforce line -----------------------------------------
 // 3 Fisheries × 25 + 3 Schnapps Distilleries × 50 = 225 Farmers, 942 live here.
 check("the card says who staffs the buildings", /Farmers 225 needed \/ 942 here/.test(text(".taskpopwork")), text(".taskpopwork"));
