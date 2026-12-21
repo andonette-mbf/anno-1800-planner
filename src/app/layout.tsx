@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import "@fortawesome/fontawesome-svg-core/styles.css";
+import "@/lib/fa";
 import "./tailwind.css";
 import "./globals.css";
 

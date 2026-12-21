@@ -426,7 +426,10 @@ check(
 // say what it's stuck on. The ⏳ menu answers it where the task already is.
 {
   const r = rowFor("Sail to La Isla");
-  check("a shut row shows only the tick, ⏳ and ⋯", !r.querySelector(".tpick") && !r.querySelector(".taskLater") && !!r.querySelector(".wpick") && !!r.querySelector(".qmore"));
+  // Build 178: the everyday actions are on the row as icons; only the wide
+  // pickers (wait for, island, timer) wait behind ⋯.
+  check("a shut row carries its icons — up, down, to the end, remove — and ⏳", r.querySelectorAll(".qmove").length === 3 && !!r.querySelector(".taskLater svg") && !!r.querySelector(".wpick") && !!r.querySelector(".qmore"));
+  check("…but not the timer or island pickers", !r.querySelector(".tpick"));
 }
 await more("Sail to La Isla");
 const isle = rowFor("Sail to La Isla");

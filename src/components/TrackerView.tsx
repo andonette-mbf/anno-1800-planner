@@ -49,6 +49,7 @@ import { islandWorkforce } from "@/lib/workforce";
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
+import { Fa, faAnglesDown, faArrowDown, faArrowUp, faArrowUpRightFromSquare, faEllipsis, faForwardStep, faXmark } from "@/lib/fa";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import {
@@ -1923,54 +1924,85 @@ export function TrackerView({
                       },
                     ]}
                   />
-                  {/* Build 171: a task row is read far more than it is changed, and
-                      it was carrying ten controls. Out in the open: the tick,
-                      ⏳ "not now", and ⋯ — which opens the rest (reorder, wait
-                      for, island, timer, skip, wiki, remove). One row at a time. */}
+                  {/* Build 178: the everyday actions are back ON the row, as
+                      icons — build 171 put all of them behind ⋯ and "move to
+                      end" became two presses. Out in the open: up, down, to
+                      the end, ⏳ not now, skip, look up, remove. Behind ⋯: the
+                      three wide ones — wait for a task, island, timer. */}
+                  <Button variant="ghost"
+                    className="plx qmove"
+                    title="Move up — do sooner"
+                    aria-label={`Move ${q.t} up`}
+                    disabled={k === 0}
+                    onClick={() => swapQuests(i, visOpen[k - 1].i)}
+                  >
+                    <Fa icon={faArrowUp} />
+                  </Button>
+                  <Button variant="ghost"
+                    className="plx qmove"
+                    title="Move down — do later"
+                    aria-label={`Move ${q.t} down`}
+                    disabled={k === visOpen.length - 1}
+                    onClick={() => swapQuests(i, visOpen[k + 1].i)}
+                  >
+                    <Fa icon={faArrowDown} />
+                  </Button>
+                  <Button variant="ghost"
+                    className="plx qmove taskLater"
+                    title={effFilter ? `Move to the end of ${effFilter}’s open tasks` : "Move to the end of the open list"}
+                    aria-label={`Move ${q.t} to the end`}
+                    disabled={k === visOpen.length - 1}
+                    onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
+                  >
+                    <Fa icon={faAnglesDown} />
+                  </Button>
+                  {/* Skip (build 163): an automatic task for something you
+                      aren't making on this island — gone, and not asked again. */}
+                  {(() => {
+                    const sk = skipTarget(data, game, q, why);
+                    return sk ? (
+                      <Button
+                        variant="ghost"
+                        className="plx qskip"
+                        aria-label={`Skip ${q.t}`}
+                        title={`Skip — not doing ${sk.name} on ${sk.island}. Removes this and stops asking; bring it back from the 👥 Residents card.`}
+                        onClick={() => skipQuest(i)}
+                      >
+                        <Fa icon={faForwardStep} />
+                      </Button>
+                    ) : null;
+                  })()}
+                  <Button asChild variant="ghost" className="plx">
+                    <a
+                      href={wikiUrl(q.t, game)}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Look up ${q.t}`}
+                      title="Look up on the Anno 1800 wiki"
+                    >
+                      <Fa icon={faArrowUpRightFromSquare} />
+                    </a>
+                  </Button>
+                  <Button variant="ghost" className="plx" title="Remove task" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
+                    <Fa icon={faXmark} />
+                  </Button>
                   <Button
                     variant="ghost"
                     className={"plx qmore" + (moreTask === `${i}:${q.t}` ? " on" : "")}
                     aria-expanded={moreTask === `${i}:${q.t}`}
                     aria-label={`More for ${q.t}`}
-                    title="Reorder, wait for another task, change island, timer, skip, look up, remove"
+                    title="Wait for another task, change island, set a timer"
                     onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
                   >
-                    {moreTask === `${i}:${q.t}` ? "✓ Done" : "⋯"}
+                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <Fa icon={faEllipsis} />}
                   </Button>
                   {moreTask === `${i}:${q.t}` && (
                   <>
-                  <Button variant="ghost"
-                    className="plx qmove"
-                    title="Move up — do sooner"
-                    disabled={k === 0}
-                    onClick={() => swapQuests(i, visOpen[k - 1].i)}
-                  >
-                    ▲
-                  </Button>
-                  <Button variant="ghost"
-                    className="plx qmove"
-                    title="Move down — do later"
-                    disabled={k === visOpen.length - 1}
-                    onClick={() => swapQuests(i, visOpen[k + 1].i)}
-                  >
-                    ▼
-                  </Button>
-                  <Button variant="outline"
-                    className="taskLater"
-                    title={effFilter ? `Move to the end of ${effFilter}’s open tasks` : "Move to the end of the open list"}
-                    disabled={k === visOpen.length - 1}
-                    onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
-                  >
-                    ↓ Move to end
-                  </Button>
                   <TaskDependency index={i} task={q} />
                   {islePick(i, q)}
                   {/* Timers belong on any task, not only parked ones (build
-                      77): you're usually still looking at "sail to Manola"
-                      in the open list when you realise the crossing is the
-                      wait. Setting one parks the task on its own, same as ⛓
-                      does — the ⏱ here and the one on a parked row are the
-                      same control. */}
+                      77): setting one parks the task, and it comes back to the
+                      top when the clock runs out. */}
                   <Dropdown
                     className="tpick"
                     ariaLabel={`Set a timer on ${q.t}`}
@@ -1983,34 +2015,6 @@ export function TrackerView({
                       label: m === 60 ? "1 hour" : `${m} min`,
                     }))}
                   />
-                  {/* Skip (build 163): an automatic task for something you
-                      aren't making on this island — gone, and not asked again. */}
-                  {(() => {
-                    const sk = skipTarget(data, game, q, why);
-                    return sk ? (
-                      <Button
-                        variant="ghost"
-                        className="plx qskip"
-                        title={`Not doing ${sk.name} on ${sk.island} — remove this and stop asking. Bring it back from the 👥 Residents card.`}
-                        onClick={() => skipQuest(i)}
-                      >
-                        Skip
-                      </Button>
-                    ) : null;
-                  })()}
-                  <Button asChild variant="ghost" className="plx">
-                    <a
-                      href={wikiUrl(q.t, game)}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Look up on the Anno 1800 wiki"
-                    >
-                      ↗
-                    </a>
-                  </Button>
-                  <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
-                    ✕
-                  </Button>
                   </>
                   )}
                 </div>
