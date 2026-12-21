@@ -14,7 +14,7 @@ import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, settledLedgers, skipTarget } from "@/lib/autotasks";
 import { empirePop } from "@/lib/lifestyle";
-import { CHECK_IN, checkInText, populationGoal, tierLine } from "@/lib/progression";
+import { CHECK_IN, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import {
   applyExternalTrade,
   applyTrade,
@@ -983,8 +983,24 @@ export function TrackerView({
   useEffect(() => setArmClear(false), [effFilter]);
   const onIsland = <T extends { q: QuestItem }>(rows: T[]) =>
     effFilter ? rows.filter((x) => questIsland(x.q.t, islands) === effFilter) : rows;
-  const visOpen = onIsland(openQuests);
-  const visWait = onIsland(waitQuests);
+  // Build 170: a paused island's tasks leave the to-do list — ALL of them,
+  // typed ones included ("pausing has still left all the tasks in my todo").
+  // Hidden, not deleted: they stay in the save, the app keeps them current
+  // behind the scenes, and resuming brings them back as they now stand.
+  // Filtering to the paused island itself still shows them — you asked.
+  const pausedIsles = new Set(islands.filter((n) => islandPaused(data.islandSetups?.[n])));
+  const awake = <T extends { q: QuestItem }>(rows: T[]) =>
+    effFilter || !pausedIsles.size
+      ? rows
+      : rows.filter((x) => !pausedIsles.has(questIsland(x.q.t, islands) || ""));
+  const visOpen = awake(onIsland(openQuests));
+  const visWait = awake(onIsland(waitQuests));
+  const hiddenBy = new Map<string, number>();
+  for (const x of [...openQuests, ...waitQuests]) {
+    const isle = questIsland(x.q.t, islands) || "";
+    if (pausedIsles.has(isle)) hiddenBy.set(isle, (hiddenBy.get(isle) || 0) + 1);
+  }
+  const hiddenN = effFilter ? 0 : [...hiddenBy.values()].reduce((a, b) => a + b, 0);
   const visDone = onIsland(doneQuests);
   // How many parked tasks are queued behind each task (build 66), keyed by its
   // text — the same handle the store links on. Shown on the blocker's row, so
@@ -1036,7 +1052,7 @@ export function TrackerView({
         {linkify(q.t)}
         {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
           ? `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
-          : q.note}</small>}
+          : unlockWhy(q) || q.note}</small>}
         {n > 0 && (
           <small
             className="qnote qdep"
@@ -1406,8 +1422,8 @@ export function TrackerView({
                           aria-label={`Pause ${name}`}
                           title={
                             paused
-                              ? `${name} is paused — no growth, unlock or check-in tasks. Press to resume.`
-                              : `Pause ${name} — no "reach …", unlock or check-in tasks here until you resume. Shortages still raise tasks.`
+                              ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
+                              : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
                           }
                           onClick={() => setIslandSetup(name, pausePatch(data.islandSetups?.[name], !paused))}
                         >
@@ -1461,7 +1477,7 @@ export function TrackerView({
                 )}
                 {paused ? (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
-                    Paused — no "reach …", unlock or check-in tasks for {name} until you resume. Shortages still raise tasks.
+                    Paused — {name}'s tasks are out of the to-do list until you resume. Nothing is deleted.
                   </p>
                 ) : next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
@@ -1500,8 +1516,15 @@ export function TrackerView({
               on hover; the paragraph that used to be here said it all again. */}
           {quests.length > 0 && (
             <p className="fleetsum">
-              <span>To do ×{openQuests.length}</span>
-              {waitQuests.length > 0 && <span>Waiting ×{waitQuests.length}</span>}
+              <span>To do ×{effFilter ? openQuests.length : awake(openQuests).length}</span>
+              {(effFilter ? waitQuests : awake(waitQuests)).length > 0 && (
+                <span>Waiting ×{(effFilter ? waitQuests : awake(waitQuests)).length}</span>
+              )}
+              {hiddenN > 0 && (
+                <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
+                  ⏸ {hiddenN} hidden — {[...hiddenBy.keys()].join(", ")} paused
+                </span>
+              )}
               {doneQuests.length > 0 && <span>Done ×{doneQuests.length}</span>}
             </p>
           )}
@@ -1767,7 +1790,7 @@ export function TrackerView({
                     if (isleFilter !== n) setQuestIsle(n);
                   }}
                 >
-                  🏝 {n}
+                  {pausedIsles.has(n) ? "⏸" : "🏝"} {n}
                   {(openCounts.get(n) || 0) > 0 && <> · {openCounts.get(n)}</>}
                   {(waitCounts.get(n) || 0) > 0 && <> ⏳{waitCounts.get(n)}</>}
                 </Chip>
@@ -1910,7 +1933,9 @@ export function TrackerView({
                     ? `Nothing open for ${effFilter}.`
                     : visDone.length
                       ? "All caught up — nothing open."
-                      : "No quests tracked — add one above."}
+                      : hiddenN > 0
+                        ? `Nothing to do — ${hiddenN} task${hiddenN > 1 ? "s" : ""} hidden while ${[...hiddenBy.keys()].join(", ")} ${hiddenBy.size > 1 ? "are" : "is"} paused.`
+                        : "No quests tracked — add one above."}
               </div>
             )}
             {visWait.length > 0 && (
@@ -2402,8 +2427,8 @@ export function TrackerView({
                       aria-label={`Pause ${name}`}
                       title={
                         islandPaused(data.islandSetups?.[name])
-                          ? `${name} is paused — no growth, unlock or check-in tasks. Press to resume.`
-                          : `Pause ${name} — no "reach …", unlock or check-in tasks here until you resume. Shortages still raise tasks.`
+                          ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
+                          : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
                       }
                       onClick={() =>
                         setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))

@@ -21,6 +21,38 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
   "Oil Power Plant", "Steam Shipyard", "Bank", "Members Club", "World's Fair", "Chapel",
   "Boxing Arena", "Ranger Station", "Arctic Lodge", "Musicians' Court", "Monastery",
   "Mezcal Bar", "Beach", "Samba School", "Cinema", "Grand Stadium", "Sailing Shipyard"]);
+// Build 170: "build a trade union? where? why?" — an unlock task used to
+// carry only the threshold and everything else that step opened. One plain
+// line per KIND of building: what it is for, and where on the island it goes.
+// Deliberately by kind, not per building — nothing here is a number, and a
+// building in no kind says only when it unlocked rather than a guess.
+const NEED = "Residents count it as a need. Put it among the houses — it only serves homes within its reach.";
+const WHY: [string[], string][] = [
+  [["Trade Union"], "Holds specialists that boost production. Put it beside your farms and factories — it only reaches buildings near it."],
+  [["Town Hall"], "Holds items that boost houses. Put it in the middle of a housing block — it only reaches homes near it."],
+  [["Arctic Lodge"], "Holds items for the buildings around it. Put it where most of them are."],
+  [["Fire Station"], "Puts out fires. Put it among houses and factories — it only covers streets near it."],
+  [["Police Station"], "Stops riots. Put it among the houses — it only covers streets near it."],
+  [["Hospital"], "Treats illness. Put it among the houses — it only covers streets near it."],
+  [["Zoo", "Museum"], "A culture building: fill it with sets to draw visitors. It needs a lot of room, anywhere on the island."],
+  [["Oil Power Plant"], "Makes electricity, which doubles the output of factories it reaches. Put it by your factories; it needs oil delivered by rail."],
+  [["Sailing Shipyard", "Steam Shipyard"], "Builds ships. It goes on the coast."],
+  [["Brick Factory"], "Makes Bricks, a building material. Anywhere with room — the app then asks for the Clay Pit that feeds it."],
+  [["Steelworks"], "Makes Steel Beams, a building material. Anywhere with room — the app then asks for what feeds it."],
+  [["Window Makers"], "Makes Windows, a building material. Anywhere with room — the app then asks for what feeds it."],
+  [["Concrete Factory"], "Makes Reinforced Concrete, a building material. Anywhere with room — the app then asks for what feeds it."],
+  [["Pub", "Church", "School", "Variety Theatre", "University", "Bank", "Members Club", "Chapel",
+    "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"], NEED],
+];
+/** The reason line for one of the app's own "Island: Build X" unlock tasks —
+ *  null for anything else (a typed task, a shortfall task, an expedition). */
+export function unlockWhy(q: { t: string; note?: string }): string | null {
+  const at = /^(\d+ [^·]+?) · /.exec(q.note || "")?.[1];
+  const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
+  if (!at || !name || !(services.has(name) || materials.has(name))) return null;
+  const why = WHY.find(([names]) => names.includes(name))?.[1];
+  return `${why ? why + " " : ""}Unlocked at ${at}.`;
+}
 /** Where a NEW task goes: the end of the open list, always (build 160). That
  *  is just after the last open task — NOT "before the first parked or done
  *  one", which is only the same thing while the array is perfectly

@@ -429,6 +429,22 @@ await act(async () => api.addQuest("Hush: paint the pier"));
 await tick("Hush: paint the pier");
 check("an old ⏸-only island gets no check-in either", !has(CI("Hush")), openFor("Hush").join(" / "));
 
+// --- build 170: an unlock task says why and where; paused islands owe nothing --
+check("a Trade Union task says what it is for and where it goes",
+  /specialists.*beside your farms.*Unlocked at 150 Workers\./.test(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" }) || ""),
+  String(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" })));
+check("a service with no line of its own still says when it unlocked",
+  P.unlockWhy({ t: "Isla: Build World's Fair", note: "5000 Investors · World's Fair" }) === "Unlocked at 5000 Investors.");
+check("a typed task gets no reason line", P.unlockWhy({ t: "Isla: Build Trade Union" }) === null);
+check("a shortfall task gets none either", P.unlockWhy({ t: "Isla: build 2× Fishery", note: "150 Workers · x" }) === null);
+await act(async () => api.addIsland("Lull", [], "ow"));
+await act(async () => api.setIslandPop("Lull", "farmers", 400));
+for (const t of openFor("Lull")) await drop(t);
+check("an unpaused island with hungry residents is owed tasks", A.catchUpPlan(api.data, "anno1800", "Lull").add.length > 0);
+await act(async () => api.setIslandSetup("Lull", IS.pausePatch(api.data.islandSetups.Lull, true)));
+check("paused, it is owed nothing", A.catchUpPlan(api.data, "anno1800", "Lull").add.length === 0, A.catchUpPlan(api.data, "anno1800", "Lull").add.map((x) => x.t).join(" / "));
+check("…nor in the all-islands catch-up", !A.catchUpPlan(api.data, "anno1800").add.some((x) => x.t.startsWith("Lull: ")));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

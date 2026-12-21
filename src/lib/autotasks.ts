@@ -11,7 +11,7 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
-import { applyContracts, harbour, running } from "./islandSetup";
+import { applyContracts, harbour, islandPaused, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
@@ -266,7 +266,9 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
  *  Pure; the store's `catchUp` applies it, and pressing twice adds nothing. */
 export function catchUpPlan(d: CompanionData, game: Game, only?: string | null): TaskPlan {
   // `only` (build 155): one island's share — the Tasks page's island filter.
-  const mine = (n: string) => !only || n.toLowerCase() === only.toLowerCase();
+  // Build 170: a paused island is owed nothing — its tasks are out of the list.
+  const mine = (n: string) =>
+    (!only || n.toLowerCase() === only.toLowerCase()) && !islandPaused(d.islandSetups?.[n]);
   const needs = Object.fromEntries(Object.entries(buildNeeds(d, game)).filter(([n]) => mine(n)));
   const plan = planBuildTasks(d.quests || [], {}, needs);
   for (const isle of (d.islands || []).filter(mine)) {
