@@ -44,6 +44,31 @@ const WHY: [string[], string][] = [
   [["Pub", "Church", "School", "Variety Theatre", "University", "Bank", "Members Club", "Chapel",
     "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"], NEED],
 ];
+/** Build 172: is this automatic task for a tier ABOVE the island's cap?
+ *  "Davidsfarm will never go above Workers — and not Workers yet." A cap
+ *  already stopped new milestones; the tasks it had queued for higher tiers,
+ *  and the builds that feed only those tiers, stayed in the list. Two cases,
+ *  both read off what the task already carries:
+ *   · an unlock task — its note names the tier that unlocked it;
+ *   · a shortfall build — `root` is the good at the top of its chain; hidden
+ *     when residents eat it but no tier at or under the cap does. A good
+ *     nobody eats (bricks) is construction, and never hidden.
+ *  No cap = never. Pure, a view rule like pause: nothing is deleted. */
+export function aboveCap(d: CompanionData, island: string, q: { t: string; note?: string }, root?: string): boolean {
+  const cap = d.islandSetups?.[island]?.growth?.cap;
+  const line = tierLine(d, island);
+  if (!cap || !line.includes(cap)) return false;
+  const allowed = line.slice(0, line.indexOf(cap) + 1);
+  const lbl = /^\d+ ([^·]+?) · /.exec(q.note || "")?.[1];
+  if (lbl && /: (Build|Plan|Prepare) /.test(q.t)) {
+    const tier = Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === lbl.trim().toLowerCase());
+    return !!tier && !allowed.includes(tier);
+  }
+  if (!root) return false;
+  const eaters = Object.keys(POP).filter(t =>
+    Object.keys(POP[t].n).some(gid => GOODS[gid]?.name.toLowerCase() === root.toLowerCase()));
+  return eaters.length > 0 && !eaters.some(t => allowed.includes(t));
+}
 /** The reason line for one of the app's own "Island: Build X" unlock tasks —
  *  null for anything else (a typed task, a shortfall task, an expedition). */
 export function unlockWhy(q: { t: string; note?: string }): string | null {

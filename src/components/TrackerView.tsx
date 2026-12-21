@@ -14,7 +14,7 @@ import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, isAutoTask, settledLedgers, skipTarget } from "@/lib/autotasks";
 import { empirePop } from "@/lib/lifestyle";
-import { CHECK_IN, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { CHECK_IN, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import {
   applyExternalTrade,
   applyTrade,
@@ -938,6 +938,13 @@ export function TrackerView({
   // with waiting ones counted separately — the point of the number is "how
   // much can I get on with here".
   const [isleFilter, setIsleFilter] = useState<string | null>(null);
+  const why = useMemo(() => buildSteps(data, game), [data, game]);
+  const overCap = (q: QuestItem) => {
+    const isle = questIsland(q.t, islands);
+    if (!isle || !q.note) return false;
+    const b = /build \d+× (.+)$/i.exec(q.t.trim())?.[1];
+    return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
+  };
   const openCounts = new Map<string, number>();
   const waitCounts = new Map<string, number>();
   const anyTagged = new Set<string>();
@@ -945,7 +952,7 @@ export function TrackerView({
     const isle = questIsland(q.t, islands);
     if (!isle) continue;
     anyTagged.add(isle);
-    if (q.done) continue;
+    if (q.done || overCap(q)) continue; // a chip counts what its island will show
     const m = q.w ? waitCounts : openCounts;
     m.set(isle, (m.get(isle) || 0) + 1);
   }
@@ -1002,10 +1009,19 @@ export function TrackerView({
   // behind the scenes, and resuming brings them back as they now stand.
   // Filtering to the paused island itself still shows them — you asked.
   const pausedIsles = new Set(islands.filter((n) => islandPaused(data.islandSetups?.[n])));
+  // Build 172: …and so do tasks for a tier above an island's cap — "Farmers
+  // only" on Davidsfarm takes the Worker unlocks and the builds that only
+  // feed Workers out of the list, whether or not you are filtered to it.
   const awake = <T extends { q: QuestItem }>(rows: T[]) =>
-    effFilter || !pausedIsles.size
-      ? rows
-      : rows.filter((x) => !pausedIsles.has(questIsland(x.q.t, islands) || ""));
+    rows.filter(
+      (x) =>
+        !overCap(x.q) &&
+        (!!effFilter || !pausedIsles.has(questIsland(x.q.t, islands) || ""))
+    );
+  const capHidden = [...openQuests, ...waitQuests].filter(
+    (x) => overCap(x.q) && !pausedIsles.has(questIsland(x.q.t, islands) || "")
+  );
+  const capIsles = [...new Set(capHidden.map((x) => questIsland(x.q.t, islands) || ""))];
   const visOpen = awake(onIsland(openQuests));
   const visWait = awake(onIsland(waitQuests));
   const hiddenBy = new Map<string, number>();
@@ -1051,7 +1067,6 @@ export function TrackerView({
   // The label half of a quest row, shared by the open and waiting lists.
   // What each "build N× X" is for (build 163) — "Pig Farm" alone doesn't say
   // sausages. One pass over the ledgers, shared by the label and Skip.
-  const why = useMemo(() => buildSteps(data, game), [data, game]);
   const whyOf = (q: QuestItem) => {
     const isle = questIsland(q.t, islands);
     const b = /build \d+× (.+)$/i.exec(q.t.trim())?.[1];
@@ -1446,7 +1461,7 @@ export function TrackerView({
                           <Dropdown
                             className="planlink taskpopcap"
                             ariaLabel={`Highest tier to grow ${name} to`}
-                            title="Cap this island at a tier — nothing past it is asked for"
+                            title="How far this island should grow. Tasks for anything above it leave the to-do list — nothing is deleted, raise it later and they come back."
                             value={data.islandSetups?.[name]?.growth?.cap || ""}
                             onChange={(v) =>
                               setIslandSetup(name, {
@@ -1454,10 +1469,10 @@ export function TrackerView({
                               })
                             }
                             options={[
-                              { value: "", label: "Grow: no cap" },
-                              ...tierLine(data, name).map((t) => ({
+                              { value: "", label: "Grows to: any tier" },
+                              ...tierLine(data, name).map((t, k) => ({
                                 value: t,
-                                label: `Cap at ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}`,
+                                label: `Grows to: ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}${k === 0 ? " only" : ""}`,
                               })),
                             ]}
                           />
@@ -1546,9 +1561,12 @@ export function TrackerView({
               on hover; the paragraph that used to be here said it all again. */}
           {quests.length > 0 && (
             <p className="fleetsum">
-              <span>To do ×{effFilter ? openQuests.length : awake(openQuests).length}</span>
-              {(effFilter ? waitQuests : awake(waitQuests)).length > 0 && (
-                <span>Waiting ×{(effFilter ? waitQuests : awake(waitQuests)).length}</span>
+              <span>To do ×{awake(openQuests).length}</span>
+              {awake(waitQuests).length > 0 && <span>Waiting ×{awake(waitQuests).length}</span>}
+              {capHidden.length > 0 && (
+                <span className="qcapped" title="Tasks for tiers above an island's limit. Kept, just out of the list — raise the island's 'Grows to' under 👥 Residents and they come back.">
+                  {capHidden.length} hidden — above {capIsles.join(", ")}'s limit
+                </span>
               )}
               {hiddenN > 0 && (
                 <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
@@ -1825,6 +1843,30 @@ export function TrackerView({
                   {(waitCounts.get(n) || 0) > 0 && <> ⏳{waitCounts.get(n)}</>}
                 </Chip>
               ))}
+            </div>
+          )}
+          {/* Build 172: pause right where the tasks are. Pick an island's chip
+              and its ⏸ is here — including islands you took off the 👥
+              Residents card, which had no pause on this page at all. */}
+          {effFilter && (
+            <div className="chips qpausehere mb-2 items-center">
+              <Chip
+                on={pausedIsles.has(effFilter)}
+                aria-label={`Pause ${effFilter} from the task list`}
+                title={
+                  pausedIsles.has(effFilter)
+                    ? `${effFilter} is paused — its tasks are out of the main list. Press to resume.`
+                    : `Pause ${effFilter} — its tasks leave the to-do list and no more are shown until you resume. Nothing is deleted.`
+                }
+                onClick={() =>
+                  setIslandSetup(effFilter, pausePatch(data.islandSetups?.[effFilter], !pausedIsles.has(effFilter)))
+                }
+              >
+                {pausedIsles.has(effFilter) ? `⏸ ${effFilter} is paused · press to resume` : `⏸ Pause ${effFilter}`}
+              </Chip>
+              {pausedIsles.has(effFilter) && (
+                <span className="muted text-[12px]">You are looking at a paused island — these are hidden from "All".</span>
+              )}
             </div>
           )}
           <div id="questList">

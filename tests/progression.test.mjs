@@ -461,6 +461,22 @@ check("⟳ Catch up offers them back", A.catchUpPlan(api.data, "anno1800", "Swee
 await act(async () => api.clearAutoQuests());
 check("clearing everything leaves no automatic task", api.data.quests.every((q) => !A.isAutoTask(q)));
 
+// --- build 172: a capped island's higher-tier tasks leave the list -----------
+// "Davidsfarm will never go above Workers — and not Workers yet."
+await act(async () => api.addIsland("Furs", [], "ow"));
+const capD = (cap) => ({ ...api.data, islandSetups: { ...api.data.islandSetups, Furs: { growth: { cap } } } });
+const school = { t: "Furs: Build School", note: "150 Workers · School, Sausages" };
+const pub = { t: "Furs: Build Pub", note: "150 Farmers · Pub" };
+check("no cap hides nothing", !P.aboveCap(capD(undefined), "Furs", school));
+check("Farmers only: a Worker unlock is above the cap", P.aboveCap(capD("farmers"), "Furs", school));
+check("…a Farmer unlock is not", !P.aboveCap(capD("farmers"), "Furs", pub));
+check("raised to Workers, the School is back", !P.aboveCap(capD("workers"), "Furs", school));
+const build = { t: "Furs: build 1× Pig Farm", note: A.BUILD_TASK_NOTE };
+check("a build that feeds only Workers (Sausages) is above a Farmers cap", P.aboveCap(capD("farmers"), "Furs", build, "Sausages"));
+check("…one that feeds Farmers (Fish) is not", !P.aboveCap(capD("farmers"), "Furs", { t: "Furs: build 1× Fishery", note: A.BUILD_TASK_NOTE }, "Fish"));
+check("…and a construction material nobody eats never is", !P.aboveCap(capD("farmers"), "Furs", { t: "Furs: build 1× Clay Pit", note: A.BUILD_TASK_NOTE }, "Bricks"));
+check("a typed task with no note is never hidden", !P.aboveCap(capD("farmers"), "Furs", { t: "Furs: Build School" }));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
