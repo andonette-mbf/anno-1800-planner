@@ -2409,7 +2409,7 @@ export function TrackerView({
                         setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))
                       }
                     >
-                      {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸"}
+                      {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸ Pause"}
                     </Chip>
                     <Button variant="ghost"
                       className="plx"

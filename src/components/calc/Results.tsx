@@ -118,7 +118,7 @@ function Footer({ st }: { st: CalcState }) {
       {/* Each game names its own sources (M12) — see GameContent.credits. */}
       {GAME_CONTENT[datasetFor(st).game].credits}
       <br />
-      <span style={{ opacity: 0.55 }}>build 168 · one pause per island</span>
+      <span style={{ opacity: 0.55 }}>build 169 · pause chip says pause</span>
     </div>
   );
 }
