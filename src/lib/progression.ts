@@ -1,7 +1,7 @@
 import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
 import { GOODS, POP } from "./data";
-import { harbour, pier, running } from "./islandSetup";
+import { harbour, islandPaused, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 
 const home = ["farmers", "workers", "artisans", "engineers", "investors"];
@@ -109,7 +109,7 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   const growth = { ...g, peak: { ...g?.peak, [tier]: Math.max(n, before) } };
   const result = { ...next, islandSetups: { ...next.islandSetups, [island]: { ...setup, growth } } };
   const line = track(prev, island);
-  if (g?.paused || n <= before || !(line.includes(tier) ||
+  if (islandPaused(setup) || n <= before || !(line.includes(tier) ||
       (tierLine(prev, island) === home && !setup?.growth?.cap && ["tourists", "scholars"].includes(tier)))) return result;
   const quests = [...next.quests];
   for (const s of steps(prev, island, tier)) {
@@ -146,7 +146,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  *  paused, an industry island, or nothing left to unlock. */
 export function growthStep(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
   if (!GAME_CONTENT[game].populationGoals) return null;
-  if (d.islandSetups?.[island]?.growth?.paused) return null;
+  if (islandPaused(d.islandSetups?.[island])) return null;
   const s = populationGoal(d, island)?.upcoming[0];
   if (!s || !POP[s.tier]) return null;
   const lbl = POP[s.tier].lbl;
@@ -337,7 +337,7 @@ export function checkInAfter(prev: CompanionData, next: CompanionData): Companio
   const open = (d: CompanionData, isle: string) => (d.quests || []).filter(q => !q.done && tagOf(q.t, islands) === isle);
   let quests = next.quests;
   for (const isle of islands) {
-    if (next.islandSetups?.[isle]?.sleep) continue;
+    if (islandPaused(next.islandSetups?.[isle])) continue;
     const was = open(prev, isle);
     if (!was.length || open(next, isle).length) continue;
     const isCheck = (t: string) => lower(t).startsWith(lower(checkInText(isle)));
@@ -364,7 +364,7 @@ export function missingGrowth(d: CompanionData, game: Game, island: string): { t
  *  counts as "there", and a paused island is left alone. */
 export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string }[] {
   if (!GAME_CONTENT[game].populationGoals) return [];
-  if (d.islandSetups?.[island]?.growth?.paused) return [];
+  if (islandPaused(d.islandSetups?.[island])) return [];
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : line;
   // (A capped line is a slice, so never `home` itself: no tourists/scholars.)

@@ -405,6 +405,30 @@ check("a paused island queues no unlocks", !open().some((t) => t.startsWith("Far
 await act(async () => api.setIslandSetup("Farmstead", { growth: { ...api.data.islandSetups.Farmstead?.growth, paused: undefined } }));
 check("resuming brings the reach task back", reach("Farmstead").length === 1, open().filter((t) => t.startsWith("Farmstead")).join(" / "));
 
+// --- build 168: ONE pause per island — growth and check-ins together ---------
+const IS = await import(path.join(out, "lib/islandSetup.js"));
+await act(async () => api.addIsland("Hush", [], "ow"));
+await act(async () => api.setIslandPop("Hush", "farmers", 10));
+check("before pausing, Hush has its reach task", reach("Hush").length === 1, openFor("Hush").join(" / "));
+await act(async () => api.setIslandSetup("Hush", IS.pausePatch(api.data.islandSetups.Hush, true)));
+check("the one switch writes both stored flags", api.data.islandSetups.Hush.sleep === true && api.data.islandSetups.Hush.growth.paused === true, JSON.stringify(api.data.islandSetups.Hush));
+check("pausing withdraws the reach task", reach("Hush").length === 0, openFor("Hush").join(" / "));
+for (const t of openFor("Hush")) await drop(t);
+await act(async () => api.addQuest("Hush: mend the pier"));
+await tick("Hush: mend the pier");
+check("…and finishing its tasks queues no check-in", !has(CI("Hush")), openFor("Hush").join(" / "));
+await act(async () => api.setIslandSetup("Hush", IS.pausePatch(api.data.islandSetups.Hush, false)));
+check("resuming clears both flags", !IS.islandPaused(api.data.islandSetups.Hush) && !api.data.islandSetups.Hush.sleep, JSON.stringify(api.data.islandSetups.Hush));
+check("…and the reach task is back", reach("Hush").length === 1, openFor("Hush").join(" / "));
+// A save from before the merge: only ONE of the two flags set still pauses both.
+check("an old 💤-only island counts as paused", IS.islandPaused({ sleep: true }));
+check("an old ⏸-only island counts as paused", IS.islandPaused({ growth: { paused: true } }));
+await act(async () => api.setIslandSetup("Hush", { growth: { ...api.data.islandSetups.Hush?.growth, paused: true } }));
+for (const t of openFor("Hush")) await drop(t);
+await act(async () => api.addQuest("Hush: paint the pier"));
+await tick("Hush: paint the pier");
+check("an old ⏸-only island gets no check-in either", !has(CI("Hush")), openFor("Hush").join(" / "));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

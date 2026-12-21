@@ -53,6 +53,19 @@ export interface IslandSetup {
 const positive = (n: unknown): n is number =>
   typeof n === "number" && Number.isFinite(n) && n > 0;
 
+/** Build 168: ONE pause per island. It used to be two switches — ⏸ growth
+ *  (`growth.paused`, build 165) and 💤 sleep (`sleep`, build 161) — which read
+ *  as the same thing and sat on different tabs. Either stored flag now means
+ *  the island is paused for BOTH: no "reach …"/unlock tasks, no check-in.
+ *  Shortfall tasks carry on — the people there still eat. */
+export const islandPaused = (s?: IslandSetup) => !!(s?.growth?.paused || s?.sleep);
+/** The patch that pauses or resumes — writes both flags so old code paths,
+ *  /legacy blobs and a half-set save all agree. */
+export const pausePatch = (s: IslandSetup | undefined, on: boolean): Partial<IslandSetup> => ({
+  sleep: on ? true : undefined,
+  growth: { ...s?.growth, paused: on ? true : undefined },
+});
+
 export function parseSetups(raw: unknown): Record<string, IslandSetup> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const result: Record<string, IslandSetup> = Object.create(null);

@@ -43,6 +43,7 @@ import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, shipSocket } from "@/lib/items";
+import { islandPaused, pausePatch } from "@/lib/islandSetup";
 // Legendary down to Common; Quest items (a kind, not a level) last.
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
@@ -1354,7 +1355,7 @@ export function TrackerView({
             const goal = GAME_CONTENT[game].populationGoals ? populationGoal(data, name) : null;
             const next = goal?.upcoming[0];
             const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
-            const paused = !!data.islandSetups?.[name]?.growth?.paused;
+            const paused = islandPaused(data.islandSetups?.[name]);
             return (
               <div className="taskpoprow" key={name}>
                 <strong>🏝 {name}</strong>
@@ -1402,18 +1403,15 @@ export function TrackerView({
                         <Chip
                           on={paused}
                           className="taskpoppause"
-                          aria-label={`Pause growing ${name}`}
+                          aria-label={`Pause ${name}`}
                           title={
                             paused
-                              ? `${name} is paused — nothing asks you to grow it. Press to resume.`
-                              : `Pause ${name} — stop asking for more residents and new unlocks here until you resume`
+                              ? `${name} is paused — no growth, unlock or check-in tasks. Press to resume.`
+                              : `Pause ${name} — no "reach …", unlock or check-in tasks here until you resume. Shortages still raise tasks.`
                           }
-                          onClick={() => {
-                            const g = data.islandSetups?.[name]?.growth;
-                            setIslandSetup(name, { growth: { ...g, paused: g?.paused ? undefined : true } });
-                          }}
+                          onClick={() => setIslandSetup(name, pausePatch(data.islandSetups?.[name], !paused))}
                         >
-                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause growth"}
+                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause island"}
                         </Chip>
                         {tierLine(data, name).length > 1 && (
                           <Dropdown
@@ -1463,7 +1461,7 @@ export function TrackerView({
                 )}
                 {paused ? (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
-                    Paused — no "reach …" or unlock tasks for {name} until you resume. Shortages still raise tasks.
+                    Paused — no "reach …", unlock or check-in tasks for {name} until you resume. Shortages still raise tasks.
                   </p>
                 ) : next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
@@ -2395,21 +2393,23 @@ export function TrackerView({
                     >
                       👁
                     </Button>
-                    {/* 💤 (build 161): finishing an island's tasks queues a
-                        check-in for it — unless it is asleep. */}
+                    {/* ⏸ (build 168): the island's one pause — the same switch as
+                        on the Tasks page's 👥 Residents row. It replaced 💤
+                        sleep (build 161) and ⏸ pause growth (build 165). */}
                     <Chip
                       className="qsleep"
-                      on={!!data.islandSetups?.[name]?.sleep}
+                      on={islandPaused(data.islandSetups?.[name])}
+                      aria-label={`Pause ${name}`}
                       title={
-                        data.islandSetups?.[name]?.sleep
-                          ? `${name} is asleep — finishing its tasks won't queue a check-in. Press to wake it.`
-                          : `Put ${name} to sleep — no check-in task when its tasks are all done`
+                        islandPaused(data.islandSetups?.[name])
+                          ? `${name} is paused — no growth, unlock or check-in tasks. Press to resume.`
+                          : `Pause ${name} — no "reach …", unlock or check-in tasks here until you resume. Shortages still raise tasks.`
                       }
                       onClick={() =>
-                        setIslandSetup(name, { sleep: data.islandSetups?.[name]?.sleep ? undefined : true })
+                        setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))
                       }
                     >
-                      💤
+                      {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸"}
                     </Chip>
                     <Button variant="ghost"
                       className="plx"

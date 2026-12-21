@@ -16,7 +16,7 @@ import React, {
   useState,
 } from "react";
 import { advancePopulation, checkInAfter, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
-import { parseSetups, type IslandSetup } from "./islandSetup";
+import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
@@ -1884,7 +1884,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 163: a new cap moves (or retires) the standing "reach …" task.
         // Build 165: so does pausing — the task goes, and comes back on resume.
         if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap ||
-            !d.islandSetups?.[island]?.growth?.paused !== !next.islandSetups[island]?.growth?.paused)
+            islandPaused(d.islandSetups?.[island]) !== islandPaused(next.islandSetups[island]))
           return { ...next, quests: syncGrowth(next.quests || [], next, game, island, true) };
         return next;
       }),
