@@ -94,6 +94,12 @@ const wait = async (row, label) => {
 };
 const PARK = "⏳ Park it — I'll say why later";
 const rowFor = (t) => openRows().find((el) => rowText(el).startsWith(t));
+// Build 171: an open row shows the tick, ⏳ and ⋯ — the rest (reorder, wait
+// for, island, timer, skip, wiki, ✕) waits behind ⋯. Open it before reaching in.
+const more = async (t) => {
+  const b = rowFor(t)?.querySelector(".qmore");
+  if (b && b.getAttribute("aria-expanded") !== "true") await fire(b, "click");
+};
 
 // --- the list starts as the player left it -------------------------------
 check("three open tasks, in order", openRows().length === 3, String(openRows().length));
@@ -397,6 +403,7 @@ check(
 // --- ⛓ straight from an open row (build 70) -------------------------------
 // The old way in was: press ⏳, then find the box on the parked row. Now the
 // picker sits on the open row and parks the task for you.
+await more("Build a brickworks");
 const target = rowFor("Build a brickworks");
 await fire(target.querySelector(".bpick"), "click");
 const opt = $(".dependencyOption").find((el) => el.textContent.trim().startsWith("Sail to La Isla"));
@@ -417,6 +424,11 @@ check(
 // --- and the rest of "waiting on" from an open row (build 73) --------------
 // Same complaint as ⛓ had: you shouldn't have to demote a task before you can
 // say what it's stuck on. The ⏳ menu answers it where the task already is.
+{
+  const r = rowFor("Sail to La Isla");
+  check("a shut row shows only the tick, ⏳ and ⋯", !r.querySelector(".tpick") && !r.querySelector(".taskLater") && !!r.querySelector(".wpick") && !!r.querySelector(".qmore"));
+}
+await more("Sail to La Isla");
 const isle = rowFor("Sail to La Isla");
 await fire(isle.querySelector(".wpick"), "click");
 const offers = [...document.querySelectorAll(".ddpop .ddopt")].map((el) => el.textContent.trim());
@@ -466,8 +478,9 @@ await fire(
   ),
   "click"
 );
+await more("Sail to La Isla");
 const openIsle = rowFor("Sail to La Isla");
-check("every open row carries the timer", !!openIsle.querySelector(".tpick"));
+check("every open row carries the timer, behind ⋯", !!openIsle.querySelector(".tpick"));
 await fire(openIsle.querySelector(".tpick"), "click");
 const twenty = [...document.querySelectorAll(".ddpop .ddopt")].find(
   (el) => el.textContent.trim() === "20 min"
@@ -604,6 +617,7 @@ check(
 );
 // --- 🏝 on a row moves a task that landed on the wrong island (build 139) ---
 const retag = async (text, label) => {
+  await more(text);
   const row = openRows().find((el) => rowText(el).startsWith(text)) ||
     waitRows().find((el) => rowText(el).startsWith(text));
   await fire(row.querySelector(".ipick"), "click");
@@ -613,6 +627,7 @@ const retag = async (text, label) => {
 };
 await fire($(".qfilter .chip").find((b) => b.textContent.trim() === "All"), "click");
 // Queue one task behind the one about to move, so the link has to follow it.
+await more("Ditchwater: Plant an orchard");
 await fire(rowFor("Ditchwater: Plant an orchard").querySelector(".bpick:not(.ipick)"), "click");
 await fire($(".dependencyOption").find((el) => el.textContent.trim() === "Ditchwater: Build a brickworks"), "click");
 await retag("Ditchwater: Build a brickworks", "Crown Falls");
@@ -639,9 +654,11 @@ check(
 );
 // Deferring leaves the task actionable, with no timer or wait flag.
 const firstTask = "Ditchwater: Scout the north";
+await more(firstTask);
 await fire(rowFor(firstTask).querySelector(".taskLater"), "click");
 check("move to end keeps it open, last and saved", rowText(openRows().at(-1)).startsWith(firstTask) &&
   JSON.parse(localStorage.getItem("anno_quests")).filter(q => !q.done && !q.w).at(-1).t === firstTask);
+await more(firstTask);
 await fire(rowFor(firstTask).querySelector(".taskWait"), "click");
 const search = async value => {
   const input = document.querySelector(".dependencyMenu input");
@@ -657,6 +674,7 @@ await fire(document.querySelector(".dependencyCreate"), "click");
 const prereq = "Ditchwater: Get bricks";
 check("new prerequisite inherits island and parks original", has(prereq) && !has(firstTask) &&
   waitRows().some(row => rowText(row).startsWith(firstTask) && rowText(row).includes(prereq)));
+await more(prereq);
 await fire(rowFor(prereq).querySelector(".taskWait"), "click");
 check("can't create circular waits", !$(".dependencyOption").some(el => rowText(el) === firstTask));
 await closePicker();

@@ -136,18 +136,18 @@ check(
   blockFor("Crown Falls").querySelector(".muted")?.textContent
 );
 check(
-  // Flour for the bakeries and wood for the sawmill — the ledger's own advice
-  // line still shows folded, so no separate badge is needed.
-  "and its ⚠ line still says what's short",
-  blockFor("Crown Falls").querySelector(".iledgfix")?.textContent.includes("Flour"),
-  blockFor("Crown Falls").querySelector(".iledgfix")?.textContent
+  // Build 171: folded, the island is a summary — the ledger is its one-line
+  // head, which now NAMES what is short instead of only counting it.
+  "and its one line still says what's short",
+  blockFor("Crown Falls").querySelector(".isleshort")?.textContent.includes("Flour") &&
+    blockFor("Crown Falls").querySelectorAll(".iledgrow:not(.iledghead)").length === 0,
+  blockFor("Crown Falls").querySelector(".iledger")?.textContent
 );
 check(
-  "the ✕ and 👁 are still reachable",
-  !!blockFor("Crown Falls").querySelector(".qeye") &&
-    [...blockFor("Crown Falls").querySelectorAll("button")].some(
-      (b) => b.textContent.trim() === "✕"
-    )
+  "✕ and 👁 wait for the island to be opened; ⏸ Pause stays",
+  !blockFor("Crown Falls").querySelector(".qeye") &&
+    ![...blockFor("Crown Falls").querySelectorAll("button")].some((b) => b.textContent.trim() === "✕") &&
+    !!blockFor("Crown Falls").querySelector(".qsleep")
 );
 check(
   "the other island is untouched",

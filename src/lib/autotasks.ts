@@ -15,7 +15,7 @@ import { applyContracts, harbour, islandPaused, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
-import { missingGrowth, passedUnlocks } from "./progression";
+import { GROW_NOTE, LEAVE_NOTE, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 
 type Slice = Pick<
@@ -284,4 +284,14 @@ export function catchUpPlan(d: CompanionData, game: Game, only?: string | null):
     if (grow) plan.add.push(grow);
   }
   return plan;
+}
+
+/** Build 171: is this one of the app's OWN open tasks — a shortfall build, an
+ *  unlock, the standing "reach …", "move the residents out"? The handle is the
+ *  note each writer stamps, so a task you typed is never one, even with the
+ *  same wording. (A check-in is left out: 👁 writes those by hand too.) */
+export function isAutoTask(q: QuestItem): boolean {
+  const n = q.note || "";
+  return !q.done && (n === BUILD_TASK_NOTE || n.startsWith(GROW_NOTE) || n.startsWith(LEAVE_NOTE) ||
+    (/^\d+ [^·]+ · /.test(n) && /: (Build|Plan|Prepare) /.test(q.t)));
 }

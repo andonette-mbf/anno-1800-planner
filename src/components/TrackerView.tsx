@@ -12,7 +12,7 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, settledLedgers, skipTarget } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, isAutoTask, settledLedgers, skipTarget } from "@/lib/autotasks";
 import { empirePop } from "@/lib/lifestyle";
 import { CHECK_IN, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import {
@@ -767,6 +767,7 @@ export function TrackerView({
     swapQuests,
     moveQuestAfter,
     clearDoneQuests,
+    clearAutoQuests,
     addIsland,
     removeIsland,
     addIslandCheck,
@@ -981,6 +982,18 @@ export function TrackerView({
   };
   // Switching islands changes what "clear" would take with it, so it disarms.
   useEffect(() => setArmClear(false), [effFilter]);
+  // Build 171: the app's own open tasks, countable and clearable in one go.
+  const [moreTask, setMoreTask] = useState<string | null>(null);
+  const [armAuto, setArmAuto] = useState(false);
+  useEffect(() => {
+    if (!armAuto) return;
+    const id = setTimeout(() => setArmAuto(false), 4000);
+    return () => clearTimeout(id);
+  }, [armAuto]);
+  useEffect(() => setArmAuto(false), [effFilter]);
+  const autoN = quests.filter(
+    (q) => isAutoTask(q) && (!effFilter || questIsland(q.t, islands) === effFilter)
+  ).length;
   const onIsland = <T extends { q: QuestItem }>(rows: T[]) =>
     effFilter ? rows.filter((x) => questIsland(x.q.t, islands) === effFilter) : rows;
   // Build 170: a paused island's tasks leave the to-do list — ALL of them,
@@ -1509,6 +1522,23 @@ export function TrackerView({
               ⟳ Catch up{effFilter ? ` ${effFilter}` : ""} · {catchN}
             </Button>
           )}
+          {/* Build 171: "removing all of those generated tasks I don't want" —
+              every open task the app wrote, in two presses. Not lost for good:
+              ⟳ Catch up (above) offers back whatever is still owed. */}
+          {autoN > 0 && (
+            <Button
+              variant="outline"
+              className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
+              title={`Remove the ${autoN} task${autoN > 1 ? "s" : ""} the app added by itself${effFilter ? ` for ${effFilter}` : ""} — yours stay. Press ⟳ Catch up later to get back the ones still needed.`}
+              onClick={() => {
+                if (!armAuto) return setArmAuto(true);
+                setArmAuto(false);
+                clearAutoQuests(effFilter ?? undefined);
+              }}
+            >
+              {armAuto ? `✕ Really remove ${autoN}?` : `✕ Clear ${autoN} automatic${effFilter ? ` on ${effFilter}` : ""}`}
+            </Button>
+          )}
           <span className="muted">{savedLabel}</span>
         </div>
         <div className="bd doc">
@@ -1827,6 +1857,46 @@ export function TrackerView({
                       {q.wr === "deps" ? "⛓ unblocked" : "⏰ time's up"}
                     </Chip>
                   )}
+                  {/* The rest of "waiting on…" reaches the open list too (build
+                      73): a good you're short of, answered where the task
+                      already is. Before this you had to park the task first and
+                      then find its row in the fold, which is a lot of ceremony
+                      for "no bricks yet". Anything else it might be waiting on
+                      is still free text on the parked row. */}
+                  <Dropdown
+                    className="wpick"
+                    ariaLabel={`Park ${q.t}`}
+                    title="Can't do it yet? Park it — and say what you're short of, without leaving the list."
+                    placeholder="⏳"
+                    value=""
+                    onChange={(v) => {
+                      if (v === "park") setQuestWaiting(i, true);
+                      else if (v.startsWith("g:")) setQuestWaitNote(i, v.slice(2));
+                    }}
+                    options={[
+                      { value: "park", label: "⏳ Park it — I'll say why later" },
+                      {
+                        group: "Waiting on a good",
+                        options: GOOD_NAMES.map((g) => ({ value: `g:${g}`, label: g })),
+                      },
+                    ]}
+                  />
+                  {/* Build 171: a task row is read far more than it is changed, and
+                      it was carrying ten controls. Out in the open: the tick,
+                      ⏳ "not now", and ⋯ — which opens the rest (reorder, wait
+                      for, island, timer, skip, wiki, remove). One row at a time. */}
+                  <Button
+                    variant="ghost"
+                    className={"plx qmore" + (moreTask === `${i}:${q.t}` ? " on" : "")}
+                    aria-expanded={moreTask === `${i}:${q.t}`}
+                    aria-label={`More for ${q.t}`}
+                    title="Reorder, wait for another task, change island, timer, skip, look up, remove"
+                    onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
+                  >
+                    {moreTask === `${i}:${q.t}` ? "✓ Done" : "⋯"}
+                  </Button>
+                  {moreTask === `${i}:${q.t}` && (
+                  <>
                   <Button variant="ghost"
                     className="plx qmove"
                     title="Move up — do sooner"
@@ -1871,30 +1941,6 @@ export function TrackerView({
                       label: m === 60 ? "1 hour" : `${m} min`,
                     }))}
                   />
-                  {/* The rest of "waiting on…" reaches the open list too (build
-                      73): a good you're short of, answered where the task
-                      already is. Before this you had to park the task first and
-                      then find its row in the fold, which is a lot of ceremony
-                      for "no bricks yet". Anything else it might be waiting on
-                      is still free text on the parked row. */}
-                  <Dropdown
-                    className="wpick"
-                    ariaLabel={`Park ${q.t}`}
-                    title="Can't do it yet? Park it — and say what you're short of, without leaving the list."
-                    placeholder="⏳"
-                    value=""
-                    onChange={(v) => {
-                      if (v === "park") setQuestWaiting(i, true);
-                      else if (v.startsWith("g:")) setQuestWaitNote(i, v.slice(2));
-                    }}
-                    options={[
-                      { value: "park", label: "⏳ Park it — I'll say why later" },
-                      {
-                        group: "Waiting on a good",
-                        options: GOOD_NAMES.map((g) => ({ value: `g:${g}`, label: g })),
-                      },
-                    ]}
-                  />
                   {/* Skip (build 163): an automatic task for something you
                       aren't making on this island — gone, and not asked again. */}
                   {(() => {
@@ -1923,6 +1969,8 @@ export function TrackerView({
                   <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
                     ✕
                   </Button>
+                  </>
+                  )}
                 </div>
               ))
             ) : (
@@ -2234,6 +2282,20 @@ export function TrackerView({
             >
               A→Z
             </Button>
+            {/* Build 171: every island down to its summary line, or back. */}
+            {islands.length > 1 && (
+              <Button variant="outline"
+                className="linkbtn foldall"
+                title={islands.every((n) => isleShut[n]) ? "Open every island" : "Fold every island down to its summary"}
+                onClick={() =>
+                  setIsleShut(writeShut(
+                    islands.every((n) => isleShut[n]) ? {} : Object.fromEntries(islands.map((n) => [n, true]))
+                  ))
+                }
+              >
+                {islands.every((n) => isleShut[n]) ? "▾ Open all" : "▸ Fold all"}
+              </Button>
+            )}
           </div>
           {islands.length ? (
             islands.map((name, idx) => {
@@ -2254,6 +2316,11 @@ export function TrackerView({
               const shut = !!isleShut[name];
               const tuck = !!isleTuck[name];
               const lshut = !!ledgShut[name];
+              // Build 171: a folded island is a SUMMARY — name, residents, one
+              // line saying what is short, and ⏸. Its ledger shows as the
+              // folded head whatever the ledger's own fold says; 👁 and ✕ wait
+              // for the island to be opened.
+              const lfold = lshut || shut;
               const shortN = ledger.filter((r) => r.fix).length;
               const cul = cultureByIsle.get(name) || [];
               // 🌱 count for the folded header — only once something's ticked.
@@ -2406,6 +2473,7 @@ export function TrackerView({
                     )}
                       </>
                     )}
+                    {!shut && (
                     <Button variant="ghost"
                       className={"plx qmove qeye" + (checkInQueued(name) ? " on" : "")}
                       title={
@@ -2418,6 +2486,7 @@ export function TrackerView({
                     >
                       👁
                     </Button>
+                    )}
                     {/* ⏸ (build 168): the island's one pause — the same switch as
                         on the Tasks page's 👥 Residents row. It replaced 💤
                         sleep (build 161) and ⏸ pause growth (build 165). */}
@@ -2436,6 +2505,7 @@ export function TrackerView({
                     >
                       {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸ Pause"}
                     </Chip>
+                    {!shut && (
                     <Button variant="ghost"
                       className="plx"
                       title="Remove island and its checklist"
@@ -2446,6 +2516,7 @@ export function TrackerView({
                     >
                       ✕
                     </Button>
+                    )}
                   </div>
                   {!shut && (
                     <>
@@ -2722,32 +2793,32 @@ export function TrackerView({
                       exactly its header plus this production list (build 99). */}
                   {ledger.length > 0 && (
                     <div
-                      className={"iledger productionLedger" + (lshut ? " shut" : "")}
+                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
                       title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
                     >
                       <div className="iledgrow iledghead">
                         <span>
                           <Button
                             className="iledgtog"
-                            aria-expanded={!lshut}
-                            title={lshut ? "Open the ledger" : "Fold the ledger away — its count stays"}
-                            onClick={() => toggleLedg(name)}
+                            aria-expanded={!lfold}
+                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
+                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
                           >
-                            {lshut ? "▸" : "▾"} Ledger
-                            {lshut
+                            {lfold ? "▸" : "▾"} Ledger
+                            {lfold
                               ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
                               : " · t/min"}
                           </Button>
-                          {lshut && shortN > 0 && (
+                          {lfold && shortN > 0 && (
                             <span
                               className="isleshort"
                               title="Open the ledger for what to build"
                             >
-                              ⚠ {shortN} short
+                              ⚠ {shortN} short: {ledger.filter((r) => r.fix).map((r) => r.name).join(", ")}
                             </span>
                           )}
                           {/* A SHORT final never hides — count only the healthy ones. */}
-                          {!lshut && ledger.some((r) => r.final && r.net > -1e-9) && (
+                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
                             <Button
                               className="iledgtgl"
                               title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
@@ -2758,7 +2829,7 @@ export function TrackerView({
                                 : "hide finals"}
                             </Button>
                           )}
-                          {!lshut && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
+                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
                             <Button
                               className="iledgtgl"
                               title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
@@ -2770,7 +2841,7 @@ export function TrackerView({
                             </Button>
                           )}
                         </span>
-                        {!lshut && (
+                        {!lfold && (
                           <>
                             <span className="num">makes</span>
                             <span className="num">uses</span>
@@ -2778,7 +2849,7 @@ export function TrackerView({
                           </>
                         )}
                       </div>
-                      {!lshut &&
+                      {!lfold &&
                         ledger
                         .filter((r) => !hideFin || !r.final || r.net < -1e-9)
                         .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)
@@ -2946,7 +3017,7 @@ export function TrackerView({
                         </div>
                         );
                       })}
-                      {!lshut && (
+                      {!lfold && (
                         <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={ledger} />
                       )}
                     </div>

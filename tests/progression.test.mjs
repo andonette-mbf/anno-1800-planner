@@ -445,6 +445,22 @@ await act(async () => api.setIslandSetup("Lull", IS.pausePatch(api.data.islandSe
 check("paused, it is owed nothing", A.catchUpPlan(api.data, "anno1800", "Lull").add.length === 0, A.catchUpPlan(api.data, "anno1800", "Lull").add.map((x) => x.t).join(" / "));
 check("…nor in the all-islands catch-up", !A.catchUpPlan(api.data, "anno1800").add.some((x) => x.t.startsWith("Lull: ")));
 
+// --- build 171: clear every task the app wrote; yours stay; catch-up restores --
+await act(async () => api.addIsland("Sweep", [], "ow"));
+await act(async () => api.setIslandPop("Sweep", "farmers", 400));
+await act(async () => api.addQuest("Sweep: my own note"));
+const autoOn = (isle) => api.data.quests.filter((q) => A.isAutoTask(q) && q.t.startsWith(isle + ": ")).length;
+check("Sweep has automatic tasks", autoOn("Sweep") > 1, openFor("Sweep").join(" / "));
+check("a typed task is not automatic", !A.isAutoTask({ t: "Sweep: build 1× Fishery", done: false }));
+const elsewhere = api.data.quests.filter((q) => A.isAutoTask(q) && !q.t.startsWith("Sweep: ")).length;
+await act(async () => api.clearAutoQuests("Sweep"));
+check("clearing one island removes its automatic tasks", autoOn("Sweep") === 0, openFor("Sweep").join(" / "));
+check("…keeps the one you typed", has("Sweep: my own note"));
+check("…and leaves other islands alone", api.data.quests.filter((q) => A.isAutoTask(q) && !q.t.startsWith("Sweep: ")).length === elsewhere);
+check("⟳ Catch up offers them back", A.catchUpPlan(api.data, "anno1800", "Sweep").add.length > 1, String(A.catchUpPlan(api.data, "anno1800", "Sweep").add.length));
+await act(async () => api.clearAutoQuests());
+check("clearing everything leaves no automatic task", api.data.quests.every((q) => !A.isAutoTask(q)));
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

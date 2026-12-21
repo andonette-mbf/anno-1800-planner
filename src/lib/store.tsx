@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, skipTarget, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, isAutoTask, skipTarget, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -1251,6 +1251,9 @@ interface CompanionCtx {
   moveQuestAfter: (from: number, to: number) => void;
   /** Drop the completed tasks — all of them, or one island's. */
   clearDoneQuests: (island?: string) => void;
+  /** Build 171: drop every open task the app wrote itself — all of them, or
+   *  one island's. ⟳ Catch up brings back whatever is still owed. */
+  clearAutoQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
@@ -1852,6 +1855,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 (!!p && (/^([^:]+):/.exec(q.t)?.[1] ?? "").trim().toLowerCase() !== p)
             ),
           };
+        }),
+      clearAutoQuests: (island) =>
+        update((d) => {
+          const p = island?.trim().toLowerCase();
+          const mine = (q: QuestItem) =>
+            isAutoTask(q) && (!p || (/^([^:]+):/.exec(q.t)?.[1] ?? "").trim().toLowerCase() === p);
+          const gone = d.quests.filter(mine);
+          if (!gone.length) return d;
+          // Anything parked behind one of them is freed, as for a single ✕.
+          let quests = d.quests.filter((q) => !mine(q));
+          for (const g of gone) quests = freeBlockedBy(quests, g.t);
+          return { ...d, quests };
         }),
       addIsland: (name, seed, region) => {
         const n = name.trim();
