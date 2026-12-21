@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1437,7 +1437,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 161: …and ticking an island's last task queues a check-in.
         // Build 162: a Commuter Pier going up on a no-housing island is when
         // its "move the residents out" task appears.
-        const one = checkInAfter(was, pierChanged(was, withBuildTasks(was, fn(was), game), game));
+        // Build 174: …and a milestone that moved on goes behind what it opened.
+        const one = checkInAfter(was, growthLast(was, pierChanged(was, withBuildTasks(was, fn(was), game), game)));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

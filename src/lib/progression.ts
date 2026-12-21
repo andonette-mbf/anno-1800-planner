@@ -280,6 +280,25 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
   return out;
 }
 
+/** Build 174: what a milestone OPENS comes before the next milestone. Reaching
+ *  50 Farmers rewords the standing task to "reach 100 Farmers" inside the
+ *  edit, and the ledger's "build 1× Fishery" is written a step later — so it
+ *  used to land BELOW the task it should be done before. The store's update
+ *  wrapper runs this last: a growth task this edit wrote or reworded goes
+ *  back to the end of the open list, behind whatever the same edit queued.
+ *  Parked ones are left where they are. */
+export function growthLast(prev: CompanionData, next: CompanionData): CompanionData {
+  if (prev.quests === next.quests) return next;
+  const had = new Set((prev.quests || []).filter(q => !q.done).map(q => q.t.trim().toLowerCase()));
+  const fresh = (q: QuestItem) => !q.done && !q.w && !!q.note?.startsWith(GROW_NOTE) && !had.has(q.t.trim().toLowerCase());
+  const quests = next.quests || [];
+  const last = openEnd(quests) - 1;
+  if (!quests.some((q, i) => fresh(q) && i < last)) return next;
+  const rest = quests.filter(q => !fresh(q));
+  rest.splice(openEnd(rest), 0, ...quests.filter(fresh));
+  return { ...next, quests: rest };
+}
+
 /** Build 158: ticking "Island: reach 50 Farmers" means you got there, so the
  *  headcount is set to 50 for you — no second trip to the 👥 Residents box —
  *  and that crossing does what typing it would: the next milestone and any

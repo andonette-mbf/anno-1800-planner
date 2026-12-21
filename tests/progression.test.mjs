@@ -198,6 +198,12 @@ check("…and the next milestone is written", grow("Tickton").map((q) => q.t).jo
 // Fish is wanted from 50 Farmers (POP.farmers.fish threshold), nothing on
 // the island makes it, so the ledger prices a Fishery in the same step.
 check("…and 50 Farmers brings the Fishery task with it", open().some((t) => /^Tickton: build \d+× Fishery$/.test(t)), open().filter((t) => t.startsWith("Tickton")).join(" / "));
+{
+  // Build 174: at exactly 50 the Fish need is live, and its Fishery is listed
+  // ahead of the next milestone.
+  const o = open().filter((t) => t.startsWith("Tickton"));
+  check("…with the Fishery it opened listed first", o.indexOf("Tickton: build 1× Fishery") >= 0 && o.indexOf("Tickton: build 1× Fishery") < o.indexOf("Tickton: reach 100 Farmers"), o.join(" / "));
+}
 check("…the ticked one stays ticked", api.data.quests.some((q) => q.done && q.t === "Tickton: reach 50 Farmers"));
 await tick("Tickton: reach 100 Farmers");
 // Schnapps and Work Clothes are both wanted from 100 Farmers, and each is a
@@ -279,7 +285,10 @@ await set("Endby", "farmers", 60);
   const o = open().filter((t) => t.startsWith("Endby"));
   check("a milestone that moves on goes below what was already queued", o.indexOf("Endby: reach 100 Farmers") > o.indexOf("Endby: lay the harbour road"), o.join(" / "));
   const all = open();
-  check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers" || all[all.length - 1] === "Endby: build 1× Fishery", all.slice(-3).join(" / "));
+  check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers", all.slice(-3).join(" / "));
+  // Build 174: Fish unlocks at 50 Farmers, so its Fishery is what to do BEFORE
+  // pushing on to 100 — the next milestone goes behind what this one opened.
+  check("what the milestone opened comes before the next milestone", all.indexOf("Endby: build 1× Fishery") >= 0 && all.indexOf("Endby: build 1× Fishery") < all.indexOf("Endby: reach 100 Farmers"), all.slice(-3).join(" / "));
 }
 
 // --- build 161: finish an island's tasks → a check-in, unless it sleeps ------
