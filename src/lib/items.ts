@@ -94,6 +94,22 @@ export const ITEM_RARITY_ORDER: Record<string, number> = Object.fromEntries(
   [...P.rarity, ...P117.rarity.filter((r) => !P.rarity.includes(r))].map((r, i) => [r, i])
 );
 
+/** Build 166: the game's own rarity colours, asked for by name ("use colour")
+ *  — the one place hue is back after the black-and-white pass. The picker's
+ *  rows and the placed chips' edge both read it. Quest / Character Item /
+ *  Unique are kinds rather than steps, so they share one teal. */
+export const RARITY_COLOR: Record<string, string> = {
+  Common: "#8a8a8a",
+  Uncommon: "#2e8b3d",
+  Rare: "#2f6fd0",
+  Epic: "#8a3fc0",
+  Legendary: "#d98200",
+  Mythic: "#c62828",
+  Quest: "#00857a",
+  "Character Item": "#00857a",
+  Unique: "#00857a",
+};
+
 const norm = (s: string) => s.trim().toLowerCase();
 
 // Per-game packs (M12): a game without one gets null and no socket panels —

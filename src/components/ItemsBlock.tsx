@@ -18,7 +18,14 @@ import {
   SOCKET_EMOJI,
   type IslandThing,
   type ItemSocket,
+  RARITY_COLOR,
+  ITEM_RARITY_ORDER as RARITY_STEP,
 } from "@/lib/items";
+
+// Picker order (build 166): the ladder top-down — Mythic, Legendary … Common —
+// then the kinds that aren't steps on it (Quest, Character Item, Unique).
+const KINDS = new Set(["Quest", "Character Item", "Unique"]);
+const rank = (r: string) => (KINDS.has(r) ? -1 : RARITY_STEP[r] ?? -2);
 import { datasetFor } from "@/lib/dataset";
 import { itemGood } from "@/lib/ledger";
 import type { Game } from "@/lib/games";
@@ -136,9 +143,33 @@ function SocketPanel({
           }}
           // The effect rides as the hint, so typing what an item DOES
           // ("riots", "Charcoal") finds it too; picking inserts the name.
+          // Build 166: best first — Legendary down to Common, kinds (Quest…)
+          // after, A–Z within a level — each row wearing its level's colour.
           options={s.items
             .filter((i) => !have.has(i.n.toLowerCase()))
-            .map((i) => ({ value: i.n, hint: [i.r, i.tgt, i.fx].filter(Boolean).join(" · ") }))}
+            .sort((a, b) => rank(b.r) - rank(a.r) || a.n.localeCompare(b.n))
+            .map((i) => ({
+              value: i.n,
+              hint: [i.r, i.tgt, i.fx].filter(Boolean).join(" · "),
+              node: (
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className="inline-block size-2 shrink-0 rounded-full"
+                      style={{ background: RARITY_COLOR[i.r] || "#8a8a8a" }}
+                    />
+                    <span>{i.n}</span>
+                    <span className="text-xs font-bold" style={{ color: RARITY_COLOR[i.r] || "#8a8a8a" }}>
+                      {i.r}
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {[i.tgt, i.fx].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              ),
+            }))}
         />
         <Button variant="outline"
           className="linkbtn"

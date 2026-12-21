@@ -42,7 +42,9 @@ import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
-import { itemIn, itemTitle, shipSocket } from "@/lib/items";
+import { ITEM_RARITY_ORDER, itemIn, itemTitle, shipSocket } from "@/lib/items";
+// Legendary down to Common; Quest items (a kind, not a level) last.
+const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon } from "./GoodIcon";
 import { Dropdown } from "./ui/Dropdown";
@@ -3972,7 +3974,10 @@ function FleetCard({
                       placeholder="🎖 item…"
                       value=""
                       onChange={(v) => setShip(i, { items: [...(s.items || []), v] })}
-                      options={[...byRarity.entries()].map(([r, options]) => ({
+                      // Build 166: best level first, like the island pickers.
+                      options={[...byRarity.entries()]
+                        .sort(([a], [b]) => shipRank(b) - shipRank(a))
+                        .map(([r, options]) => ({
                         group: r,
                         options: options.sort((a, b) => a.label.localeCompare(b.label)),
                       }))}

@@ -147,6 +147,15 @@ const tuBox = () => document.getElementById("isle-ditchwater-it-tu");
     `${tu.items[0].n} / ${last.n}`
   );
   check("an empty box offers a first screenful, not all 445", (await offered(tuBox(), "")).length === 60);
+  // Build 166: best first. The Trade Union pack has 44 Legendary items, so
+  // the first screenful of 60 is those 44, A–Z, and then Epic.
+  {
+    const first = await offered(tuBox(), "");
+    const lvl = (n) => tu.items.find((i) => i.n === n)?.r;
+    const top = first.slice(0, 44);
+    check("the picker lists the top level first", top.every((n) => lvl(n) === "Legendary") && first.slice(44).every((n) => lvl(n) === "Epic"), first.map(lvl).join(","));
+    check("…A–Z within a level", top.join("|") === [...top].sort((a, b) => a.localeCompare(b)).join("|"));
+  }
   const burner = tu.items.find((i) => i.n === "Burner");
   check(
     "typing what an item does finds it",

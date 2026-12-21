@@ -284,21 +284,16 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    on black, ✓-prefixed — is unmistakable next to them. The muted-on-grey
    default chip left the two states nearly the same weight. */
 .cuitem{font-size:11.5px;padding:4px 8px;border-left-width:3px;background:#fff;color:var(--ink)}
-/* Black and white (build 89): rarity was five hues, so it is now five tones of
-   the same black — light for common, solid for legendary — and Quest, which is
-   a kind rather than a step on that ladder, is dashed instead. */
-.cuitem.rarUncommon{border-left-color:#cdcdcd}
-.cuitem.rarRare{border-left-color:#a0a0a0}
-.cuitem.rarEpic{border-left-color:#6e6e6e}
-.cuitem.rarLegendary{border-left-color:#000}
-.cuitem.rarQuest{border-left-color:#6e6e6e;border-left-style:dashed}
-/* The one Harbourmaster curiosity the wiki files under its own tier. */
-.cuitem.rarCharacterItem{border-left-color:#6e6e6e;border-left-style:dotted}
-/* 117's ladder (M11c) tops out past Legendary — Mythic gets the double rule —
-   and Unique is the campaign one-offs, a kind not a step, so dashed like
-   Quest. Its Common/Rare/Epic/Legendary reuse the 1800 tones above. */
-.cuitem.rarMythic{border-left-color:#000;border-left-style:double;border-left-width:4px}
-.cuitem.rarUnique{border-left-color:#6e6e6e;border-left-style:dashed}
+/* Build 166: rarity is the game's own colours again, asked for by name — the
+   same values as RARITY_COLOR in items.ts (the picker's rows). Quest, Character
+   Item and Unique are kinds rather than steps, so they share a dashed teal. */
+.cuitem.rarCommon{border-left-color:#8a8a8a}
+.cuitem.rarUncommon{border-left-color:#2e8b3d}
+.cuitem.rarRare{border-left-color:#2f6fd0}
+.cuitem.rarEpic{border-left-color:#8a3fc0}
+.cuitem.rarLegendary{border-left-color:#d98200}
+.cuitem.rarMythic{border-left-color:#c62828}
+.cuitem.rarQuest,.cuitem.rarCharacterItem,.cuitem.rarUnique{border-left-color:#00857a;border-left-style:dashed}
 .cuitem.on{background:#111;border-color:#111;color:#fff;font-weight:700}
 .cunone{margin:4px 0}
 .cumiss{margin:0 0 6px;font-size:11.5px;line-height:1.5}
