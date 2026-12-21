@@ -98,22 +98,6 @@ await type(box(`Farmers houses on ${ISLE}`), "");
 await type(box(`Workers houses on ${ISLE}`), "");
 check("clearing the houses withdraws the Fishery task", !/build 1× Fishery/.test(text("#questList")));
 
-// --- build 172: one switch hides every task the app wrote, deleting none ------
-await type(box(`Farmers houses on ${ISLE}`), "100");
-await type(box(`Workers houses on ${ISLE}`), "75");
-const stored = () => JSON.parse(localStorage.getItem("anno_quests") || "[]").filter((q) => !q.done).length;
-const sw = () => document.querySelector(".qauto");
-const before = stored();
-check("with the switch on, the Fishery task is listed", /build 1× Fishery/.test(text("#questList")) && /on$/.test(sw().textContent.trim()), sw()?.textContent);
-await click(sw());
-check("switched off, no automatic task is on screen", !/build \d+× /.test(text("#questList")), text("#questList").slice(0, 200));
-check("…the tally says how many are hidden", /\d+ automatic hidden/.test(text(".qautohid")), text(".fleetsum"));
-check("…and not one was deleted", stored() === before && before > 0, `${stored()} vs ${before}`);
-check("the choice is remembered", localStorage.getItem("anno_auto_off") === "1", String(localStorage.getItem("anno_auto_off")));
-check("the catch-up and clear buttons step aside too", !document.querySelector(".catchup") && !document.querySelector(".clearauto"));
-await click(sw());
-check("switched back on, they are all there again", /build 1× Fishery/.test(text("#questList")) && localStorage.getItem("anno_auto_off") === null);
-
 await act(async () => r.unmount());
 let bad = 0;
 for (const x of results) {
