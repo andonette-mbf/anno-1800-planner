@@ -45,6 +45,9 @@ export interface IslandSetup {
   sleep?: boolean;
   /** Build 155: left off the Tasks page's 👥 Residents card. */
   hidePop?: boolean;
+  /** Build 164: tier id → residences of that tier. Residents eat per house at
+   *  full capacity, so this (when entered) sets demand instead of headcount. */
+  houses?: Record<string, number>;
 }
 
 const positive = (n: unknown): n is number =>
@@ -83,7 +86,10 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       const list = g?.[key];
       if (Array.isArray(list)) growth[key] = list.filter(x => typeof x === "string");
     }
+    const houses = Object.fromEntries(Object.entries(s.houses || {}).filter(([tier, n]) =>
+      /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
     result[name] = {
+      ...(Object.keys(houses).length && { houses }),
       ...(Object.keys(growth).length && { growth }),
       ...(s.role && Object.prototype.hasOwnProperty.call(profiles, s.role) ? { role: s.role } : {}),
       ...(s.planPier === true && { planPier: true }),

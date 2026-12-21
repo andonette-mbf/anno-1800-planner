@@ -24,6 +24,7 @@ import {
   itemGood,
   siloCapable,
   suggestTrades,
+  thinRow,
   userRate,
   type UserRecipe,
 } from "@/lib/ledger";
@@ -32,6 +33,7 @@ import { planCheck, planSeed } from "@/lib/plancheck";
 import CultureBlock from "./CultureBlock";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
+import { ResidentExtras } from "./ResidentExtras";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { lapMinutes } from "@/lib/shipping";
 import { IslandSetupPanel } from "./IslandSetupPanel";
@@ -1369,6 +1371,19 @@ export function TrackerView({
                     </Label>
                   ))}
                 </div>
+                {/* Build 164: houses, the lifestyle switch, and what is
+                    short or only just covered — all where the number is typed. */}
+                <ResidentExtras
+                  game={game}
+                  island={name}
+                  tiers={tiers}
+                  pop={pops}
+                  houses={data.islandSetups?.[name]?.houses || {}}
+                  setHouses={(houses) => setIslandSetup(name, { houses })}
+                  cfg={data.popCfg || DEFAULT_POP_CFG}
+                  setPopCfg={setPopCfg}
+                  rows={allLedgers[name] || []}
+                />
                 {/* Build 163: how far this island should grow, and what
                     you've skipped on it (each one press to bring back). */}
                 {GAME_CONTENT[game].populationGoals && tierLine(data, name).length > 1 && (
@@ -2796,6 +2811,14 @@ export function TrackerView({
                                 </span>
                               );
                             })}
+                            {thinRow(r) && (
+                              <span
+                                className="trchip thin"
+                                title="Covered, but with less than a tenth to spare — the next street of houses puts it short"
+                              >
+                                ⚠ thin
+                              </span>
+                            )}
                             {r.res != null && (
                               <span
                                 className="trchip"

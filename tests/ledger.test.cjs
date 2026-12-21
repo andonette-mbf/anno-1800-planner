@@ -722,6 +722,71 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
     fail("include brewery fuel and malt");
 }
 
+// Build 164 — houses. The wiki ("Needs" rev 25228, Consumption rates): a
+// residence eats for its full capacity however many live in it. So where a
+// house count is given, a tier eats as houses × full house (Farmers 10,
+// Workers 20), and the headcount only decides which needs are unlocked.
+{
+  // 942 Farmers in 100 houses eat as 1,000: Fish 1000 × 0.0025 = 2.5,
+  // Schnapps 1000 × 0.0033333 = 3.3333. Without houses: 942 × 0.0025 = 2.355.
+  const pop = { farmers: 942, workers: 766 };
+  const bare = L.residentUse(pop, "anno1800");
+  if (!near(bare.Fish, (942 + 766) * 0.0025)) fail(`headcount Fish should be 4.27, got ${bare.Fish}`);
+  const housed = L.residentUse(pop, "anno1800", {}, undefined, undefined, { farmers: 100 });
+  // Farmers scaled to 1,000; Workers have no house count and stay at 766.
+  if (!near(housed.Fish, 1000 * 0.0025 + 766 * 0.0025))
+    fail(`100 farmer houses + 766 workers should eat 4.415 Fish, got ${housed.Fish}`);
+  if (!near(housed.Schnapps, 1000 * 0.0033333 + 766 * 0.0033333))
+    fail(`Schnapps should scale with the houses too, got ${housed.Schnapps}`);
+  // Both tiers: 100 × 10 + 50 × 20 = 2,000 residents' worth → Fish 5.0.
+  const both = L.residentUse(pop, "anno1800", {}, undefined, undefined, { farmers: 100, workers: 50 });
+  if (!near(both.Fish, 2000 * 0.0025)) fail(`2,000 capacity should eat 5.0 Fish, got ${both.Fish}`);
+  // Workers' Bread is unlocked at 150 Workers and eaten by Workers only:
+  // 50 houses × 20 × 0.0009091 = 0.9091.
+  if (!near(both.Bread, 1000 * 0.0009091)) fail(`Bread should be 0.9091, got ${both.Bread}`);
+  // The unlock gate reads the REAL headcount: 40 Farmers in 20 houses (room
+  // for 200) are still under Fish's threshold of 50 and eat nothing.
+  const early = L.residentUse({ farmers: 40 }, "anno1800", {}, undefined, undefined, { farmers: 20 });
+  if (Object.keys(early).length) fail(`40 farmers unlock nothing, houses or not: ${JSON.stringify(early)}`);
+  // A house count for a tier nobody lives in, or another game, changes nothing.
+  if (L.houseScale({ farmers: 100 }, "anno1800", { workers: 5 }) !== null)
+    fail("houses for an empty tier should be ignored");
+  if (L.houseScale({ liberti: 100 }, "anno117", { liberti: 5 }) !== null)
+    fail("117 has no fixed full house — no scaling");
+  // …and through the ledger: 3 Fisheries make 6.0; 5.0 eaten leaves +1.0.
+  const led = L.islandLedger([{ t: "Fishery", n: 3, done: true }], "anno1800", OW, pop, {}, undefined,
+    { farmers: 100, workers: 50 });
+  if (!near(led.find((r) => r.name === "Fish")?.net, 1.0))
+    fail(`3 fisheries against 2,000 capacity should leave +1.0 Fish`);
+  ok("houses: a tier eats as houses × full house, gated on the real headcount");
+}
+
+// Build 164 — thin margins. Thin = covered, but spare < 10% of what is used.
+{
+  // The reported save: 3 Schnapps Distilleries (6.0) against 942 Farmers +
+  // 766 Workers (1708 × 0.0033333 = 5.6933): spare 0.3067 = 5.4% → thin.
+  // Fish: 6.0 − 4.27 = 1.73 spare = 40% → not thin.
+  const led = L.islandLedger(
+    [{ t: "Fishery", n: 3, done: true }, { t: "Schnapps Distillery", n: 3, done: true }],
+    "anno1800", OW, { farmers: 942, workers: 766 });
+  const at = (n) => led.find((r) => r.name === n);
+  if (!L.thinRow(at("Schnapps"))) fail("Schnapps at +0.31 of 5.69 (5%) should be thin");
+  if (L.thinRow(at("Fish"))) fail("Fish at +1.73 of 4.27 (40%) is not thin");
+  // Short is short, not thin; Potatoes (no resident eats them) are never thin.
+  if (L.thinRow(at("Work Clothes"))) fail("a short row is not 'thin'");
+  if (L.thinRow(at("Potatoes"))) fail("only residents' goods can be thin");
+  // Exactly at the line: 1,000 farmers eat 2.5 Fish; spare must be < 0.25.
+  if (L.thinRow({ name: "Fish", produced: 2.75, used: 2.5, net: 0.25, res: 2.5 }))
+    fail("10% spare exactly is not thin");
+  if (!L.thinRow({ name: "Fish", produced: 2.7, used: 2.5, net: 0.2, res: 2.5 })) fail("8% spare is thin");
+  // Exported or bought-in goods are someone else's margin.
+  if (L.thinRow({ name: "Fish", produced: 2.5, used: 2.5, net: 0, res: 2, exp: [{ to: "X", tpm: 0.5 }] }))
+    fail("an exported good gives way first — not thin");
+  if (L.thinRow({ name: "Fish", produced: 2.5, used: 2.5, net: 0, res: 2.5, traded: true }))
+    fail("a bought-in good is not thin");
+  ok("thin: under a tenth to spare on a residents' good");
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

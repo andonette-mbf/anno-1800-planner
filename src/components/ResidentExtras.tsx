@@ -1,0 +1,117 @@
+// Build 164 — the rest of what decides whether residents are fed, on the
+// Tasks page's 👥 Residents card, right under the headcount boxes:
+//   · houses per tier — Anno 1800 charges consumption per residence at full
+//     capacity, not per resident, so part-empty houses eat more than their
+//     headcount suggests (see `residentUse` in ledger.ts);
+//   · the lifestyle-needs switch for this island (the same setting as
+//     "Supply priorities" on the island card);
+//   · which residents' goods are short, and which are only just covered.
+// Threshold games (1800) only: that is where the per-house rule comes from.
+import { fmt } from "@/lib/data";
+import { DATASETS } from "@/lib/dataset";
+import type { Game } from "@/lib/games";
+import { THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
+import type { PopCfg } from "@/lib/store";
+import { Chip } from "./ui/Chip";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows }: {
+  game: Game;
+  island: string;
+  tiers: { tid: string; lbl: string }[];
+  pop: Record<string, number>;
+  houses: Record<string, number>;
+  setHouses: (houses: Record<string, number>) => void;
+  cfg: PopCfg;
+  setPopCfg: (patch: Partial<PopCfg>) => void;
+  rows: LedgerRow[];
+}) {
+  if (DATASETS[game].needsModel !== "thresholds") return null;
+  const lived = tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0);
+  if (!lived.length) return null;
+  const full = (tid: string) => DATASETS[game].pop[tid]?.housed || 0;
+  const supply: IslandSupply = cfg.supply?.[island] ?? {
+    basic: true, wants: "all", lifestyle: cfg.lifestyle ? "all" : [],
+  };
+  const life = supply.lifestyle === "all" || supply.lifestyle.length > 0;
+  const short = rows.filter((r) => r.res && !r.traded && r.net < -1e-9);
+  const thin = rows.filter(thinRow);
+  return (
+    <div className="taskpopmore">
+      <div className="ipopedit">
+        {lived.map((t) => (
+          <Label
+            className="ipoptier"
+            key={t.tid}
+            title={`A ${t.lbl.replace(/s$/, "")} house eats as if all ${full(t.tid)} lived in it, however many do`}
+          >
+            {t.lbl.replace(/s$/, "")} houses
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              placeholder="houses"
+              aria-label={`${t.lbl} houses on ${island}`}
+              value={houses[t.tid] || ""}
+              onChange={(e) => {
+                const n = Math.max(0, Math.floor(Number(e.target.value)) || 0);
+                const next = { ...houses };
+                if (n > 0) next[t.tid] = n;
+                else delete next[t.tid];
+                setHouses(next);
+              }}
+            />
+          </Label>
+        ))}
+      </div>
+      {lived.filter((t) => houses[t.tid] > 0 && pop[t.tid] > 0).map((t) => {
+        const cap = houses[t.tid] * full(t.tid);
+        return (
+          <p className="muted taskpophouses text-[12px] mt-1.5 mb-0" key={t.tid}>
+            {fmt(houses[t.tid], 0)} houses hold {fmt(cap, 0)} {t.lbl} and eat for that many
+            {cap !== pop[t.tid] && ` — not the ${fmt(pop[t.tid], 0)} living there`}.
+          </p>
+        );
+      })}
+      <div className="chips mt-1.5">
+        <Chip
+          on={life}
+          className="schip"
+          aria-label={`Count lifestyle needs on ${island}`}
+          title={
+            life
+              ? `Lifestyle needs are counted on ${island} — press to leave them out. Pick individual goods under Supply priorities on the island.`
+              : `Lifestyle needs are left out on ${island} — press to count them all`
+          }
+          onClick={() =>
+            setPopCfg({
+              supply: { ...cfg.supply, [island]: { ...supply, lifestyle: life ? [] : "all" } },
+            })
+          }
+        >
+          Lifestyle needs {life ? (supply.lifestyle === "all" ? "on" : "· some") : "off"}
+        </Chip>
+      </div>
+      {short.length > 0 && (
+        <p className="taskpopshort text-[12px] mt-1.5 mb-0">
+          <strong>
+            ⚠ Short: {short.map((r) => `${r.name} ${fmt(r.net)}`).join(" · ")}
+          </strong>{" "}
+          <span className="muted">t/min</span>
+        </p>
+      )}
+      {thin.length > 0 && (
+        <p
+          className="taskpopthin text-[12px] mt-1.5 mb-0"
+          title={`Covered, but with less than ${THIN * 100}% to spare — the next street of houses puts it short`}
+        >
+          ⚠ Running thin:{" "}
+          {thin
+            .map((r) => `${r.name} +${fmt(r.net)} (${Math.round((r.net / r.used) * 100)}% spare)`)
+            .join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}

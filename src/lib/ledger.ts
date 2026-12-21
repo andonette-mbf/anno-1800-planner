@@ -817,7 +817,14 @@ export function residentUse(
   game: Game = "anno1800",
   cfg: PopSettings = {},
   supply?: IslandSupply,
-  priorities?: Map<string, number>
+  priorities?: Map<string, number>,
+  /** Build 164: tier id → how many residences. In Anno 1800 a residence eats
+   *  at the rate of its FULL capacity however many people are in it (wiki
+   *  "Needs" rev 25228, Consumption rates), so a headcount read off part-empty
+   *  houses understates demand — and a shortage empties houses, which hides
+   *  itself. Where a count is given, that tier eats as houses × full house.
+   *  Unlock thresholds still gate on the real headcount. */
+  houses?: Record<string, number>
 ): Record<string, number> {
   const I = ix(game);
   const st: CalcState = {
@@ -831,7 +838,7 @@ export function residentUse(
     ...(cfg.band != null ? { band: cfg.band } : {}),
   };
   const out: Record<string, number> = {};
-  const t = popTargets(st, (gid, category) => {
+  const include = (gid: string, category: number) => {
     const name = I.goodName(gid);
     if (supply && DATASETS[game].needsModel === "thresholds") {
       if (category === 0 && !supply.basic) return false;
@@ -840,12 +847,54 @@ export function residentUse(
     }
     priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
     return true;
-  });
-  for (const gid in t) {
-    const nm = I.goodName(gid);
-    out[nm] = (out[nm] || 0) + t[gid];
-  }
+  };
+  const add = (t: Record<string, number>, k = 1) => {
+    for (const gid in t) {
+      const nm = I.goodName(gid);
+      out[nm] = (out[nm] || 0) + t[gid] * k;
+    }
+  };
+  const scale = houseScale(pop, game, houses);
+  if (!scale) add(popTargets(st, include));
+  else
+    // One tier at a time, so each can be scaled by its own houses. The other
+    // tiers stay readable (the unlock gates look them up) but are hidden from
+    // the engine's loop, so only this tier's share comes back.
+    for (const tid in pop) {
+      const only: Record<string, number> = {};
+      for (const k in pop)
+        Object.defineProperty(only, k, { value: pop[k], enumerable: k === tid });
+      add(popTargets({ ...st, pop: only }, include), scale[tid] ?? 1);
+    }
   return out;
+}
+
+/** tier id → what to multiply its headcount by so it eats as full houses, or
+ *  null when no usable house count is entered (the common case — nothing
+ *  changes). Only for games whose tiers have a fixed full house (1800). */
+export function houseScale(
+  pop: Record<string, number>,
+  game: Game,
+  houses?: Record<string, number>
+): Record<string, number> | null {
+  if (!houses || DATASETS[game].needsModel !== "thresholds") return null;
+  const out: Record<string, number> = {};
+  for (const tid in pop) {
+    const full = DATASETS[game].pop[tid]?.housed;
+    if (pop[tid] > 0 && houses[tid] > 0 && full) out[tid] = (houses[tid] * full) / pop[tid];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Build 164: warn BEFORE a residents' good runs out. A row is "thin" when
+ *  what is left over is under a tenth of what the island uses of it. A tenth
+ *  because that is the size of ordinary drift between two visits to the app —
+ *  one more street of houses, or houses filling up after you read the number —
+ *  and under it a single such step puts the good short. Goods that are
+ *  exported are left out (the export gives way first), as are bought-in ones. */
+export const THIN = 0.1;
+export function thinRow(r: LedgerRow): boolean {
+  return !!r.res && !r.traded && !r.exp?.length && r.net > -1e-9 && r.net < THIN * r.used;
 }
 
 /** Sum one island's checklist into per-good makes/uses/net rows.
@@ -862,7 +911,8 @@ export function islandLedger(
   region = 0,
   pop?: Record<string, number>,
   cfg?: PopSettings,
-  supply?: IslandSupply
+  supply?: IslandSupply,
+  houses?: Record<string, number>
 ): LedgerRow[] {
   const I = ix(game);
   const produced: Record<string, number> = {};
@@ -928,7 +978,7 @@ export function islandLedger(
   // Everything popTargets emits is a pop good — final by definition — so the
   // rows dim like other end products, and a shortfall prices a fix as usual.
   const priorities = new Map<string, number>();
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities) : {};
+  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);

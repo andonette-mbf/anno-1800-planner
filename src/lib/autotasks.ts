@@ -57,7 +57,8 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
       regions[n],
       (d.islandPop || {})[n],
       d.popCfg,
-      d.popCfg?.supply?.[n]
+      d.popCfg?.supply?.[n],
+      d.islandSetups?.[n]?.houses
     );
     const setup = d.islandSetups?.[n];
     if (setup && GAME_CONTENT[game].portRegions?.includes(d.islandRegions?.[n]) &&
@@ -242,7 +243,9 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   const after = buildNeeds(next, game);
   const before = buildNeeds(prev, game);
   // Skipping a good is not building it either: those tasks are withdrawn.
-  const offs = (d: CompanionData) => JSON.stringify((d.islands || []).map((n) => skipped(d, n)));
+  // So is a new house count — it moves what residents eat, nothing was built.
+  const offs = (d: CompanionData) =>
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses]));
   const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit);
