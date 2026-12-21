@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { DATASETS } from "@/lib/dataset";
 import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
@@ -6,9 +7,14 @@ import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
-import { Label } from "./ui/label";
 import { Dropdown } from "./ui/Dropdown";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
+/** "What to build" under an island's ledger. Build 174: a row per building
+ *  made the opened island long, so each is now a small dashed chip —
+ *  ☐ 2× Fishery — wrapping on a line per priority group. The tick box on the
+ *  chip records the building in ONE press (the thing you do most); pressing
+ *  the name opens a popover with what it is for, +1, and "import instead". */
 export function BuildList({ island, game, region, rows }: {
   island: string;
   game: Game;
@@ -16,6 +22,7 @@ export function BuildList({ island, game, region, rows }: {
   rows: LedgerRow[];
 }) {
   const { data, recordBuilt, addIslandLink, setIslandOff } = useCompanion();
+  const [open, setOpen] = useState<string | null>(null);
   const steps = constructionSteps(rows, game, region, data.islandTrade?.[island]);
   if (!steps.length) return null;
   const items = data.islandChecks?.[island] || [];
@@ -24,7 +31,7 @@ export function BuildList({ island, game, region, rows }: {
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
   const groups = new Map<string, typeof steps>();
   for (const step of steps) {
-    const title = titles[step.priority] || "Production inputs";
+    const title = titles.length ? titles[step.priority] || "Production inputs" : "";
     const group = groups.get(title) ?? [];
     group.push(step);
     groups.set(title, group);
@@ -33,41 +40,82 @@ export function BuildList({ island, game, region, rows }: {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
-    const paused = line?.done && line.off;
+    const paused = !!(line?.done && line.off);
     const row = rows.find(r => r.name === good);
     const sources = data.islands.filter(n => n !== island &&
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()));
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
+    const can = !!building && !paused;
+    const text = can ? `${count}× ${building}` : paused ? `Resume ${building}` : `Source ${good}`;
+    const isOpen = open === good;
     return (
-      <div className="buildLine" key={good}>
-        {building && !paused ? (
-          <Label>
-            <Checkbox checked={false} aria-label={`Build ${count} × ${building}`}
-              onCheckedChange={() => recordBuilt(island, building, built + count)} />
-            <GoodIcon name={good} game={game} />
-            <span>{count} × {building}<small>{hint}</small></span>
-          </Label>
-        ) : paused ? (
-          <Button variant="outline" onClick={() => setIslandOff(island, index, false)}>
-            Resume {building}
-          </Button>
-        ) : (
-          <span>Source {good}<small>{fmt(importTpm)} t/min{forGoods.length ? " · " + hint : ""}</small></span>
+      <span
+        key={good}
+        className={
+          "buildtile inline-flex items-center gap-1 rounded-(--rs) border border-dashed border-(color:--line) py-0.5 pr-0.5 pl-1.5 text-xs font-semibold text-foreground" +
+          (isOpen ? " ring-2 ring-ring/50" : "")
+        }
+      >
+        {can && (
+          <Checkbox checked={false} aria-label={`Build ${count} × ${building}`}
+            title={`Built — record ${count} × ${building} on ${island}`}
+            onCheckedChange={() => recordBuilt(island, building!, built + count)} />
         )}
-        <div className="buildActions">
-          {building && count > 1 && !paused && (
-            <Button variant="outline" aria-label={`Build one ${building}`}
-              onClick={() => recordBuilt(island, building, built + 1)}>+1</Button>
-          )}
-          {sources.length > 0 && (
-            <Dropdown className="trlink" value=""
-              ariaLabel={`Import ${good} from another island`}
-              placeholder={`import ${good}…`}
-              onChange={v => v && addIslandLink(good, v, island)}
-              options={sources.map(o => ({ value: o, label: o }))} />
-          )}
-        </div>
-      </div>
+        <Popover
+          open={isOpen}
+          // Closing only ever clears THIS chip (the build-173 trap).
+          onOpenChange={(v) => setOpen((cur) => (v ? good : cur === good ? null : cur))}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              variant="bare"
+              className="buildmore inline-flex items-center gap-1 px-1 py-0.5"
+              aria-label={`${text} — ${hint}`}
+              title={`${text} — ${hint} · press for more`}
+            >
+              <GoodIcon name={good} game={game} />
+              {text}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            className="buildpop flex w-auto max-w-[min(92vw,24rem)] flex-col gap-1.5 p-2.5 text-xs"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <div className="flex items-center gap-1.5 text-[13px] font-bold">
+              <GoodIcon name={good} game={game} />
+              {can ? `${count} × ${building}` : paused ? building : good}
+            </div>
+            <div className="text-muted-foreground">
+              {can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
+            </div>
+            <div className="buildActions flex flex-wrap items-center gap-1.5">
+              {can && (
+                <Button variant="outline" aria-label={`Record ${count} × ${building} as built`}
+                  onClick={() => recordBuilt(island, building!, built + count)}>
+                  ✓ Built {count > 1 ? `all ${count}` : "it"}
+                </Button>
+              )}
+              {can && count > 1 && (
+                <Button variant="outline" aria-label={`Build one ${building}`}
+                  onClick={() => recordBuilt(island, building!, built + 1)}>+1</Button>
+              )}
+              {paused && (
+                <Button variant="outline" onClick={() => setIslandOff(island, index, false)}>
+                  Resume {building}
+                </Button>
+              )}
+              {sources.length > 0 && (
+                <Dropdown className="trlink" value=""
+                  ariaLabel={`Import ${good} from another island`}
+                  placeholder={`import ${good}…`}
+                  onChange={v => v && addIslandLink(good, v, island)}
+                  options={sources.map(o => ({ value: o, label: o }))} />
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </span>
     );
   };
   return (
@@ -76,12 +124,18 @@ export function BuildList({ island, game, region, rows }: {
         <strong>{total ? "What to build" : "Supplies needed"}</strong>
         {total > 0 && <span>{total} building{total === 1 ? "" : "s"} left</span>}
       </header>
-      {titles.length ? [...groups].map(([title, group]) => (
-        <details key={title} open>
-          <summary>{title} <span>{group.length}</span></summary>
-          {group.map(renderStep)}
-        </details>
-      )) : steps.map(renderStep)}
+      <div className="flex flex-col gap-1.5 px-3 py-2">
+        {[...groups].map(([title, group]) => (
+          <div className="buildgrp flex flex-wrap items-center gap-1.5" key={title}>
+            {title && (
+              <span className="text-[11px] font-normal text-muted-foreground">
+                {title} · {group.length}
+              </span>
+            )}
+            {group.map(renderStep)}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

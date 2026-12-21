@@ -25,7 +25,6 @@ import {
   itemGood,
   siloCapable,
   suggestTrades,
-  thinRow,
   userRate,
   type UserRecipe,
 } from "@/lib/ledger";
@@ -39,6 +38,7 @@ import { ShippingPlanner } from "./ShippingPlanner";
 import { lapMinutes } from "@/lib/shipping";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { BuildList } from "./BuildList";
+import { LedgerTiles } from "./LedgerTiles";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
@@ -787,10 +787,7 @@ export function TrackerView({
     setIslandSetup,
     catchUp,
     setPopCfg,
-    toggleIslandTrade,
     addIslandLink,
-    removeIslandLink,
-    setIslandLinkCap,
     saveUserRecipe,
     removeUserRecipe,
     setNotes,
@@ -2908,182 +2905,17 @@ export function TrackerView({
                             </Button>
                           )}
                         </span>
-                        {!lfold && (
-                          <>
-                            <span className="num">makes</span>
-                            <span className="num">uses</span>
-                            <span className="num">net</span>
-                          </>
-                        )}
                       </div>
-                      {!lfold &&
-                        ledger
-                        .filter((r) => !hideFin || !r.final || r.net < -1e-9)
-                        .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)
-                        .map((r) => {
-                        // Is this flow a ticked link (removable and cappable
-                        // here) rather than a ship route (edited in the Ships
-                        // tab)? Returns the link itself so the chip can read
-                        // its cap.
-                        const manual = (from: string, to: string) =>
-                          (data.islandLinks || []).find(
-                            (l) =>
-                              l.good.toLowerCase() === r.name.toLowerCase() &&
-                              l.from.toLowerCase() === from.toLowerCase() &&
-                              l.to.toLowerCase() === to.toLowerCase()
-                          );
-                        const exportable = islands.filter(
-                          (o) =>
-                            o !== name &&
-                            !r.exp?.some((d) => d.to.toLowerCase() === o.toLowerCase())
-                        );
-                        return (
-                        <div className={"iledgrow" + (r.final ? " fin" : "")} key={r.name}>
-                          <span>
-                            <GoodIcon name={r.name} game={game} />
-                            {r.name}
-                            {!!r.dockIn && <span className="trchip">Docklands +{fmt(r.dockIn)}</span>}
-                            {!!r.dockOut && <span className="trchip">Docklands −{fmt(r.dockOut)}</span>}
-                            {r.imp?.map((i) =>
-                              manual(i.from, name) ? (
-                                <Button
-                                  key={i.from}
-                                  className="trchip"
-                                  title={`${fmt(i.tpm)} t/min imported from ${i.from}${i.tpm <= 0 ? " — nothing spare there to send right now" : ""} — press to unlink`}
-                                  onClick={() => removeIslandLink(r.name, i.from, name)}
-                                >
-                                  🚢← {i.from} {fmt(i.tpm)} ✕
-                                </Button>
-                              ) : (
-                                <span
-                                  key={i.from}
-                                  className="trchip"
-                                  title={`${fmt(i.tpm)} t/min arrives from ${i.from} by ship route — edit in the Ships tab`}
-                                >
-                                  🚢← {i.from} {fmt(i.tpm)}
-                                </span>
-                              )
-                            )}
-                            {r.exp?.map((e) => {
-                              const link = manual(name, e.to);
-                              return link ? (
-                                // Cappable: the number box holds the link's
-                                // cap; grey (the placeholder, what actually
-                                // moved) means "everything spare", a typed
-                                // number is a ceiling, and what the caps
-                                // don't take stays home.
-                                <span
-                                  key={e.to}
-                                  className="trchip trcapchip"
-                                  title={`${fmt(e.tpm)} t/min exported to ${e.to}${e.tpm <= 0 ? " — no surplus to send right now" : ""}`}
-                                >
-                                  🚢→ {e.to}{" "}
-                                  <Input
-                                    className="trcapin"
-                                    type="number"
-                                    min={0}
-                                    step={0.5}
-                                    value={link.tpm ?? ""}
-                                    placeholder={fmt(e.tpm)}
-                                    aria-label={`Cap on ${r.name} to ${e.to}`}
-                                    title={`At most this many t/min ride to ${e.to} — empty means everything spare, 0 keeps it all here`}
-                                    onChange={(ev) =>
-                                      setIslandLinkCap(
-                                        r.name,
-                                        name,
-                                        e.to,
-                                        ev.target.value === "" ? null : Math.max(0, Number(ev.target.value))
-                                      )
-                                    }
-                                  />
-                                  <Button
-                                    className="trcapx"
-                                    title={`Unlink ${r.name} to ${e.to}`}
-                                    onClick={() => removeIslandLink(r.name, name, e.to)}
-                                  >
-                                    ✕
-                                  </Button>
-                                </span>
-                              ) : (
-                                <span
-                                  key={e.to}
-                                  className="trchip"
-                                  title={`${fmt(e.tpm)} t/min ships to ${e.to} by route — edit in the Ships tab`}
-                                >
-                                  🚢→ {e.to} {fmt(e.tpm)}
-                                </span>
-                              );
-                            })}
-                            {thinRow(r) && (
-                              <span
-                                className="trchip thin"
-                                title="Covered, but with less than a tenth to spare — the next street of houses puts it short"
-                              >
-                                ⚠ thin
-                              </span>
-                            )}
-                            {r.res != null && (
-                              <span
-                                className="trchip"
-                                title={`Residents here eat ${fmt(r.res)} t/min of this — the 👥 counts × per-resident need rates`}
-                              >
-                                👥 {fmt(r.res)}
-                              </span>
-                            )}
-                            {/* ⚓ (build 132) — bought in from off the map. On a
-                                short row it is the alternative to building or
-                                shipping: tick it and the ⚠, the "build N×"
-                                advice and the trade ideas for this good go
-                                quiet. Stays on show once ticked, so what is on
-                                contract is visible and untickable. */}
-                            {(r.net < -1e-9 || r.traded) && (
-                              <Label
-                                className={"trbuy" + (r.traded ? " on" : "")}
-                                title={
-                                  r.traded
-                                    ? `${r.name} is bought in — this ledger stops asking you to build or ship it. Untick to hear about it again.`
-                                    : `Tick if you buy ${r.name} in — a Docklands contract, say — and this row stops counting as short`
-                                }
-                              >
-                                <Checkbox
-                                  checked={!!r.traded}
-                                  aria-label={`${r.name} bought in from outside ${name}`}
-                                  className="size-[11px] rounded-[2px]"
-                                  onCheckedChange={() => toggleIslandTrade(name, r.name)}
-                                />
-                                {r.traded ? "bought in" : "buy in"}
-                              </Label>
-                            )}
-                            {r.net > 1e-9 && exportable.length > 0 && (
-                              <Dropdown
-                                className="trlink"
-                                ariaLabel={`Export ${r.name} to another island`}
-                                title={`Surplus ${r.name} — link it to the island that imports it, and that ledger stops alarming`}
-                                placeholder="→ export…"
-                                value=""
-                                onChange={(v) => v && addIslandLink(r.name, name, v)}
-                                options={exportable.map((o) => ({ value: o, label: o }))}
-                              />
-                            )}
-                          </span>
-                          <span className="num muted">
-                            {r.produced > 0 ? `+${fmt(r.produced)}` : ""}
-                          </span>
-                          <span className="num muted">
-                            {r.used > 0 ? `−${fmt(r.used)}` : ""}
-                          </span>
-                          <span
-                            className={
-                              "num net" +
-                              (r.net < -1e-9 ? " neg" : r.net > 1e-9 ? " pos" : "")
-                            }
-                          >
-                            {(r.net > 1e-9 ? "+" : r.net < -1e-9 ? "−" : "") +
-                              fmt(Math.abs(r.net))}
-                          </span>
-                        </div>
-                        );
-                      })}
+                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
+                      {!lfold && (
+                        <LedgerTiles
+                          island={name}
+                          game={game}
+                          rows={ledger
+                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
+                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
+                        />
+                      )}
                       {!lfold && (
                         <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={ledger} />
                       )}

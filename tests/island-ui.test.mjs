@@ -99,6 +99,13 @@ const fire = async (el) => {
 const blocks = () => $(".isleblk");
 const blockFor = (n) => blocks().find((el) => el.querySelector(".isletog")?.textContent.includes(n));
 const bodyOf = (n) => blockFor(n).querySelectorAll(".invtile").length;
+// Build 174: the ledger is a strip of tiles, one per good. A tile's whole row
+// (makes / uses / net, trade, 👥, bought in) rides its aria-label; the chips
+// you can press are in the popover a tile opens (.ledgpop, portalled).
+const ledgTiles = (n) => [...(blockFor(n)?.querySelectorAll(".ledgtile") || [])];
+const ledgTile = (n, good) =>
+  ledgTiles(n).find((b) => (b.getAttribute("aria-label") || "").startsWith(good + ":"));
+const ledgText = (n, good) => ledgTile(n, good)?.getAttribute("aria-label") || "";
 
 // --- Cape Trelawney settles as its own island (build 84) ------------------
 const addIsleRow = () => $(".card")[0].querySelector(".plrow");
@@ -140,7 +147,7 @@ check(
   // head, which now NAMES what is short instead of only counting it.
   "and its one line still says what's short",
   blockFor("Crown Falls").querySelector(".isleshort")?.textContent.includes("Flour") &&
-    blockFor("Crown Falls").querySelectorAll(".iledgrow:not(.iledghead)").length === 0,
+    ledgTiles("Crown Falls").length === 0,
   blockFor("Crown Falls").querySelector(".iledger")?.textContent
 );
 check(
@@ -269,14 +276,10 @@ check(
     popToggle("Crown Falls").textContent.includes("Workers"),
   popToggle("Crown Falls").textContent
 );
-const breadRow = () =>
-  [...blockFor("Crown Falls").querySelectorAll(".iledgrow")].find((r) =>
-    r.textContent.includes("Bread")
-  );
 check(
   "the ledger's Bread row now carries a 👥 chip",
-  breadRow()?.querySelector(".trchip")?.textContent.includes("👥"),
-  breadRow()?.textContent
+  ledgText("Crown Falls", "Bread").includes("👥"),
+  ledgText("Crown Falls", "Bread")
 );
 // 2 Bakeries make 2 t/min; 1000 workers eat 0.9091 — still a surplus, and the
 // workers are also short of fish nothing here catches.
@@ -320,13 +323,11 @@ check(
   localStorage.getItem("anno_island_links")
 );
 check("…and the suggestion clears — the ledger routes it now", !strip());
-const woodRow = [...blockFor("Crown Falls").querySelectorAll(".iledgrow")].find((r) =>
-  r.textContent.includes("Wood") && !r.textContent.includes("Timber")
-);
+const woodRow = ledgText("Crown Falls", "Wood");
 check(
   "Crown Falls' Wood row shows the import",
-  /🚢← Ditchwater/.test(woodRow?.textContent || ""),
-  woodRow?.textContent
+  /🚢← Ditchwater/.test(woodRow),
+  woodRow
 );
 
 // --- island fertilities (build 122) ----------------------------------------
@@ -415,7 +416,7 @@ check("…and drops back to 'lacks' when one goes", /lacks:/.test(gaps().textCon
 // the island open, the rows and ⚠ line go, a one-line count stays; fold the
 // island on top and the folded ledger is still what shows; reload keeps it.
 const ledgOf = (n) => blockFor(n).querySelector(".iledger");
-const ledgRows = (n) => ledgOf(n).querySelectorAll(".iledgrow:not(.iledghead)").length;
+const ledgRows = (n) => ledgTiles(n).length;
 const ledgTog = (n) => ledgOf(n).querySelector(".iledgtog");
 check("the ledger title is a toggle", !!ledgTog("Crown Falls") && ledgRows("Crown Falls") > 0);
 await fire(ledgTog("Crown Falls"));
@@ -489,9 +490,7 @@ const openRow = async (isle, t) => {
   return popFor(t);
 };
 const ledgNames = (isle) =>
-  [...blockFor(isle).querySelectorAll(".iledgrow:not(.iledghead)")].map(
-    (r) => r.querySelector("span").textContent
-  );
+  ledgTiles(isle).map((b) => b.getAttribute("aria-label").split(":")[0]);
 if (ledgOf("Crown Falls").classList.contains("shut")) await fire(ledgTog("Crown Falls"));
 await openRow("Crown Falls", "Sawmill");
 check("the built Sawmill carries a ⏸", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "⏸");
@@ -528,18 +527,22 @@ await shutRow();
 // you're short — as the alternative to the build advice, NOT on the ledger row
 // (build 131 moved it after 130 put it there). Picking an island records the
 // same {good, from, to} link the export path would.
-const flourRow = () =>
-  [...blockFor("Crown Falls").querySelectorAll(".iledgrow")].find((r) =>
-    r.textContent.includes("Flour")
-  );
+const flourRow = () => ledgTile("Crown Falls", "Flour");
+const flourText = () => ledgText("Crown Falls", "Flour");
 const fixLine = () => blockFor("Crown Falls").querySelector(".iledgfix");
 // Residents put several goods short, so the line carries one picker per good —
 // address the Flour one by its label.
+// Build 174: each thing to build is a chip; its picker is in the chip's popover.
+const flourChip = () =>
+  [...(fixLine()?.querySelectorAll(".buildmore") || [])].find((x) =>
+    /^(\d+× Flour Mill|Source Flour)/.test(x.getAttribute("aria-label") || "")
+  );
 const flourPick = () =>
-  [...(fixLine()?.querySelectorAll(".trlink") || [])].find((x) =>
+  [...document.querySelectorAll(".buildpop .trlink")].find((x) =>
     x.textContent.includes("import Flour")
   );
-check("the ledger row itself carries no picker", !flourRow()?.querySelector(".trlink"));
+check("the ledger tile itself carries no picker", !flourRow()?.querySelector(".trlink"));
+await fire(flourChip());
 check("the ⚠ Short line offers ← import Flour…", !!flourPick(), fixLine()?.textContent);
 await fire(flourPick());
 const impOpt = [...document.querySelectorAll(".ddpop .ddopt")].find((o) =>
@@ -556,8 +559,8 @@ check(
 );
 check(
   "…and the row now shows the 🚢← chip",
-  /🚢← Ditchwater/.test(flourRow()?.textContent || ""),
-  flourRow()?.textContent
+  /🚢← Ditchwater/.test(flourText()),
+  flourText()
 );
 
 // --- ⚓ bought in (build 132) -------------------------------------------------
@@ -565,13 +568,17 @@ check(
 // off as arriving by contract and the row stops counting as short. Ditchwater
 // makes no Flour, so the link above moves 0 and Crown Falls is still short of
 // it — the state the tickbox is for.
-const buyBox = () => flourRow()?.querySelector(".trbuy [role=checkbox]");
+const buyBox = () => document.querySelector(".ledgpop .trbuy [role=checkbox]");
+const openFlour = async () => {
+  if (!buyBox()) await fire(flourRow());
+};
 const tick = async (el) => {
   await act(async () => {
     el.click();
   });
 };
-check("a short row carries the ⚓ tickbox", !!buyBox(), flourRow()?.textContent);
+await openFlour();
+check("a short row carries the ⚓ tickbox", !!buyBox(), flourText());
 check("…unticked to begin with", buyBox()?.getAttribute("aria-checked") === "false");
 await tick(buyBox());
 check(
@@ -588,14 +595,15 @@ check(
 );
 check(
   "…and the row stays, marked bought in",
-  !!flourRow() && /bought in/.test(flourRow()?.textContent || ""),
-  flourRow()?.textContent
+  !!flourRow() && /bought in/.test(flourText()),
+  flourText()
 );
 check("the other island is unaffected", !!blockFor("Ditchwater"));
 
 await act(async () => app.unmount());
 document.getElementById("root").innerHTML = "";
 app = await mount();
+await openFlour();
 check(
   "the tick survives a reload",
   buyBox()?.getAttribute("aria-checked") === "true" && !fixLine()?.textContent.includes("Flour"),
@@ -808,7 +816,7 @@ localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 } }));
 app = await mount();
-const toBuild = building => [...blockFor("Crown Falls").querySelectorAll(".buildLine [role=checkbox]")]
+const toBuild = building => [...blockFor("Crown Falls").querySelectorAll(".buildtile [role=checkbox]")]
   .find(el => el.getAttribute("aria-label").endsWith("× " + building));
 check("pig farms appear before recording a slaughterhouse", !!toBuild("Pig Farm") && !!toBuild("Slaughterhouse"));
 await tick(toBuild("Pig Farm"));
@@ -827,8 +835,7 @@ localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { worker
 localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true, supply: { "Crown Falls": { basic: true, wants: true, lifestyle: "all" } } }));
 app = await mount();
 const crown = "Crown Falls";
-const showsGood = (name, good) => [...blockFor(name).querySelectorAll(".productionLedger .iledgrow:not(.iledghead)")]
-  .some(row => row.textContent.startsWith(good));
+const showsGood = (name, good) => !!ledgTile(name, good);
 check("legacy lifestyle setting applies to both islands", showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
 await fire(popToggle(crown));
 const supplyPanel = () => blockFor(crown).querySelector(".supplyChoices");
@@ -838,7 +845,7 @@ await fire(btnIn(choices("Lifestyle"), "Clear all"));
 check("clearing lifestyle only affects this island", !showsGood(crown,"Rum") && showsGood("Ditchwater","Rum"));
 await tick(control("Supply Rum on Crown Falls"));
 check("one lifestyle good creates its own priority group", showsGood(crown,"Rum") &&
-  !showsGood(crown,"Beef") && [...blockFor(crown).querySelectorAll(".buildList details")]
+  !showsGood(crown,"Beef") && [...blockFor(crown).querySelectorAll(".buildList .buildgrp")]
     .some(group => group.textContent.includes("Lifestyle needs") && group.textContent.includes("Rum")));
 const category = text => [...supplyPanel().querySelectorAll("label")].find(l => l.textContent.includes(text)).querySelector("[role=checkbox]");
 await fire(choices("Happiness").querySelector("summary"));
@@ -908,7 +915,7 @@ await tick(field("Docklands built on Foundry"));
 for (const [label, value] of [["Minutes per visit at Foundry","20"],["Export good","Wool"],["Tonnes exported","20"],
   ["Import good","Fish"],["Tonnes imported","40"]]) await setValue(field(label), value);
 await fire(btnIn(port(), "Add contract"));
-const dockText = name => blockFor(name).querySelector(".productionLedger")?.textContent || "";
+const dockText = name => ledgTiles(name).map(b => b.getAttribute("aria-label")).join(" | ");
 check("planned contract leaves the ledger unchanged", !dockText("Foundry").includes("Docklands +"));
 await tick(field("Activate Fish contract at Foundry"));
 check("running harbour exchanges 1 Wool/min for 2 Fish/min", dockText("Foundry").includes("Docklands −1") &&
