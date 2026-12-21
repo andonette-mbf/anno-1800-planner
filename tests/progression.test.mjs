@@ -96,8 +96,16 @@ check("a milestone fires once", count() === c0 - 1 && !has("Ditchwater: Build Pu
 // Workers: Trade Union at 1, Church at 150, Police Station at 500. One jump
 // from 0 to 500 collects every milestone on the way.
 await set("Ditchwater", "workers", 500);
-for (const b of ["Trade Union", "Church", "Police Station"])
+for (const b of ["Church", "Police Station"])
   check(`a jump to 500 Workers queues the ${b}`, has(`Ditchwater: Build ${b}`), open().join(" / "));
+// Build 175: where a Trade Union goes depends on what you are boosting — it is
+// named in the milestone, never queued as a task.
+check("…but never the Trade Union — where it goes is your call", !has("Ditchwater: Build Trade Union"), open().join(" / "));
+{
+  // One an earlier build queued is withdrawn on load; a typed one is left.
+  const old = { t: "Ditchwater: Build Town Hall", note: "1 Artisans · Town Hall", done: false, added: 1, sess: 0 };
+  check("an old Town Hall unlock task is spotted", P.placedTasks({ quests: [old, { t: "Ditchwater: Build Town Hall", done: false }] }).length === 1);
+}
 check("…but not the School (750)", !has("Ditchwater: Build School"));
 
 // A service already ticked on the island is not asked for again.

@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -1459,6 +1459,19 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game));
   }, [data, game, update]);
 
+  // Build 175: Trade Union / Town Hall / Arctic Lodge unlock tasks are no
+  // longer written; ones an earlier build queued are withdrawn on load.
+  useEffect(() => {
+    if (!placedTasks(data).length) return;
+    update((d) => {
+      let quests = d.quests;
+      for (const t of placedTasks(d)) {
+        quests = freeBlockedBy(quests.filter((q) => q.done || qkey(q.t) !== qkey(t)), t);
+      }
+      return { ...d, quests };
+    });
+  }, [data, update]);
+
   // Save-list edits (add / rename / delete / switch). Same persistence path as
   // `update`, but they rewrite the list rather than one save's contents.
   const updateSaves = useCallback(
@@ -1503,25 +1516,31 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       saveId: gs.cur,
       setSave: (id) =>
         updateSaves((g) => (g.list.some((s) => s.id === id) ? { ...g, cur: id } : g)),
-      addSave: (name) =>
+      // The id is made OUTSIDE the updater (build 175): React's dev StrictMode
+      // runs an updater twice, and an id minted inside it came out different
+      // each time — the list on disk got one, the save in memory the other,
+      // so a new save's contents vanished on the next reload.
+      addSave: (name) => {
+        const id = newSaveId();
         updateSaves((g) => {
-          const id = newSaveId();
           return {
             list: [...g.list, { id, name: name.trim() || `Save ${g.list.length + 1}` }],
             cur: id,
             data: { ...g.data, [id]: EMPTY_DATA },
           };
-        }),
-      duplicateSave: (name) =>
+        });
+      },
+      duplicateSave: (name) => {
+        const id = newSaveId();
         updateSaves((g) => {
-          const id = newSaveId();
           const from = g.list.find((s) => s.id === g.cur)?.name ?? DEFAULT_SAVE_NAME;
           return {
             list: [...g.list, { id, name: name.trim() || `${from} copy` }],
             cur: id,
             data: { ...g.data, [id]: g.data[g.cur] ?? EMPTY_DATA },
           };
-        }),
+        });
+      },
       renameSave: (id, name) =>
         updateSaves((g) => ({
           ...g,
@@ -1549,6 +1568,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // Not through updateSaves, which is bound to the game being shown — a
       // backup lands in ITS OWN game's list, which may be the other one.
       importSave: ({ game: g, name, data: d }) => {
+        const id = newSaveId();
         setAll((prev) => {
           const gsave = prev[g];
           // The save you're on is never touched: a name clash makes a new
@@ -1558,7 +1578,6 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (taken.has(final.toLowerCase())) final = `${name} (imported)`;
           for (let n = 2; taken.has(final.toLowerCase()); n++)
             final = `${name} (imported ${n})`;
-          const id = newSaveId();
           const gnext: GameSaves = {
             list: [...gsave.list, { id, name: final }],
             cur: id,

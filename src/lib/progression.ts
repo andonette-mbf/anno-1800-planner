@@ -94,6 +94,11 @@ export function openEnd(quests: QuestItem[]): number {
 // service; once it is recorded, the ledger asks for its inputs (Clay Pit)
 // by itself. Not every construction good — sails and weapons are a choice.
 const materials = new Set(["Brick Factory", "Steelworks", "Window Makers", "Concrete Factory"]);
+// Build 175: item buildings are not a one-off "build it" job — where a Trade
+// Union or Town Hall goes, and how many, depends on what you are boosting and
+// which specialists you hold. Asked for: they stay named in the milestone's
+// note ("what this opens") but never become a task.
+const placed = new Set(["Trade Union", "Town Hall", "Arctic Lodge"]);
 type Step = { at: number; names: string[]; actions: string[] };
 /** The tiers this island's region can house, lowest first — what the cap
  *  picker offers. */
@@ -132,7 +137,7 @@ function steps(d: CompanionData, island: string, tier: string) {
   for (const [id, at, name] of buildings as [string, number, string, number][]) {
     if (id !== tier || g?.off?.includes(name)) continue;
     // Not built here yet, so the to-do is to build it (build 153 wording).
-    let action = (services.has(name) || materials.has(name)) && !done(name) ? "Build " + name : undefined;
+    let action = (services.has(name) || materials.has(name)) && !placed.has(name) && !done(name) ? "Build " + name : undefined;
     if (name === "Docklands" && !setup?.full && !done(harbour)) action = "Plan Docklands harbour";
     if (name === "Commuter Pier" && !done(pier)) action = "Plan Commuter Pier connections";
     add(at, name, action);
@@ -297,6 +302,16 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
   const rest = quests.filter(q => !fresh(q));
   rest.splice(openEnd(rest), 0, ...quests.filter(fresh));
   return { ...next, quests: rest };
+}
+
+/** Build 175: the open "Island: Build Trade Union / Town Hall / Arctic Lodge"
+ *  tasks earlier builds queued, by text — only the app's own (the unlock note
+ *  "150 Workers · …"), never one you typed. The store withdraws them on load. */
+export function placedTasks(d: CompanionData): string[] {
+  return (d.quests || []).filter(q => {
+    const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
+    return !q.done && !!name && placed.has(name) && /^\d+ [^·]+ · /.test(q.note || "");
+  }).map(q => q.t);
 }
 
 /** Build 158: ticking "Island: reach 50 Farmers" means you got there, so the
