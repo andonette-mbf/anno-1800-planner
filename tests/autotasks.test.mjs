@@ -238,6 +238,28 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("…and no silo task is left", !mine().some((t) => t.includes("Silo on")), mine().join(" / "));
 }
 
+// --- build 180: short of workers, the buildings run slow ---------------------
+// Two Schnapps Distilleries (50 Farmers each) and two Potato Farms (20 each)
+// need 140 Farmers. With 70 living there everything Farmer-staffed runs at
+// 50%: Schnapps 2 × 2 t/min × 0.5 = 2, not 4. Build advice stays on FULL
+// output, so the answer is houses — never another distillery to staff.
+{
+  const base = {
+    islands: ["Thinby"], islandRegions: { Thinby: "ow" }, islandLinks: [], ships: [], quests: [], islandTrade: {},
+    islandChecks: { Thinby: [{ t: "Schnapps Distillery", n: 2, done: true }, { t: "Potato Farm", n: 2, done: true }] },
+    popCfg: { cons: 100, lifestyle: false, band: 2 },
+  };
+  const made = (d, full) => A.settledLedgers(d, "anno1800", full).Thinby.find((r) => r.name === "Schnapps")?.produced;
+  const half = { ...base, islandPop: { Thinby: { farmers: 70 } } };
+  check("half the workers, half the schnapps", Math.abs(made(half) - 2) < 1e-9, String(made(half)));
+  check("…the fully-staffed picture is still 4", Math.abs(made(half, true) - 4) < 1e-9, String(made(half, true)));
+  check("enough workers: full output", Math.abs(made({ ...base, islandPop: { Thinby: { farmers: 140 } } }) - 4) < 1e-9);
+  check("no residents typed is not 'nobody works here'", Math.abs(made({ ...base, islandPop: {} }) - 4) < 1e-9);
+  const pier = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter pier", done: true }] } };
+  check("a Commuter Pier shares workforce — no slowdown", Math.abs(made(pier) - 4) < 1e-9, String(made(pier)));
+  check("being short of workers asks for no extra distillery", !Object.keys(A.buildNeeds(half, "anno1800").Thinby || {}).includes("Schnapps Distillery"), JSON.stringify(A.buildNeeds(half, "anno1800")));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

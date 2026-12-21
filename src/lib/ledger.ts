@@ -805,6 +805,9 @@ export interface IslandSupply {
 export interface ResidentCtx {
   empire?: Record<string, number>;
   region?: number;
+  /** Build 180: how well staffed a building is, 0–1 — an island short of
+   *  workers runs its buildings slower. Absent = fully staffed. */
+  staff?: (building: string) => number;
 }
 
 export interface PopSettings {
@@ -970,7 +973,7 @@ export function islandLedger(
       units += k * (mod.percent / 100 - 1);
       if (!mod.specialist) units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
     }
-    const out = units * v.rate;
+    const out = units * v.rate * (ctx?.staff?.(c.t) ?? 1);
     const gname = I.goodName(v.good);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);

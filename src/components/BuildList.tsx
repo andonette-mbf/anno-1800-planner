@@ -32,7 +32,6 @@ export function BuildList({ island, game, region, rows }: {
   // offered before another farm.
   const steps = constructionSteps(rows, game, region, data.islandTrade?.[island],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)));
-  if (!steps.length) return null;
   // Build 177: spare workers per tier, so a chip can say when its building
   // would need more people than live here. Not on a Commuter Pier island.
   const regionKey = data.islandRegions?.[island] || "";
@@ -47,6 +46,11 @@ export function BuildList({ island, game, region, rows }: {
     const need = w.n * count;
     return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: !pooled && need > have, have: Math.max(0, have) };
   };
+  // Build 180: short of workers — every building of that tier runs slow, and
+  // the cure is houses, not more buildings to staff.
+  const understaffed = pooled ? [] : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game)
+    .filter(w => w.have > 0 && w.need > w.have);
+  if (!steps.length && !understaffed.length) return null;
   const total = steps.reduce((sum, s) => sum + (s.silo ? 0 : s.count), 0);
   const titles = DATASETS[game].needsModel === "thresholds"
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
@@ -162,10 +166,22 @@ export function BuildList({ island, game, region, rows }: {
   return (
     <section className="iledgfix buildList" aria-label="Production checklist">
       <header>
-        <strong>{total ? "What to build" : "Supplies needed"}</strong>
+        <strong>{total || !steps.length ? "What to build" : "Supplies needed"}</strong>
         {total > 0 && <span>{total} building{total === 1 ? "" : "s"} left</span>}
       </header>
       <div className="flex flex-col gap-1.5 px-3 py-2">
+        {understaffed.map(w => {
+          const lack = w.need - w.have;
+          const per = DATASETS[game].pop[w.tier]?.housed || 0;
+          return (
+            <div className="buildstaff text-xs" key={w.tier}>
+              ⚠ {lack} {w.lbl} short — your {w.lbl.replace(/s$/, "")}-staffed buildings run at about{" "}
+              {Math.round((w.have / w.need) * 100)}%.{" "}
+              {per ? `Build ${Math.ceil(lack / per)} more ${w.lbl.replace(/s$/, "")} house${Math.ceil(lack / per) > 1 ? "s" : ""} and fill them` : "Build houses"}{" "}
+              <span className="font-normal text-muted-foreground">before more buildings.</span>
+            </div>
+          );
+        })}
         {[...groups].map(([title, group]) => (
           <div className="buildgrp flex flex-wrap items-center gap-1.5" key={title}>
             {title && (

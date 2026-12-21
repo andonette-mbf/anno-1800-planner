@@ -11,7 +11,8 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
-import { applyContracts, harbour, islandPaused, running } from "./islandSetup";
+import { applyContracts, harbour, islandPaused, pier, running } from "./islandSetup";
+import { buildingWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
@@ -34,7 +35,13 @@ type Slice = Pick<
 /** Every island's ledger AFTER trade — the one settled picture the island
  *  cards, the route board and these tasks all read. Trade moves goods between
  *  islands, so no island's rows can be finished alone. */
-export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]> {
+export function settledLedgers(
+  d: Slice, game: Game,
+  /** Build 180: ignore staffing — every building at full output. Build advice
+   *  and tasks are priced on this, so being short of workers asks for HOUSES
+   *  (on the island card) rather than for more farms to staff. */
+  full = false
+): Record<string, LedgerRow[]> {
   const regionNum = GAME_CONTENT[game].regionNum;
   // Ticked links, plus every ship route whose from/to/cargo are all filled in
   // — a recorded route already says the same thing.
@@ -53,15 +60,23 @@ export function settledLedgers(d: Slice, game: Game): Record<string, LedgerRow[]
     regions[n] = regionNum[(d.islandRegions || {})[n] || ""] || 0;
     // Resident consumption lands here, BEFORE applyTrade, so links serve what
     // the population really leaves uncovered.
+    const items = (d.islandChecks || {})[n] || [];
+    const rkey = (d.islandRegions || {})[n] || "";
+    const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, running(items, pier));
     ledgers[n] = islandLedger(
-      (d.islandChecks || {})[n] || [],
+      items,
       game,
       regions[n],
       (d.islandPop || {})[n],
       d.popCfg,
       d.popCfg?.supply?.[n],
       d.islandSetups?.[n]?.houses,
-      { empire, region: regions[n] }
+      {
+        empire, region: regions[n],
+        staff: Object.keys(ratio).length
+          ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
+          : undefined,
+      }
     );
     const setup = d.islandSetups?.[n];
     if (setup && GAME_CONTENT[game].portRegions?.includes(d.islandRegions?.[n]) &&
@@ -92,7 +107,7 @@ const skipped = (d: Slice, n: string): string[] => d.islandSetups?.[n]?.growth?.
 /** island → building → count and what it is for. */
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
-  const ledgers = settledLedgers(d, game);
+  const ledgers = settledLedgers(d, game, true);
   const empire = empirePop(d.islandPop);
   for (const n of d.islands || []) {
     const pop = (d.islandPop || {})[n] || {};

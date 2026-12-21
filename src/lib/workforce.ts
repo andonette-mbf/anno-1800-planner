@@ -38,6 +38,22 @@ export function buildingWorkforce(building: string, region: string, game: Game):
   return r ? { tier: r[2], n: r[3] } : null;
 }
 
+/** Build 180: how fully each tier's buildings are staffed on this island —
+ *  tier → 0–1, only for tiers that are SHORT. The game slows every building
+ *  of a tier that lacks workers, so the ledger does too. Left alone (no
+ *  entry) when: nobody of that tier is recorded here — a production island
+ *  whose residents you never typed is not "0% staffed" — or a Commuter Pier
+ *  runs here, since workforce is then shared with other islands. */
+export function staffing(
+  items: CheckItem[], pop: Record<string, number>, region: string, game: Game, pooled: boolean
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (pooled) return out;
+  for (const w of islandWorkforce(items, pop, region, game))
+    if (w.have > 0 && w.need > w.have) out[w.tier] = w.have / w.need;
+  return out;
+}
+
 export interface WorkRow { tier: string; lbl: string; need: number; have: number }
 
 /** Per tier: workers the island's RUNNING buildings need, beside who lives

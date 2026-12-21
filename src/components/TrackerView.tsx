@@ -1197,6 +1197,9 @@ export function TrackerView({
   // destination, so no island's rows can be finished in isolation.
   // (Shared with the automatic build tasks since build 144 — autotasks.ts.)
   const allLedgers = settledLedgers(data, game);
+  // Build 180: what the island would make fully staffed — build advice is
+  // priced on this, so a worker shortage asks for houses, not more farms.
+  const fullLedgers = settledLedgers(data, game, true);
   // M9 — suggested trade flows: pair one island's leftover with another's
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
@@ -2924,7 +2927,7 @@ export function TrackerView({
                         />
                       )}
                       {!lfold && (
-                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={ledger} />
+                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} />
                       )}
                     </div>
                   )}

@@ -155,7 +155,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
             return (
               <span key={w.tier} className={over ? "" : "muted"}>
                 {i > 0 && " · "}
-                {over ? <strong>⚠ {body} — {fmt(w.need - w.have, 0)} short</strong> : body}
+                {over ? <strong>⚠ {body} — {fmt(w.need - w.have, 0)} short{w.have > 0 ? `, so those buildings run at about ${Math.round((w.have / w.need) * 100)}%` : ""}</strong> : body}
               </span>
             );
           })}
