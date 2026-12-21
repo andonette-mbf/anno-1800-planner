@@ -42,7 +42,7 @@ import { BuildList } from "./BuildList";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import PatronBlock from "./PatronBlock";
-import { ITEM_RARITY_ORDER, itemIn, itemTitle, shipSocket } from "@/lib/items";
+import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, shipSocket } from "@/lib/items";
 // Legendary down to Common; Quest items (a kind, not a level) last.
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
@@ -1354,6 +1354,7 @@ export function TrackerView({
             const goal = GAME_CONTENT[game].populationGoals ? populationGoal(data, name) : null;
             const next = goal?.upcoming[0];
             const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
+            const paused = !!data.islandSetups?.[name]?.growth?.paused;
             return (
               <div className="taskpoprow" key={name}>
                 <strong>🏝 {name}</strong>
@@ -1380,7 +1381,11 @@ export function TrackerView({
                   ))}
                 </div>
                 {/* Build 164: houses, the lifestyle switch, and what is
-                    short or only just covered — all where the number is typed. */}
+                    short or only just covered — all where the number is typed.
+                    Build 167: ONE row of controls per island — ⏸ pause, the
+                    cap, lifestyle — instead of three rows of tiny chips. Pause
+                    (build 165) stops the "reach …" and unlock tasks only; the
+                    shortfall tasks carry on, the people there still eat. */}
                 <ResidentExtras
                   game={game}
                   island={name}
@@ -1391,60 +1396,58 @@ export function TrackerView({
                   cfg={data.popCfg || DEFAULT_POP_CFG}
                   setPopCfg={setPopCfg}
                   rows={allLedgers[name] || []}
+                  controls={
+                    GAME_CONTENT[game].populationGoals ? (
+                      <>
+                        <Chip
+                          on={paused}
+                          className="taskpoppause"
+                          aria-label={`Pause growing ${name}`}
+                          title={
+                            paused
+                              ? `${name} is paused — nothing asks you to grow it. Press to resume.`
+                              : `Pause ${name} — stop asking for more residents and new unlocks here until you resume`
+                          }
+                          onClick={() => {
+                            const g = data.islandSetups?.[name]?.growth;
+                            setIslandSetup(name, { growth: { ...g, paused: g?.paused ? undefined : true } });
+                          }}
+                        >
+                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause growth"}
+                        </Chip>
+                        {tierLine(data, name).length > 1 && (
+                          <Dropdown
+                            className="planlink taskpopcap"
+                            ariaLabel={`Highest tier to grow ${name} to`}
+                            title="Cap this island at a tier — nothing past it is asked for"
+                            value={data.islandSetups?.[name]?.growth?.cap || ""}
+                            onChange={(v) =>
+                              setIslandSetup(name, {
+                                growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
+                              })
+                            }
+                            options={[
+                              { value: "", label: "Grow: no cap" },
+                              ...tierLine(data, name).map((t) => ({
+                                value: t,
+                                label: `Cap at ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}`,
+                              })),
+                            ]}
+                          />
+                        )}
+                      </>
+                    ) : null
+                  }
                 />
-                {/* Build 163: how far this island should grow, and what
-                    you've skipped on it (each one press to bring back). */}
-                {/* Build 165: ⏸ pause — no "reach …" task and no unlock tasks
-                    for this island until you resume. Its shortfall tasks
-                    carry on: the people already there still eat. */}
-                {GAME_CONTENT[game].populationGoals && (
-                  <div className="chips taskpoppause mt-1.5">
-                    <Chip
-                      on={!!data.islandSetups?.[name]?.growth?.paused}
-                      className="schip"
-                      aria-label={`Pause growing ${name}`}
-                      title={
-                        data.islandSetups?.[name]?.growth?.paused
-                          ? `${name} is paused — nothing asks you to grow it. Press to resume.`
-                          : `Pause ${name} — stop asking for more residents and new unlocks here until you resume`
-                      }
-                      onClick={() => {
-                        const g = data.islandSetups?.[name]?.growth;
-                        setIslandSetup(name, { growth: { ...g, paused: g?.paused ? undefined : true } });
-                      }}
-                    >
-                      {data.islandSetups?.[name]?.growth?.paused ? "⏸ Paused — resume" : "⏸ Pause growth"}
-                    </Chip>
-                  </div>
-                )}
-                {GAME_CONTENT[game].populationGoals && tierLine(data, name).length > 1 && (
-                  <div className="chips taskpopcap mt-1.5">
-                    <Dropdown
-                      className="qisle"
-                      ariaLabel={`Highest tier to grow ${name} to`}
-                      title="Cap this island at a tier — nothing past it is asked for"
-                      value={data.islandSetups?.[name]?.growth?.cap || ""}
-                      onChange={(v) =>
-                        setIslandSetup(name, {
-                          growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
-                        })
-                      }
-                      options={[
-                        { value: "", label: "Grow: no cap" },
-                        ...tierLine(data, name).map((t) => ({
-                          value: t,
-                          label: `Cap at ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}`,
-                        })),
-                      ]}
-                    />
-                    {(data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
-                      <span className="muted text-[12px]">Skipping:</span>
-                    )}
+                {/* Build 163: what you've skipped on it, one press to bring back. */}
+                {GAME_CONTENT[game].populationGoals &&
+                  (data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
+                  <div className="chips taskpopskip mt-1.5 items-center">
+                    <span className="muted text-[12px]">Skipping:</span>
                     {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
                       <Chip
                         key={x}
                         lit
-                        className="schip"
                         title={`Ask for ${x} on ${name} again`}
                         onClick={() => {
                           const g = data.islandSetups?.[name]?.growth;
@@ -1458,7 +1461,11 @@ export function TrackerView({
                     ))}
                   </div>
                 )}
-                {next && nextLbl && (
+                {paused ? (
+                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
+                    Paused — no "reach …" or unlock tasks for {name} until you resume. Shortages still raise tasks.
+                  </p>
+                ) : next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
                     Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
                     {(pops[next.tier] || 0) > 0 &&
@@ -3979,6 +3986,8 @@ function FleetCard({
                         .sort(([a], [b]) => shipRank(b) - shipRank(a))
                         .map(([r, options]) => ({
                         group: r,
+                        // Build 167: the heading wears its level's colour.
+                        color: RARITY_COLOR[r],
                         options: options.sort((a, b) => a.label.localeCompare(b.label)),
                       }))}
                     />

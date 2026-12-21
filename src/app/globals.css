@@ -530,7 +530,7 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .supplyChoices details{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--rs)}
 .supplyChoices summary,.buildList summary{padding:8px 12px;font-weight:600}
 .supplyChoices summary span,.buildList summary span{float:right;color:var(--muted);font-size:11px;font-weight:400}
-.supplyGoods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;padding:10px 12px}
+.supplyGoods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;padding:10px 12px}
 .supplyChoices p,.supplyActions{margin:6px 12px 10px;color:var(--muted)}
 .buildList summary{font-size:12px;border-top:1px solid var(--line);color:var(--teal)}
 .buildList details .buildLine{padding-left:22px}

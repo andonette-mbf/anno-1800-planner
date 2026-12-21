@@ -39,7 +39,10 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
         .map(t => [t, lifestyleGate(game, t, good)] as const).filter(([, g]) => g);
       if (!gates.length || gates.some(([t]) => lifestyleOpen(game, t, good, empire))) return "";
       const g = gates[0][1]!;
-      return ` · 🔒 ${Math.max(1, g.at)} ${DATASETS[game].pop[g.by]?.lbl || g.by}`;
+      // Build 167: "1 Obrero", not "1 Obreros".
+      const at = Math.max(1, g.at);
+      const lbl = DATASETS[game].pop[g.by]?.lbl || g.by;
+      return `🔒 ${at} ${at === 1 ? lbl.replace(/s$/, "") : lbl}`;
     };
     const count = options.filter(g => selected.has(g)).length;
     return (
@@ -57,7 +60,7 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
                     patch({ [key]: [...next] });
                   }} />
                 <GoodIcon game={game} name={good} />{good}
-                {waiting(good) && <span className="muted" title="Not counted until the save reaches this">{waiting(good)}</span>}
+                {waiting(good) && <span className="muted whitespace-nowrap" title="Not counted until the save reaches this">{waiting(good)}</span>}
               </Label>
             ))}
           </div>

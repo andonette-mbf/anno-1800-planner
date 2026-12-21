@@ -165,7 +165,8 @@ function SocketPanel({
                     </span>
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {[i.tgt, i.fx].filter(Boolean).join(" · ")}
+                    {/* Build 167: a group and its members list some buildings twice. */}
+                    {[i.tgt && [...new Set(i.tgt.split(", "))].join(", "), i.fx].filter(Boolean).join(" · ")}
                   </span>
                 </span>
               ),

@@ -77,7 +77,15 @@ const P117 = pack117 as Pack117;
 
 export const ITEMS_PACK = P.pack;
 export const ITEMS_SOURCE = P.source;
-export const ITEM_SOCKETS: ItemSocket[] = P.sockets;
+/** Build 167: the wiki's templates leave a space before commas and full stops
+ *  ("Lobster , the building processes Sanga Cow . .") — tidy the effect line
+ *  once, on load. The target line is left alone: suggestions match on it. */
+const tidy = (fx?: string) =>
+  fx?.replace(/\s+([,.;:])/g, "$1").replace(/\.(\s*\.)+/g, ".").replace(/\s{2,}/g, " ").trim();
+export const ITEM_SOCKETS: ItemSocket[] = P.sockets.map((s) => ({
+  ...s,
+  items: s.items.map((i) => (i.fx ? { ...i, fx: tidy(i.fx) } : i)),
+}));
 
 export const ITEMS117_PACK = P117.pack;
 export const ITEMS117_SOURCE = P117.source;

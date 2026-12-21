@@ -40,7 +40,8 @@ export type DropOption = {
   disabled?: boolean;
 };
 
-export type DropGroup = { group: string; options: DropOption[] };
+/** `color` tints the heading (and a dot before it) — the specialist levels. */
+export type DropGroup = { group: string; options: DropOption[]; color?: string };
 
 export type DropItem = DropOption | DropGroup;
 
@@ -173,7 +174,17 @@ export function Dropdown({
         {options.map((it, g) =>
           isGroup(it) ? (
             <SelectGroup key={`g${g}`}>
-              <SelectLabel className="ddgrp font-semibold tracking-wide uppercase">
+              <SelectLabel
+                className="ddgrp font-semibold tracking-wide uppercase"
+                style={it.color ? { color: it.color } : undefined}
+              >
+                {it.color && (
+                  <span
+                    aria-hidden
+                    className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                    style={{ background: it.color }}
+                  />
+                )}
                 {it.group}
               </SelectLabel>
               {it.options.map(item)}

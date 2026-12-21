@@ -7,6 +7,7 @@
 //     "Supply priorities" on the island card);
 //   · which residents' goods are short, and which are only just covered.
 // Threshold games (1800) only: that is where the per-house rule comes from.
+import type { ReactNode } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
@@ -16,7 +17,7 @@ import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows, controls }: {
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
@@ -26,17 +27,24 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
   cfg: PopCfg;
   setPopCfg: (patch: Partial<PopCfg>) => void;
   rows: LedgerRow[];
+  /** Build 167: the island's other switches (⏸ pause, the cap) — they share
+   *  the lifestyle chips' row, and show alone on an island nobody lives on. */
+  controls?: ReactNode;
 }) {
-  if (DATASETS[game].needsModel !== "thresholds") return null;
-  const lived = tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0);
-  if (!lived.length) return null;
+  const lived =
+    DATASETS[game].needsModel === "thresholds"
+      ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0)
+      : [];
+  if (!lived.length)
+    return controls ? <div className="chips taskpopctl mt-1.5 items-center">{controls}</div> : null;
   const full = (tid: string) => DATASETS[game].pop[tid]?.housed || 0;
   const supply: IslandSupply = cfg.supply?.[island] ?? {
     basic: true, wants: "all", lifestyle: cfg.lifestyle ? "all" : [],
   };
   const local = supply.lifestyle === "local";
   const life = supply.lifestyle === "all" || supply.lifestyle.length > 0;
-  const short = rows.filter((r) => r.res && !r.traded && r.net < -1e-9);
+  // Build 167: under 0.005 t/min prints as "-0" — not a shortage worth a line.
+  const short = rows.filter((r) => r.res && !r.traded && r.net <= -0.005);
   const thin = rows.filter(thinRow);
   return (
     <div className="taskpopmore">
@@ -52,7 +60,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
               type="number"
               min={0}
               step={1}
-              placeholder="houses"
+              placeholder="0"
               aria-label={`${t.lbl} houses on ${island}`}
               value={houses[t.tid] || ""}
               onChange={(e) => {
@@ -75,10 +83,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
           </p>
         );
       })}
-      <div className="chips mt-1.5">
+      <div className="chips taskpopctl mt-1.5 items-center">
+        {controls}
         <Chip
           on={life}
-          className="schip"
           aria-label={`Count lifestyle needs on ${island}`}
           title={
             life
@@ -91,13 +99,12 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
             })
           }
         >
-          Lifestyle needs {life ? (supply.lifestyle === "all" ? "on" : local ? "· local" : "· some") : "off"}
+          Lifestyle needs {life ? (supply.lifestyle === "all" || local ? "on" : "· some") : "off"}
         </Chip>
         {/* Build 165: only what this island's region can make — no shipping in. */}
         {life && (
           <Chip
             on={local}
-            className="schip"
             aria-label={`Local lifestyle needs only on ${island}`}
             title={
               local
