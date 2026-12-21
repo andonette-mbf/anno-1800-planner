@@ -787,6 +787,37 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   ok("thin: under a tenth to spare on a residents' good");
 }
 
+// Build 176 — a silo on a farm you have, before another farm. The wiki's Silo
+// infobox (rev 30209): +100% productivity for 0.2 t/min of feed, unlocked at
+// 300 Workers (Old World), 1 Obrero (New World), 1 Elder (Enbesa).
+{
+  const farm = [{ t: "Pig Farm", n: 1, done: true }];
+  if (L.siloRoom(farm, "anno1800", "ow", { workers: 299 }) !== undefined) fail("no silo offer under 300 Workers");
+  const room = () => L.siloRoom(farm, "anno1800", "ow", { workers: 300 });
+  if (room()?.["pig farm"] !== 1) fail("at 300 Workers the one bare Pig Farm has room");
+  if (L.siloRoom([{ t: "Pig Farm", n: 2, s: 2, done: true }], "anno1800", "ow", { workers: 300 })?.["pig farm"])
+    fail("a farm that already has its silo has no room");
+  if (L.siloRoom(farm, "anno1800", "nw", { workers: 300 }) !== undefined) fail("the New World waits for an Obrero");
+  if (!L.siloRoom(farm, "anno1800", "nw", { obreros: 1 })) fail("…and gets it at 1");
+  if (L.siloRoom(farm, "anno117", "la", { workers: 9999 }) !== undefined) fail("no unlock row, no offer (117)");
+  // Pigs 0.5 short. A Pig Farm makes 1 t/min, so ONE silo (+1) covers it; the
+  // silo eats 0.2 Grain, and a Grain Farm makes 1 t/min → 1 Grain Farm first.
+  const short = (net) => [{ name: "Pigs", net }];
+  const plain = L.constructionSteps(short(-0.5), "anno1800", OW);
+  if (plain.map(s => `${s.count} ${s.building}`).join() !== "1 Pig Farm") fail("without silos: another farm");
+  const withSilo = L.constructionSteps(short(-0.5), "anno1800", OW, [], room());
+  if (withSilo.map(s => `${s.count} ${s.silo ? "silo " : ""}${s.building}`).join() !== "1 Grain Farm,1 silo Pig Farm")
+    fail("with a bare farm: its feed, then the silo — got " + JSON.stringify(withSilo));
+  // 1.5 short with one bare farm: the silo gives 1, the last 0.5 is a new farm.
+  const both = L.constructionSteps(short(-1.5), "anno1800", OW, [], room());
+  if (!both.some(s => s.silo && s.count === 1) || !both.some(s => !s.silo && s.building === "Pig Farm" && s.count === 1))
+    fail("silo first, then a farm for the rest — got " + JSON.stringify(both));
+  // Grain already spare: the feed costs nothing extra.
+  const fed = L.constructionSteps([...short(-0.5), { name: "Grain", net: 1 }], "anno1800", OW, [], room());
+  if (fed.length !== 1 || !fed[0].silo) fail("spare grain feeds the silo");
+  ok("silos: offered on an existing farm before a new one");
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

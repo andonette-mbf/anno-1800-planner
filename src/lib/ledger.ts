@@ -1021,9 +1021,40 @@ export function islandLedger(
     });
 }
 
+/** Build 176 — when a silo can be built, by region: [tier, residents across
+ *  the whole save]. Anno 1800 Wiki, "Silo" infobox, rev 30209 (Bright Harvest
+ *  DLC). Cape Trelawney follows the Old World. A game or region with no row
+ *  is never offered a silo. */
+const SILO_UNLOCK: Partial<Record<Game, Record<string, [string, number]>>> = {
+  anno1800: { "": ["workers", 300], ow: ["workers", 300], ct: ["workers", 300], nw: ["obreros", 1], en: ["elders", 1] },
+};
+/** The wording of a silo step's pseudo-building in the task list:
+ *  "Island: build 1× Silo on Pig Farm". */
+export const SILO_ON = "Silo on ";
+
+/** Farms on this island that could still take a silo — building (lower case)
+ *  → how many running ones have none — or undefined while silos are not
+ *  unlocked. `empire` is the save's headcount per tier (`empirePop`), since
+ *  the game unlocks buildings on your total population. */
+export function siloRoom(
+  items: CheckItem[], game: Game, regionKey: string, empire: Record<string, number>
+): Record<string, number> | undefined {
+  const gate = SILO_UNLOCK[game]?.[regionKey];
+  if (!gate || (empire[gate[0]] || 0) < gate[1]) return undefined;
+  const room: Record<string, number> = {};
+  for (const c of items) {
+    if (!c.done || c.off || !siloCapable(c.t, game)) continue;
+    const free = (c.n || 1) - Math.min(c.s || 0, c.n || 1);
+    if (free > 0) room[c.t.trim().toLowerCase()] = (room[c.t.trim().toLowerCase()] || 0) + free;
+  }
+  return room;
+}
+
 export interface BuildStep {
   good: string;
   building?: string;
+  /** Build 176: not a new building — `count` silos to bolt onto `building`. */
+  silo?: boolean;
   count: number;
   forGoods: string[];
   importTpm: number;
@@ -1034,7 +1065,11 @@ export interface BuildStep {
  * Spend each surplus once, including overproduction from earlier branches.
  * Postorder puts raw materials ahead of the buildings that need them. */
 export function constructionSteps(
-  rows: LedgerRow[], game: Game, region: number, bought: string[] = []
+  rows: LedgerRow[], game: Game, region: number, bought: string[] = [],
+  /** Build 176: `siloRoom()` — farms that can still take a silo. A silo on a
+   *  farm you already have is offered BEFORE another farm: it doubles the
+   *  farm for a little feed, where a new farm costs land and workforce. */
+  silos?: Record<string, number>
 ): BuildStep[] {
   const index = ix(game);
   const balances = new Map(rows.map(r => [r.name, r.net]));
@@ -1052,9 +1087,37 @@ export function constructionSteps(
     const step: BuildStep = existing ?? {
       good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
     };
+    const free = (fix && silos?.[fix.building.toLowerCase()]) || 0;
     if (!fix || !canBuildHere(fix.building, region, game)) {
       step.importTpm += deficit;
       balances.set(good, 0);
+    } else if (free > 0 && silos) {
+      // What ONE silo changes: the same farm with and without it.
+      const one = (n: number, s: number) =>
+        new Map(islandLedger([{ t: fix.building, n, s, done: true }], game, region).map(r => [r.name, r.net]));
+      const gain = (one(1, 1).get(good) || 0) - (one(1, 0).get(good) || 0);
+      const k = gain > 1e-9 ? Math.min(free, Math.ceil(deficit / gain - 1e-9)) : 0;
+      if (k > 0) {
+        silos[fix.building.toLowerCase()] = free - k;
+        const after = one(k, k), before = one(k, 0);
+        visiting.add(good);
+        for (const [name, net] of after) {
+          const d = net - (before.get(name) || 0);
+          if (Math.abs(d) < 1e-9) continue;
+          balances.set(name, (balances.get(name) || 0) + d);
+          if (name !== good && (balances.get(name) || 0) < -1e-9) cover(name, priority, good);
+        }
+        visiting.delete(good);
+        steps.set(good + "|silo", {
+          good, priority, forGoods: step.forGoods, count: k, importTpm: 0, building: fix.building, silo: true,
+        });
+      }
+      // Whatever the silos leave uncovered is priced as new farms.
+      if (k === 0 || (balances.get(good) || 0) < -1e-9) {
+        silos[fix.building.toLowerCase()] = 0;
+        cover(good, priority, parent);
+      }
+      return;
     } else {
       const added = islandLedger([{ t: fix.building, n: fix.count, done: true }], game, region);
       step.building = fix.building;

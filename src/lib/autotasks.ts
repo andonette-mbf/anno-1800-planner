@@ -13,7 +13,7 @@
 // and an industry island's gaps are usually another island's job.
 import { applyContracts, harbour, islandPaused, running } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
-import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
+import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
 import { GROW_NOTE, LEAVE_NOTE, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
@@ -93,6 +93,7 @@ const skipped = (d: Slice, n: string): string[] => d.islandSetups?.[n]?.growth?.
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
   const ledgers = settledLedgers(d, game);
+  const empire = empirePop(d.islandPop);
   for (const n of d.islands || []) {
     const pop = (d.islandPop || {})[n] || {};
     if (!Object.values(pop).some((v) => v > 0)) continue;
@@ -104,7 +105,7 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
     const steps = constructionSteps(ledgers[n] || [], game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
-    ]);
+    ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire));
     const by = new Map(steps.map((s) => [s.good, s]));
     const rootOf = (good: string) => {
       let g = good;
@@ -117,8 +118,10 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
     };
     for (const step of steps) {
       if (!step.building) continue;
-      const had = need[step.building];
-      need[step.building] = had
+      // A silo is its own line: "build 1× Silo on Pig Farm" (build 176).
+      const name = step.silo ? SILO_ON + step.building : step.building;
+      const had = need[name];
+      need[name] = had
         ? { ...had, count: had.count + step.count }
         : { count: step.count, good: step.good, root: rootOf(step.good) };
     }

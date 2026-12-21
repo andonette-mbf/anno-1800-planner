@@ -2,7 +2,8 @@ import { useState } from "react";
 import { DATASETS } from "@/lib/dataset";
 import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
-import { constructionSteps, type LedgerRow } from "@/lib/ledger";
+import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
+import { empirePop } from "@/lib/lifestyle";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -21,12 +22,15 @@ export function BuildList({ island, game, region, rows }: {
   region: number;
   rows: LedgerRow[];
 }) {
-  const { data, recordBuilt, addIslandLink, setIslandOff } = useCompanion();
+  const { data, recordBuilt, addIslandLink, setIslandOff, setIslandSilo } = useCompanion();
   const [open, setOpen] = useState<string | null>(null);
-  const steps = constructionSteps(rows, game, region, data.islandTrade?.[island]);
-  if (!steps.length) return null;
   const items = data.islandChecks?.[island] || [];
-  const total = steps.reduce((sum, s) => sum + s.count, 0);
+  // Build 176: once silos are unlocked, one on a farm you already have is
+  // offered before another farm.
+  const steps = constructionSteps(rows, game, region, data.islandTrade?.[island],
+    siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)));
+  if (!steps.length) return null;
+  const total = steps.reduce((sum, s) => sum + (s.silo ? 0 : s.count), 0);
   const titles = DATASETS[game].needsModel === "thresholds"
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
   const groups = new Map<string, typeof steps>();
@@ -36,7 +40,7 @@ export function BuildList({ island, game, region, rows }: {
     group.push(step);
     groups.set(title, group);
   }
-  const renderStep = ({ good, building, count, forGoods, importTpm }: typeof steps[number]) => {
+  const renderStep = ({ good, building, count, forGoods, importTpm, silo }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
@@ -46,25 +50,38 @@ export function BuildList({ island, game, region, rows }: {
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()));
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
     const can = !!building && !paused;
-    const text = can ? `${count}× ${building}` : paused ? `Resume ${building}` : `Source ${good}`;
-    const isOpen = open === good;
+    const what = silo ? `silo on ${building}` : building;
+    const text = can ? `${count}× ${what}` : paused ? `Resume ${building}` : `Source ${good}`;
+    const id = good + (silo ? "|silo" : "");
+    const isOpen = open === id;
+    // A silo goes onto farms already listed: the first lines with room.
+    const record = (n: number) => {
+      if (!silo) return recordBuilt(island, building!, built + n);
+      let left = n;
+      items.forEach((c, i) => {
+        if (!left || !c.done || c.off || c.t.trim().toLowerCase() !== building!.toLowerCase()) return;
+        const add = Math.min(left, (c.n || 1) - Math.min(c.s || 0, c.n || 1));
+        if (add) setIslandSilo(island, i, (c.s || 0) + add);
+        left -= add;
+      });
+    };
     return (
       <span
-        key={good}
+        key={id}
         className={
           "buildtile inline-flex items-center gap-1 rounded-(--rs) border border-dashed border-(color:--line) py-0.5 pr-0.5 pl-1.5 text-xs font-semibold text-foreground" +
           (isOpen ? " ring-2 ring-ring/50" : "")
         }
       >
         {can && (
-          <Checkbox checked={false} aria-label={`Build ${count} × ${building}`}
-            title={`Built — record ${count} × ${building} on ${island}`}
-            onCheckedChange={() => recordBuilt(island, building!, built + count)} />
+          <Checkbox checked={false} aria-label={`Build ${count} × ${what}`}
+            title={`Built — record ${count} × ${what} on ${island}`}
+            onCheckedChange={() => record(count)} />
         )}
         <Popover
           open={isOpen}
           // Closing only ever clears THIS chip (the build-173 trap).
-          onOpenChange={(v) => setOpen((cur) => (v ? good : cur === good ? null : cur))}
+          onOpenChange={(v) => setOpen((cur) => (v ? id : cur === id ? null : cur))}
         >
           <PopoverTrigger asChild>
             <Button
@@ -84,21 +101,21 @@ export function BuildList({ island, game, region, rows }: {
           >
             <div className="flex items-center gap-1.5 text-[13px] font-bold">
               <GoodIcon name={good} game={game} />
-              {can ? `${count} × ${building}` : paused ? building : good}
+              {can ? `${count} × ${what}` : paused ? building : good}
             </div>
             <div className="text-muted-foreground">
-              {can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
+              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
             </div>
             <div className="buildActions flex flex-wrap items-center gap-1.5">
               {can && (
-                <Button variant="outline" aria-label={`Record ${count} × ${building} as built`}
-                  onClick={() => recordBuilt(island, building!, built + count)}>
+                <Button variant="outline" aria-label={`Record ${count} × ${what} as built`}
+                  onClick={() => record(count)}>
                   ✓ Built {count > 1 ? `all ${count}` : "it"}
                 </Button>
               )}
               {can && count > 1 && (
-                <Button variant="outline" aria-label={`Build one ${building}`}
-                  onClick={() => recordBuilt(island, building!, built + 1)}>+1</Button>
+                <Button variant="outline" aria-label={`Build one ${what}`}
+                  onClick={() => record(1)}>+1</Button>
               )}
               {paused && (
                 <Button variant="outline" onClick={() => setIslandOff(island, index, false)}>

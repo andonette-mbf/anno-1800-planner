@@ -22,7 +22,7 @@ import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
-import { teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
+import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
 import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, isAutoTask, skipTarget, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
@@ -462,6 +462,19 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game): Co
     for (const [building, count] of Object.entries(needs)) {
       if (qkey(buildTaskText(island, building, count)) !== qkey(task.t)) continue;
       const lines = d.islandChecks[island] || [];
+      // Build 176: "build 1× Silo on Pig Farm" bolts silos onto farms you
+      // already have — first line with room first — never a new building.
+      if (building.startsWith(SILO_ON)) {
+        let left = count;
+        const farm = qkey(building.slice(SILO_ON.length));
+        const next = lines.map(c => {
+          if (!left || !c.done || c.off || qkey(c.t) !== farm) return c;
+          const add = Math.min(left, (c.n || 1) - Math.min(c.s || 0, c.n || 1));
+          left -= add;
+          return add ? { ...c, s: (c.s || 0) + add } : c;
+        });
+        return { ...d, islandChecks: { ...d.islandChecks, [island]: next } };
+      }
       const line = lines.find(c => qkey(c.t) === qkey(building));
       // A paused group stays paused. New running buildings get their own line.
       if (line?.done && line.off) {

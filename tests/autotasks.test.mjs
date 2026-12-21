@@ -215,6 +215,29 @@ await act(async () => api.addQuest("Crown Falls: build 2× Fishery"));
 await complete("Crown Falls: build 2× Fishery");
 check("a handwritten build task never mutates inventory", builtFish() === 1 + additional);
 
+// --- build 176: a silo before another farm -----------------------------------
+// Siloton: 1 Pig Farm (1 t/min) + 2 Slaughterhouses (want 2 Pigs) and enough
+// Workers that silos are unlocked (300, wiki "Silo" rev 30209). Pigs are 1
+// short — one silo on the farm covers it exactly, so the task is the silo,
+// not a second farm; ticking it fits the silo and never adds a building.
+await act(async () => api.addIsland("Siloton", [], "ow"));
+await act(async () => api.addIslandCheck("Siloton", "Pig Farm", 1));
+await act(async () => api.setIslandPop("Siloton", "workers", 400));
+await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
+{
+  const mine = () => open().filter((t) => t.startsWith("Siloton: build "));
+  check("short of pigs with a bare farm: the task is a silo", mine().includes("Siloton: build 1× Silo on Pig Farm"), mine().join(" / "));
+  // 400 Workers also want Soap: 2 Rendering Works eat 2 more Pigs. So 3 Pigs
+  // short in all — the silo gives 1, and only the other 2 are new farms.
+  check("…and the silo saves one farm: 2 more, not 3", mine().includes("Siloton: build 2× Pig Farm"), mine().join(" / "));
+  const lines = api.data.islandChecks.Siloton.length;
+  await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Siloton: build 1× Silo on Pig Farm" && !q.done), true));
+  const farm = api.data.islandChecks.Siloton.find((c) => c.t === "Pig Farm");
+  check("ticking it fits the silo to the farm", farm?.s === 1, JSON.stringify(farm));
+  check("…without adding a building called Silo", api.data.islandChecks.Siloton.length === lines, String(api.data.islandChecks.Siloton.map((c) => c.t)));
+  check("…and no silo task is left", !mine().some((t) => t.includes("Silo on")), mine().join(" / "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
