@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, isAutoTask, skipTarget, staleBuildTasks, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, skipTarget, staleBuildTasks, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -461,6 +461,14 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game): Co
   for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
     for (const [building, count] of Object.entries(needs)) {
       if (qkey(buildTaskText(island, building, count)) !== qkey(task.t)) continue;
+      // Build 182: ticking "ship in Rum" says it is arriving — the good is
+      // marked bought in, never a building called "Ship in Rum".
+      if (building.startsWith(SHIP_IN)) {
+        const good = building.slice(SHIP_IN.length);
+        const cur = d.islandTrade?.[island] || [];
+        return cur.some((x) => qkey(x) === qkey(good)) ? d
+          : { ...d, islandTrade: { ...(d.islandTrade || {}), [island]: [...cur, good] } };
+      }
       const lines = d.islandChecks[island] || [];
       // Build 176: "build 1× Silo on Pig Farm" bolts silos onto farms you
       // already have — first line with room first — never a new building.

@@ -102,7 +102,15 @@ export type BuildNeeds = Record<string, Record<string, number>>;
 /** What a "build N× X" is FOR (build 163): the good the building makes and
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
-export interface BuildWhy { count: number; good: string; root: string }
+export interface BuildWhy { count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number }
+
+/** Build 182 — a good the island is short of and CANNOT make (Rum in the Old
+ *  World, Cotton Fabric for the Fur Dealer) is a task too: "Island: ship in
+ *  Rum". It rides the build-task machinery as a pseudo-building with this
+ *  prefix, the way a silo does, so it ticks itself when a trade link, a ship
+ *  route or "buy in" covers the good. No amount in the wording — the amount
+ *  moves with every house, and the wording is the handle. */
+export const SHIP_IN = "Ship in ";
 
 /** Goods and buildings you've said you aren't doing on this island (the
  *  Skip button, build 163). Rides `growth.off`, which the unlock steps
@@ -137,7 +145,11 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
       return g;
     };
     for (const step of steps) {
-      if (!step.building) continue;
+      if (!step.building) {
+        if (step.importTpm >= 0.005)
+          need[SHIP_IN + step.good] = { count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm };
+        continue;
+      }
       // A silo is its own line: "build 1× Silo on Pig Farm" (build 176).
       const name = step.silo ? SILO_ON + step.building : step.building;
       const had = need[name];
@@ -174,7 +186,7 @@ export function skipTarget(
   if (!island) return null;
   if (q.note === BUILD_TASK_NOTE) {
     for (const [b, w] of Object.entries(steps[island] || {}))
-      if (new RegExp(`^${esc(island)}:\\s*build \\d+× ${esc(b)}$`, "i").test(q.t.trim()))
+      if (taskRe(island, b).test(q.t.trim()))
         return { island, name: w.root };
     return null;
   }
@@ -185,7 +197,18 @@ export function skipTarget(
 
 /** The wording, and the only handle on an auto task — quests have no ids. */
 export const buildTaskText = (isle: string, building: string, n: number) =>
-  `${isle}: build ${n}× ${building}`;
+  building.startsWith(SHIP_IN)
+    ? `${isle}: ship in ${building.slice(SHIP_IN.length)}`
+    : `${isle}: build ${n}× ${building}`;
+/** The pseudo-building a task's wording names — "Pig Farm", "Silo on Pig
+ *  Farm", "Ship in Rum" — or null if it isn't worded like one of these. */
+export function taskBuilding(text: string): string | null {
+  const t = text.trim();
+  const b = /build \d+× (.+)$/i.exec(t)?.[1];
+  if (b) return b;
+  const g = /: ship in (.+)$/i.exec(t)?.[1];
+  return g ? SHIP_IN + g : null;
+}
 export const BUILD_TASK_NOTE =
   "Added from the island's ledger — record the building on the island and this ticks itself.";
 
@@ -193,8 +216,13 @@ function esc(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 /** The open task for this island + building, whatever count it currently says. */
+function taskRe(isle: string, building: string): RegExp {
+  return building.startsWith(SHIP_IN)
+    ? new RegExp(`^${esc(isle)}:\\s*ship in ${esc(building.slice(SHIP_IN.length))}$`, "i")
+    : new RegExp(`^${esc(isle)}:\\s*build \\d+× ${esc(building)}$`, "i");
+}
 function findTask(quests: QuestItem[], isle: string, building: string): number {
-  const re = new RegExp(`^${esc(isle)}:\\s*build \\d+× ${esc(building)}$`, "i");
+  const re = taskRe(isle, building);
   return quests.findIndex((q) => !q.done && re.test(q.t.trim()));
 }
 
@@ -260,7 +288,8 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game):
   if (!mine.length) return plan;
   const needs = buildNeeds(d, game);
   for (const q of mine) {
-    const m = /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());
+    const ship = /^(.+?):\s*ship in (.+)$/i.exec(q.t.trim());
+    const m = ship ? [ship[0], ship[1], "1", SHIP_IN + ship[2]] : /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());
     if (!m) continue;
     const isle = Object.keys(needs).find((n) => n.toLowerCase() === m[1].trim().toLowerCase());
     // An island that takes no part (no residents typed) is left alone.

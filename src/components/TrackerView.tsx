@@ -12,7 +12,7 @@ import { cultureAt, CULTURE_EMOJI, type CultureAt } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, gameKey, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, isAutoTask, settledLedgers, skipTarget } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, isAutoTask, settledLedgers, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { empirePop } from "@/lib/lifestyle";
 import { CHECK_IN, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import {
@@ -941,7 +941,7 @@ export function TrackerView({
   const overCap = (q: QuestItem) => {
     const isle = questIsland(q.t, islands);
     if (!isle || !q.note) return false;
-    const b = /build \d+× (.+)$/i.exec(q.t.trim())?.[1];
+    const b = taskBuilding(q.t);
     return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
   };
   const openCounts = new Map<string, number>();
@@ -1068,8 +1068,9 @@ export function TrackerView({
   // sausages. One pass over the ledgers, shared by the label and Skip.
   const whyOf = (q: QuestItem) => {
     const isle = questIsland(q.t, islands);
-    const b = /build \d+× (.+)$/i.exec(q.t.trim())?.[1];
+    const b = taskBuilding(q.t);
     const w = isle && b ? why[isle]?.[b] : undefined;
+    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — nothing on this island makes it`;
     return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
   };
   const questBody = (q: QuestItem) => {
@@ -1078,7 +1079,9 @@ export function TrackerView({
       <span style={{ flex: 1 }}>
         {linkify(q.t)}
         {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
-          ? `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
+          ? /: ship in /i.test(q.t)
+            ? `${whyOf(q) ? whyOf(q) + ". " : ""}Add a trade link or ship route and this ticks itself; ticking it by hand marks it bought in.`
+            : `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
           : unlockWhy(q) || q.note}</small>}
         {n > 0 && (
           <small

@@ -292,6 +292,24 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("…and nothing is ever added", plan.add.length === 0 && plan.done.length === 0);
 }
 
+// --- build 182: "ship in" for what the island cannot make --------------------
+// Rumby (Old World): 900 Artisans in 30 houses, past the 500 that unlock Rum.
+// Nothing in the Old World distils it, so the need is a task with no
+// building: "Rumby: ship in Rum". A trade link carrying Rum ticks it; ticking
+// it by hand marks Rum bought in and records no building.
+await act(async () => api.addIsland("Rumby", [], "ow"));
+await act(async () => api.setIslandPop("Rumby", "artisans", 900));
+{
+  const mine = () => open().filter((t) => t.startsWith("Rumby: "));
+  check("a good the island can't make is a ship-in task", mine().includes("Rumby: ship in Rum"), mine().join(" / "));
+  check("…worded without an amount, so it is never reworded per house", !mine().some((t) => /ship in .*\d/.test(t)));
+  const lines = (api.data.islandChecks.Rumby || []).length;
+  await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Rumby: ship in Rum" && !q.done), true));
+  check("ticking it marks the good bought in", (api.data.islandTrade.Rumby || []).includes("Rum"), JSON.stringify(api.data.islandTrade));
+  check("…and records no building", (api.data.islandChecks.Rumby || []).length === lines);
+  check("…and it is not asked for again", !mine().includes("Rumby: ship in Rum"), mine().join(" / "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
