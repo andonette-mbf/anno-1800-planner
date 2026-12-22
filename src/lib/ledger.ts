@@ -569,6 +569,9 @@ export interface TradeFlow {
    *  Absent means uncapped — the link takes whatever is spare. 0 is a real
    *  cap: the link stands but ships nothing, keeping the surplus home. */
   tpm?: number;
+  /** Build 186: "make it on <from>". The destination's WHOLE shortage becomes
+   *  demand on the source, spare or not — so the build task is the source's. */
+  make?: boolean;
 }
 
 /** "Build N× X" for a deficit, priced in the island's own region. */
@@ -815,6 +818,9 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  /** Build 186: good display name → t/min another island has asked this one
+   *  to make for it ("make it on…"). Counts as wanted here, like a resident. */
+  extra?: Record<string, number>;
   /** Build 185: tier id → hacienda quarters of that tier on the island. */
   quarters?: Record<string, number>;
   empire?: Record<string, number>;
@@ -1065,6 +1071,7 @@ export function islandLedger(
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);
   }
+  for (const nm in ctx?.extra || {}) used[nm] = (used[nm] || 0) + ctx!.extra![nm];
   // Build 181 — a building eats for what is WANTED from it, not for its top
   // speed. In the game a brewery whose beer nobody drinks fills the warehouse
   // and stops, so over time it uses hops for the beer that is drunk and no

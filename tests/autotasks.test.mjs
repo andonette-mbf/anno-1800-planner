@@ -334,6 +334,35 @@ await act(async () => api.setIslandPop("Furton", "artisans", 900));
   check("an unfitted island is untouched", !A.buildSteps(api.data, "anno1800").Rumby?.["Sheep Farm"]);
 }
 
+// --- build 186: make it on another island ------------------------------------
+// Homeby (Old World): 200 Farmers in 20 houses eat Fish (200 × 0.0025 = 0.5
+// t/min; a Fishery makes 2) and drink Schnapps (0.6667; a distillery makes 2,
+// from Potatoes). Worksby has nobody living on it. Asking Worksby to make the
+// Schnapps moves the whole chain there — distillery AND potato farm — and
+// leaves the Fishery at home.
+await act(async () => api.addIsland("Homeby", [], "ow"));
+await act(async () => api.addIsland("Worksby", [], "ow"));
+await act(async () => api.setIslandPop("Homeby", "farmers", 200));
+{
+  const of = (isle) => open().filter((t) => t.startsWith(isle + ": "));
+  check("first the chain is asked for at home", of("Homeby").includes("Homeby: build 1× Schnapps Distillery") && of("Homeby").includes("Homeby: build 1× Potato Farm"), of("Homeby").join(" / "));
+  const doneBefore = api.data.quests.filter((q) => q.done).length;
+  await act(async () => api.makeOn("Schnapps", "Worksby", "Homeby"));
+  check("the distillery task moves to the other island", of("Worksby").includes("Worksby: build 1× Schnapps Distillery"), of("Worksby").join(" / "));
+  check("…with what feeds it", of("Worksby").includes("Worksby: build 1× Potato Farm"), of("Worksby").join(" / "));
+  check("…and leaves home", !of("Homeby").some((t) => /Schnapps Distillery|Potato Farm/.test(t)), of("Homeby").join(" / "));
+  check("…withdrawn, not ticked — nothing was built", api.data.quests.filter((q) => q.done).length === doneBefore);
+  check("the Fishery stays at home", of("Homeby").includes("Homeby: build 1× Fishery"), of("Homeby").join(" / "));
+  // Built there: the tasks tick, and the ledgers agree — Worksby ships 0.6667.
+  await act(async () => api.recordBuilt("Worksby", "Potato Farm", 1));
+  await act(async () => api.recordBuilt("Worksby", "Schnapps Distillery", 1));
+  check("built there, nothing is left to ask", !of("Worksby").some((t) => /Schnapps|Potato/.test(t)) && !of("Homeby").some((t) => /Schnapps|Potato/.test(t)), [...of("Worksby"), ...of("Homeby")].join(" / "));
+  const led = A.settledLedgers(api.data, "anno1800");
+  const home = led.Homeby.find((r) => r.name === "Schnapps"), away = led.Worksby.find((r) => r.name === "Schnapps");
+  check("home shows Schnapps covered from Worksby", Math.abs(home.net) < 1e-6 && home.imp?.[0]?.from === "Worksby", JSON.stringify(home));
+  check("Worksby makes 2 and sends 0.6667", Math.abs(away.produced - 2) < 1e-6 && Math.abs(away.net - (2 - 200 * 0.0033333)) < 1e-3, JSON.stringify(away));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

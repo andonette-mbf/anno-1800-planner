@@ -194,6 +194,8 @@ export interface TradeLink {
    *  takes whatever is spare — every pre-cap link behaves as it always did);
    *  0 is a real cap, the way an island keeps its whole surplus home. */
   tpm?: number;
+  /** Build 186: the source is asked to MAKE what the destination lacks. */
+  make?: boolean;
 }
 
 function parseLinks(raw: unknown): TradeLink[] {
@@ -201,7 +203,7 @@ function parseLinks(raw: unknown): TradeLink[] {
   const seen = new Set<string>();
   const out: TradeLink[] = [];
   for (const x of raw) {
-    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown };
+    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown };
     const good = String(o?.good ?? "").trim();
     const from = String(o?.from ?? "").trim();
     const to = String(o?.to ?? "").trim();
@@ -216,6 +218,7 @@ function parseLinks(raw: unknown): TradeLink[] {
       to,
       // A junk cap (negative, NaN, from an old blob) parses as uncapped.
       ...(o?.tpm != null && Number.isFinite(cap) && cap >= 0 ? { tpm: cap } : {}),
+      ...(o?.make === true ? { make: true } : {}),
     });
   }
   return out;
@@ -1323,6 +1326,8 @@ interface CompanionCtx {
   /** Link a good's flow between two islands (build 96): the source ledger
    *  shows it exported, the destination's deficit stops alarming. */
   addIslandLink: (good: string, from: string, to: string) => void;
+  /** Build 186: `from` is asked to MAKE what `to` lacks of this good. */
+  makeOn: (good: string, from: string, to: string) => void;
   removeIslandLink: (good: string, from: string, to: string) => void;
   /** Tick a good off as bought in from outside this island's network (build
    *  132) — a Docklands contract or any off-map supply. Toggles: ticking
@@ -2290,6 +2295,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (next.length) islandTrade[key] = next;
           else delete islandTrade[key];
           return { ...d, islandTrade };
+        }),
+      makeOn: (good, from, to) =>
+        update((d) => {
+          if (!good || from.toLowerCase() === to.toLowerCase()) return d;
+          // One maker per good per island: a new pick replaces the old one.
+          const rest = (d.islandLinks || []).filter((l) =>
+            !(l.make && l.good.toLowerCase() === good.toLowerCase() && l.to.toLowerCase() === to.toLowerCase()));
+          return { ...d, islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
         }),
       addIslandLink: (good, from, to) =>
         update((d) => ({

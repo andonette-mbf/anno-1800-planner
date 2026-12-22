@@ -764,6 +764,7 @@ export function TrackerView({
     setQuestWaitNote,
     renameQuest,
     skipQuest,
+    makeOn,
     removeQuestBlocker,
     setQuestTimer,
     clearQuestRang,
@@ -1980,6 +1981,21 @@ export function TrackerView({
                       >
                         <Fa icon={faForwardStep} /><span className="ml-1 text-[11px]">Skip</span>
                       </Button>
+                    ) : null;
+                  })()}
+                  {/* Build 186: make it on another island — the task, and all
+                      that feeds it, moves there. Not for a silo. */}
+                  {(() => {
+                    const here = questIsland(q.t, islands);
+                    const b = taskBuilding(q.t);
+                    const w = here && b && q.note?.startsWith(BUILD_TASK_NOTE) ? why[here]?.[b] : undefined;
+                    const others = islands.filter((n) => n !== here);
+                    return w && here && !/^silo on /i.test(b || "") && others.length ? (
+                      <Dropdown className="qmakeon" value=""
+                        ariaLabel={`Make ${w.good} for ${here} on another island`}
+                        placeholder="Make on…"
+                        onChange={(v) => v && makeOn(w.good, v, here)}
+                        options={others.map((o) => ({ value: o, label: o }))} />
                     ) : null;
                   })()}
                   <Button asChild variant="ghost" className="plx">
