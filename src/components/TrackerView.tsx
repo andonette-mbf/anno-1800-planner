@@ -1916,7 +1916,7 @@ export function TrackerView({
                     className="wpick"
                     ariaLabel={`Park ${q.t}`}
                     title="Can't do it yet? Park it — and say what you're short of, without leaving the list."
-                    placeholder="⏳"
+                    placeholder="⏳ Not now"
                     value=""
                     onChange={(v) => {
                       if (v === "park") setQuestWaiting(i, true);
@@ -1960,7 +1960,7 @@ export function TrackerView({
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                   >
-                    <Fa icon={faAnglesDown} />
+                    <Fa icon={faAnglesDown} /><span className="ml-1 text-[11px]">To end</span>
                   </Button>
                   {/* Skip (build 163): an automatic task for something you
                       aren't making on this island — gone, and not asked again. */}
@@ -1974,7 +1974,7 @@ export function TrackerView({
                         title={`Skip — not doing ${sk.name} on ${sk.island}. Removes this and stops asking; bring it back from the 👥 Residents card.`}
                         onClick={() => skipQuest(i)}
                       >
-                        <Fa icon={faForwardStep} />
+                        <Fa icon={faForwardStep} /><span className="ml-1 text-[11px]">Skip</span>
                       </Button>
                     ) : null;
                   })()}
@@ -1986,11 +1986,11 @@ export function TrackerView({
                       aria-label={`Look up ${q.t}`}
                       title="Look up on the Anno 1800 wiki"
                     >
-                      <Fa icon={faArrowUpRightFromSquare} />
+                      <Fa icon={faArrowUpRightFromSquare} /><span className="ml-1 text-[11px]">Wiki</span>
                     </a>
                   </Button>
                   <Button variant="ghost" className="plx" title="Remove task" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
-                    <Fa icon={faXmark} />
+                    <Fa icon={faXmark} /><span className="ml-1 text-[11px]">Remove</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -2000,7 +2000,7 @@ export function TrackerView({
                     title="Wait for another task, change island, set a timer"
                     onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
                   >
-                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <Fa icon={faEllipsis} />}
+                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <><Fa icon={faEllipsis} /><span className="ml-1 text-[11px]">More</span></>}
                   </Button>
                   {moreTask === `${i}:${q.t}` && (
                   <>
