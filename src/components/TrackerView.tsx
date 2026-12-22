@@ -1991,7 +1991,7 @@ export function TrackerView({
                     const w = here && b && q.note?.startsWith(BUILD_TASK_NOTE) ? why[here]?.[b] : undefined;
                     const others = islands.filter((n) => n !== here);
                     return w && here && !/^silo on /i.test(b || "") && others.length ? (
-                      <Dropdown className="qmakeon" value=""
+                      <Dropdown className="wpick qmakeon" value=""
                         ariaLabel={`Make ${w.good} for ${here} on another island`}
                         placeholder="Make on…"
                         onChange={(v) => v && makeOn(w.good, v, here)}
