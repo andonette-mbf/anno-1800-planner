@@ -633,9 +633,11 @@ function ResidentsBlock({
   setPopCfg,
   empire,
   region,
+  quarters,
 }: {
   empire?: Record<string, number>;
   region?: number;
+  quarters?: Record<string, number>;
   island: string;
   tiers: GrowthTier[];
   pop: Record<string, number>;
@@ -690,7 +692,7 @@ function ResidentsBlock({
           ))}
           {DATASETS[game].needsModel === "thresholds" && (
             <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
-              empire={empire} region={region} />
+              empire={empire} region={region} quarters={quarters} />
           )}
           <span className="ipopcfg">
             {DATASETS[game].needsModel === "bands" && (
@@ -1443,6 +1445,8 @@ export function TrackerView({
                   pop={pops}
                   houses={data.islandSetups?.[name]?.houses || {}}
                   setHouses={(houses) => setIslandSetup(name, { houses })}
+                  quarters={data.islandSetups?.[name]?.quarters || {}}
+                  setQuarters={(quarters) => setIslandSetup(name, { quarters })}
                   cfg={data.popCfg || DEFAULT_POP_CFG}
                   setPopCfg={setPopCfg}
                   rows={allLedgers[name] || []}
@@ -2865,6 +2869,7 @@ export function TrackerView({
                     setPopCfg={setPopCfg}
                     empire={empirePop(data.islandPop)}
                     region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
+                    quarters={data.islandSetups?.[name]?.quarters}
                   />
                   {/* The ledger stays OUTSIDE the fold — a collapsed island is
                       exactly its header plus this production list (build 99). */}

@@ -775,6 +775,42 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
     fail("houses for an empty tier should be ignored");
   if (L.houseScale({ liberti: 100 }, "anno117", { liberti: 5 }) !== null)
     fail("117 has no fixed full house — no scaling");
+  // Build 185: hacienda quarters (wiki "Needs" rev 25228). A plain Jornalero
+  // house (10) wants Fried Plantains, Ponchos and Rum; only Hacienda Jornalero
+  // Quarters (20) also want Schnapps and Hot Sauce. Obreros likewise: Hot
+  // Sauce and Atole are the quarters' alone (40 against a plain house's 20).
+  {
+    const nw = { jornaleros: 400, obreros: 400 };
+    const plain = L.residentUse(nw, "anno1800");
+    for (const g of ["Schnapps", "Hot Sauce", "Atole"])
+      if (plain[g]) fail(`no hacienda quarters, so nobody wants ${g}: ${plain[g]}`);
+    // Everything else is as it was: Plantains 800 × 0.0028571 = 2.28568.
+    if (!near(plain["Fried Plantains"], 800 * 0.0028571)) fail(`Plantains should be 2.2857, got ${plain["Fried Plantains"]}`);
+    // 5 Jornalero quarters = 100 residents' worth: Schnapps 100 × 0.0033333,
+    // Hot Sauce 100 × 0.0025. No house count, and 100 < 400 living there, so
+    // the shared needs stay on the headcount.
+    const q = L.residentUse(nw, "anno1800", {}, undefined, undefined, undefined, { quarters: { jornaleros: 5 } });
+    if (!near(q.Schnapps, 100 * 0.0033333)) fail(`5 quarters drink 0.3333 Schnapps, got ${q.Schnapps}`);
+    if (!near(q["Hot Sauce"], 100 * 0.0025)) fail(`5 quarters eat 0.25 Hot Sauce, got ${q["Hot Sauce"]}`);
+    if (q.Atole) fail("Jornalero quarters want no Atole");
+    if (!near(q["Fried Plantains"], 800 * 0.0028571)) fail(`shared needs unchanged, got ${q["Fried Plantains"]}`);
+    // With houses typed, the two add up: 30 houses × 10 + 5 quarters × 20 =
+    // 400 Jornaleros; 10 houses × 20 + 3 quarters × 40 = 320 Obreros.
+    // Plantains (400 + 320) × 0.0028571; Hot Sauce 100 × 0.0025 + 120 ×
+    // 0.0014286; Atole 120 × 0.0028571.
+    const both = L.residentUse(nw, "anno1800", {}, undefined, undefined, { jornaleros: 30, obreros: 10 },
+      { quarters: { jornaleros: 5, obreros: 3 } });
+    if (!near(both["Fried Plantains"], 720 * 0.0028571)) fail(`Plantains should be 2.0571, got ${both["Fried Plantains"]}`);
+    if (!near(both["Hot Sauce"], 100 * 0.0025 + 120 * 0.0014286)) fail(`Hot Sauce should be 0.4214, got ${both["Hot Sauce"]}`);
+    if (!near(both.Atole, 120 * 0.0028571)) fail(`Atole should be 0.3429, got ${both.Atole}`);
+    // The unlock gate still reads the headcount: Schnapps opens at 300
+    // Jornaleros in the app's table, so 100 of them in quarters drink none.
+    const few = L.residentUse({ jornaleros: 100 }, "anno1800", {}, undefined, undefined, undefined, { quarters: { jornaleros: 5 } });
+    if (few.Schnapps) fail("100 Jornaleros have not unlocked Schnapps");
+    // Old World tiers are untouched by any of it.
+    if (!near(L.residentUse(pop, "anno1800", {}, undefined, undefined, undefined, { quarters: { jornaleros: 5 } }).Schnapps, bare.Schnapps))
+      fail("quarters must not move Old World demand");
+  }
   // …and through the ledger: 3 Fisheries make 6.0; 5.0 eaten leaves +1.0.
   const led = L.islandLedger([{ t: "Fishery", n: 3, done: true }], "anno1800", OW, pop, {}, undefined,
     { farmers: 100, workers: 50 });

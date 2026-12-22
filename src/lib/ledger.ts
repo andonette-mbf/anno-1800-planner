@@ -815,6 +815,8 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  /** Build 185: tier id → hacienda quarters of that tier on the island. */
+  quarters?: Record<string, number>;
   empire?: Record<string, number>;
   region?: number;
   /** Build 180: how well staffed a building is, 0–1 — an island short of
@@ -896,7 +898,9 @@ export function residentUse(
     }
   };
   const scale = houseScale(pop, game, houses);
-  if (!scale && !ctx?.empire) add(popTargets(st, include));
+  const Q = QUARTERS[game];
+  const hac = !!Q && Object.keys(pop).some((t) => Q[t]);
+  if (!scale && !ctx?.empire && !hac) add(popTargets(st, include));
   else
     // One tier at a time, so each can be scaled by its own houses. The other
     // tiers stay readable (the unlock gates look them up) but are hidden from
@@ -906,10 +910,38 @@ export function residentUse(
       for (const k in pop)
         Object.defineProperty(only, k, { value: pop[k], enumerable: k === tid });
       cur = tid;
-      add(popTargets({ ...st, pop: only }, include), scale?.[tid] ?? 1);
+      // Build 185: hacienda quarters. They hold more than a plain house and
+      // want goods a plain house never does, so those goods are charged for
+      // the quarters alone — none typed, none eaten.
+      const rule = Q?.[tid];
+      const inQ = rule && pop[tid] > 0 ? (ctx?.quarters?.[tid] || 0) * rule.cap : 0;
+      const full = DATASETS[game].pop[tid]?.housed || 0;
+      const k = !inQ ? scale?.[tid] ?? 1
+        : (houses?.[tid] ? houses[tid] * full + inQ : Math.max(pop[tid], inQ)) / pop[tid];
+      const st1 = { ...st, pop: only };
+      if (!rule?.only.length) add(popTargets(st1, include), k);
+      else {
+        add(popTargets(st1, (g, c) => !rule.only.includes(g) && include(g, c)), k);
+        if (inQ) add(popTargets(st1, (g, c) => rule.only.includes(g) && include(g, c)), inQ / pop[tid]);
+      }
     }
   return out;
 }
+
+/** Build 185: hacienda living quarters (Seeds of Change; wiki "Needs" rev
+ *  25228 and the two Quarters pages, rev 25162/25163). Tier → residents one
+ *  holds, and the good ids ONLY quarters want. The legacy POP table lists
+ *  those goods as if every Jornalero and Obrero wanted them, which asked a
+ *  New World island with no hacienda for Schnapps, Hot Sauce and Atole.
+ *  Per resident the rates are the same in both kinds of house. Artista
+ *  quarters differ in size only. */
+export const QUARTERS: Partial<Record<Game, Record<string, { cap: number; only: string[] }>>> = {
+  anno1800: {
+    jornaleros: { cap: 20, only: ["schnapps", "hot_sauce"] },
+    obreros: { cap: 40, only: ["hot_sauce", "atole"] },
+    artista: { cap: 90, only: [] },
+  },
+};
 
 /** tier id → what to multiply its headcount by so it eats as full houses, or
  *  null when no usable house count is entered (the common case — nothing

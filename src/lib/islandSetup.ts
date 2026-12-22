@@ -48,6 +48,9 @@ export interface IslandSetup {
   /** Build 164: tier id → residences of that tier. Residents eat per house at
    *  full capacity, so this (when entered) sets demand instead of headcount. */
   houses?: Record<string, number>;
+  /** Build 185: tier id → hacienda quarters of that tier. Bigger than a plain
+   *  house, with needs of their own — `QUARTERS` in ledger.ts. */
+  quarters?: Record<string, number>;
 }
 
 const positive = (n: unknown): n is number =>
@@ -101,8 +104,11 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     }
     const houses = Object.fromEntries(Object.entries(s.houses || {}).filter(([tier, n]) =>
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
+    const quarters = Object.fromEntries(Object.entries(s.quarters || {}).filter(([tier, n]) =>
+      /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
     result[name] = {
       ...(Object.keys(houses).length && { houses }),
+      ...(Object.keys(quarters).length && { quarters }),
       ...(Object.keys(growth).length && { growth }),
       ...(s.role && Object.prototype.hasOwnProperty.call(profiles, s.role) ? { role: s.role } : {}),
       ...(s.planPier === true && { planPier: true }),

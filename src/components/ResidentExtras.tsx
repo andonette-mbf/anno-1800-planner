@@ -11,20 +11,23 @@ import type { ReactNode } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
-import { THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
+import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
 import type { PopCfg } from "@/lib/store";
 import type { WorkRow } from "@/lib/workforce";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cfg, setPopCfg, rows, controls, work, pooled }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, pooled }: {
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
   pop: Record<string, number>;
   houses: Record<string, number>;
   setHouses: (houses: Record<string, number>) => void;
+  /** Build 185: tier id → hacienda quarters, typed beside the plain houses. */
+  quarters?: Record<string, number>;
+  setQuarters?: (quarters: Record<string, number>) => void;
   cfg: PopCfg;
   setPopCfg: (patch: Partial<PopCfg>) => void;
   rows: LedgerRow[];
@@ -38,11 +41,13 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
 }) {
   const lived =
     DATASETS[game].needsModel === "thresholds"
-      ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0)
+      ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0 || quarters[t.tid] > 0)
       : [];
   if (!lived.length)
     return controls ? <div className="chips taskpopctl mt-1.5 items-center">{controls}</div> : null;
   const full = (tid: string) => DATASETS[game].pop[tid]?.housed || 0;
+  const hac = (tid: string) => (setQuarters ? QUARTERS[game]?.[tid] : undefined);
+  const names = (ids: string[]) => ids.map((g) => DATASETS[game].goods[g]?.name || g).join(" and ");
   const supply: IslandSupply = cfg.supply?.[island] ?? {
     basic: true, wants: "all", lifestyle: cfg.lifestyle ? "all" : [],
   };
@@ -78,16 +83,49 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, cf
             />
           </Label>
         ))}
+        {lived.filter((t) => hac(t.tid)).map((t) => (
+          <Label
+            className="ipoptier"
+            key={`q${t.tid}`}
+            title={`Hacienda quarters hold ${hac(t.tid)!.cap} ${t.lbl}, not ${full(t.tid)}${hac(t.tid)!.only.length ? `, and also want ${names(hac(t.tid)!.only)}` : ""}. Count them here, not under houses`}
+          >
+            Hacienda {t.lbl.replace(/s$/, "")} quarters
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              placeholder="0"
+              aria-label={`${t.lbl} hacienda quarters on ${island}`}
+              value={quarters[t.tid] || ""}
+              onChange={(e) => {
+                const n = Math.max(0, Math.floor(Number(e.target.value)) || 0);
+                const next = { ...quarters };
+                if (n > 0) next[t.tid] = n;
+                else delete next[t.tid];
+                setQuarters!(next);
+              }}
+            />
+          </Label>
+        ))}
       </div>
-      {lived.filter((t) => houses[t.tid] > 0 && pop[t.tid] > 0).map((t) => {
-        const cap = houses[t.tid] * full(t.tid);
+      {lived.filter((t) => (houses[t.tid] > 0 || (hac(t.tid) && quarters[t.tid] > 0)) && pop[t.tid] > 0).map((t) => {
+        const q = hac(t.tid) ? quarters[t.tid] || 0 : 0;
+        const h = houses[t.tid] || 0;
+        const cap = h ? h * full(t.tid) + q * (hac(t.tid)?.cap || 0) : Math.max(pop[t.tid], q * (hac(t.tid)?.cap || 0));
         return (
           <p className="muted taskpophouses text-[12px] mt-1.5 mb-0" key={t.tid}>
-            {fmt(houses[t.tid], 0)} houses hold {fmt(cap, 0)} {t.lbl} and eat for that many
+            {[h && `${fmt(h, 0)} houses`, q && `${fmt(q, 0)} hacienda quarters`].filter(Boolean).join(" and ")}{" "}
+            {h ? "hold" : "bring it to"} {fmt(cap, 0)} {t.lbl} and eat for that many
             {cap !== pop[t.tid] && ` — not the ${fmt(pop[t.tid], 0)} living there`}.
+            {q > 0 && hac(t.tid)!.only.length > 0 && ` Only the quarters want ${names(hac(t.tid)!.only)}.`}
           </p>
         );
       })}
+      {lived.filter((t) => hac(t.tid)?.only.length && pop[t.tid] > 0 && !(quarters[t.tid] > 0)).map((t) => (
+        <p className="muted taskpopnoquarters text-[12px] mt-1.5 mb-0" key={`nq${t.tid}`}>
+          {names(hac(t.tid)!.only)} are not counted for {t.lbl} — only hacienda quarters want them. Type how many quarters above if you have any.
+        </p>
+      ))}
       {/* Build 179: with no house count the app can only go by headcount,
           which reads LOW whenever houses are not full — say so, where the
           boxes are. */}

@@ -8,7 +8,9 @@ import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 
-export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, region = 0 }: {
+export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, region = 0, quarters }: {
+  /** Build 185: hacienda quarters on the island — their goods are only on offer where some stand. */
+  quarters?: Record<string, number>;
   /** Build 165: the save's headcount per tier (lifestyle needs unlock off it)
    *  and this island's region number (for "Local only"). */
   empire?: Record<string, number>;
@@ -27,7 +29,7 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
   const picker = (key: "wants" | "lifestyle", title: string) => {
     const options = Object.keys(residentUse(pop, game, cfg, {
       basic: false, wants: [], lifestyle: [], [key]: "all",
-    })).sort((a, b) => a.localeCompare(b));
+    }, undefined, undefined, { quarters })).sort((a, b) => a.localeCompare(b));
     const mode = current[key];
     const selected = new Set(mode === "all" ? options
       : mode === "local" ? options.filter(g => localGood(game, g, region)) : mode);

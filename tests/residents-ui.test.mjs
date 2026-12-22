@@ -94,6 +94,8 @@ check("pressing again leaves them out", !/Flour/.test(text(".taskpopshort")));
 // Fish against 6.0 made: short by 0.25, which is one more Fishery.
 check("a houses box per tier that has residents", box(`Farmers houses on ${ISLE}`) && box(`Workers houses on ${ISLE}`));
 check("…and none for an empty tier", !box(`Artisans houses on ${ISLE}`));
+// Build 185: hacienda quarters are a New World thing — Old World tiers get no box.
+check("no hacienda box for Farmers or Workers", !box(`Farmers hacienda quarters on ${ISLE}`) && !box(`Workers hacienda quarters on ${ISLE}`));
 await type(box(`Farmers houses on ${ISLE}`), "100");
 await type(box(`Workers houses on ${ISLE}`), "75");
 check("the card says who the houses eat for", /100 houses hold 1000 Farmers/.test(text(".taskpophouses")), text(".taskpophouses"));

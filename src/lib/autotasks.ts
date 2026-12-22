@@ -79,6 +79,7 @@ export function settledLedgers(
       d.islandSetups?.[n]?.houses,
       {
         empire, region: regions[n], flatOut,
+        quarters: d.islandSetups?.[n]?.quarters,
         swap: placedSwaps(game, d.islandItems?.[n]),
         staff: Object.keys(ratio).length
           ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
@@ -342,7 +343,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
-    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses]));
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters]));
   const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||
