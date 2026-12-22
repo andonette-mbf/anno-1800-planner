@@ -103,39 +103,51 @@ export function settledLedgers(
         applyContracts(ledgers[n], setup);
       }
     }
+    // A "make it on" link carries what was asked for and no more.
+    applyTrade(ledgers, regions, flows.filter((f) => !("make" in f && f.make)), game);
+    // ⚓ goods bought in from off the map — last, because applyTrade re-prices
+    // every fix from what the islands left uncovered.
+    applyExternalTrade(ledgers, d.islandTrade || {});
     if (!makes.length) break;
+    // What each destination would have had to build for a good made
+    // elsewhere — a root shortage or one deep in a chain (Copper for Glasses)
+    // alike — is what its maker is asked for.
     const next: typeof extra = {};
     asked = [];
-    const taken = new Set<string>();
-    for (const l of makes) {
-      const from = isle(l.from), to = isle(l.to);
-      if (!from || !to || taken.has(lc(`${l.good}|${to}`))) continue;
-      const row = ledgers[to].find((r) => lc(r.name) === lc(l.good));
-      const amt = Math.min(row ? Math.max(0, -row.net) : 0, l.tpm ?? Infinity);
-      if (amt <= 1e-9) continue;
-      taken.add(lc(`${l.good}|${to}`));
-      (next[from] ??= {})[row!.name] = (next[from][row!.name] || 0) + amt;
-      asked.push({ from, to, name: row!.name, amt });
+    for (const to of d.islands || []) {
+      const mine = makes.filter((l) => lc(l.to) === lc(to) && isle(l.from));
+      if (!mine.length) continue;
+      const away: Record<string, number> = {};
+      for (const l of mine) away[lc(l.good)] = 0;
+      constructionSteps(ledgers[to], game, regions[to], [...(d.islandTrade?.[to] || []), ...skipped(d, to)],
+        undefined, placedSwaps(game, d.islandItems?.[to]), away);
+      const seen = new Set<string>();
+      for (const l of mine) {
+        const g = lc(l.good);
+        if (seen.has(g) || away[g] <= 1e-9) continue;
+        seen.add(g);
+        const from = isle(l.from)!;
+        const name = ledgers[to].find((r) => lc(r.name) === g)?.name || l.good;
+        (next[from] ??= {})[name] = (next[from][name] || 0) + away[g];
+        asked.push({ from, to, name, amt: away[g] });
+      }
     }
     if (JSON.stringify(next) === JSON.stringify(extra)) break;
     extra = next;
   }
-  // The asked-for goods count as delivered: the shortage now shows where the
-  // work is. (The source's row already carries it as `used`.)
+  // A good the destination is itself short of counts as delivered — the
+  // shortage now shows where the work is (the maker's row carries it as used).
   for (const a of asked) {
     const dst = ledgers[a.to].find((r) => r.name === a.name);
-    const src = ledgers[a.from].find((r) => r.name === a.name);
-    if (!dst || !src) continue;
-    dst.produced += a.amt;
-    dst.net += a.amt;
-    (dst.imp ??= []).push({ from: a.from, tpm: a.amt });
-    (src.exp ??= []).push({ to: a.to, tpm: a.amt });
+    const src = ledgers[a.from].find((r) => lc(r.name) === lc(a.name));
+    if (src) (src.exp ??= []).push({ to: a.to, tpm: a.amt });
+    if (!dst || dst.net > -1e-9) continue;
+    const amt = Math.min(a.amt, -dst.net);
+    dst.produced += amt;
+    dst.net += amt;
+    (dst.imp ??= []).push({ from: a.from, tpm: amt });
+    if (dst.net > -1e-9) delete dst.fix;
   }
-  // A "make it on" link carries what was asked for and no more.
-  applyTrade(ledgers, regions, flows.filter((f) => !("make" in f && f.make)), game);
-  // ⚓ goods bought in from off the map — last, because applyTrade re-prices
-  // every fix from what the islands left uncovered.
-  applyExternalTrade(ledgers, d.islandTrade || {});
   return ledgers;
 }
 
@@ -162,6 +174,10 @@ export const SHIP_IN = "Ship in ";
  *  already honoured for building names. */
 const skipped = (d: Slice, n: string): string[] => d.islandSetups?.[n]?.growth?.off || [];
 
+/** Build 187: goods another island has been asked to make for this one. */
+export const madeFor = (d: Pick<Slice, "islandLinks">, n: string): string[] =>
+  (d.islandLinks || []).filter((l) => l.make && l.to.trim().toLowerCase() === n.trim().toLowerCase()).map((l) => l.good);
+
 /** island → building → count and what it is for. */
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
@@ -180,6 +196,7 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
     const steps = constructionSteps(ledgers[n] || [], game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
+      ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]));
     // Build 183: buildings standing or asked for here — a specialist that

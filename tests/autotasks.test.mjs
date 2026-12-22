@@ -363,6 +363,20 @@ await act(async () => api.setIslandPop("Homeby", "farmers", 200));
   check("Worksby makes 2 and sends 0.6667", Math.abs(away.produced - 2) < 1e-6 && Math.abs(away.net - (2 - 200 * 0.0033333)) < 1e-3, JSON.stringify(away));
 }
 
+// --- build 187: …also for a good in the MIDDLE of a chain --------------------
+// Homeby's Fishery task is a root. Bring the Schnapps home again, then hand
+// over only the POTATOES: the distillery stays at home, the Potato Farm goes.
+{
+  const of = (isle) => open().filter((t) => t.startsWith(isle + ": "));
+  await act(async () => api.addIsland("Midby", [], "ow"));
+  await act(async () => api.addIsland("Spudby", [], "ow"));
+  await act(async () => api.setIslandPop("Midby", "farmers", 200));
+  check("the chain starts at home", of("Midby").includes("Midby: build 1× Potato Farm") && of("Midby").includes("Midby: build 1× Schnapps Distillery"), of("Midby").join(" / "));
+  await act(async () => api.makeOn("Potatoes", "Spudby", "Midby"));
+  check("the Potato Farm alone moves", of("Spudby").includes("Spudby: build 1× Potato Farm") && !of("Midby").includes("Midby: build 1× Potato Farm"), [...of("Spudby"), ...of("Midby")].join(" / "));
+  check("…the distillery stays", of("Midby").includes("Midby: build 1× Schnapps Distillery") && !of("Spudby").some((t) => /Distillery/.test(t)), [...of("Spudby"), ...of("Midby")].join(" / "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

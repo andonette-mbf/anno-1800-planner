@@ -8,6 +8,7 @@ import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
 import { POP } from "@/lib/data";
 import { pier, running } from "@/lib/islandSetup";
+import { madeFor } from "@/lib/autotasks";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -31,7 +32,7 @@ export function BuildList({ island, game, region, rows }: {
   const items = data.islandChecks?.[island] || [];
   // Build 176: once silos are unlocked, one on a farm you already have is
   // offered before another farm.
-  const steps = constructionSteps(rows, game, region, data.islandTrade?.[island],
+  const steps = constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]));
   // Build 183: a specialist that makes a building here eat something else is

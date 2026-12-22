@@ -807,6 +807,13 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
     // Jornaleros in the app's table, so 100 of them in quarters drink none.
     const few = L.residentUse({ jornaleros: 100 }, "anno1800", {}, undefined, undefined, undefined, { quarters: { jornaleros: 5 } });
     if (few.Schnapps) fail("100 Jornaleros have not unlocked Schnapps");
+    // Build 187: skyscraper-only goods. 500 Engineers want Glasses (basic,
+    // 500 × rate) but not Typewriters, Violins or Chewing Gum — those are
+    // "Level 2/3 skyscraper basic needs" on the wiki.
+    const eng = L.residentUse({ engineers: 500, investors: 500 }, "anno1800");
+    for (const g of ["Typewriter", "Violins", "Chewing Gum", "Biscuits", "Cognac", "Billiard Tables", "Toys"])
+      if (eng[g]) fail(`${g} is a skyscraper need and should not be counted: ${eng[g]}`);
+    if (!(eng.Glasses > 0)) fail("Engineers still want Glasses");
     // Old World tiers are untouched by any of it.
     if (!near(L.residentUse(pop, "anno1800", {}, undefined, undefined, undefined, { quarters: { jornaleros: 5 } }).Schnapps, bare.Schnapps))
       fail("quarters must not move Old World demand");

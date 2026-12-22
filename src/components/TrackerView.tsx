@@ -1366,173 +1366,8 @@ export function TrackerView({
 
   return (
     <div className="docwrap">
-      {/* 👥 Residents on the Tasks page (build 153): the number you read off
-          the game is the thing that moves the queue — crossing an unlock
-          writes its tasks, and the ledger's shortfalls follow — so it is
-          editable here, beside the list it feeds, with the next unlock named.
-          Same store call as the island card's editor; nothing new is stored. */}
-      {section === "tasks" && GROWTH_TIERS.length > 0 && islands.length > 0 && (
-      <div className="card" id="taskpop">
-        <div className="hd">
-          <h2>👥 Residents</h2>
-          <span className="muted">type what the game shows — unlocks join the queue</span>
-        </div>
-        <div className="bd doc">
-          {/* Build 155: pick which islands this card lists. Lit = listed. The
-              choice rides the island's setup, so it syncs and survives renames. */}
-          {!effFilter && islands.length > 1 && (
-            <div className="chips taskpoppick mb-3">
-              {islands.map((n) => {
-                const shown = !data.islandSetups?.[n]?.hidePop;
-                return (
-                  <Chip
-                    key={n}
-                    on={shown}
-                    title={shown ? `Hide ${n} from this card` : `Show ${n} on this card`}
-                    onClick={() => setIslandSetup(n, { hidePop: shown ? true : undefined })}
-                  >
-                    🏝 {n}
-                  </Chip>
-                );
-              })}
-            </div>
-          )}
-          {(effFilter
-            ? islands.filter((n) => n === effFilter)
-            : islands.filter((n) => !data.islandSetups?.[n]?.hidePop)
-          ).map((name) => {
-            const rn = REGION_NUM[(data.islandRegions || {})[name] || ""];
-            const tiers = rn ? GROWTH_TIERS.filter((t) => t.region === rn) : GROWTH_TIERS;
-            const pops = (data.islandPop || {})[name] || {};
-            const goal = GAME_CONTENT[game].populationGoals ? populationGoal(data, name) : null;
-            const next = goal?.upcoming[0];
-            const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
-            const paused = islandPaused(data.islandSetups?.[name]);
-            return (
-              <div className="taskpoprow" key={name}>
-                <strong>🏝 {name}</strong>
-                <div className="ipopedit">
-                  {tiers.map((t) => (
-                    <Label className="ipoptier" key={t.tid}>
-                      {t.lbl}
-                      <Input
-                        type="number"
-                        min={0}
-                        step={10}
-                        placeholder="0"
-                        aria-label={`${t.lbl} on ${name}`}
-                        value={pops[t.tid] || ""}
-                        onChange={(e) =>
-                          setIslandPop(
-                            name,
-                            t.tid,
-                            Math.max(0, Math.floor(Number(e.target.value)) || 0)
-                          )
-                        }
-                      />
-                    </Label>
-                  ))}
-                </div>
-                {/* Build 164: houses, the lifestyle switch, and what is
-                    short or only just covered — all where the number is typed.
-                    Build 167: ONE row of controls per island — ⏸ pause, the
-                    cap, lifestyle — instead of three rows of tiny chips. Pause
-                    (build 165) stops the "reach …" and unlock tasks only; the
-                    shortfall tasks carry on, the people there still eat. */}
-                <ResidentExtras
-                  game={game}
-                  island={name}
-                  tiers={tiers}
-                  pop={pops}
-                  houses={data.islandSetups?.[name]?.houses || {}}
-                  setHouses={(houses) => setIslandSetup(name, { houses })}
-                  quarters={data.islandSetups?.[name]?.quarters || {}}
-                  setQuarters={(quarters) => setIslandSetup(name, { quarters })}
-                  cfg={data.popCfg || DEFAULT_POP_CFG}
-                  setPopCfg={setPopCfg}
-                  rows={allLedgers[name] || []}
-                  work={islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
-                  pooled={running(data.islandChecks?.[name] || [], pier)}
-                  controls={
-                    GAME_CONTENT[game].populationGoals ? (
-                      <>
-                        <Chip
-                          on={paused}
-                          className="taskpoppause"
-                          aria-label={`Pause ${name}`}
-                          title={
-                            paused
-                              ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
-                              : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
-                          }
-                          onClick={() => setIslandSetup(name, pausePatch(data.islandSetups?.[name], !paused))}
-                        >
-                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause island"}
-                        </Chip>
-                        {tierLine(data, name).length > 1 && (
-                          <Dropdown
-                            className="planlink taskpopcap"
-                            ariaLabel={`Highest tier to grow ${name} to`}
-                            title="How far this island should grow. Tasks for anything above it leave the to-do list — nothing is deleted, raise it later and they come back."
-                            value={data.islandSetups?.[name]?.growth?.cap || ""}
-                            onChange={(v) =>
-                              setIslandSetup(name, {
-                                growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
-                              })
-                            }
-                            options={[
-                              { value: "", label: "Grows to: any tier" },
-                              ...tierLine(data, name).map((t, k) => ({
-                                value: t,
-                                label: `Grows to: ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}${k === 0 ? " only" : ""}`,
-                              })),
-                            ]}
-                          />
-                        )}
-                      </>
-                    ) : null
-                  }
-                />
-                {/* Build 163: what you've skipped on it, one press to bring back. */}
-                {GAME_CONTENT[game].populationGoals &&
-                  (data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
-                  <div className="chips taskpopskip mt-1.5 items-center">
-                    <span className="muted text-[12px]">Skipping:</span>
-                    {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
-                      <Chip
-                        key={x}
-                        lit
-                        title={`Ask for ${x} on ${name} again`}
-                        onClick={() => {
-                          const g = data.islandSetups?.[name]?.growth;
-                          setIslandSetup(name, {
-                            growth: { ...g, off: (g?.off || []).filter((y) => y !== x) },
-                          });
-                        }}
-                      >
-                        {x} ✕
-                      </Chip>
-                    ))}
-                  </div>
-                )}
-                {paused ? (
-                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
-                    Paused — {name}'s tasks are out of the to-do list until you resume. Nothing is deleted.
-                  </p>
-                ) : next && nextLbl && (
-                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
-                    Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
-                    {(pops[next.tier] || 0) > 0 &&
-                      ` (${fmt(next.at - (pops[next.tier] || 0), 0)} to go)`}
-                    : {next.names.join(", ")}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      )}
+      {/* Build 187: the task list comes FIRST — "I have to scroll for ages just
+          to see tasks". The Residents card sits under it. */}
       {section === "tasks" && (
       <div className="card">
         <div className="hd">
@@ -2193,6 +2028,173 @@ export function TrackerView({
               </div>
             )}
           </div>
+        </div>
+      </div>
+      )}
+      {/* 👥 Residents on the Tasks page (build 153): the number you read off
+          the game is the thing that moves the queue — crossing an unlock
+          writes its tasks, and the ledger's shortfalls follow — so it is
+          editable here, beside the list it feeds, with the next unlock named.
+          Same store call as the island card's editor; nothing new is stored. */}
+      {section === "tasks" && GROWTH_TIERS.length > 0 && islands.length > 0 && (
+      <div className="card" id="taskpop">
+        <div className="hd">
+          <h2>👥 Residents</h2>
+          <span className="muted">type what the game shows — unlocks join the queue</span>
+        </div>
+        <div className="bd doc">
+          {/* Build 155: pick which islands this card lists. Lit = listed. The
+              choice rides the island's setup, so it syncs and survives renames. */}
+          {!effFilter && islands.length > 1 && (
+            <div className="chips taskpoppick mb-3">
+              {islands.map((n) => {
+                const shown = !data.islandSetups?.[n]?.hidePop;
+                return (
+                  <Chip
+                    key={n}
+                    on={shown}
+                    title={shown ? `Hide ${n} from this card` : `Show ${n} on this card`}
+                    onClick={() => setIslandSetup(n, { hidePop: shown ? true : undefined })}
+                  >
+                    🏝 {n}
+                  </Chip>
+                );
+              })}
+            </div>
+          )}
+          {(effFilter
+            ? islands.filter((n) => n === effFilter)
+            : islands.filter((n) => !data.islandSetups?.[n]?.hidePop)
+          ).map((name) => {
+            const rn = REGION_NUM[(data.islandRegions || {})[name] || ""];
+            const tiers = rn ? GROWTH_TIERS.filter((t) => t.region === rn) : GROWTH_TIERS;
+            const pops = (data.islandPop || {})[name] || {};
+            const goal = GAME_CONTENT[game].populationGoals ? populationGoal(data, name) : null;
+            const next = goal?.upcoming[0];
+            const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
+            const paused = islandPaused(data.islandSetups?.[name]);
+            return (
+              <div className="taskpoprow" key={name}>
+                <strong>🏝 {name}</strong>
+                <div className="ipopedit">
+                  {tiers.map((t) => (
+                    <Label className="ipoptier" key={t.tid}>
+                      {t.lbl}
+                      <Input
+                        type="number"
+                        min={0}
+                        step={10}
+                        placeholder="0"
+                        aria-label={`${t.lbl} on ${name}`}
+                        value={pops[t.tid] || ""}
+                        onChange={(e) =>
+                          setIslandPop(
+                            name,
+                            t.tid,
+                            Math.max(0, Math.floor(Number(e.target.value)) || 0)
+                          )
+                        }
+                      />
+                    </Label>
+                  ))}
+                </div>
+                {/* Build 164: houses, the lifestyle switch, and what is
+                    short or only just covered — all where the number is typed.
+                    Build 167: ONE row of controls per island — ⏸ pause, the
+                    cap, lifestyle — instead of three rows of tiny chips. Pause
+                    (build 165) stops the "reach …" and unlock tasks only; the
+                    shortfall tasks carry on, the people there still eat. */}
+                <ResidentExtras
+                  game={game}
+                  island={name}
+                  tiers={tiers}
+                  pop={pops}
+                  houses={data.islandSetups?.[name]?.houses || {}}
+                  setHouses={(houses) => setIslandSetup(name, { houses })}
+                  quarters={data.islandSetups?.[name]?.quarters || {}}
+                  setQuarters={(quarters) => setIslandSetup(name, { quarters })}
+                  cfg={data.popCfg || DEFAULT_POP_CFG}
+                  setPopCfg={setPopCfg}
+                  rows={allLedgers[name] || []}
+                  work={islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
+                  pooled={running(data.islandChecks?.[name] || [], pier)}
+                  controls={
+                    GAME_CONTENT[game].populationGoals ? (
+                      <>
+                        <Chip
+                          on={paused}
+                          className="taskpoppause"
+                          aria-label={`Pause ${name}`}
+                          title={
+                            paused
+                              ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
+                              : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
+                          }
+                          onClick={() => setIslandSetup(name, pausePatch(data.islandSetups?.[name], !paused))}
+                        >
+                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause island"}
+                        </Chip>
+                        {tierLine(data, name).length > 1 && (
+                          <Dropdown
+                            className="planlink taskpopcap"
+                            ariaLabel={`Highest tier to grow ${name} to`}
+                            title="How far this island should grow. Tasks for anything above it leave the to-do list — nothing is deleted, raise it later and they come back."
+                            value={data.islandSetups?.[name]?.growth?.cap || ""}
+                            onChange={(v) =>
+                              setIslandSetup(name, {
+                                growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
+                              })
+                            }
+                            options={[
+                              { value: "", label: "Grows to: any tier" },
+                              ...tierLine(data, name).map((t, k) => ({
+                                value: t,
+                                label: `Grows to: ${GROWTH_TIERS.find((x) => x.tid === t)?.lbl || t}${k === 0 ? " only" : ""}`,
+                              })),
+                            ]}
+                          />
+                        )}
+                      </>
+                    ) : null
+                  }
+                />
+                {/* Build 163: what you've skipped on it, one press to bring back. */}
+                {GAME_CONTENT[game].populationGoals &&
+                  (data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
+                  <div className="chips taskpopskip mt-1.5 items-center">
+                    <span className="muted text-[12px]">Skipping:</span>
+                    {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
+                      <Chip
+                        key={x}
+                        lit
+                        title={`Ask for ${x} on ${name} again`}
+                        onClick={() => {
+                          const g = data.islandSetups?.[name]?.growth;
+                          setIslandSetup(name, {
+                            growth: { ...g, off: (g?.off || []).filter((y) => y !== x) },
+                          });
+                        }}
+                      >
+                        {x} ✕
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+                {paused ? (
+                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
+                    Paused — {name}'s tasks are out of the to-do list until you resume. Nothing is deleted.
+                  </p>
+                ) : next && nextLbl && (
+                  <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
+                    Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
+                    {(pops[next.tier] || 0) > 0 &&
+                      ` (${fmt(next.at - (pops[next.tier] || 0), 0)} to go)`}
+                    : {next.names.join(", ")}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
       )}

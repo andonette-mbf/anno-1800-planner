@@ -905,7 +905,7 @@ export function residentUse(
   };
   const scale = houseScale(pop, game, houses);
   const Q = QUARTERS[game];
-  const hac = !!Q && Object.keys(pop).some((t) => Q[t]);
+  const hac = !!Q && Object.keys(pop).some((t) => Q[t] || TOWER_ONLY[game]?.[t]);
   if (!scale && !ctx?.empire && !hac) add(popTargets(st, include));
   else
     // One tier at a time, so each can be scaled by its own houses. The other
@@ -925,7 +925,9 @@ export function residentUse(
       const k = !inQ ? scale?.[tid] ?? 1
         : (houses?.[tid] ? houses[tid] * full + inQ : Math.max(pop[tid], inQ)) / pop[tid];
       const st1 = { ...st, pop: only };
-      if (!rule?.only.length) add(popTargets(st1, include), k);
+      const tall = TOWER_ONLY[game]?.[tid];
+      if (tall) add(popTargets(st1, (g, c) => !tall.includes(g) && include(g, c)), k);
+      else if (!rule?.only.length) add(popTargets(st1, include), k);
       else {
         add(popTargets(st1, (g, c) => !rule.only.includes(g) && include(g, c)), k);
         if (inQ) add(popTargets(st1, (g, c) => rule.only.includes(g) && include(g, c)), inQ / pop[tid]);
@@ -933,6 +935,18 @@ export function residentUse(
     }
   return out;
 }
+
+/** Build 187: goods only SKYSCRAPERS want (The High Life; wiki "Needs" rev
+ *  25228, "Level N skyscraper basic needs"). The legacy POP table lists them
+ *  as plain needs with no unlock, so a single Engineer was asked for
+ *  Typewriters and Violins. Skyscrapers are not tracked, so the tracker
+ *  leaves these out altogether; the calculator tab still has them. */
+export const TOWER_ONLY: Partial<Record<Game, Record<string, string[]>>> = {
+  anno1800: {
+    engineers: ["chewing_gum", "typewriter", "violins"],
+    investors: ["chewing_gum", "biscuits", "cognac", "typewriter", "billiard_tables", "violins", "toys"],
+  },
+};
 
 /** Build 185: hacienda living quarters (Seeds of Change; wiki "Needs" rev
  *  25228 and the two Quarters pages, rev 25162/25163). Tier → residents one
@@ -1170,7 +1184,11 @@ export function constructionSteps(
   silos?: Record<string, number>,
   /** Build 183: `placedSwaps()` — a new building eats what the island's
    *  fitted specialists make it eat. */
-  swap?: ResidentCtx["swap"]
+  swap?: ResidentCtx["swap"],
+  /** Build 187: goods another island makes for this one ("Make on…"), keyed
+   *  lowercase. Nothing is priced for them or beneath them here; what would
+   *  have been needed is ADDED to each entry, for the maker to be asked. */
+  away?: Record<string, number>
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
@@ -1187,6 +1205,11 @@ export function constructionSteps(
     const existing = steps.get(good);
     if (parent && existing && !existing.forGoods.includes(parent)) existing.forGoods.push(parent);
     if (deficit <= 1e-9) return;
+    if (away && good.toLowerCase() in away) {
+      away[good.toLowerCase()] += deficit;
+      balances.set(good, 0);
+      return;
+    }
     const fix = priceFix(index, good, region, deficit);
     const step: BuildStep = existing ?? {
       good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
