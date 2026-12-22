@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, isAutoTask, skipTarget, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, catchUpPlan, isAutoTask, skipTarget, staleBuildTasks, type TaskPlan } from "./autotasks";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -1484,6 +1484,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       return { ...d, quests };
     });
   }, [data, update]);
+
+  // Build 181: the app's own build tasks are brought back in line with the
+  // ledger on load — a count reworded, a task nothing asks for withdrawn.
+  useEffect(() => {
+    const stale = staleBuildTasks(data, game);
+    if (!stale.retext.length && !stale.drop.length) return;
+    update((d) => applyTaskPlan(d, staleBuildTasks(d, game)));
+  }, [data, game, update]);
 
   // Save-list edits (add / rename / delete / switch). Same persistence path as
   // `update`, but they rewrite the list rather than one save's contents.

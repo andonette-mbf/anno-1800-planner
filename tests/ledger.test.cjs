@@ -712,8 +712,30 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const shared = chain([{ name: "Pigs", net: -1 }]);
   if (shared.length !== 2 || shared[0].count !== 2) fail("merge current and future pig use");
   const bread = L.constructionSteps([{ name: "Bread", net: -0.1 }], "anno1800", OW);
-  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 2)
-    fail("whole flour mill needs two grain farms");
+  // Build 181: the mill only has to grind for the missing 0.1 t of bread, so
+  // it wants 0.1 t of grain — one farm, not the two a mill at full tilt eats.
+  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 1)
+    fail("a mill grinding 0.1 t needs one grain farm");
+  // …and a whole chain's worth still asks for the whole chain: 2 t of bread
+  // is 2 bakeries, 1 mill (2 t/min) and 2 grain farms (1 t/min each).
+  const loaf = L.constructionSteps([{ name: "Bread", net: -2 }], "anno1800", OW);
+  if (loaf.map(s => s.count).join() !== "2,1,2") fail("full demand prices the full chain: " + loaf.map(s => s.count).join());
+  // The ledger itself: a brewery whose beer is only part drunk eats hops for
+  // what is drunk. 29 Worker houses drink 29/65 = 0.446 t/min; the brewery
+  // could make 1. Hops used = 0.446, not 1 — and with nobody recorded the
+  // brewery is taken to run flat out, as before.
+  const pub = [{ t: "Brewery", done: true }, { t: "Hop Farm", done: true }, { t: "Malthouse", done: true }];
+  const drunk = L.islandLedger(pub, "anno1800", OW, { workers: 580 }, { cons: 100 }, undefined, { workers: 29 });
+  const hops = (rows) => rows.find(r => r.name === "Hops");
+  if (Math.abs(hops(drunk).used - 29 / 65) > 1e-3) fail("hops follow the beer drunk: " + hops(drunk).used);
+  if (Math.abs(drunk.find(r => r.name === "Beer").produced - 1) > 1e-9) fail("the brewery's capacity is still shown");
+  if (Math.abs(hops(L.islandLedger(pub, "anno1800", OW)).used - 1) > 1e-9) fail("no residents typed: flat out");
+  // Shipped away = flat out: the whole surplus leaves, so the brewery runs.
+  const shipped = L.islandLedger(pub, "anno1800", OW, { workers: 580 }, { cons: 100 }, undefined, { workers: 29 }, { flatOut: new Set(["beer"]) });
+  if (Math.abs(hops(shipped).used - 1) > 1e-9) fail("an exported good runs flat out: " + hops(shipped).used);
+  // A coal shortage asks for a mine, not a kiln.
+  const coal = L.constructionSteps([{ name: "Coal", net: -1 }], "anno1800", OW);
+  if (coal[0].building !== "Coal Mine" || coal[0].count !== 1) fail("coal is a Coal Mine: " + JSON.stringify(coal));
   const coat = L.constructionSteps([{ name: "Fur Coats", net: -1 }], "anno1800", OW);
   if (!coat.some(s => s.good === "Cotton Fabric" && !s.building && s.importTpm > 0))
     fail("stop at imported cotton");

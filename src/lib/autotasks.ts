@@ -62,6 +62,11 @@ export function settledLedgers(
     // the population really leaves uncovered.
     const items = (d.islandChecks || {})[n] || [];
     const rkey = (d.islandRegions || {})[n] || "";
+    // Build 181: what this island ships away — those makers run flat out.
+    const flatOut = new Set<string>([
+      ...flows.filter((f) => f.from.toLowerCase() === n.toLowerCase()).map((f) => f.good.toLowerCase()),
+      ...(d.islandSetups?.[n]?.deals || []).filter((x) => x.active).map((x) => x.give.toLowerCase()),
+    ]);
     const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, running(items, pier));
     ledgers[n] = islandLedger(
       items,
@@ -72,7 +77,7 @@ export function settledLedgers(
       d.popCfg?.supply?.[n],
       d.islandSetups?.[n]?.houses,
       {
-        empire, region: regions[n],
+        empire, region: regions[n], flatOut,
         staff: Object.keys(ratio).length
           ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
           : undefined,
@@ -238,6 +243,35 @@ export function planBuildTasks(
       if (after[isle]?.[building]) continue;
       const at = findTask(quests, isle, building);
       if (at >= 0) (demandEdit ? plan.drop : plan.done).push(quests[at].t);
+    }
+  }
+  return plan;
+}
+
+/** Build 181 — the app's own open build tasks that no longer say what the
+ *  ledger says: a count to reword, or a task to take back because nothing is
+ *  short any more. The ordinary machinery only reacts to an EDIT, so when the
+ *  sums themselves change (this build: chains sized by what is eaten) the
+ *  tasks already queued would stay wrong for good. Only tasks still carrying
+ *  BUILD_TASK_NOTE; nothing is ever added here — that is Catch up's job. */
+export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game): TaskPlan {
+  const plan: TaskPlan = { add: [], retext: [], done: [], drop: [] };
+  const mine = (d.quests || []).filter((q) => !q.done && q.note === BUILD_TASK_NOTE);
+  if (!mine.length) return plan;
+  const needs = buildNeeds(d, game);
+  for (const q of mine) {
+    const m = /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());
+    if (!m) continue;
+    const isle = Object.keys(needs).find((n) => n.toLowerCase() === m[1].trim().toLowerCase());
+    // An island that takes no part (no residents typed) is left alone.
+    if (!isle) continue;
+    const b = Object.keys(needs[isle]).find((k) => k.toLowerCase() === m[3].trim().toLowerCase());
+    if (!b) plan.drop.push(q.t);
+    else if (needs[isle][b] !== Number(m[2])) {
+      const to = buildTaskText(isle, b, needs[isle][b]);
+      // Already an open task with the right words: this one is the spare.
+      if (d.quests.some((x) => !x.done && x.t.trim().toLowerCase() === to.toLowerCase())) plan.drop.push(q.t);
+      else plan.retext.push({ from: q.t, to });
     }
   }
   return plan;

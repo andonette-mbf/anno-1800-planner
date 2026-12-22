@@ -800,8 +800,12 @@ check("seeded two-mill gap starts at one built", saved()[1].done && (saved()[1].
 await act(async () => app.unmount());
 app = await mount();
 check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
-await tick(control("Build 1 × Flour Mill"));
-check("ledger tick fills the shortage", saved()[1].n === 2 && !control("Build 1 × Flour Mill"));
+// Build 181: the one mill makes 2 and the residents' bread only wants 0.91 of
+// flour, so the mill is NOT short any more — the grain it and the brewery
+// chain would eat is. Tick that.
+check("a mill that covers what is eaten is not asked for again", !control("Build 1 × Flour Mill"));
+await tick(control("Build 2 × Grain Farm"));
+check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 2 && !control("Build 2 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
 
 const { planCheck } = await import(path.join(out, "lib/plancheck.js"));
 const breadPlan = { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } };

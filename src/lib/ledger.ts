@@ -218,6 +218,18 @@ function build1800(): Index {
     if (g) notePro(g.name, 2, h.name, h.rate);
   }
 
+  // Build 181 — a coal shortage asks for a Coal Mine, not a Charcoal Kiln
+  // (asked for: "sewing machines use coal not a kiln"). The kiln is the
+  // data's first-listed maker, but the mine is what a steel chain is built
+  // on; where no mine can go (New World, Arctic) the kiln rows below stand.
+  const PREFER: Record<string, string> = { coal: "Coal Mine" };
+  for (const [gid, building] of Object.entries(PREFER)) {
+    const g = GOODS[gid], v = ix.variants.get(building.toLowerCase());
+    if (!g || !v) continue;
+    ix.producer[g.name] = { building, rate: v.rate };
+    ix.producerAt.set(`${g.name}|${g.region}`, { building, rate: v.rate });
+  }
+
   // Buildings you can also put up outside their good's home region — the index
   // works the region out from the good (Coal is Old World, so the kiln was too)
   // and that hides real options. The kiln is buildable in the New World with
@@ -808,6 +820,11 @@ export interface ResidentCtx {
   /** Build 180: how well staffed a building is, 0–1 — an island short of
    *  workers runs its buildings slower. Absent = fully staffed. */
   staff?: (building: string) => number;
+  /** Build 181: goods (lower case) that leave this island — a trade link, a
+   *  ship route, a Docklands deal. Their makers run flat out, because the
+   *  whole surplus ships; every other building only runs as hard as what is
+   *  wanted from it. */
+  flatOut?: Set<string>;
 }
 
 export interface PopSettings {
@@ -943,6 +960,9 @@ export function islandLedger(
   // id, because rows merge regions (wood/wood_nw are both "Wood") — the
   // regional twins agree on finality, so any id can speak for the name.
   const finals = new Set<string>();
+  // Build 181: what each line CAN make and what a ton of it eats. How hard it
+  // actually runs is settled below, once everything wanted is known.
+  const lines: { g: string; out: number; inputs: { nm: string; q: number }[] }[] = [];
   const note = (goodId: string, name: string) => {
     if (I.finalGood(goodId)) finals.add(name);
   };
@@ -977,9 +997,11 @@ export function islandLedger(
     const gname = I.goodName(v.good);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);
+    const line = { g: gname, out, inputs: [] as { nm: string; q: number }[] };
+    lines.push(line);
     for (const inp of v.inputs) {
       const nm = I.goodName(inp.good);
-      used[nm] = (used[nm] || 0) + out * inp.qty;
+      line.inputs.push({ nm, q: inp.qty });
       note(inp.good, nm);
     }
     if (sc > 0 && feedGood) {
@@ -1005,6 +1027,34 @@ export function islandLedger(
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);
   }
+  // Build 181 — a building eats for what is WANTED from it, not for its top
+  // speed. In the game a brewery whose beer nobody drinks fills the warehouse
+  // and stops, so over time it uses hops for the beer that is drunk and no
+  // more. `produced` stays what the buildings CAN make (so the net is the
+  // spare capacity and trade still sees a surplus); only what they eat is
+  // scaled. Flat out, as before, for a good nothing on the island uses
+  // (stock, building material, an island with no residents typed) and for one
+  // that is shipped away. Settled by repetition: each pass prices the inputs
+  // on the last pass's pace, and a chain is only a few buildings deep.
+  const fixed = { ...used };
+  const wantedBy = new Set(Object.keys(fixed).filter((k) => fixed[k] > 1e-9));
+  for (const l of lines) for (const i of l.inputs) wantedBy.add(i.nm);
+  const pace: Record<string, number> = {};
+  let want: Record<string, number> = {};
+  for (let pass = 0; pass < 40; pass++) {
+    want = { ...fixed };
+    for (const l of lines)
+      for (const i of l.inputs) want[i.nm] = (want[i.nm] || 0) + l.out * (pace[l.g] ?? 1) * i.q;
+    let moved = false;
+    for (const g in produced) {
+      const p = !wantedBy.has(g) || ctx?.flatOut?.has(g.toLowerCase()) || produced[g] <= 1e-9
+        ? 1 : Math.min(1, (want[g] || 0) / produced[g]);
+      if (Math.abs(p - (pace[g] ?? 1)) > 1e-9) moved = true;
+      pace[g] = p;
+    }
+    if (!moved) break;
+  }
+  for (const k in want) used[k] = want[k];
   return [...new Set([...Object.keys(produced), ...Object.keys(used)])]
     .sort()
     .map((name) => {
@@ -1064,7 +1114,7 @@ export interface BuildStep {
   priority: number;
 }
 
-/** Project whole new buildings at full output without changing the live ledger.
+/** Project whole new buildings without changing the live ledger.
  * Spend each surplus once, including overproduction from earlier branches.
  * Postorder puts raw materials ahead of the buildings that need them. */
 export function constructionSteps(
@@ -1126,9 +1176,15 @@ export function constructionSteps(
       step.building = fix.building;
       step.count += fix.count;
       visiting.add(good);
+      // Build 181: the new buildings only have to make the missing amount, so
+      // that is all their inputs are priced for — one brewery for 0.45 t of
+      // beer wants 0.45 t of hops, not a brewery's full 1 t.
+      const made = added.find((r) => r.name === good)?.net || 0;
+      const share = made > 1e-9 ? Math.min(1, deficit / made) : 1;
       for (const r of added) {
-        balances.set(r.name, (balances.get(r.name) || 0) + r.net);
-        if (r.net < 0) cover(r.name, priority, good);
+        const d = r.net < 0 ? r.net * share : r.net;
+        balances.set(r.name, (balances.get(r.name) || 0) + d);
+        if (d < 0) cover(r.name, priority, good);
       }
       visiting.delete(good);
     }
