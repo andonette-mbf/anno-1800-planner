@@ -310,6 +310,30 @@ await act(async () => api.setIslandPop("Rumby", "artisans", 900));
   check("…and it is not asked for again", !mine().includes("Rumby: ship in Rum"), mine().join(" / "));
 }
 
+// --- build 183: a specialist that changes what a building eats ---------------
+// Furton (Old World): 900 Artisans in 30 houses want Fur Coats. A Fur Dealer
+// eats Furs + Cotton Fabric, and nothing in the Old World makes Cotton Fabric,
+// so it is a ship-in — whose row names the Costume Designer (items pack: Fur
+// Dealer, "Instead of Cotton Fabric, the building processes Wool"). Fit it and
+// the dealer eats Wool: the ship-in goes and a Sheep Farm is asked for.
+await act(async () => api.addIsland("Furton", [], "ow"));
+await act(async () => api.setIslandPop("Furton", "artisans", 900));
+{
+  const mine = () => open().filter((t) => t.startsWith("Furton: "));
+  const why = () => A.buildSteps(api.data, "anno1800").Furton || {};
+  check("cotton fabric for the Fur Dealer is a ship-in", mine().includes("Furton: ship in Cotton Fabric"), mine().join(" / "));
+  const alt = why()["Ship in Cotton Fabric"]?.alt;
+  check("…that names the Costume Designer as the other way",
+    alt?.item === "Costume Designer" && alt.to === "Wool" && alt.building === "Fur Dealer" && alt.socket === "Trade Union",
+    JSON.stringify(alt));
+  check("no sheep are asked for yet", !mine().some((t) => /Sheep Farm/.test(t)), mine().join(" / "));
+  await act(async () => api.setIslandItem("Furton", "tu", "Costume Designer", true));
+  check("fitted, the ship-in is no longer open", !mine().includes("Furton: ship in Cotton Fabric"), mine().join(" / "));
+  check("…nor priced", !why()["Ship in Cotton Fabric"], Object.keys(why()).join(" / "));
+  check("…and the dealer's wool is asked for", mine().some((t) => /build \d+× Sheep Farm/.test(t)), mine().join(" / "));
+  check("an unfitted island is untouched", !A.buildSteps(api.data, "anno1800").Rumby?.["Sheep Farm"]);
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

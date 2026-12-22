@@ -409,3 +409,83 @@ export function suggestItems(
   }
   return picked;
 }
+
+// --- input swaps (build 183) -----------------------------------------------
+// "Replaced Input · Instead of Cotton Fabric, the building processes Wool."
+// Asked for as "the fur dealer is not showing the costume designer option":
+// an item that changes WHAT a building eats changes what the island is short
+// of, so the ledger has to know. Read off the effect line, nothing typed by
+// hand. "A and B → C and D" swaps in order (Master Craftsman Franke); an
+// "A or B" card is skipped — it does not say which the building held.
+export interface InputSwap {
+  item: string;
+  rarity: string;
+  /** The socket building's name ("Trade Union"). */
+  socket: string;
+  /** Building names as the card spells them. */
+  buildings: string[];
+  from: string[];
+  to: string[];
+}
+const SWAPS = new Map<Game, InputSwap[]>();
+export function inputSwaps(game: Game): InputSwap[] {
+  const had = SWAPS.get(game);
+  if (had) return had;
+  const out: InputSwap[] = [];
+  for (const socket of islandSockets(game))
+    for (const it of socket.items) {
+      if (!it.fx || !it.tgt) continue;
+      for (const m of it.fx.matchAll(/Instead of ([^·]+?), the building processes ([^·.]+?)\s*\./g)) {
+        if (/ or /.test(m[1]) || / or /.test(m[2])) continue;
+        const from = m[1].split(" and ").map((x) => x.trim());
+        const to = m[2].split(" and ").map((x) => x.trim());
+        if (from.length !== to.length) continue;
+        out.push({ item: it.n, rarity: it.r, socket: socket.label, buildings: it.tgt.split(", "), from, to });
+      }
+    }
+  SWAPS.set(game, out);
+  return out;
+}
+
+/** What the items FITTED on an island (`islandItems[island]`, socket id →
+ *  names) swap: building → { input (lower case) → what it eats instead }.
+ *  Undefined when nothing fitted swaps anything. Items are pooled per island,
+ *  so a fitted item is taken to reach every building it names. */
+export function placedSwaps(
+  game: Game, placed: Record<string, string[]> | undefined
+): ((building: string) => Record<string, string> | undefined) | undefined {
+  if (!placed) return undefined;
+  const ids = new Set(islandSockets(game).map((s) => s.id));
+  const names = new Set(Object.entries(placed).flatMap(([id, ns]) => (ids.has(id) ? ns.map(norm) : [])));
+  if (!names.size) return undefined;
+  const by = new Map<string, Record<string, string>>();
+  for (const sw of inputSwaps(game)) {
+    if (!names.has(norm(sw.item))) continue;
+    for (const b of sw.buildings) {
+      const k = stem(b);
+      const map = by.get(k) ?? {};
+      sw.from.forEach((f, i) => (map[f.toLowerCase()] ??= sw.to[i]));
+      by.set(k, map);
+    }
+  }
+  return by.size ? (building) => by.get(stem(building)) : undefined;
+}
+
+/** Items NOT yet fitted that would stop one of `buildings` eating `good` —
+ *  the alternative to shipping it in. Lowest level first. */
+export function swapOptions(
+  game: Game, good: string, buildings: string[], placed?: Record<string, string[]>
+): { item: string; socket: string; building: string; to: string }[] {
+  const have = new Map(buildings.map((b) => [stem(b), unsuffixed(b)]));
+  const fitted = new Set(Object.values(placed || {}).flat().map(norm));
+  const g = good.toLowerCase();
+  return inputSwaps(game)
+    .filter((sw) => !fitted.has(norm(sw.item)))
+    .flatMap((sw) => {
+      const i = sw.from.findIndex((f) => f.toLowerCase() === g);
+      const b = sw.buildings.map((x) => have.get(stem(x))).find(Boolean);
+      return i >= 0 && b ? [{ sw, building: b, to: sw.to[i] }] : [];
+    })
+    .sort((a, b) => (ITEM_RARITY_ORDER[a.sw.rarity] ?? 99) - (ITEM_RARITY_ORDER[b.sw.rarity] ?? 99))
+    .map(({ sw, building, to }) => ({ item: sw.item, socket: sw.socket, building, to }));
+}

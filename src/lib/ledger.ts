@@ -825,6 +825,10 @@ export interface ResidentCtx {
    *  whole surplus ships; every other building only runs as hard as what is
    *  wanted from it. */
   flatOut?: Set<string>;
+  /** Build 183: a fitted specialist that changes what a building eats
+   *  (Costume Designer: the Fur Dealer takes Wool, not Cotton Fabric) —
+   *  building → { input, lower case → the good eaten instead }. */
+  swap?: (building: string) => Record<string, string> | undefined;
 }
 
 export interface PopSettings {
@@ -999,10 +1003,12 @@ export function islandLedger(
     note(v.good, gname);
     const line = { g: gname, out, inputs: [] as { nm: string; q: number }[] };
     lines.push(line);
+    const swapped = ctx?.swap?.(c.t);
     for (const inp of v.inputs) {
       const nm = I.goodName(inp.good);
-      line.inputs.push({ nm, q: inp.qty });
-      note(inp.good, nm);
+      const to = swapped?.[nm.toLowerCase()];
+      line.inputs.push({ nm: to ?? nm, q: inp.qty });
+      if (!to) note(inp.good, nm);
     }
     if (sc > 0 && feedGood) {
       const nm = I.goodName(feedGood);
@@ -1122,8 +1128,14 @@ export function constructionSteps(
   /** Build 176: `siloRoom()` — farms that can still take a silo. A silo on a
    *  farm you already have is offered BEFORE another farm: it doubles the
    *  farm for a little feed, where a new farm costs land and workforce. */
-  silos?: Record<string, number>
+  silos?: Record<string, number>,
+  /** Build 183: `placedSwaps()` — a new building eats what the island's
+   *  fitted specialists make it eat. */
+  swap?: ResidentCtx["swap"]
 ): BuildStep[] {
+  const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
+  const alone = (items: CheckItem[]) =>
+    islandLedger(items, game, region, undefined, undefined, undefined, undefined, ctx);
   const index = ix(game);
   const balances = new Map(rows.map(r => [r.name, r.net]));
   const external = new Set(bought.map(g => g.toLowerCase()));
@@ -1147,7 +1159,7 @@ export function constructionSteps(
     } else if (free > 0 && silos) {
       // What ONE silo changes: the same farm with and without it.
       const one = (n: number, s: number) =>
-        new Map(islandLedger([{ t: fix.building, n, s, done: true }], game, region).map(r => [r.name, r.net]));
+        new Map(alone([{ t: fix.building, n, s, done: true }]).map(r => [r.name, r.net]));
       const gain = (one(1, 1).get(good) || 0) - (one(1, 0).get(good) || 0);
       const k = gain > 1e-9 ? Math.min(free, Math.ceil(deficit / gain - 1e-9)) : 0;
       if (k > 0) {
@@ -1172,7 +1184,7 @@ export function constructionSteps(
       }
       return;
     } else {
-      const added = islandLedger([{ t: fix.building, n: fix.count, done: true }], game, region);
+      const added = alone([{ t: fix.building, n: fix.count, done: true }]);
       step.building = fix.building;
       step.count += fix.count;
       visiting.add(good);

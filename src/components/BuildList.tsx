@@ -4,6 +4,7 @@ import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
 import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { empirePop } from "@/lib/lifestyle";
+import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
 import { POP } from "@/lib/data";
 import { pier, running } from "@/lib/islandSetup";
@@ -31,7 +32,11 @@ export function BuildList({ island, game, region, rows }: {
   // Build 176: once silos are unlocked, one on a farm you already have is
   // offered before another farm.
   const steps = constructionSteps(rows, game, region, data.islandTrade?.[island],
-    siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)));
+    siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
+    placedSwaps(game, data.islandItems?.[island]));
+  // Build 183: a specialist that makes a building here eat something else is
+  // the other way out of an import.
+  const around = [...items.map(c => c.t), ...steps.flatMap(s => s.building ? [s.building] : [])];
   // Build 177: spare workers per tier, so a chip can say when its building
   // would need more people than live here. Not on a Commuter Pier island.
   const regionKey = data.islandRegions?.[island] || "";
@@ -129,6 +134,11 @@ export function BuildList({ island, game, region, rows }: {
             <div className="text-muted-foreground">
               {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
             </div>
+            {!can && !paused && !silo && swapOptions(game, good, around, data.islandItems?.[island]).slice(0, 2).map(a => (
+              <div key={a.item} className="text-muted-foreground">
+                Or fit <b>{a.item}</b> in a {a.socket}: the {a.building} then takes {a.to} instead.
+              </div>
+            ))}
             {crew && (
               <div className={crew.over ? "font-semibold" : "text-muted-foreground"}>
                 {crew.over ? "⚠ " : ""}{crew.text.replace(/^n/, "N")} — {crew.have} spare{crew.over ? ", so build houses first" : ""}

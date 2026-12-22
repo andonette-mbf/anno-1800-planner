@@ -14,6 +14,7 @@
 import { applyContracts, harbour, islandPaused, pier, running } from "./islandSetup";
 import { buildingWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
+import { placedSwaps, swapOptions } from "./items";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
 import { GROW_NOTE, LEAVE_NOTE, missingGrowth, passedUnlocks } from "./progression";
@@ -30,7 +31,7 @@ type Slice = Pick<
   | "ships"
   | "islandSetups"
   | "islandTrade"
->;
+> & Partial<Pick<CompanionData, "islandItems">>;
 
 /** Every island's ledger AFTER trade — the one settled picture the island
  *  cards, the route board and these tasks all read. Trade moves goods between
@@ -78,6 +79,7 @@ export function settledLedgers(
       d.islandSetups?.[n]?.houses,
       {
         empire, region: regions[n], flatOut,
+        swap: placedSwaps(game, d.islandItems?.[n]),
         staff: Object.keys(ratio).length
           ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
           : undefined,
@@ -102,7 +104,9 @@ export type BuildNeeds = Record<string, Record<string, number>>;
 /** What a "build N× X" is FOR (build 163): the good the building makes and
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
-export interface BuildWhy { count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number }
+export interface BuildWhy { count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
+  /** ship-in only: a specialist that would make the building eat something else */
+  alt?: { item: string; socket: string; building: string; to: string } }
 
 /** Build 182 — a good the island is short of and CANNOT make (Rum in the Old
  *  World, Cotton Fabric for the Fur Dealer) is a task too: "Island: ship in
@@ -133,7 +137,11 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
     const steps = constructionSteps(ledgers[n] || [], game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
-    ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire));
+    ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
+      placedSwaps(game, d.islandItems?.[n]));
+    // Build 183: buildings standing or asked for here — a specialist that
+    // makes one of them eat something else is the other way out of a "ship in".
+    const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
     const by = new Map(steps.map((s) => [s.good, s]));
     const rootOf = (good: string) => {
       let g = good;
@@ -147,7 +155,10 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
     for (const step of steps) {
       if (!step.building) {
         if (step.importTpm >= 0.005)
-          need[SHIP_IN + step.good] = { count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm };
+          need[SHIP_IN + step.good] = {
+            count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
+            alt: swapOptions(game, step.good, around, d.islandItems?.[n])[0],
+          };
         continue;
       }
       // A silo is its own line: "build 1× Silo on Pig Farm" (build 176).
@@ -318,6 +329,8 @@ const WATCHED: (keyof Slice)[] = [
   "ships",
   "islandSetups",
   "islandTrade",
+  // Build 183: fitting a specialist can change what a building eats.
+  "islandItems",
 ];
 
 /** The plan for one edit, or null when the edit couldn't have moved a
@@ -331,6 +344,8 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   const offs = (d: CompanionData) =>
     JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses]));
   const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
+    // A fitted specialist changes what is wanted, not what was built or shipped.
+    prev.islandItems !== next.islandItems ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit);
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
