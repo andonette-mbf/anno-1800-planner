@@ -9,7 +9,7 @@
    grey ramp, and the meanings hue used to carry — need vs want, rarity, over
    vs under — are now fill, weight and border STYLE. Anything that has to be
    told apart at a glance must differ by more than tone. */
-:root{--bg:#f1f1f1;--bg2:#fff;--panel:#fff;--panel2:#f0f0f0;--line:#cfcfcf;--ink:#111;--muted:#4a4a4a;--dim:#858585;--gold:#111;--gold2:#000;--teal:#333;--red:#000;--green:#555;--accent:#111;--bar:#000;--shadow:0 10px 30px rgba(0,0,0,.08);--r:0;color-scheme:light}*{box-sizing:border-box}body,html{margin:0;padding:0}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#dedede 0,var(--bg) 55%) fixed;color:var(--ink);line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:60px}a{color:var(--accent)}.wrap{max-width:1560px;margin:0 auto;padding:18px 16px 40px}header.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 14px}.logo{width:44px;height:44px;border-radius:0;flex:0 0 auto;background:linear-gradient(145deg,var(--gold),var(--gold2));display:grid;place-items:center;font-weight:800;color:#fff;font-size:20px;box-shadow:var(--shadow)}h1{font-size:20px;margin:0;letter-spacing:.2px}.sub{color:var(--muted);font-size:13px;margin-top:2px}.badge{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:0;padding:3px 9px}.grid{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}@media(max-width:880px){.grid{grid-template-columns:1fr}}.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow)}.card .hd{padding:13px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;justify-content:space-between}.card .hd h2{font-size:14px;margin:0;letter-spacing:.3px;text-transform:uppercase;color:var(--gold)}.card .bd{padding:14px 15px}.stack{position:sticky;top:12px}.chips{display:flex;flex-wrap:wrap;gap:6px}.searchrow{display:flex;gap:8px;margin:12px 0 6px}.picker{position:relative}.pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 6px);max-height:320px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow);display:none}.pop.open{display:block}.opt{padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e6e6e6}.opt:hover{background:#ededed}.opt small{color:var(--muted)}.optlbl{display:flex;flex-direction:column}.optlbl b{font-weight:600}.optlbl span{color:var(--muted);font-size:11px}.selected{display:flex;flex-direction:column;gap:8px;margin-top:6px}.sel{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:8px 9px}.sel .nm{flex:1;min-width:0}.sel .nm b{font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sel .nm span{font-size:11px;color:var(--muted)}.sel input{width:74px;text-align:right;padding:6px 8px}.sel .unit{width:auto;padding:6px 6px;font-size:12px}.empty{color:var(--muted);font-size:13px;text-align:center;padding:16px 6px}.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.settings{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.setrow output{color:var(--gold);font-weight:700}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:560px){.summary{grid-template-columns:repeat(2,1fr)}}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:11px 12px}.stat .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}.stat .v{font-size:22px;font-weight:800;margin-top:3px}.stat .v small{font-size:12px;color:var(--muted);font-weight:600}.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 2px}.tabpane{display:none}.tabpane.on{display:block}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:7px 8px;border-bottom:1px solid #e6e6e6;white-space:nowrap}td:first-child,th:first-child{text-align:left;white-space:normal}thead th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.3px;position:sticky;top:0;background:var(--panel)}tbody tr:hover{background:#ededed}.grp td{background:#e9e9e9;color:var(--gold);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px}.bld{display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:0;flex:0 0 auto;background:var(--muted)}.num{font-variant-numeric:tabular-nums}.pill{font-size:11px;padding:2px 7px;border-radius:0;border:1px solid var(--line);color:var(--muted)}.pill.final{color:var(--ink);border-color:var(--ink)}.pill.pn{color:#fff;background:#111;border-color:#111;font-weight:700}.pill.pw{color:var(--ink);border-color:#777}.pill.pl{color:#5c5c5c;border-color:#b5b5b5;border-style:dashed}.pill.px{color:var(--muted);border-color:#cfcfcf;border-style:dotted}.round{font-weight:800;color:var(--ink)}.surplus-ok{color:var(--green)}.surplus-warn{color:var(--ink);font-weight:700}.muted{color:var(--muted)}.big{font-size:15px}.shareCard{background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:12px 13px;margin-bottom:10px}.shareCard h3{margin:0 0 4px;font-size:13px}.shareCard .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.tag{font-size:11px;background:#fff;border:1px solid var(--line);border-radius:0;padding:3px 8px;color:var(--muted)}.tag b{color:var(--ink)}.note{font-size:12px;color:var(--muted);margin-top:6px}.save{color:var(--green);font-weight:700}.tree{font-size:13px}.tree ul{list-style:none;margin:0;padding-left:18px;border-left:1px solid #d3d3d3}.tree li{margin:3px 0}.tree .row{display:inline-flex;gap:8px;align-items:baseline}.tree .cnt{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}.footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center;line-height:1.7}.linkbtn.on{color:var(--ink);border-color:var(--ink);font-weight:700}.hidden{display:none!important}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px}.legend span{display:inline-flex;gap:5px;align-items:center}@media(max-width:880px){.stack{position:static!important}}.appnav{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 16px}.docwrap{display:flex;flex-direction:column;gap:18px}.doc{font-size:13.5px;line-height:1.55}.doc p{margin:9px 0}.doc ul,.doc ol{margin:8px 0;padding-left:20px}.doc li{margin:6px 0}.doc h4{font-size:13px;margin:18px 0 4px;color:var(--gold);letter-spacing:.2px}.doc h4:first-child{margin-top:4px}.doc .lead{color:var(--muted);font-style:italic;font-size:12.5px}.doc table{margin:8px 0}.doc td,.doc th{text-align:left;white-space:normal;vertical-align:top}.tablewrap{overflow-x:auto}.callout{border:1px solid var(--line);border-left:3px solid var(--gold2);background:#fff;border-radius:0;padding:2px 14px;margin:12px 0}.oqm{color:var(--gold);font-weight:600;border-bottom:1px dashed var(--gold2);padding:0 3px;white-space:nowrap}.doc input,.doc select{padding:7px 10px;font-size:13px}.oq-input{min-width:150px}.donewhen{color:var(--green)}.focusgrid{display:grid;grid-template-columns:220px 1fr;gap:10px 12px;align-items:center;margin:6px 0}.focusgrid label{font-size:12.5px;color:var(--muted)}@media(max-width:560px){.focusgrid{grid-template-columns:1fr;gap:4px 0}.focusgrid label{margin-top:10px}}.checkrow{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid #e6e6e6;cursor:pointer;font-size:13px}.checkrow:last-child{border-bottom:0}.checkrow input[type=checkbox]{width:17px;height:17px;flex:0 0 auto;margin:2px 0 0;padding:0;accent-color:var(--gold2);cursor:pointer}.checkrow input:checked~span{opacity:.55;text-decoration:line-through}.plrow{display:flex;gap:8px;margin:6px 0 10px}.plrow .linkbtn{white-space:nowrap}.plitem{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--line);border-radius:0;background:#fff;margin:6px 0;font-size:13px}
+:root{--bg:#f1f1f1;--bg2:#fff;--panel:#fff;--panel2:#f0f0f0;--line:#a9a9a9;--ink:#111;--muted:#2b2b2b;--dim:#595959;--gold:#111;--gold2:#000;--teal:#333;--red:#000;--green:#555;--accent:#111;--bar:#000;--shadow:0 10px 30px rgba(0,0,0,.08);--r:0;color-scheme:light}*{box-sizing:border-box}body,html{margin:0;padding:0}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#dedede 0,var(--bg) 55%) fixed;color:var(--ink);line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:60px}a{color:var(--accent)}.wrap{max-width:1560px;margin:0 auto;padding:18px 16px 40px}header.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 14px}.logo{width:44px;height:44px;border-radius:0;flex:0 0 auto;background:linear-gradient(145deg,var(--gold),var(--gold2));display:grid;place-items:center;font-weight:800;color:#fff;font-size:20px;box-shadow:var(--shadow)}h1{font-size:20px;margin:0;letter-spacing:.2px}.sub{color:var(--muted);font-size:13px;margin-top:2px}.badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:0;padding:3px 9px}.grid{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}@media(max-width:880px){.grid{grid-template-columns:1fr}}.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow)}.card .hd{padding:13px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;justify-content:space-between}.card .hd h2{font-size:14px;margin:0;letter-spacing:.3px;text-transform:uppercase;color:var(--gold)}.card .bd{padding:14px 15px}.stack{position:sticky;top:12px}.chips{display:flex;flex-wrap:wrap;gap:6px}.searchrow{display:flex;gap:8px;margin:12px 0 6px}.picker{position:relative}.pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 6px);max-height:320px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow);display:none}.pop.open{display:block}.opt{padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e6e6e6}.opt:hover{background:#ededed}.opt small{color:var(--muted)}.optlbl{display:flex;flex-direction:column}.optlbl b{font-weight:600}.optlbl span{color:var(--muted);font-size:12px}.selected{display:flex;flex-direction:column;gap:8px;margin-top:6px}.sel{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:8px 9px}.sel .nm{flex:1;min-width:0}.sel .nm b{font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sel .nm span{font-size:12px;color:var(--muted)}.sel input{width:74px;text-align:right;padding:6px 8px}.sel .unit{width:auto;padding:6px 6px;font-size:12px}.empty{color:var(--muted);font-size:13px;text-align:center;padding:16px 6px}.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.settings{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.setrow output{color:var(--gold);font-weight:700}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:560px){.summary{grid-template-columns:repeat(2,1fr)}}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:11px 12px}.stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}.stat .v{font-size:22px;font-weight:800;margin-top:3px}.stat .v small{font-size:12px;color:var(--muted);font-weight:600}.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 2px}.tabpane{display:none}.tabpane.on{display:block}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:7px 8px;border-bottom:1px solid #e6e6e6;white-space:nowrap}td:first-child,th:first-child{text-align:left;white-space:normal}thead th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.3px;position:sticky;top:0;background:var(--panel)}tbody tr:hover{background:#ededed}.grp td{background:#e9e9e9;color:var(--gold);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.5px}.bld{display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:0;flex:0 0 auto;background:var(--muted)}.num{font-variant-numeric:tabular-nums}.pill{font-size:12px;padding:2px 7px;border-radius:0;border:1px solid var(--line);color:var(--muted)}.pill.final{color:var(--ink);border-color:var(--ink)}.pill.pn{color:#fff;background:#111;border-color:#111;font-weight:700}.pill.pw{color:var(--ink);border-color:#777}.pill.pl{color:#5c5c5c;border-color:#b5b5b5;border-style:dashed}.pill.px{color:var(--muted);border-color:#cfcfcf;border-style:dotted}.round{font-weight:800;color:var(--ink)}.surplus-ok{color:var(--green)}.surplus-warn{color:var(--ink);font-weight:700}.muted{color:var(--muted)}.big{font-size:15px}.shareCard{background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:12px 13px;margin-bottom:10px}.shareCard h3{margin:0 0 4px;font-size:13px}.shareCard .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.tag{font-size:12px;background:#fff;border:1px solid var(--line);border-radius:0;padding:3px 8px;color:var(--muted)}.tag b{color:var(--ink)}.note{font-size:12px;color:var(--muted);margin-top:6px}.save{color:var(--green);font-weight:700}.tree{font-size:13px}.tree ul{list-style:none;margin:0;padding-left:18px;border-left:1px solid #d3d3d3}.tree li{margin:3px 0}.tree .row{display:inline-flex;gap:8px;align-items:baseline}.tree .cnt{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}.footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center;line-height:1.7}.linkbtn.on{color:var(--ink);border-color:var(--ink);font-weight:700}.hidden{display:none!important}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}.legend span{display:inline-flex;gap:5px;align-items:center}@media(max-width:880px){.stack{position:static!important}}.appnav{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 16px}.docwrap{display:flex;flex-direction:column;gap:18px}.doc{font-size:13.5px;line-height:1.55}.doc p{margin:9px 0}.doc ul,.doc ol{margin:8px 0;padding-left:20px}.doc li{margin:6px 0}.doc h4{font-size:13px;margin:18px 0 4px;color:var(--gold);letter-spacing:.2px}.doc h4:first-child{margin-top:4px}.doc .lead{color:var(--muted);font-style:italic;font-size:12.5px}.doc table{margin:8px 0}.doc td,.doc th{text-align:left;white-space:normal;vertical-align:top}.tablewrap{overflow-x:auto}.callout{border:1px solid var(--line);border-left:3px solid var(--gold2);background:#fff;border-radius:0;padding:2px 14px;margin:12px 0}.oqm{color:var(--gold);font-weight:600;border-bottom:1px dashed var(--gold2);padding:0 3px;white-space:nowrap}.doc input,.doc select{padding:7px 10px;font-size:13px}.oq-input{min-width:150px}.donewhen{color:var(--green)}.focusgrid{display:grid;grid-template-columns:220px 1fr;gap:10px 12px;align-items:center;margin:6px 0}.focusgrid label{font-size:12.5px;color:var(--muted)}@media(max-width:560px){.focusgrid{grid-template-columns:1fr;gap:4px 0}.focusgrid label{margin-top:10px}}.checkrow{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid #e6e6e6;cursor:pointer;font-size:13px}.checkrow:last-child{border-bottom:0}.checkrow input[type=checkbox]{width:17px;height:17px;flex:0 0 auto;margin:2px 0 0;padding:0;accent-color:var(--gold2);cursor:pointer}.checkrow input:checked~span{opacity:.55;text-decoration:line-through}.plrow{display:flex;gap:8px;margin:6px 0 10px}.plrow .linkbtn{white-space:nowrap}.plitem{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--line);border-radius:0;background:#fff;margin:6px 0;font-size:13px}
 
 /* Next-app additions.
    Build 142: every button, chip, checkbox, tab, switch, slider and text box is
@@ -21,10 +21,9 @@
 .questrow.done span{opacity:.55;text-decoration:line-through}
 a.plx{text-decoration:none;line-height:1.3;color:var(--dim)}
 a.plx:hover{color:var(--accent)}
-.qage{font-size:10px;border:1px solid var(--line);border-radius:0;padding:1px 7px;color:var(--muted);flex:0 0 auto;white-space:nowrap}
+.qage{font-size:12px;border:1px solid var(--line);border-radius:0;padding:1px 7px;color:var(--muted);flex:0 0 auto;white-space:nowrap}
 .qage.warn{color:var(--gold);border-color:var(--gold2)}
 .qage.old{color:#fff;background:#111;border-color:#111;font-weight:700}
-.qmove{font-size:10px;padding:2px 3px}
 .qmove:disabled{opacity:.25;cursor:default}
 .qmove:hover:not(:disabled){color:var(--gold)}
 /* Only the checkbox ticks a task (build 78) — the row is text to read, and on
@@ -32,7 +31,7 @@ a.plx:hover{color:var(--accent)}
 .qmain{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;cursor:default}
 /* An armed "clear completed", one tap from dropping the list. */
 .linkbtn.arm{color:#fff;background:#111;border-color:#111;font-weight:700}
-.qnote{display:block;color:var(--muted);font-size:11px;line-height:1.35;margin-top:2px}
+.qnote{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
 .qisle{width:auto;flex:0 0 auto;max-width:38%}
 .isleblk{border:1px solid var(--line);border-radius:0;padding:10px 12px;margin:10px 0;background:#fff}
 .islehd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -42,12 +41,12 @@ a.plx:hover{color:var(--accent)}
 .isletog{background:0 0;border:0;padding:2px 0;margin:0;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .isletog:hover{color:var(--gold)}
 .isleblk.shut{padding-bottom:6px}
-.isleshort{font-size:11px;color:var(--red);font-weight:700;white-space:nowrap}
+.isleshort{font-size:12px;color:var(--red);font-weight:700;white-space:nowrap}
 /* Collections at a glance (build 91): on a folded island header, and as a row
    of tap-to-open islands at the top of the card. */
-.isleculture{display:flex;gap:8px;font-size:11px;color:var(--dim);white-space:nowrap}
+.isleculture{display:flex;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
 .cujumps{align-items:center}
-.cujump{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:11px}
+.cujump{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12px}
 .cujump b{font-size:12px}
 .cuflag{font-style:normal;font-weight:700;color:var(--ink)}
 /* Fleet rows: name, type, what it's doing. The name earns the most width —
@@ -77,14 +76,7 @@ a.plx:hover{color:var(--accent)}
 /* The tracker's cards live in .docwrap (880px); the always-mounted quick-add
    sat outside it at the full 1120px wrap and dwarfed them (build 126). */
 .qacard{margin:0 0 14px}
-/* Build 189: the whole widget is one wrapping row — label, kind, the boxes,
-   the timer. Notes ("added to X") take a line of their own underneath. */
-.qabar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:10px 12px}
-.qatitle{font-size:12px;margin:0;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap}
-.qakind{margin:0;flex-wrap:nowrap}
-.qarow{margin:0;align-items:center;flex-wrap:wrap;flex:1 1 420px;min-width:0}
-.qaempty{flex:1 1 320px;margin:0;padding:0;text-align:left}
-.qanote{flex-basis:100%;margin:0}
+.qarow{margin:0;align-items:center;flex-wrap:wrap}
 .qaisle{width:auto;flex:0 1 180px;min-width:130px;font-size:12.5px;padding:7px 10px;color:var(--muted)}
 .qatype{flex:0 1 150px;min-width:110px;width:auto}
 .qaname{flex:1 1 220px;min-width:160px}
@@ -93,7 +85,7 @@ a.plx:hover{color:var(--accent)}
 .qatier{width:auto;flex:0 1 160px;min-width:120px;font-size:12.5px;padding:7px 10px;color:var(--muted)}
 .qaadd{white-space:nowrap}
 .qasaid{color:var(--green)}
-.qasaid .linkbtn{padding:3px 8px;font-size:11.5px;margin-left:2px}
+.qasaid .linkbtn{padding:3px 8px;font-size:12px;margin-left:2px}
 /* A ship you lost (build 85): still listed, plainly not part of the fleet —
    same dimmed strike-through as a ticked task. */
 /* One-tap ☠ on a ship row (build 87): quiet until you need it, and plainly
@@ -106,12 +98,12 @@ a.plx:hover{color:var(--accent)}
 /* Sunk reads as a loss; decommissioned is just off the books (build 88). */
 .shiplost .shipjob{color:var(--red)}
 .shipdone{white-space:nowrap}
-.fleetsortlbl{font-size:11px;align-self:center;margin-right:2px}
+.fleetsortlbl{font-size:12px;align-self:center;margin-right:2px}
 /* Tally of what you own, by type. Reads across the top like a receipt. */
 .fleetsum{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:13px}
 .fleetsum span{white-space:nowrap}
 /* One chip per good on the run, picture first. Tap takes it off again. */
-.cargochip{cursor:pointer;gap:5px;font-size:11px;padding:3px 8px}
+.cargochip{cursor:pointer;gap:5px;font-size:12px;padding:3px 8px}
 .shipread .cargochip{cursor:default}
 .cargochip .gicon{width:15px;height:15px}
 .ichips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -126,15 +118,15 @@ a.plx:hover{color:var(--accent)}
 .ipoptgl{background:0 0;border:0;padding:0;font:inherit;font-size:12px;color:var(--muted);cursor:pointer;text-align:left}
 .ipoptgl:hover{color:var(--ink)}
 .ipopedit{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
-.ipoptier{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:11px;white-space:nowrap}
+.ipoptier{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;white-space:nowrap}
 .ipoptier input{width:64px;padding:3px 5px;font:inherit}
 .ipopcfg{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
-.ipopcons{display:inline-flex;align-items:center;gap:2px;color:var(--muted);font-size:11px}
+.ipopcons{display:inline-flex;align-items:center;gap:2px;color:var(--muted);font-size:12px}
 .ipopcons input{width:52px;padding:3px 5px;font:inherit}
 .iledger{margin-top:9px;border-top:1px dashed var(--line);padding-top:7px;font-size:12px}
 .iledgrow{display:grid;grid-template-columns:1fr 62px 62px 70px;gap:6px;padding:2px 0;align-items:baseline}
 .iledgrow .num{text-align:right}
-.iledghead{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+.iledghead{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
 /* The +/− sign carries the meaning; tone and weight back it up now that both
    used to be green-vs-red. */
 /* Net column: the one place real colour survives the build-89 black-and-white
@@ -153,29 +145,29 @@ a.plx:hover{color:var(--accent)}
 .iledgfix{color:var(--red);font-weight:600;margin-top:5px}
 /* Trade (build 96): imports and exports move the ledger's actual numbers —
    the chips beside the good name the other end and the t/min carried. */
-.trchip{font:inherit;font-size:10px;border:1px solid var(--line);background:0 0;color:var(--muted);padding:1px 5px;margin-left:6px;white-space:nowrap;cursor:default}
+.trchip{font:inherit;font-size:12px;border:1px solid var(--line);background:0 0;color:var(--muted);padding:1px 5px;margin-left:6px;white-space:nowrap;cursor:default}
 button.trchip{cursor:pointer}
 button.trchip:hover{color:var(--ink);border-color:var(--ink)}
-.trlink{width:auto;display:inline-flex;padding:1px 7px;margin-left:6px;font-size:10px;color:var(--muted);background:0 0;border-color:var(--line)}
+.trlink{width:auto;display:inline-flex;padding:1px 7px;margin-left:6px;font-size:12px;color:var(--muted);background:0 0;border-color:var(--line)}
 /* The cap box inside an export chip: grey placeholder = what actually moved
    ("everything spare"), a typed number = the ceiling. */
 .trcapchip{display:inline-flex;align-items:center;gap:3px}
-.trcapin{font:inherit;font-size:10px;width:38px;padding:0 2px;border:1px solid var(--line);background:0 0;color:var(--ink);text-align:right}
+.trcapin{font:inherit;font-size:12px;width:38px;padding:0 2px;border:1px solid var(--line);background:0 0;color:var(--ink);text-align:right}
 .trcapin::-webkit-outer-spin-button,.trcapin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .trcapin[type=number]{-moz-appearance:textfield;appearance:textfield}
-.trcapx{font:inherit;font-size:10px;border:0;background:0 0;color:var(--muted);padding:0 1px;cursor:pointer}
+.trcapx{font:inherit;font-size:12px;border:0;background:0 0;color:var(--muted);padding:0 1px;cursor:pointer}
 .trcapx:hover{color:var(--ink)}
 /* ⚓ bought in (build 132): the tickbox on a short row that says this good
    arrives by contract rather than being built or shipped. Reads as a chip
    like its neighbours; ticked, it firms up so a row on contract is legible
    at a glance without shouting like the ⚠ it replaces. */
-.trbuy{font:inherit;font-size:10px;border:1px solid var(--line);background:0 0;color:var(--muted);padding:1px 5px;margin-left:6px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+.trbuy{font:inherit;font-size:12px;border:1px solid var(--line);background:0 0;color:var(--muted);padding:1px 5px;margin-left:6px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
 .trbuy:hover{color:var(--ink);border-color:var(--ink)}
 .trbuy.on{color:var(--ink);border-color:var(--gold)}
 /* Suggested trade flows (M9): the read-only strip at the top of the Islands
    card — each chip a one-tap addIslandLink. */
 .trsuggest{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:0 0 10px;font-size:12px}
-.trsuggest .trchip{margin-left:0;font-size:11px;display:inline-flex;align-items:center;gap:4px}
+.trsuggest .trchip{margin-left:0;font-size:12px;display:inline-flex;align-items:center;gap:4px}
 /* Tucked checklist (build 98): the count doubles as the toggle. */
 .isletuck{background:0 0;border:0;padding:0;font:inherit;color:var(--muted);cursor:pointer;white-space:nowrap}
 .isletuck:hover{color:var(--ink)}
@@ -188,21 +180,20 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .iledgtog{background:0 0;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-transform:inherit;letter-spacing:inherit}
 .iledgtog:hover{color:var(--ink)}
 .iledger.shut .iledghead{grid-template-columns:1fr}
-.iledger.shut .iledghead .isleshort{margin-left:8px;font-size:10px}
+.iledger.shut .iledghead .isleshort{margin-left:8px;font-size:12px}
 .qfilter{margin:0 0 10px}
 .gicon{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:3px;display:inline-block}
-.schip{font-size:10px;padding:2px 8px;flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.schip{font-size:12px;padding:2px 8px;flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 /* Teach-the-ledger form (M13): a chip that unfolds into tiny inline inputs.
    Inverted chips (.on) hold light-on-dark text, so the inputs inherit. */
 .teachform{flex-wrap:wrap;white-space:normal;max-width:100%}
-.teachform input{font:inherit;font-size:10px;padding:0 2px;border:1px solid currentColor;background:0 0;color:inherit;min-width:0}
+.teachform input{font:inherit;font-size:12px;padding:0 2px;border:1px solid currentColor;background:0 0;color:inherit;min-width:0}
 .teachform input::placeholder{color:inherit;opacity:.55}
-.schip button{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;line-height:1;padding:0 2px;width:auto}
 .schip button:disabled{opacity:.3;cursor:default}
 .islehd .schip{max-width:180px;overflow:hidden;text-overflow:ellipsis}
-.planlink{width:auto;flex:0 0 auto;font-size:11px;padding:4px 8px;color:var(--muted);border-radius:0}
+.planlink{width:auto;flex:0 0 auto;font-size:12px;padding:4px 8px;color:var(--muted);border-radius:0}
 .iseed{margin-top:7px}
-.iseed .linkbtn{padding:5px 10px;font-size:11.5px}
+.iseed .linkbtn{padding:5px 10px;font-size:12px}
 .iplanextra{color:var(--gold);font-weight:600;margin-top:5px}
 .iplanok{color:var(--green);font-weight:600;margin-top:5px}
 .doneblk{margin-top:10px;padding-top:6px;border-top:1px dashed var(--line)}
@@ -221,7 +212,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .invmods{background:0 0;border:0;padding:0;font:inherit;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}
 .invmods:hover{color:var(--gold)}
 .questrow.invopen{border-left-width:3px}
-.questrow .shipdone{font-size:11px}
+.questrow .shipdone{font-size:12px}
 .qoff{font-size:12px}
 .qoff.on{color:var(--gold2);opacity:1}
 .questrow.waiting{border-style:dashed;background:var(--panel2);flex-wrap:wrap}
@@ -235,16 +226,16 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    the count of what frees up on the blocker's row. */
 .wqchip{max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .qdep{color:var(--gold)}
-.wnote{width:auto;flex:0 0 auto;max-width:34%;font-size:11.5px;padding:4px 8px;color:var(--muted)}
+.wnote{width:auto;flex:0 0 auto;max-width:34%;font-size:12px;padding:4px 8px;color:var(--muted)}
 @media(max-width:560px){.wnote{max-width:28%}}
 /* Waiting on the clock (build 68): the ⏱ picker on a parked row, the running
    countdown that replaces it, and the ⏰ mark a rung timer leaves on the task
    it freed. Brass for all three — it's the app's "this is live" colour. */
-.tpick{width:auto;flex:0 0 auto;font-size:11px;padding:4px 8px;gap:5px;color:var(--muted)}
+.tpick{width:auto;flex:0 0 auto;font-size:12px;padding:4px 8px;gap:5px;color:var(--muted)}
 /* Blocker picker, beside the ⛓ chips. Same size as the ⏱ timer picker; the
    list of task titles is long, so the button stays narrow and the menu widens
    itself. */
-.bpick{width:auto;flex:0 0 auto;font-size:11px;padding:4px 8px;gap:5px;color:var(--muted)}
+.bpick{width:auto;flex:0 0 auto;font-size:12px;padding:4px 8px;gap:5px;color:var(--muted)}
 /* The ⏳ park menu on an open row (build 73). Sized like the row's other
    glyph buttons rather than the pickers above, because it replaced one — no
    caret, so ⏳ ⤓ ↗ ✕ still read as one row of taps. */
@@ -266,9 +257,9 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .cublk:first-child{border-top:0;padding-top:0}
 .cuhd,.cusethd{display:flex;align-items:baseline;gap:7px;width:100%;background:0 0;border:0;padding:4px 2px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .cuhd:hover,.cusethd:hover{color:var(--gold)}
-.cuarrow{color:var(--dim);flex:0 0 auto;font-size:10px}
+.cuarrow{color:var(--dim);flex:0 0 auto;font-size:12px}
 .cunm{font-weight:700}
-.cusum{flex:1;font-size:11px}
+.cusum{flex:1;font-size:12px}
 .cubd{padding:2px 0 6px 14px}
 .cunext{margin:2px 0 6px;color:var(--gold);font-weight:600}
 .curow{display:flex;gap:6px;margin:0 0 6px}
@@ -283,13 +274,13 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .cucount{color:var(--muted);flex:0 0 auto;font-size:12px}
 .cucount.part{color:var(--ink);font-weight:700}
 .cucount.ok{background:#111;color:#fff;font-weight:700;padding:1px 7px}
-.cusethd .pill{flex:0 0 auto;font-size:10px}
+.cusethd .pill{flex:0 0 auto;font-size:12px}
 .cusetbd{padding:2px 0 8px 17px}
-.cueffect{margin:0 0 6px;color:var(--muted);font-size:11.5px;line-height:1.4}
+.cueffect{margin:0 0 6px;color:var(--muted);font-size:12px;line-height:1.4}
 /* Unplaced pieces read as ink-on-white (build 102) so a placed piece — white
    on black, ✓-prefixed — is unmistakable next to them. The muted-on-grey
    default chip left the two states nearly the same weight. */
-.cuitem{font-size:11.5px;padding:4px 8px;border-left-width:3px;background:#fff;color:var(--ink)}
+.cuitem{font-size:12px;padding:4px 8px;border-left-width:3px;background:#fff;color:var(--ink)}
 /* Build 166: rarity is the game's own colours again, asked for by name — the
    same values as RARITY_COLOR in items.ts (the picker's rows). Quest, Character
    Item and Unique are kinds rather than steps, so they share a dashed teal. */
@@ -302,7 +293,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .cuitem.rarQuest,.cuitem.rarCharacterItem,.cuitem.rarUnique{border-left-color:#00857a;border-left-style:dashed}
 .cuitem.on{background:#111;border-color:#111;color:#fff;font-weight:700}
 .cunone{margin:4px 0}
-.cumiss{margin:0 0 6px;font-size:11.5px;line-height:1.5}
+.cumiss{margin:0 0 6px;font-size:12px;line-height:1.5}
 .cusum b{color:var(--ink)}
 /* Culture tab (build 101): the panels moved out from under the island fold.
    An island is a heading here, not another collapse. The island block keeps a
@@ -315,7 +306,7 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
 .itsock{border-top:1px dashed var(--line);padding-top:4px}
 .itsock:first-child{border-top:0;padding-top:0}
 .ithd{display:flex;align-items:baseline;gap:7px}
-.ithd .muted{flex:1;font-size:11px}
+.ithd .muted{flex:1;font-size:12px}
 .itnm{font-weight:700}
 .itsock .plrow{margin-top:4px}
 .itsock .chips{margin:2px 0}
@@ -323,11 +314,11 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    devotion pays, in the item-block frame but without sockets or chips. */
 .patronblk .ithd{align-items:center}
 .patronpick{width:auto;font-size:12px;padding:2px 6px}
-.patronfx{margin-top:3px;font-size:11.5px;line-height:1.5}
+.patronfx{margin-top:3px;font-size:12px;line-height:1.5}
 /* Fertilities (build 122): the region's list as toggles on the island card,
    and the per-region "lacks" strip up top in the trade-suggestion frame. */
 .fertchips{display:flex;flex-wrap:wrap;gap:4px;margin:0}
-.fertsep{align-self:center;padding:0 3px;font-size:11px}
+.fertsep{align-self:center;padding:0 3px;font-size:12px}
 .fertgaps .trchip{cursor:default}
 .fertgaps .fertdep{opacity:.8}
 .fertfull b{color:var(--green)}
@@ -335,13 +326,13 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    "have I got the set?" is one glance, not a scan of the suggestion strips. */
 .fertsummary{border:1px dashed var(--line);border-radius:var(--rs);padding:8px 11px 2px;margin:0 0 12px}
 .fertsummary .fertgaps{margin-bottom:8px}
-.fertsumhd{margin:0 0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.fertsumhd{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
 .fertgaps .fertgrp{white-space:nowrap}
 .cuisle:last-child{margin-bottom:0}
 .cuislehd{margin:0 0 4px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
 .culink{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;width:100%;background:0 0;border:0;border-top:1px dashed var(--line);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .culink:hover{color:var(--gold)}
-.culink .muted{font-size:11px}
+.culink .muted{font-size:12px}
 /* The menus are shadcn's Select (build 140) and the search lists shadcn's
    Command in a Popover (build 141) — both under components/ui. Only the size
    classes a call site hands a trigger or a box live in this sheet; the
@@ -454,7 +445,7 @@ td,th,.checkrow{border-bottom-color:#dcdcdc}
 .routegoods em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--gold2);font-weight:700}
 /* A good that's linked but in nobody's hold: dashed, like an unfinished thing. */
 .routegoods .routeloose{border-style:dashed;color:var(--red)}
-.routeship{cursor:pointer;font-size:11px;padding:3px 8px}
+.routeship{cursor:pointer;font-size:12px;padding:3px 8px}
 .routeship em{font-style:normal;color:var(--dim)}
 .routeship:hover{color:var(--ink);border-color:var(--ink)}
 .routenote{margin:4px 0 0!important;font-size:12px;color:var(--red);line-height:1.4}
@@ -464,9 +455,9 @@ td,th,.checkrow{border-bottom-color:#dcdcdc}
 .foldbtn{margin-top:6px}
 /* Lap times and the capacity line (build 135). The ⏱ chip lights up once the
    run is timed, the way the ⏱ teach chip does when a recipe is known. */
-.laptime{cursor:pointer;font-size:11px;padding:3px 8px}
+.laptime{cursor:pointer;font-size:12px;padding:3px 8px}
 .laptime.teachform{cursor:default;gap:5px}
-.laptime input{width:4em;padding:1px 4px;font-size:11px}
+.laptime input{width:4em;padding:1px 4px;font-size:12px}
 .routecap{margin:5px 0 0!important;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .routecap b{color:var(--ink)}
 .routespare{color:var(--green)}
@@ -497,16 +488,16 @@ td,th,.checkrow{border-bottom-color:#dcdcdc}
 .productionLedger{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
 .productionLedger>.iledgrow{padding:4px 0;align-items:center;grid-template-columns:1fr}
 .productionLedger .iledgrow>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-.productionLedger .iledgtgl{margin:0 0 0 6px;text-transform:none;letter-spacing:0;font-size:11px}
+.productionLedger .iledgtgl{margin:0 0 0 6px;text-transform:none;letter-spacing:0;font-size:12px}
 .productionLedger .iledgtog{font-weight:700;color:var(--ink)}
 .productionLedger .trbuy{display:inline-flex;align-items:center;gap:4px;border:0;padding:2px;margin:0}
 .buildList{margin:10px 0 4px;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel);color:var(--ink);overflow:hidden}
 .buildList header{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:6px 13px}
 .buildList header{background:var(--panel2);color:var(--teal);font-size:13px}
-.buildList header span{font-size:11px;font-weight:400;color:var(--muted)}
+.buildList header span{font-size:12px;font-weight:400;color:var(--muted)}
 details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;padding:12px 0 2px}
 .fertblk summary{cursor:pointer;font-size:13px}
-.fertblk summary span{margin-left:10px;font-size:11px}
+.fertblk summary span{margin-left:10px;font-size:12px}
 .fertblk .fertchips{margin-top:10px;gap:6px}
 @media(max-width:560px){
   .isleblk{padding:10px}
@@ -522,7 +513,7 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .supplyChoices label,.supplyChoices summary{cursor:pointer}
 .supplyChoices details{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--rs)}
 .supplyChoices summary{padding:8px 12px;font-weight:600}
-.supplyChoices summary span{float:right;color:var(--muted);font-size:11px;font-weight:400}
+.supplyChoices summary span{float:right;color:var(--muted);font-size:12px;font-weight:400}
 .supplyGoods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;padding:10px 12px}
 .supplyChoices p,.supplyActions{margin:6px 12px 10px;color:var(--muted)}
 
@@ -580,11 +571,8 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .isleblk.shut .iledger{order:2;flex:1 1 160px;min-width:0;margin:0;border:0;padding:0}
 .isleblk.shut .iledger .iledgrow{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .isleblk.shut .iledgtog{display:none}
-.isleblk.shut .iledger.shut .iledghead .isleshort{margin-left:0;font-size:11px}
+.isleblk.shut .iledger.shut .iledghead .isleshort{margin-left:0;font-size:12px}
 .isleblk.shut .islehd>:not(h4){order:3}
 .isleblk.shut .islehd h4+*{margin-left:auto}
 .isleblk.shut .iledghead{text-transform:none;letter-spacing:0}
 
-/* Build 189: a card header's caption is a caption — it was set larger than
-   the title it sits beside. */
-.card>.hd .muted{font-size:12px}

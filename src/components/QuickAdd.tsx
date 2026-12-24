@@ -22,6 +22,7 @@ import { Suggest } from "./ui/Suggest";
 import { Chip } from "./ui/Chip";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Fa, faPlus } from "@/lib/fa";
 
 type Kind = "ship" | "building" | "pop";
 export type QuickTab = "islands" | "ships";
@@ -276,9 +277,9 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
       {/* Build 189: one line. It sits above every tab, so the header row and
           the caption it carried were 90px of every page; the title is a label
           at the start of the row and the ⏲ sits at its end. */}
-      <div className="bd qabar">
-        <h2 className="qatitle">Quick add</h2>
-        <div className="chips qakind">
+      <div className="bd qabar flex flex-wrap items-center gap-x-3 gap-y-2 px-3! py-2.5!">
+        <h2 className="qatitle m-0 text-[12px] font-semibold tracking-wide whitespace-nowrap uppercase text-muted-foreground">Quick add</h2>
+        <div className="chips qakind flex-nowrap!">
           <Chip
             on={kind === "building"}
             title="A building you've just put up — it joins that island's inventory"
@@ -304,7 +305,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
           </Chip>
         </div>
         {needsIsle && !islands.length ? (
-          <div className="empty qaempty">
+          <div className="empty qaempty m-0 flex-[1_1_320px] p-0! text-left!">
             No islands yet — {kind === "pop" ? "residents have" : "a building has"} to go
             somewhere.{" "}
             <Button variant="outline" className="linkbtn" onClick={() => go("islands")}>
@@ -312,7 +313,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             </Button>
           </div>
         ) : (
-          <div className="plrow qarow">
+          <div className="plrow qarow min-w-0 flex-[1_1_420px]">
             {needsIsle && (
               <Dropdown
                 className="qaisle"
@@ -420,16 +421,16 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
               }
               onClick={add}
             >
-              {kind === "pop" ? "✓ Set" : "＋ Add"}
+              {kind === "pop" ? "✓ Set" : <><Fa icon={faPlus} className="mr-1.5" />Add</>}
             </Button>
           </div>
         )}
         {/* The ⏲ lives here because this card is on every tab — a timer you
             have to go and find is one you won't set. */}
         <QuickTimer />
-        {dupe && <div className="note qanote">You already have a ship called that.</div>}
+        {dupe && <div className="note qanote mt-0! basis-full">You already have a ship called that.</div>}
         {said && (
-          <div className="note qasaid qanote">
+          <div className="note qasaid qanote mt-0! basis-full">
             ✓ {said.text} —{" "}
             <Button variant="outline" className="linkbtn" onClick={() => go(said.tab)}>
               {said.tab === "ships" ? "🚢 Ships" : "🏝 Islands"}

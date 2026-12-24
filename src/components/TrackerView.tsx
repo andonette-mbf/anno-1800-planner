@@ -51,7 +51,7 @@ import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from 
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import {
   Fa, faAnglesDown, faArrowDown, faArrowUp, faArrowUpRightFromSquare, faChevronDown, faChevronRight,
-  faEllipsis, faEye, faForwardStep, faRotate, faShip, faTriangleExclamation, faUsers, faXmark,
+  faEllipsis, faEye, faForwardStep, faMinus, faPlus, faRotate, faShip, faTriangleExclamation, faUsers, faXmark,
 } from "@/lib/fa";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
@@ -488,12 +488,12 @@ function ModChip({
     );
   return (
     <Chip as="span" lit={c > 0} className="schip" title={title}>
-      <Button aria-label={`One ${unit} fewer`} disabled={c <= 0} onClick={() => onSet(c - 1)}>
-        −
+      <Button variant="step" aria-label={`One ${unit} fewer`} disabled={c <= 0} onClick={() => onSet(c - 1)}>
+        <Fa icon={faMinus} />
       </Button>
       {many} {c}/{n}
-      <Button aria-label={`One ${unit} more`} disabled={c >= n} onClick={() => onSet(c + 1)}>
-        ＋
+      <Button variant="step" aria-label={`One ${unit} more`} disabled={c >= n} onClick={() => onSet(c + 1)}>
+        <Fa icon={faPlus} />
       </Button>
     </Chip>
   );
@@ -1397,7 +1397,7 @@ export function TrackerView({
           {/* Build 189: status and the two list-wide actions sit together at
               the right — they used to be spread across the bar like columns. */}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <span className="muted">{savedLabel}</span>
+          <span className="muted text-[12px]!">{savedLabel}</span>
           {/* Build 154: tasks for what was already short or already unlocked
               before the app was watching. Shown only while there are some. */}
           {catchN > 0 && (
@@ -1507,7 +1507,7 @@ export function TrackerView({
               className="linkbtn"
               onClick={addTagged}
             >
-              ＋ Add
+              <Fa icon={faPlus} className="mr-1.5" />Add
             </Button>
           </div>
           {/* Build 189: the other four ways to add a task were four more rows
@@ -1623,7 +1623,7 @@ export function TrackerView({
                 disabled={!goalTid || !(Math.floor(Number(growthN)) > 0)}
                 onClick={addGrowth}
               >
-                ＋ Add
+                <Fa icon={faPlus} className="mr-1.5" />Add
               </Button>
               <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
                 ✕
@@ -1671,7 +1671,7 @@ export function TrackerView({
                 }
                 onClick={addRoute}
               >
-                ＋ Add
+                <Fa icon={faPlus} className="mr-1.5" />Add
               </Button>
               <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
                 ✕
@@ -1700,7 +1700,7 @@ export function TrackerView({
                   setAddForm(null);
                 }}
               >
-                ＋ Add
+                <Fa icon={faPlus} className="mr-1.5" />Add
               </Button>
               <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
                 ✕
@@ -2081,7 +2081,7 @@ export function TrackerView({
       <div className="card" id="taskpop">
         <div className="hd">
           <h2>👥 Residents</h2>
-          <span className="muted">type what the game shows — unlocks join the queue</span>
+          <span className="muted text-[12px]!">type what the game shows — unlocks join the queue</span>
         </div>
         <div className="bd doc">
           {/* Build 155: pick which islands this card lists. Lit = listed. The
@@ -2287,7 +2287,7 @@ export function TrackerView({
       <div className="card">
         <div className="hd">
           <h2>🗒 Notes</h2>
-          <span className="muted">notes to self — they ride this save</span>
+          <span className="muted text-[12px]!">notes to self — they ride this save</span>
         </div>
         <div className="bd doc">
           {(data.parkinglot || []).map((n, i) => (
@@ -2322,7 +2322,7 @@ export function TrackerView({
       <div className="card">
         <div className="hd">
           <h2>🏝 Island Inventory</h2>
-          <span className="muted">{savedLabel}</span>
+          <span className="muted text-[12px]!">{savedLabel}</span>
         </div>
         <div className="bd doc">
           {islands.length > 0 && (
@@ -2426,7 +2426,7 @@ export function TrackerView({
               }}
             />
             <Button variant="outline" className="linkbtn" onClick={addIslandTagged}>
-              ＋ Add
+              <Fa icon={faPlus} className="mr-1.5" />Add
             </Button>
             <Button variant="outline"
               className={"linkbtn" + (sortAZ ? " on" : "")}
@@ -2797,7 +2797,7 @@ export function TrackerView({
                             variant="outline"
                             className={
                               "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 px-1.5 py-1 leading-tight text-foreground" +
-                              (c.done ? (c.off ? " off border-dashed opacity-50" : "") : " todo border-dashed opacity-70") +
+                              (c.done ? (c.off ? " off border-dashed opacity-70" : "") : " todo border-dashed") +
                               (open ? " ring-2 ring-ring/50" : "")
                             }
                             aria-label={tileLabel}
@@ -2910,20 +2910,22 @@ export function TrackerView({
                           />
                         )}
                         <>
-                            <Button variant="ghost"
+                            <Button variant="step"
                               className="plx qmove"
                               title="One fewer"
+                              aria-label="One fewer"
                               disabled={(c.n || 1) <= 1}
                               onClick={() => bumpIslandCheck(name, i, -1)}
                             >
-                              −
+                              <Fa icon={faMinus} />
                             </Button>
-                            <Button variant="ghost"
+                            <Button variant="step"
                               className="plx qmove"
                               title="One more"
+                              aria-label="One more"
                               onClick={() => bumpIslandCheck(name, i, 1)}
                             >
-                              ＋
+                              <Fa icon={faPlus} />
                             </Button>
                             <Button variant="outline"
                               className="linkbtn shipdone"
@@ -3078,11 +3080,11 @@ export function TrackerView({
                                   {r.item}{paused ? " · paused" : !available ? " · import" : ""}
                                 </Label>
                                 <span>
-                                  <Button variant="outline" aria-label={`One fewer ${r.item}`}
-                                    disabled={!count} onClick={() => record(count - 1)}>−</Button>
+                                  <Button variant="step" aria-label={`One fewer ${r.item}`}
+                                    disabled={!count} onClick={() => record(count - 1)}><Fa icon={faMinus} /></Button>
                                   {r.built}
-                                  <Button variant="outline" aria-label={`One more ${r.item}`}
-                                    disabled={paused || !available} onClick={() => record(count + 1)}>+</Button>
+                                  <Button variant="step" aria-label={`One more ${r.item}`}
+                                    disabled={paused || !available} onClick={() => record(count + 1)}><Fa icon={faPlus} /></Button>
                                 </span>
                                 <span>{r.planned}</span>
                                 <b className={r.remaining ? "surplus-warn" : "save"}>{r.remaining || "✓"}</b>
@@ -3187,7 +3189,7 @@ export function TrackerView({
       <div className="card">
         <div className="hd">
           <h2>🏛 Culture Collections</h2>
-          <span className="muted">{savedLabel}</span>
+          <span className="muted text-[12px]!">{savedLabel}</span>
         </div>
         <div className="bd doc">
           {cultureByIsle.size === 0 ? (
@@ -3429,7 +3431,7 @@ function RouteBoardCard({
     <div className="card">
       <div className="hd">
         <h2>🔀 Trade routes</h2>
-        <span className="muted">{tally || "nothing running yet"}</span>
+        <span className="muted text-[12px]!">{tally || "nothing running yet"}</span>
       </div>
       <div className="bd doc">
         {planner}
@@ -3737,7 +3739,7 @@ function FleetCard({
     <div className="card">
       <div className="hd">
         <h2>🚢 Ship Manifest</h2>
-        <span className="muted">
+        <span className="muted text-[12px]!">
           {ships.length
             ? `${afloat.length} ship${afloat.length === 1 ? "" : "s"}${gone ? ` · ${gone}` : ""}`
             : savedLabel}
@@ -4156,7 +4158,7 @@ function FleetCard({
             title={dupe ? `You already have a ${draft.trim()}` : "Add it to the fleet"}
             onClick={add}
           >
-            ＋ Add
+            <Fa icon={faPlus} className="mr-1.5" />Add
           </Button>
         </div>
         {!ships.length && (

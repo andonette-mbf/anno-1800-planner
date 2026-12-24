@@ -9,6 +9,6 @@ config.autoAddCss = false;
 export { FontAwesomeIcon as Fa } from "@fortawesome/react-fontawesome";
 export {
   faAnglesDown, faArrowDown, faArrowUp, faArrowUpRightFromSquare, faEllipsis, faForwardStep, faXmark,
-  faCalculator, faChevronDown, faChevronRight, faEye, faLandmark, faLink, faListCheck,
+  faCalculator, faChevronDown, faChevronRight, faEye, faLandmark, faLink, faListCheck, faMinus, faPlus,
   faRotate, faShip, faTriangleExclamation, faUmbrellaBeach, faUsers,
 } from "@fortawesome/free-solid-svg-icons";

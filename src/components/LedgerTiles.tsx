@@ -70,8 +70,8 @@ export function LedgerTiles({ island: name, game, rows }: {
                 variant="outline"
                 className={
                   "ledgtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 px-1.5 py-1 leading-tight" +
-                  (short ? " short border-foreground text-foreground" : " text-muted-foreground") +
-                  (r.final && !short ? " fin opacity-75" : "") +
+                  (short ? " short border-2 border-foreground font-bold text-foreground" : " border-(color:--line) text-foreground") +
+                  (r.final && !short ? " fin" : "") +
                   (isOpen ? " ring-2 ring-ring/50" : "")
                 }
                 aria-label={label}

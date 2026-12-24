@@ -18,11 +18,15 @@ const buttonVariants = cva(
       variant: {
         bare: "",
         outline:
-          "rounded-(--rs) border border-(color:--line) px-[11px] py-[7px] text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground",
+          "inline-flex items-center justify-center rounded-(--rs) border border-(color:--dim) bg-background px-3 py-[7px] text-[13px] font-medium text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-background",
         ghost:
-          "rounded-(--rs) px-1 py-0.5 text-[14px] text-(--dim) hover:text-destructive",
+          "inline-flex items-center rounded-(--rs) px-1.5 py-1 text-[14px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent",
         dashed:
-          "rounded-(--rs) border border-dashed border-(color:--line) px-2.5 py-1.5 text-[12px] text-muted-foreground hover:border-solid hover:text-foreground",
+          "rounded-(--rs) border border-dashed border-(color:--dim) px-2.5 py-1.5 text-[13px] text-foreground hover:border-solid hover:bg-accent",
+        // Build 190: the − and ＋ of a counter. A square you can see and hit,
+        // with a Font Awesome glyph — the bare "−" character was a hairline.
+        step:
+          "inline-flex size-6 shrink-0 items-center justify-center rounded-(--rs) border border-(color:--dim) bg-background text-[11px] text-foreground hover:bg-accent disabled:opacity-30 disabled:hover:bg-background",
       },
     },
     defaultVariants: {
