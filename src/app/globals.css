@@ -563,3 +563,18 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .portDeal{border-top:1px solid var(--line);padding:7px 0}
 .portDeal span{margin-left:auto;color:var(--teal)}
 @media(max-width:760px){.portForm{grid-template-columns:minmax(0,1fr) 70px}.portBalances{grid-template-columns:1fr 1fr}.portPlan summary span{display:block}}
+
+/* Build 188: a folded island is ONE line — name, headcount, what is short,
+   built count, pause. The header's children join the block's own row. */
+.isleblk.shut{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
+.isleblk.shut .islehd{display:contents}
+.isleblk.shut .islehd h4{flex:0 0 auto;order:0}
+.isleblk.shut .isletog{width:auto}
+.isleblk.shut .ipop{order:1;margin:0}
+.isleblk.shut .iledger{order:2;flex:1 1 160px;min-width:0;margin:0;border:0;padding:0}
+.isleblk.shut .iledger .iledgrow{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.isleblk.shut .iledgtog{display:none}
+.isleblk.shut .iledger.shut .iledghead .isleshort{margin-left:0;font-size:11px}
+.isleblk.shut .islehd>:not(h4){order:3}
+.isleblk.shut .islehd h4+*{margin-left:auto}
+.isleblk.shut .iledghead{text-transform:none;letter-spacing:0}

@@ -634,7 +634,10 @@ function ResidentsBlock({
   empire,
   region,
   quarters,
+  brief,
 }: {
+  /** Build 188: on a folded island — just the headcount, no tier list. */
+  brief?: boolean;
   empire?: Record<string, number>;
   region?: number;
   quarters?: Record<string, number>;
@@ -650,6 +653,20 @@ function ResidentsBlock({
 }) {
   const listed = tiers.filter((t) => pop[t.tid] > 0);
   const total = listed.reduce((n, t) => n + pop[t.tid], 0);
+  const tierLine = listed.map((t) => `${t.lbl} ${fmt(pop[t.tid], 0)}`).join(" · ");
+  if (brief)
+    return total > 0 ? (
+      <div className="ipop">
+        <Button
+          className="ipoptgl"
+          aria-expanded={false}
+          title={`${tierLine} — open the island to change them`}
+          onClick={onToggle}
+        >
+          👥 {fmt(total, 0)}
+        </Button>
+      </div>
+    ) : null;
   return (
     <div className="ipop">
       <Button
@@ -664,9 +681,7 @@ function ResidentsBlock({
       >
         {open ? "▾" : "▸"} 👥{" "}
         {total > 0
-          ? `${fmt(total, 0)} — ${listed
-              .map((t) => `${t.lbl} ${fmt(pop[t.tid], 0)}`)
-              .join(" · ")}`
+          ? `${fmt(total, 0)} — ${tierLine}`
           : "Residents…"}
       </Button>
       {open && (
@@ -2881,8 +2896,15 @@ export function TrackerView({
                     pop={pops}
                     cfg={data.popCfg || DEFAULT_POP_CFG}
                     game={game}
-                    open={!!popOpen[name]}
-                    onToggle={() => setPopOpen((s) => ({ ...s, [name]: !s[name] }))}
+                    brief={shut}
+                    open={!shut && !!popOpen[name]}
+                    onToggle={() => {
+                      // Folded, the headcount opens the island on its editor.
+                      if (shut) {
+                        toggleIsle(name);
+                        setPopOpen((s) => ({ ...s, [name]: true }));
+                      } else setPopOpen((s) => ({ ...s, [name]: !s[name] }));
+                    }}
                     setIslandPop={setIslandPop}
                     setPopCfg={setPopCfg}
                     empire={empirePop(data.islandPop)}
