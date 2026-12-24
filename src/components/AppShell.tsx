@@ -152,13 +152,18 @@ export function AppShell() {
   // where that tab's things live.
   const shown: View =
     !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
+  // Build 191: "it's all just so wide" — build 189 had let the tracker tabs
+  // run the full 1560px. Everything but the calculator (which needs the room
+  // for its two panes) is one 1040px column, top bar included so the logo
+  // lines up with the cards.
+  const narrow = shown === "calc" ? "" : " max-w-[1040px]!";
   return (
     <>
       {/* Build 89: one black bar across the top, and the game switch lives in
           it. Which game you're in changes every number on the page, so it
           belongs beside the title rather than in a row of chips below it. */}
       <header className="topbar">
-        <div className="topbarin">
+        <div className={"topbarin" + narrow}>
           <div className="logo">{C.logo}</div>
           <h1>
             {label} <span>Production Planner</span>
@@ -188,7 +193,7 @@ export function AppShell() {
           <AuthChip />
         </div>
       </header>
-      <div className="wrap">
+      <div className={"wrap" + narrow}>
         {/* Build 189: the standfirst describes the calculator, so it shows
             there only — on the other tabs it was two lines of someone else's
             introduction above your islands. */}

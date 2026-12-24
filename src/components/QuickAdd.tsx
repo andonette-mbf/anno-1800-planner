@@ -313,7 +313,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             </Button>
           </div>
         ) : (
-          <div className="plrow qarow min-w-0 flex-[1_1_420px]">
+          <div className="plrow qarow min-w-0 flex-[1_1_420px] md:flex-nowrap!">
             {needsIsle && (
               <Dropdown
                 className="qaisle"

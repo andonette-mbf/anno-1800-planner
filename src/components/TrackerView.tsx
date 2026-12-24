@@ -1765,7 +1765,7 @@ export function TrackerView({
                       This used to be a <Label>, so any tap on the row — reading
                       it on a phone, following a link in the text — completed
                       the thing you were only looking at. */}
-                  <div className="qmain">
+                  <div className="qmain basis-[420px]!">
                     <Checkbox
                       checked={q.done}
                       title="Tick off"
@@ -2337,8 +2337,14 @@ export function TrackerView({
               the pieces to the 🏛 Culture tab (build 101) — inside this card
               they were three folds deep. The trade suggestions (M9) took the
               spot: cross-island advice belongs above the per-island blocks. */}
+          {/* Build 191: both strips are folded to a line each — "it's overload".
+              The count says whether it is worth opening. */}
           {tradeIdeas.length > 0 && (
-            <div className="trsuggest">
+            <details className="mb-2">
+            <summary className="cursor-pointer text-[13px] font-medium">
+              🧭 {tradeIdeas.length} suggested trade{tradeIdeas.length > 1 ? "s" : ""}
+            </summary>
+            <div className="trsuggest mt-2">
               <span
                 className="muted"
                 title="Worked out from the ledgers after every link and ship route has moved its goods: an island's leftover set against another's shortfall. Press one to add the link — the ledger then routes it and the suggestion clears."
@@ -2357,12 +2363,17 @@ export function TrackerView({
                 </Button>
               ))}
             </div>
+            </details>
           )}
           {fertGaps.length > 0 && (
-          <div className="fertsummary">
-            <p className="fertsumhd" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
+          <details className="fertsummary">
+            <summary className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
               🌱 Region fertilities
-            </p>
+              {(() => {
+                const n = fertGaps.reduce((t, g) => t + g.missing.fert.length + g.missing.deposits.length, 0);
+                return n > 0 ? ` · ${n} missing` : " · full set ✓";
+              })()}
+            </summary>
             {fertGaps.map((g) => (
             <div
               className={
@@ -2404,7 +2415,7 @@ export function TrackerView({
               )}
             </div>
             ))}
-          </div>
+          </details>
           )}
           <div className="plrow">
             <Dropdown
