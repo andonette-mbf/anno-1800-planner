@@ -49,7 +49,10 @@ import { islandWorkforce } from "@/lib/workforce";
 const shipRank = (r: string) => (r === "Quest" ? -1 : ITEM_RARITY_ORDER[r] ?? -2);
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
-import { Fa, faAnglesDown, faArrowDown, faArrowUp, faArrowUpRightFromSquare, faEllipsis, faForwardStep, faXmark } from "@/lib/fa";
+import {
+  Fa, faAnglesDown, faArrowDown, faArrowUp, faArrowUpRightFromSquare, faChevronDown, faChevronRight,
+  faEllipsis, faEye, faForwardStep, faRotate, faShip, faTriangleExclamation, faUsers, faXmark,
+} from "@/lib/fa";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import {
@@ -1173,7 +1176,12 @@ export function TrackerView({
     setGrowthN("");
   };
   // Route task builder ("from, to, what"), collapsed until asked for.
-  const [routeOpen, setRouteOpen] = useState(false);
+  // Build 189: which of the "Or add" forms is open under the task box — one
+  // at a time, none by default.
+  const [addForm, setAddForm] = useState<"grow" | "route" | "checkin" | null>(null);
+  // Build 189: which islands are open on the 👥 Residents card (unset = the
+  // default: open only when the card lists one island).
+  const [popRowOpen, setPopRowOpen] = useState<Record<string, boolean>>({});
   const [routeFrom, setRouteFrom] = useState("");
   const [routeTo, setRouteTo] = useState("");
   const [routeWhat, setRouteWhat] = useState("");
@@ -1200,7 +1208,6 @@ export function TrackerView({
     if (!isle || checkInQueued(isle)) return;
     addQuest(checkInText(isle));
   };
-  const [ciOpen, setCiOpen] = useState(false);
   const [ciIsle, setCiIsle] = useState("");
   // Trade flows (build 96): the links ticked on ledger rows, plus every ship
   // route whose from/to/cargo are all filled in — a recorded route already
@@ -1387,6 +1394,10 @@ export function TrackerView({
       <div className="card">
         <div className="hd">
           <h2>📜 Quest Tracker</h2>
+          {/* Build 189: status and the two list-wide actions sit together at
+              the right — they used to be spread across the bar like columns. */}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <span className="muted">{savedLabel}</span>
           {/* Build 154: tasks for what was already short or already unlocked
               before the app was watching. Shown only while there are some. */}
           {catchN > 0 && (
@@ -1396,7 +1407,7 @@ export function TrackerView({
               title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
               onClick={() => catchUp(effFilter)}
             >
-              ⟳ Catch up{effFilter ? ` ${effFilter}` : ""} · {catchN}
+              <Fa icon={faRotate} className="mr-1.5" />Catch up{effFilter ? ` ${effFilter}` : ""} · {catchN}
             </Button>
           )}
           {/* Build 171: "removing all of those generated tasks I don't want" —
@@ -1416,7 +1427,7 @@ export function TrackerView({
               {armAuto ? `✕ Really remove ${autoN}?` : `✕ Clear ${autoN} automatic${effFilter ? ` on ${effFilter}` : ""}`}
             </Button>
           )}
-          <span className="muted">{savedLabel}</span>
+          </div>
         </div>
         <div className="bd doc">
           {/* A tally, not an essay (build 83). Every button says what it does
@@ -1437,84 +1448,6 @@ export function TrackerView({
               )}
               {doneQuests.length > 0 && <span>Done ×{doneQuests.length}</span>}
             </p>
-          )}
-          <div className="plrow">
-            <Dropdown
-              ariaLabel="Add a story questline or add-on goal"
-              placeholder="＋ Add a story questline / add-on goal…"
-              value=""
-              // The note used to be a tooltip you had to hover for. Our own
-              // list can just show it under the name.
-              hints
-              onChange={(v) => {
-                const entry = STORYLINES.flatMap(([, items]) => items).find((s) => s.t === v);
-                if (entry) addQuest(entry.t, entry.note);
-              }}
-              options={STORYLINES.map(([group, items]) => ({
-                group,
-                options: items.map((s) => ({ value: s.t, label: s.t, title: s.note })),
-              }))}
-            />
-          </div>
-          {/* 📈 growth goal: island, tier, number — one row (asked for over
-              the old curated menu of every milestone, which was overkill).
-              The tier list scopes to the picked island's region; the note on
-              the added goal still works the residences out. */}
-          {GROWTH_TIERS.length > 0 && (
-            <div className="plrow">
-              <span
-                className="muted"
-                style={{ alignSelf: "center", flex: "0 0 auto" }}
-                title={GAME_CONTENT[game].growthHint}
-              >
-                📈
-              </span>
-              <Dropdown
-                className="qisle"
-                ariaLabel="Which island grows"
-                placeholder="🏝 island…"
-                value={goalIsle}
-                onChange={setGrowthIsle}
-                options={[
-                  { value: "", label: "(no island)" },
-                  ...islands.map((n) => ({ value: n, label: n })),
-                ]}
-              />
-              <Dropdown
-                className="qisle"
-                ariaLabel="Which tier grows"
-                placeholder="tier…"
-                title={GAME_CONTENT[game].growthHint}
-                value={goalTid ?? ""}
-                onChange={(v) => setGrowthTid(v || null)}
-                options={goalTiers.map((t) => ({
-                  value: t.tid,
-                  label:
-                    growthRegions.size > 1 && !goalRegion
-                      ? `${t.lbl} · ${REGION_LABEL(t.region)}`
-                      : t.lbl,
-                }))}
-              />
-              <Input
-                type="number"
-                min={1}
-                style={{ width: 96, flex: "0 0 auto" }}
-                placeholder="how many"
-                aria-label="How many residents to add"
-                value={growthN}
-                onChange={(e) => setGrowthN(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addGrowth();
-                }}
-              />
-              <Button variant="outline"
-                className="linkbtn"
-                disabled={!goalTid || !(Math.floor(Number(growthN)) > 0)}
-                onClick={addGrowth}
-              >
-                ＋ Add
-              </Button>
-            </div>
           )}
           <div className="plrow">
             <Dropdown
@@ -1577,108 +1510,201 @@ export function TrackerView({
               ＋ Add
             </Button>
           </div>
-          {islands.length >= 2 && (
-            <div className="plrow">
-              {!routeOpen ? (
-                <Button variant="outline"
-                  className="linkbtn"
-                  title="Task to set up a trade route — from island, to island, what good"
-                  onClick={() => setRouteOpen(true)}
-                >
-                  🚢 New route task…
-                </Button>
-              ) : (
-                <>
-                  <Dropdown
-                    className="qisle"
-                    ariaLabel="From island"
-                    value={routeFrom}
-                    onChange={setRouteFrom}
-                    options={[
-                      { value: "", label: "From…" },
-                      ...islands.map((n) => ({ value: n, label: n })),
-                    ]}
-                  />
-                  <Dropdown
-                    className="qisle"
-                    ariaLabel="To island"
-                    value={routeTo}
-                    onChange={setRouteTo}
-                    options={[
-                      { value: "", label: "→ To…" },
-                      ...islands.map((n) => ({ value: n, label: n })),
-                    ]}
-                  />
-                  <Suggest
-                    options={GOOD_NAMES}
-                    placeholder="What… e.g. Rum (Enter to add)"
-                    value={routeWhat}
-                    onChange={(e) => setRouteWhat(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") addRoute();
-                    }}
-                  />
-                  <Button variant="outline"
-                    className="linkbtn"
-                    disabled={!canAddRoute}
-                    title={
-                      canAddRoute
-                        ? "Add the route task"
-                        : "Pick two different islands and a good"
-                    }
-                    onClick={addRoute}
-                  >
-                    ＋ Add
-                  </Button>
-                  <Button variant="ghost" className="plx" title="Close" onClick={() => setRouteOpen(false)}>
-                    ✕
-                  </Button>
-                </>
-              )}
+          {/* Build 189: the other four ways to add a task were four more rows
+              above the list, every one always open. They are one row of
+              chips now; pressing one opens its boxes underneath, one at a
+              time. The typed box above is the one used a dozen times a day. */}
+          <div className="chips qmoreadd mb-2 items-center">
+            <span className="muted text-[12px]">Or add:</span>
+              <Dropdown
+                className="qisle qstory"
+              ariaLabel="Add a story questline or add-on goal"
+              placeholder="Story questline…"
+              value=""
+              // The note used to be a tooltip you had to hover for. Our own
+              // list can just show it under the name.
+              hints
+              onChange={(v) => {
+                const entry = STORYLINES.flatMap(([, items]) => items).find((s) => s.t === v);
+                if (entry) addQuest(entry.t, entry.note);
+              }}
+              options={STORYLINES.map(([group, items]) => ({
+                group,
+                options: items.map((s) => ({ value: s.t, label: s.t, title: s.note })),
+              }))}
+            />
+            {GROWTH_TIERS.length > 0 && (
+              <Chip
+                on={addForm === "grow"}
+                title={GAME_CONTENT[game].growthHint || "A goal to grow an island by so many residents"}
+                onClick={() => setAddForm(addForm === "grow" ? null : "grow")}
+              >
+                <Fa icon={faUsers} className="mr-1.5" />
+                Population goal
+              </Chip>
+            )}
+            {islands.length >= 2 && (
+              <Chip
+                on={addForm === "route"}
+                title="Task to set up a trade route — from island, to island, what good"
+                onClick={() => setAddForm(addForm === "route" ? null : "route")}
+              >
+                <Fa icon={faShip} className="mr-1.5" />
+                Route task
+              </Chip>
+            )}
+            {islands.length > 0 && (
+              <Chip
+                on={addForm === "checkin"}
+                title="Task to come back to an island later — the 👁 on an island block does the same in one press"
+                onClick={() => {
+                  if (addForm !== "checkin") setCiIsle(tagIsle || effFilter || islands[0] || "");
+                  setAddForm(addForm === "checkin" ? null : "checkin");
+                }}
+              >
+                <Fa icon={faEye} className="mr-1.5" />
+                Check back in
+              </Chip>
+            )}
+          </div>
+          {/* 📈 growth goal: island, tier, number — one row (asked for over
+              the old curated menu of every milestone, which was overkill).
+              The tier list scopes to the picked island's region; the note on
+              the added goal still works the residences out. */}
+          {GROWTH_TIERS.length > 0 && addForm === "grow" && (
+            <div className="plrow qaddform">
+              <span
+                className="muted"
+                style={{ alignSelf: "center", flex: "0 0 auto" }}
+                title={GAME_CONTENT[game].growthHint}
+              >
+                📈
+              </span>
+              <Dropdown
+                className="qisle"
+                ariaLabel="Which island grows"
+                placeholder="🏝 island…"
+                value={goalIsle}
+                onChange={setGrowthIsle}
+                options={[
+                  { value: "", label: "(no island)" },
+                  ...islands.map((n) => ({ value: n, label: n })),
+                ]}
+              />
+              <Dropdown
+                className="qisle"
+                ariaLabel="Which tier grows"
+                placeholder="tier…"
+                title={GAME_CONTENT[game].growthHint}
+                value={goalTid ?? ""}
+                onChange={(v) => setGrowthTid(v || null)}
+                options={goalTiers.map((t) => ({
+                  value: t.tid,
+                  label:
+                    growthRegions.size > 1 && !goalRegion
+                      ? `${t.lbl} · ${REGION_LABEL(t.region)}`
+                      : t.lbl,
+                }))}
+              />
+              <Input
+                type="number"
+                min={1}
+                style={{ width: 96, flex: "0 0 auto" }}
+                placeholder="how many"
+                aria-label="How many residents to add"
+                value={growthN}
+                onChange={(e) => setGrowthN(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addGrowth();
+                }}
+              />
+              <Button variant="outline"
+                className="linkbtn"
+                disabled={!goalTid || !(Math.floor(Number(growthN)) > 0)}
+                onClick={addGrowth}
+              >
+                ＋ Add
+              </Button>
+              <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
+                ✕
+              </Button>
             </div>
           )}
-          {islands.length > 0 && (
-            <div className="plrow">
-              {!ciOpen ? (
-                <Button variant="outline"
-                  className="linkbtn"
-                  title="Task to come back to an island later — the 👁 on an island block does the same in one press"
-                  onClick={() => {
-                    setCiIsle(tagIsle || effFilter || islands[0] || "");
-                    setCiOpen(true);
-                  }}
-                >
-                  👁 Check back in on…
-                </Button>
-              ) : (
-                <>
-                  <Dropdown
-                    className="qisle"
-                    ariaLabel="Which island to check back in on"
-                    value={ciIsle}
-                    onChange={setCiIsle}
-                    options={islands.map((n) => ({ value: n, label: n }))}
-                  />
-                  <Button variant="outline"
-                    className="linkbtn"
-                    disabled={!ciIsle || checkInQueued(ciIsle)}
-                    title={
-                      ciIsle && checkInQueued(ciIsle)
-                        ? `${ciIsle} is already on the list to check back in`
-                        : `Adds “${checkInText(ciIsle)}” to the bottom of the list`
-                    }
-                    onClick={() => {
-                      addCheckIn(ciIsle);
-                      setCiOpen(false);
-                    }}
-                  >
-                    ＋ Add
-                  </Button>
-                  <Button variant="ghost" className="plx" title="Close" onClick={() => setCiOpen(false)}>
-                    ✕
-                  </Button>
-                </>
-              )}
+          {islands.length >= 2 && addForm === "route" && (
+            <div className="plrow qaddform">
+              <Dropdown
+                className="qisle"
+                ariaLabel="From island"
+                value={routeFrom}
+                onChange={setRouteFrom}
+                options={[
+                  { value: "", label: "From…" },
+                  ...islands.map((n) => ({ value: n, label: n })),
+                ]}
+              />
+              <Dropdown
+                className="qisle"
+                ariaLabel="To island"
+                value={routeTo}
+                onChange={setRouteTo}
+                options={[
+                  { value: "", label: "→ To…" },
+                  ...islands.map((n) => ({ value: n, label: n })),
+                ]}
+              />
+              <Suggest
+                options={GOOD_NAMES}
+                placeholder="What… e.g. Rum (Enter to add)"
+                value={routeWhat}
+                onChange={(e) => setRouteWhat(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addRoute();
+                }}
+              />
+              <Button variant="outline"
+                className="linkbtn"
+                disabled={!canAddRoute}
+                title={
+                  canAddRoute
+                    ? "Add the route task"
+                    : "Pick two different islands and a good"
+                }
+                onClick={addRoute}
+              >
+                ＋ Add
+              </Button>
+              <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
+                ✕
+              </Button>
+            </div>
+          )}
+          {islands.length > 0 && addForm === "checkin" && (
+            <div className="plrow qaddform">
+              <Dropdown
+                className="qisle"
+                ariaLabel="Which island to check back in on"
+                value={ciIsle}
+                onChange={setCiIsle}
+                options={islands.map((n) => ({ value: n, label: n }))}
+              />
+              <Button variant="outline"
+                className="linkbtn"
+                disabled={!ciIsle || checkInQueued(ciIsle)}
+                title={
+                  ciIsle && checkInQueued(ciIsle)
+                    ? `${ciIsle} is already on the list to check back in`
+                    : `Adds “${checkInText(ciIsle)}” to the bottom of the list`
+                }
+                onClick={() => {
+                  addCheckIn(ciIsle);
+                  setAddForm(null);
+                }}
+              >
+                ＋ Add
+              </Button>
+              <Button variant="ghost" className="plx" title="Close" onClick={() => setAddForm(null)}>
+                ✕
+              </Button>
             </div>
           )}
           {filterIslands.length > 0 && (
@@ -2088,9 +2114,45 @@ export function TrackerView({
             const next = goal?.upcoming[0];
             const nextLbl = next && GROWTH_TIERS.find((t) => t.tid === next.tier)?.lbl;
             const paused = islandPaused(data.islandSetups?.[name]);
+            // Build 189: an island here is ONE line until you open it — the
+            // card was 1,800px of boxes for seven islands, under the list it
+            // feeds. The line says who lives there and what is short, which
+            // is what you came to check; the boxes are a press away. A card
+            // listing a single island (or filtered to one) opens it for you.
+            const alone =
+              !!effFilter || islands.filter((n) => !data.islandSetups?.[n]?.hidePop).length < 2;
+            const open = popRowOpen[name] ?? alone;
+            const living = tiers.filter((t) => (pops[t.tid] || 0) > 0);
+            const shortN = (allLedgers[name] || []).filter(
+              (r) => r.res && !r.traded && r.net <= -0.005
+            ).length;
             return (
-              <div className="taskpoprow" key={name}>
-                <strong>🏝 {name}</strong>
+              <div className={"taskpoprow border-t border-(color:--line)" + (open ? " pb-2" : " shut")} key={name}>
+                <Button
+                  className="taskpoptog flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-left hover:bg-(--panel2)"
+                  aria-expanded={open}
+                  title={open ? `Fold ${name}` : `Open ${name} — residents, houses and its switches`}
+                  onClick={() => setPopRowOpen((o) => ({ ...o, [name]: !open }))}
+                >
+                  <Fa icon={open ? faChevronDown : faChevronRight} className="w-3 text-[10px] text-(--dim)" />
+                  <strong className="text-[13px]">{name}</strong>
+                  <span className="muted text-[12px]">
+                    {living.length
+                      ? living.map((t) => `${t.lbl} ${fmt(pops[t.tid], 0)}`).join(" · ")
+                      : "no residents typed yet"}
+                  </span>
+                  <span className="ml-auto flex items-center gap-3 text-[12px]">
+                    {shortN > 0 && (
+                      <strong className="whitespace-nowrap">
+                        <Fa icon={faTriangleExclamation} className="mr-1" />
+                        {shortN} short
+                      </strong>
+                    )}
+                    {paused && <span className="muted whitespace-nowrap">⏸ paused</span>}
+                  </span>
+                </Button>
+                {open && (
+                <>
                 <div className="ipopedit">
                   {tiers.map((t) => (
                     <Label className="ipoptier" key={t.tid}>
@@ -2206,6 +2268,8 @@ export function TrackerView({
                       ` (${fmt(next.at - (pops[next.tier] || 0), 0)} to go)`}
                     : {next.names.join(", ")}
                   </p>
+                )}
+                </>
                 )}
               </div>
             );

@@ -20,6 +20,9 @@ import { Dropdown } from "./ui/Dropdown";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/Segmented";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import {
+  Fa, faCalculator, faLandmark, faLink, faListCheck, faShip, faUmbrellaBeach,
+} from "@/lib/fa";
 
 // The Tracker's three cards are three tabs of their own (build 84) — one page
 // of all three was a long scroll, and you are only ever in one of them.
@@ -29,12 +32,12 @@ type View = "calc" | "tasks" | "islands" | "culture" | "ships";
 export type TrackerSection = "tasks" | "islands" | "culture" | "ships";
 
 const VIEW_KEY = "anno_view";
-const VIEWS: [View, string][] = [
-  ["calc", "🧮 Calculator"],
-  ["tasks", "📜 Tasks"],
-  ["islands", "🏝 Islands"],
-  ["culture", "🏛 Culture"],
-  ["ships", "🚢 Ships"],
+const VIEWS: [View, string, typeof faShip][] = [
+  ["calc", "Calculator", faCalculator],
+  ["tasks", "Tasks", faListCheck],
+  ["islands", "Islands", faUmbrellaBeach],
+  ["culture", "Culture", faLandmark],
+  ["ships", "Ships", faShip],
 ];
 
 // Stored ids from tabs that no longer exist fall through to the default view.
@@ -186,11 +189,18 @@ export function AppShell() {
         </div>
       </header>
       <div className="wrap">
-        <div className="sub lead">
-          Set your target output — get exact building counts, shared-resource savings &
-          whole-building layouts.
-          {C.lead && ` ${C.lead}`}
-        </div>
+        {/* Build 189: the standfirst describes the calculator, so it shows
+            there only — on the other tabs it was two lines of someone else's
+            introduction above your islands. */}
+        {shown === "calc" ? (
+          <div className="sub lead">
+            Set your target output — get exact building counts, shared-resource savings &
+            whole-building layouts.
+            {C.lead && ` ${C.lead}`}
+          </div>
+        ) : (
+          <div className="h-3.5" />
+        )}
         {/* shadcn Tabs (build 142). The panes below stay as they were — always
             mounted, shown and hidden by class — so only the row itself is here. */}
         <Tabs asChild value={shown} onValueChange={(v) => go(v as typeof view)}>
@@ -201,7 +211,7 @@ export function AppShell() {
                   calculator of a game with no data pack (hasCalc false). */}
               {VIEWS.filter(
                 ([v]) => (v !== "culture" || hasCulture) && (v !== "calc" || hasCalc)
-              ).map(([v, label]) => (
+              ).map(([v, label, icon]) => (
                 // `shown`, not the stored view, is what's lit — a hidden tab's
                 // id can be stored while its fallback tab is what renders.
                 <TabsTrigger
@@ -210,6 +220,7 @@ export function AppShell() {
                   className={"chip" + (shown === v ? " on" : "")}
                   onClick={() => window.scrollTo(0, 0)}
                 >
+                  <Fa icon={icon} className="mr-1.5 opacity-70" />
                   {label}
                 </TabsTrigger>
               ))}
@@ -397,7 +408,7 @@ function SaveMenu() {
 }
 
 function ShareButton() {
-  const [label, setLabel] = useState("🔗 Copy shareable link");
+  const [label, setLabel] = useState("Copy shareable link");
   return (
     <Button variant="outline"
       className="linkbtn"
@@ -407,11 +418,12 @@ function ShareButton() {
           ?.writeText(location.href)
           .then(() => {
             setLabel("✓ Link copied");
-            setTimeout(() => setLabel("🔗 Copy shareable link"), 1600);
+            setTimeout(() => setLabel("Copy shareable link"), 1600);
           })
           .catch(() => {});
       }}
     >
+      <Fa icon={faLink} className="mr-1.5" />
       {label}
     </Button>
   );

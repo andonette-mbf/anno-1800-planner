@@ -273,18 +273,11 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const needsIsle = kind !== "ship";
   return (
     <div className="card qacard">
-      <div className="hd">
-        <h2>＋ Quick add</h2>
-        {/* flex:1 keeps the caption beside the title with the ⏲ pushed right
-            (the hd is space-between, which would otherwise center it). */}
-        <span className="muted" style={{ flex: 1 }}>
-          files it on the right tab
-        </span>
-        {/* The ⏲ lives here because this card is on every tab — a timer you
-            have to go and find is one you won't set. */}
-        <QuickTimer />
-      </div>
-      <div className="bd">
+      {/* Build 189: one line. It sits above every tab, so the header row and
+          the caption it carried were 90px of every page; the title is a label
+          at the start of the row and the ⏲ sits at its end. */}
+      <div className="bd qabar">
+        <h2 className="qatitle">Quick add</h2>
         <div className="chips qakind">
           <Chip
             on={kind === "building"}
@@ -311,7 +304,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
           </Chip>
         </div>
         {needsIsle && !islands.length ? (
-          <div className="empty">
+          <div className="empty qaempty">
             No islands yet — {kind === "pop" ? "residents have" : "a building has"} to go
             somewhere.{" "}
             <Button variant="outline" className="linkbtn" onClick={() => go("islands")}>
@@ -431,9 +424,12 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             </Button>
           </div>
         )}
-        {dupe && <div className="note">You already have a ship called that.</div>}
+        {/* The ⏲ lives here because this card is on every tab — a timer you
+            have to go and find is one you won't set. */}
+        <QuickTimer />
+        {dupe && <div className="note qanote">You already have a ship called that.</div>}
         {said && (
-          <div className="note qasaid">
+          <div className="note qasaid qanote">
             ✓ {said.text} —{" "}
             <Button variant="outline" className="linkbtn" onClick={() => go(said.tab)}>
               {said.tab === "ships" ? "🚢 Ships" : "🏝 Islands"}
