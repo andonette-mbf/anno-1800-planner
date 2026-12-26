@@ -2803,11 +2803,15 @@ export function TrackerView({
                           )
                         }
                       >
+                        {/* Build 192: the tile and its ＋ are one joined block —
+                            adding a building is the press made most, so it no
+                            longer waits inside the popover. */}
+                        <span className="inline-flex items-stretch">
                         <PopoverTrigger asChild>
                           <Button
                             variant="outline"
                             className={
-                              "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 px-1.5 py-1 leading-tight text-foreground" +
+                              "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 rounded-r-none px-1.5 py-1 leading-tight text-foreground" +
                               (c.done ? (c.off ? " off border-dashed opacity-70" : "") : " todo border-dashed") +
                               (open ? " ring-2 ring-ring/50" : "")
                             }
@@ -2822,6 +2826,21 @@ export function TrackerView({
                             {under && <span className="text-[11px] font-bold whitespace-nowrap">{under}</span>}
                           </Button>
                         </PopoverTrigger>
+                          <Button
+                            variant="step"
+                            className={
+                              "invadd h-auto! w-7! rounded-l-none border-l-0 text-[13px]" +
+                              (c.done && !c.off ? "" : " border-dashed")
+                            }
+                            title={c.done ? `Add another ${c.t}` : `${c.t} is built — tick it off`}
+                            aria-label={c.done ? `Add another ${c.t}` : `Mark ${c.t} built`}
+                            onClick={() =>
+                              c.done ? bumpIslandCheck(name, i, 1) : toggleIslandCheck(name, i, true)
+                            }
+                          >
+                            <Fa icon={faPlus} />
+                          </Button>
+                        </span>
                         {/* No focus hand-back on close: Radix returns focus to
                             the tile on a timer, and when the close came from
                             pressing ANOTHER tile that late focus move reads as
@@ -2922,7 +2941,7 @@ export function TrackerView({
                         )}
                         <>
                             <Button variant="step"
-                              className="plx qmove"
+                              className="plx qmove size-8! text-[14px]"
                               title="One fewer"
                               aria-label="One fewer"
                               disabled={(c.n || 1) <= 1}
@@ -2931,7 +2950,7 @@ export function TrackerView({
                               <Fa icon={faMinus} />
                             </Button>
                             <Button variant="step"
-                              className="plx qmove"
+                              className="plx qmove size-8! text-[14px]"
                               title="One more"
                               aria-label="One more"
                               onClick={() => bumpIslandCheck(name, i, 1)}

@@ -932,6 +932,23 @@ await expandPort();
 await tick(field("Docklands built on Foundry"));
 check("removing one harbour suspends only its contracts", !dockText("Foundry").includes("Docklands +") && dockText(crown).includes("Docklands +3"));
 
+// --- the ＋ rides the tile (build 192) ---------------------------------------
+// Adding a building is the press made most, so it sits on the tile itself:
+// no popover opens. On a tile not built yet the same button ticks it built.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  "Crown Falls": [{ t: "Bakery", done: true, n: 2 }, { t: "Flour Mill", done: false }],
+}));
+app = await mount();
+const plusSaved = () => JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"];
+await fire(blockFor("Crown Falls").querySelector('[aria-label="Add another Bakery"]'));
+check("＋ on the tile adds a bakery", plusSaved()[0].n === 3, JSON.stringify(plusSaved()[0]));
+check("…without opening the popover", !document.querySelector(".invpop"));
+check("the ＋ is not counted as a tile", bodyOf("Crown Falls") === 2, String(bodyOf("Crown Falls")));
+await fire(blockFor("Crown Falls").querySelector('[aria-label="Mark Flour Mill built"]'));
+check("＋ on an unbuilt tile ticks it built, one of them", plusSaved()[1].done === true && (plusSaved()[1].n || 1) === 1,
+  JSON.stringify(plusSaved()[1]));
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);
