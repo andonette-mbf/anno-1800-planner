@@ -949,6 +949,32 @@ await fire(blockFor("Crown Falls").querySelector('[aria-label="Mark Flour Mill b
 check("＋ on an unbuilt tile ticks it built, one of them", plusSaved()[1].done === true && (plusSaved()[1].n || 1) === 1,
   JSON.stringify(plusSaved()[1]));
 
+// --- an import says so (build 193) -------------------------------------------
+// Picking "import X…" used to take the chip off the build list and leave
+// nothing behind. Each arriving good now has a line: where from, how much, and
+// plainly when the source has nothing spare.
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow", Ditchwater: "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { farmers: 200 } }));
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  Ditchwater: [{ t: "Fishery", done: true, n: 2 }],
+}));
+localStorage.setItem("anno_island_links", JSON.stringify([
+  { good: "Fish", from: "Ditchwater", to: "Crown Falls" },
+  { good: "Schnapps", from: "Ditchwater", to: "Crown Falls" },
+]));
+app = await mount();
+const incs = () => [...blockFor("Crown Falls").querySelectorAll(".buildinctile")].map(e => e.getAttribute("aria-label"));
+check("an imported good is listed with where it comes from and how much",
+  incs().some(t => /^Fish from Ditchwater: [\d.]+ t\/min/.test(t)), incs().join(" | "));
+check("a link with nothing behind it says so",
+  incs().some(t => t.startsWith("Schnapps from Ditchwater: nothing spare there yet")), incs().join(" | "));
+await fire(blockFor("Crown Falls").querySelector('[aria-label="Stop importing Schnapps from Ditchwater"]'));
+check("✕ on the line unlinks it", !incs().some(t => t.startsWith("Schnapps")) &&
+  JSON.parse(localStorage.getItem("anno_island_links")).length === 1, incs().join(" | "));
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

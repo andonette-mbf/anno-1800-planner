@@ -10,6 +10,7 @@ import { POP } from "@/lib/data";
 import { pier, running } from "@/lib/islandSetup";
 import { madeFor } from "@/lib/autotasks";
 import { useCompanion } from "@/lib/store";
+import { Fa, faArrowLeft, faXmark } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -27,7 +28,7 @@ export function BuildList({ island, game, region, rows }: {
   region: number;
   rows: LedgerRow[];
 }) {
-  const { data, recordBuilt, addIslandLink, setIslandOff, setIslandSilo } = useCompanion();
+  const { data, recordBuilt, addIslandLink, removeIslandLink, setIslandOff, setIslandSilo } = useCompanion();
   const [open, setOpen] = useState<string | null>(null);
   const items = data.islandChecks?.[island] || [];
   // Build 176: once silos are unlocked, one on a farm you already have is
@@ -56,7 +57,14 @@ export function BuildList({ island, game, region, rows }: {
   // the cure is houses, not more buildings to staff.
   const understaffed = pooled ? [] : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game)
     .filter(w => w.have > 0 && w.need > w.have);
-  if (!steps.length && !understaffed.length) return null;
+  // Build 193: picking "import X…" took the chip off this list and left
+  // nothing to see. Every good that arrives from another island now has a
+  // line here saying where from, how much, and whether it is enough.
+  // A good ticked "bought in" whose link carries nothing is covered from off
+  // the map — no warning to give, so no line.
+  const incoming = rows.flatMap(r => (r.imp || []).map(i => ({ r, i })))
+    .filter(({ r, i }) => !(r.traded && i.tpm <= 1e-9));
+  if (!steps.length && !understaffed.length && !incoming.length) return null;
   const total = steps.reduce((sum, s) => sum + (s.silo ? 0 : s.count), 0);
   const titles = DATASETS[game].needsModel === "thresholds"
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
@@ -177,7 +185,7 @@ export function BuildList({ island, game, region, rows }: {
   return (
     <section className="iledgfix buildList" aria-label="Production checklist">
       <header>
-        <strong>{total || !steps.length ? "What to build" : "Supplies needed"}</strong>
+        <strong>{!steps.length && !understaffed.length ? "Shipped in" : total || !steps.length ? "What to build" : "Supplies needed"}</strong>
         {total > 0 && <span>{total} building{total === 1 ? "" : "s"} left</span>}
       </header>
       <div className="flex flex-col gap-1.5 px-3 py-2">
@@ -203,6 +211,46 @@ export function BuildList({ island, game, region, rows }: {
             {group.map(renderStep)}
           </div>
         ))}
+        {incoming.length > 0 && (
+          <div className="buildinc flex flex-wrap items-center gap-1.5">
+            {(steps.length > 0 || understaffed.length > 0) && (
+              <span className="text-[11px] font-normal text-muted-foreground">
+                Shipped in · {incoming.length}
+              </span>
+            )}
+            {incoming.map(({ r, i }) => {
+              const link = (data.islandLinks || []).find(l =>
+                l.good.toLowerCase() === r.name.toLowerCase() &&
+                l.from.toLowerCase() === i.from.toLowerCase() &&
+                l.to.toLowerCase() === island.toLowerCase());
+              const none = i.tpm <= 1e-9;
+              const lack = r.net < -0.005 ? -r.net : 0;
+              const say = `${r.name} from ${i.from}: ` +
+                (none ? `nothing spare there yet — make more ${r.name} on ${i.from}`
+                  : `${fmt(i.tpm)} t/min` + (lack ? `, still ${fmt(lack)} short` : ""));
+              return (
+                <span key={r.name + "|" + i.from} aria-label={say}
+                  title={link ? say : `${say} · by ship route — edit it on the Ships tab`}
+                  className={"buildinctile inline-flex items-center gap-1 rounded-(--rs) border py-0.5 pr-0.5 pl-1.5 text-xs text-foreground " +
+                    (none || lack ? "border-2 border-foreground font-bold" : "border-(color:--dim) font-medium")}>
+                  <GoodIcon name={r.name} game={game} />
+                  {r.name} <Fa icon={faArrowLeft} /> {i.from}
+                  <span className="whitespace-nowrap">
+                    {none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
+                  </span>
+                  {link ? (
+                    <Button variant="ghost" className="px-1! py-0.5!"
+                      aria-label={`Stop importing ${r.name} from ${i.from}`}
+                      title={`Stop importing ${r.name} from ${i.from}`}
+                      onClick={() => removeIslandLink(r.name, i.from, island)}>
+                      <Fa icon={faXmark} />
+                    </Button>
+                  ) : <span className="pr-1" />}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );
