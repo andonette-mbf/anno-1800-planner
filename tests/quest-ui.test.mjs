@@ -685,6 +685,43 @@ await fire(rowFor(prereq).querySelector("[role=checkbox]"), "click");
 check("ticking the new task puts the original first", rowText(openRows()[0]).startsWith(firstTask));
 await act(async () => r4.unmount());
 
+// --- build 198: the row's own "built ×N" counter ---------------------------
+// "When it tells me to add a brick factory I should be able to add 2." The
+// unlock queue's wording and note, seeded as the app would have written them.
+document.getElementById("root").innerHTML = "";
+localStorage.setItem("anno_islands", JSON.stringify(["Ditchwater"]));
+localStorage.setItem("anno_island_checks", "{}");
+localStorage.setItem(
+  "anno_quests",
+  JSON.stringify([
+    { ...seed("Ditchwater: Build Brick Factory"), note: "1 Workers · Brick Factory, Sausages" },
+    seed("Ditchwater: look at the harbour"),
+  ])
+);
+const r5 = createRoot(document.getElementById("root"));
+await act(async () => {
+  r5.render(
+    React.createElement(
+      S.AppProviders,
+      null,
+      React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })
+    )
+  );
+});
+{
+  const row = () => rowFor("Ditchwater: Build Brick Factory");
+  check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
+  check("a typed task has none", !rowFor("Ditchwater: look at the harbour").querySelector(".qbuilt"));
+  await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");
+  check("＋ raises it to two", row().querySelector(".qbuilt").textContent.includes("×2"), row().querySelector(".qbuilt").textContent);
+  await fire(row().querySelector("[role=checkbox]"), "click");
+  const lines = JSON.parse(localStorage.getItem("anno_island_checks") || "{}").Ditchwater || [];
+  const bf = lines.find((c) => c.t === "Brick Factory");
+  check("ticking records two Brick Factories on the island", bf?.done && bf.n === 2, JSON.stringify(lines));
+  check("…and the task is ticked", !row());
+}
+await act(async () => r5.unmount());
+
 // A running countdown means a live interval, which would keep node alive after
 // the last check — the run ends by tearing the tracker down (r4, above).
 

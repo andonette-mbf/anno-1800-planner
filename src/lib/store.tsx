@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -459,11 +459,24 @@ function recordConstruction(d: CompanionData, island: string, building: string, 
 
 // Only a generated task that still matches a live requirement can add stock.
 // Never infer construction from a free-text task, a stale completion or sync.
-function completeConstruction(d: CompanionData, task: QuestItem, game: Game): CompanionData {
-  if (task.done || task.note !== BUILD_TASK_NOTE) return d;
+// Build 198: `built` is how many you actually put up, when the row's counter
+// was moved — a chain often means two where the task asked for one. Without it
+// a build task records its own count, and an unlock task ("Build Brick
+// Factory") records one unless that building already stands there.
+function completeConstruction(d: CompanionData, task: QuestItem, game: Game, built?: number): CompanionData {
+  if (task.done) return d;
+  if (task.note !== BUILD_TASK_NOTE) {
+    const name = unlockWhy(task) ? /: Build (.+)$/.exec(task.t.trim())?.[1] : undefined;
+    const t = task.t.trim().toLowerCase();
+    const island = (d.islands || []).find((n) => t.startsWith(n.toLowerCase() + ":"));
+    if (!name || !island) return d;
+    const line = (d.islandChecks[island] || []).find(c => qkey(c.t) === qkey(name));
+    if (line?.done && built === undefined) return d;
+    return recordConstruction(d, island, name, (line?.done ? line.n || 1 : 0) + Math.max(1, built ?? 1));
+  }
   for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
-    for (const [building, count] of Object.entries(needs)) {
-      if (qkey(buildTaskText(island, building, count)) !== qkey(task.t)) continue;
+    for (const [building, asked] of Object.entries(needs)) {
+      if (qkey(buildTaskText(island, building, asked)) !== qkey(task.t)) continue;
       // Build 182: ticking "ship in Rum" says it is arriving — the good is
       // marked bought in, never a building called "Ship in Rum".
       if (building.startsWith(SHIP_IN)) {
@@ -476,7 +489,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game): Co
       // Build 176: "build 1× Silo on Pig Farm" bolts silos onto farms you
       // already have — first line with room first — never a new building.
       if (building.startsWith(SILO_ON)) {
-        let left = count;
+        let left = asked;
         const farm = qkey(building.slice(SILO_ON.length));
         const next = lines.map(c => {
           if (!left || !c.done || c.off || qkey(c.t) !== farm) return c;
@@ -487,6 +500,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game): Co
         return { ...d, islandChecks: { ...d.islandChecks, [island]: next } };
       }
       const line = lines.find(c => qkey(c.t) === qkey(building));
+      const count = Math.max(1, built ?? asked);
       // A paused group stays paused. New running buildings get their own line.
       if (line?.done && line.off) {
         const added = { t: building, n: count, done: true };
@@ -1261,7 +1275,9 @@ interface CompanionCtx {
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
   addQuest: (t: string, note?: string) => void;
-  toggleQuest: (i: number, done: boolean) => void;
+  /** `built` (build 198): how many buildings ticking this records, when the
+   *  row's counter says other than what the task asked for. */
+  toggleQuest: (i: number, done: boolean, built?: number) => void;
   setQuestWaiting: (i: number, w: boolean) => void;
   setQuestWaitNote: (i: number, wn: string) => void;
   /** Wait on another task by its text. Parks the quest if it wasn't already. */
@@ -1773,9 +1789,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               return { ...d, quests };
             })
           : undefined,
-      toggleQuest: (i, done) =>
+      toggleQuest: (i, done, built) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
+          // Build 198: fewer built than the task asked for is not a finished
+          // task. Record them and leave it open — the update wrapper rewords
+          // it to what is still owed ("build 4×" → "build 3×").
+          const asked = Number(/build (\d+)× /i.exec(d.quests[i].t)?.[1]);
+          if (done && built !== undefined && d.quests[i].note === BUILD_TASK_NOTE && built < asked)
+            return completeConstruction(d, d.quests[i], game, built);
           // Keep the array partitioned open → waiting → done: ticking sinks the
           // quest to the bottom (out of the way, completions read in order),
           // unticking re-surfaces it at the end of the open list, above the
@@ -1795,7 +1817,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q.t);
-          const updated = done ? completeConstruction(d, q, game) : d;
+          const updated = done ? completeConstruction(d, q, game, built) : d;
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
           return done ? leftIsland(reachedGrowth({ ...updated, quests }, game, q), game, q) : { ...updated, quests };

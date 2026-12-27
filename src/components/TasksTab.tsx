@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -21,6 +21,7 @@ import {
   faEllipsis,
   faEye,
   faForwardStep,
+  faMinus,
   faPlus,
   faRotate,
   faShip,
@@ -513,6 +514,43 @@ export function TasksTab({
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — nothing on this island makes it${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
   };
+  // Build 198: how many you actually built, per task row — "often you build a
+  // chain", so a task asking for one Brick Factory can record two. Keyed by
+  // the task's wording; unset means what the task itself says.
+  const [builtN, setBuiltN] = useState<Record<string, number>>({});
+  /** The building a tick on this row records, and how many it asks for — null
+   *  for a typed task, a ship-in, a silo or anything else with no count. */
+  const countable = (q: QuestItem): { island: string; name: string; n: number } | null => {
+    const island = questIsland(q.t, islands);
+    if (!island || q.done) return null;
+    if (q.note === BUILD_TASK_NOTE) {
+      const b = taskBuilding(q.t);
+      const n = Number(/build (\d+)× /i.exec(q.t)?.[1]);
+      return b && n && !b.startsWith(SHIP_IN) && !/^silo on /i.test(b) ? { island, name: b, n } : null;
+    }
+    const name = unlockWhy(q) ? /: Build (.+)$/.exec(q.t.trim())?.[1] : undefined;
+    return name ? { island, name, n: 1 } : null;
+  };
+  const builtCounter = (q: QuestItem) => {
+    const c = countable(q);
+    if (!c) return null;
+    const n = builtN[q.t] ?? c.n;
+    const set = (v: number) => setBuiltN((cur) => ({ ...cur, [q.t]: Math.max(1, v) }));
+    return (
+      <span
+        className="qbuilt inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-medium"
+        title={`How many ${c.name} you built. Ticking the task records this many on ${c.island}.`}
+      >
+        <Button variant="step" aria-label={`One fewer ${c.name} built`} disabled={n <= 1} onClick={() => set(n - 1)}>
+          <Fa icon={faMinus} />
+        </Button>
+        <span aria-label={`${n} ${c.name} built`}>built ×{n}</span>
+        <Button variant="step" aria-label={`One more ${c.name} built`} onClick={() => set(n + 1)}>
+          <Fa icon={faPlus} />
+        </Button>
+      </span>
+    );
+  };
   const questBody = (q: QuestItem) => {
     const n = behind.get(q.t.trim().toLowerCase()) || 0;
     return (
@@ -1004,9 +1042,10 @@ export function TasksTab({
                       checked={q.done}
                       title="Tick off"
                       aria-label={`Tick off ${q.t}`}
-                      onCheckedChange={(v) => toggleQuest(i, v === true)}
+                      onCheckedChange={(v) => toggleQuest(i, v === true, builtN[q.t])}
                     />
                     {questBody(q)}
+                    {builtCounter(q)}
                   </div>
                   {q.wr && (
                     <Chip

@@ -494,6 +494,34 @@ check("…one that feeds Farmers (Fish) is not", !P.aboveCap(capD("farmers"), "F
 check("…and a construction material nobody eats never is", !P.aboveCap(capD("farmers"), "Furs", { t: "Furs: build 1× Clay Pit", note: A.BUILD_TASK_NOTE }, "Bricks"));
 check("a typed task with no note is never hidden", !P.aboveCap(capD("farmers"), "Furs", { t: "Furs: Build School" }));
 
+// --- build 198: say how many you built on the task itself --------------------
+// "When it tells me to add a brick factory I should be able to add 2 — often
+// you build a chain." toggleQuest's third argument is the row's counter.
+await act(async () => api.addIsland("Kilnby", [], "ow"));
+for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnby: reach 150 Farmers", "Kilnby: reach 1 Workers"]) await tick(t);
+{
+  const forK = () => open().filter((t) => t.startsWith("Kilnby: ")).map((t) => t.slice(8));
+  const built = (name) => (api.data.islandChecks.Kilnby || []).filter((c) => c.done && c.t === name).reduce((n, c) => n + (c.n || 1), 0);
+  const tickN = (t, n) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true, n));
+  await tickN("Kilnby: Build Brick Factory", 2);
+  check("an unlock task ticked with a count of 2 records two", built("Brick Factory") === 2, String(built("Brick Factory")));
+  check("…and the task is done", !forK().includes("Build Brick Factory"));
+  check("…so the ledger asks for the clay they need", forK().some((t) => /^build \d+× Clay Pit$/.test(t)), forK().join(" / "));
+  // A plain tick records one — and nothing if the building already stands.
+  const svc = forK().find((t) => /^Build /.test(t));
+  await tick("Kilnby: " + svc);
+  check("a plain tick on an unlock task records one", built(svc.slice(6)) === 1, svc + " " + built(svc.slice(6)));
+  // A shortfall task: one Pig Farm asked for, three built.
+  await tickN("Kilnby: build 1× Pig Farm", 3);
+  check("a build task ticked with a count of 3 records three", built("Pig Farm") === 3, String(built("Pig Farm")));
+  // Fewer than asked: the rest is asked for again.
+  await set("Kilnby", "workers", 4000);
+  const want = forK().find((t) => /^build \d+× Slaughterhouse$/.test(t));
+  const n = Number(/build (\d+)×/.exec(want || "")?.[1]);
+  await tickN("Kilnby: " + want, 1);
+  check("building fewer than asked leaves a task for the rest", n > 1 && built("Slaughterhouse") === 1 && forK().includes(`build ${n - 1}× Slaughterhouse`), want + " → " + forK().join(" / "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
