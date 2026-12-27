@@ -765,9 +765,13 @@ is in CLAUDE.md.
   tables → copy the existing data across once → switch that part to saving
   individual changes → run both side by side and compare → stop writing
   that part to the blob.
-  - **Stage 0 — split `TrackerView.tsx`** (4,200 lines, one 2,500-line
-    function) into a file per tab. No change on screen; every later stage
-    touches it. *In progress.*
+  - **Stage 0 — split `TrackerView.tsx`** — DONE (27 Dec 2026). It was
+    4,200 lines with one 2,500-line function; now a file per tab:
+    `TasksTab`, `IslandsTab`, `CultureTab`, `FleetCard`, with
+    `trackerShared.tsx` for what two tabs use and `TrackerView` a 110-line
+    shell that works out the shared ledgers once. Every tab stays mounted
+    (`active` false draws nothing) so half-typed boxes survive a tab change.
+    No change on screen.
   - **Stage 1 — skeleton:** games, saves, islands, each with an id. An
     island rename becomes one change instead of a dozen rewrites.
   - **Stage 2 — tasks:** a row per task (id, island, state, what it waits

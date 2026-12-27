@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { buildingOptionsFor } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
-import { GROWTH_TIERS_BY_GAME } from "./TrackerView";
+import { GROWTH_TIERS_BY_GAME } from "./trackerShared";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import { Chip } from "./ui/Chip";

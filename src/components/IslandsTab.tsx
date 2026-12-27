@@ -1,0 +1,1538 @@
+"use client";
+import React, { useEffect, useMemo, useState } from "react";
+import { fmt } from "@/lib/data";
+import { CULTURE_EMOJI } from "@/lib/culture";
+import { DATASETS, bandLabels } from "@/lib/dataset";
+import { CalcState, DEFAULT_STATE } from "@/lib/engine";
+import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
+import { empirePop } from "@/lib/lifestyle";
+import { tierLine } from "@/lib/progression";
+import {
+  buildingOptionsFor,
+  canBuildHere,
+  powerKind,
+  itemGood,
+  siloCapable,
+  userRate,
+  type UserRecipe,
+} from "@/lib/ledger";
+import { planCheck, planSeed } from "@/lib/plancheck";
+import FertilityBlock from "./FertilityBlock";
+import { SupplyPriorities } from "./SupplyPriorities";
+import { IslandSetupPanel } from "./IslandSetupPanel";
+import { BuildList } from "./BuildList";
+import { LedgerTiles } from "./LedgerTiles";
+import { GOOD_NAMES_BY_GAME } from "./FleetCard";
+import { ProductivityEditor } from "./ProductivityEditor";
+import ItemsBlock from "./ItemsBlock";
+import PatronBlock from "./PatronBlock";
+import { islandPaused, pausePatch } from "@/lib/islandSetup";
+import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
+import { GoodIcon, hasGoodIcon } from "./GoodIcon";
+import { Fa, faMinus, faPlus } from "@/lib/fa";
+import { Dropdown } from "./ui/Dropdown";
+import { Suggest } from "./ui/Suggest";
+import { DEFAULT_POP_CFG, useAuth, useCompanion, type PopCfg } from "@/lib/store";
+import { Chip } from "./ui/Chip";
+import { Checkbox } from "./ui/checkbox";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
+import { Label } from "./ui/label";
+import {
+  GROWTH_TIERS_BY_GAME,
+  iconGoodName,
+  savedLabelOf,
+  useCheckIn,
+  useCultureByIsle,
+  type GrowthTier,
+} from "./trackerShared";
+import type { Ledgers, RouteBoard, TradeIdea } from "./trackerShared";
+
+// Which island blocks are folded up, per game. Presentation only — never
+// synced, and an absent key means every island is open, as it always was.
+const ISLE_SHUT_KEY = (g: Game) => gameKey(g, "anno_isle_shut");
+// Islands whose CHECKLIST is tucked away (build 98) — the block stays open
+// with its ledger and summaries, only the item rows fold.
+const ISLE_TUCK_KEY = (g: Game) => gameKey(g, "anno_isle_tuck");
+// Islands whose LEDGER is folded (build 123) — independent of both folds
+// above: the ledger sits outside the island fold, so it needs its own. Folded
+// it keeps a one-line count (rows, ⚠ short) — the signal build 99 moved here.
+const ISLE_LEDG_KEY = (g: Game) => gameKey(g, "anno_isle_ledger");
+/** A handle on an island block, so the collections roll-up can scroll to one.
+ *  Islands are identified by name everywhere else too, so this follows a rename
+ *  for free. */
+const isleDomId = (name: string) => "isle-" + name.replace(/\W+/g, "-").toLowerCase();
+// A per-line bolt-on counter (silo module, electricity): how many of the
+// line's n buildings have it. One building = a tap toggle, several = −/＋ over
+// the count, because a line is often part-fitted (3 of 5 farms silo'd).
+function ModChip({
+  n,
+  count,
+  unit,
+  one,
+  many,
+  title,
+  onSet,
+}: {
+  n: number;
+  count: number;
+  unit: string; // singular, for the −/＋ aria labels
+  one: string; // chip text when the line is a single building
+  many: string; // label in front of the count
+  title: string;
+  onSet: (c: number) => void;
+}) {
+  const c = Math.min(Math.max(0, count), n);
+  if (n === 1)
+    return (
+      <Chip
+        on={c > 0} className="schip"
+        title={title}
+        onClick={() => onSet(c ? 0 : 1)}
+      >
+        {one}
+      </Chip>
+    );
+  return (
+    <Chip as="span" lit={c > 0} className="schip" title={title}>
+      <Button variant="step" aria-label={`One ${unit} fewer`} disabled={c <= 0} onClick={() => onSet(c - 1)}>
+        <Fa icon={faMinus} />
+      </Button>
+      {many} {c}/{n}
+      <Button variant="step" aria-label={`One ${unit} more`} disabled={c >= n} onClick={() => onSet(c + 1)}>
+        <Fa icon={faPlus} />
+      </Button>
+    </Chip>
+  );
+}
+
+// Teach the ledger a building's numbers (M13) — packless games only. The
+// four Annos with no data pack know no buildings, so every inventory line is
+// free text the ledger skips; this chip lets the player type in what the
+// game's tile shows ("makes 1t of Bread every 30s, eats Flour") and the line
+// starts producing. Taught rows live in the save (anno_user_recipes) and are
+// the whole index for that game (`teachRecipes`). The chip reads ⏱ when the
+// building is unknown and shows the taught t/min once it isn't.
+function TeachChip({
+  itemName,
+  recipe,
+  onSave,
+  onRemove,
+}: {
+  itemName: string;
+  recipe: UserRecipe | null;
+  onSave: (r: UserRecipe) => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [good, setGood] = useState("");
+  const [time, setTime] = useState("");
+  const [amount, setAmount] = useState("");
+  const [inputs, setInputs] = useState("");
+  const openForm = () => {
+    setGood(recipe?.good ?? "");
+    setTime(recipe ? String(recipe.time) : "");
+    setAmount(recipe?.amount ? String(recipe.amount) : "");
+    setInputs(recipe?.inputs?.join(", ") ?? "");
+    setOpen(true);
+  };
+  const ok = good.trim() && Number(time) > 0;
+  const save = () => {
+    if (!ok) return;
+    const r: UserRecipe = { building: itemName, good: good.trim(), time: Number(time) };
+    const a = Number(amount);
+    if (Number.isFinite(a) && a > 0 && a !== 1) r.amount = a;
+    const inp = inputs
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (inp.length) r.inputs = inp;
+    onSave(r);
+    setOpen(false);
+  };
+  if (!open)
+    return (
+      <Chip
+        on={!!recipe} className="schip"
+        title={
+          recipe
+            ? `Taught: makes ${recipe.amount ?? 1}t of ${recipe.good} every ${recipe.time}s` +
+              (recipe.inputs?.length ? `, eats ${recipe.inputs.join(", ")}` : "") +
+              ". Press to correct or forget."
+            : `The app has no numbers for this game — read them off ${itemName}'s tile and teach the ledger what it makes.`
+        }
+        onClick={openForm}
+      >
+        {recipe ? `⏱ ${userRate(recipe)} t/min` : "⏱ teach"}
+      </Chip>
+    );
+  return (
+    <Chip as="span" lit className="schip teachform" title={`What the game shows on ${itemName}'s tile`}>
+      makes
+      <Input
+        placeholder="good… e.g. Bread"
+        value={good}
+        autoFocus
+        onChange={(e) => setGood(e.target.value)}
+        style={{ width: "8em" }}
+      />
+      <Input
+        placeholder="t"
+        title="Tons per cycle (blank = 1)"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        inputMode="decimal"
+        style={{ width: "2.5em" }}
+      />
+      t every
+      <Input
+        placeholder="s"
+        title="Seconds one production cycle takes"
+        value={time}
+        onChange={(e) => setTime(e.target.value)}
+        inputMode="decimal"
+        style={{ width: "3em" }}
+      />
+      s, eats
+      <Input
+        placeholder="nothing — or Flour, Water…"
+        title="Goods eaten, comma-separated — one ton each per ton made"
+        value={inputs}
+        onChange={(e) => setInputs(e.target.value)}
+        style={{ width: "11em" }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+        }}
+      />
+      <Button disabled={!ok} title="Save these numbers" onClick={save}>
+        ✓
+      </Button>
+      {recipe && (
+        <Button
+          title="Forget this building's numbers"
+          onClick={() => {
+            onRemove();
+            setOpen(false);
+          }}
+        >
+          🗑
+        </Button>
+      )}
+      <Button title="Never mind" onClick={() => setOpen(false)}>
+        ✕
+      </Button>
+    </Chip>
+  );
+}
+
+// Who lives on this island (M8): a one-line 👥 summary that stays visible —
+// it feeds the ledger right below it — and unfolds into per-tier headcount
+// inputs. Only the island's own region's tiers are offered (the way growth
+// goals scoped themselves in build 52); an untagged island gets them all.
+// Consumption and supply bands are save-wide. Threshold games can
+// choose categories and individual lifestyle goods for each island.
+function ResidentsBlock({
+  island,
+  tiers,
+  pop,
+  cfg,
+  game,
+  open,
+  onToggle,
+  setIslandPop,
+  setPopCfg,
+  empire,
+  region,
+  quarters,
+  brief,
+}: {
+  /** Build 188: on a folded island — just the headcount, no tier list. */
+  brief?: boolean;
+  empire?: Record<string, number>;
+  region?: number;
+  quarters?: Record<string, number>;
+  island: string;
+  tiers: GrowthTier[];
+  pop: Record<string, number>;
+  cfg: PopCfg;
+  game: Game;
+  open: boolean;
+  onToggle: () => void;
+  setIslandPop: (island: string, tid: string, count: number) => void;
+  setPopCfg: (patch: Partial<PopCfg>) => void;
+}) {
+  const listed = tiers.filter((t) => pop[t.tid] > 0);
+  const total = listed.reduce((n, t) => n + pop[t.tid], 0);
+  const tierLine = listed.map((t) => `${t.lbl} ${fmt(pop[t.tid], 0)}`).join(" · ");
+  if (brief)
+    return total > 0 ? (
+      <div className="ipop">
+        <Button
+          className="ipoptgl"
+          aria-expanded={false}
+          title={`${tierLine} — open the island to change them`}
+          onClick={onToggle}
+        >
+          👥 {fmt(total, 0)}
+        </Button>
+      </div>
+    ) : null;
+  return (
+    <div className="ipop">
+      <Button
+        className="ipoptgl"
+        aria-expanded={open}
+        title={
+          open
+            ? "Fold the resident counts away"
+            : "Who lives here — their needs are counted in the ledger below"
+        }
+        onClick={onToggle}
+      >
+        {open ? "▾" : "▸"} 👥{" "}
+        {total > 0
+          ? `${fmt(total, 0)} — ${tierLine}`
+          : "Residents…"}
+      </Button>
+      {open && (
+        <div className="ipopedit">
+          {tiers.map((t) => (
+            <Label className="ipoptier" key={t.tid}>
+              {t.lbl}
+              <Input
+                type="number"
+                min={0}
+                step={10}
+                placeholder="0"
+                value={pop[t.tid] || ""}
+                onChange={(e) =>
+                  setIslandPop(
+                    island,
+                    t.tid,
+                    Math.max(0, Math.floor(Number(e.target.value)) || 0)
+                  )
+                }
+              />
+            </Label>
+          ))}
+          {DATASETS[game].needsModel === "thresholds" && (
+            <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
+              empire={empire} region={region} quarters={quarters} />
+          )}
+          <span className="ipopcfg">
+            {DATASETS[game].needsModel === "bands" && (
+              bandLabels(DATASETS[game]).map((label, i) => (
+                <Chip
+                  key={label}
+                  on={cfg.band === i} className="schip"
+                  title={
+                    (i === 0
+                      ? "Count only the goods a fresh residence demands"
+                      : `Count everything up to and including ${label}`) +
+                    " — one setting for every island, like the calculator's"
+                  }
+                  onClick={() => setPopCfg({ band: i })}
+                >
+                  {i === 0 ? label : `+ ${label}`}
+                </Chip>
+              ))
+            )}
+            <Label
+              className="ipopcons"
+              title="Consumption rate — item buffs lower it. One setting for every island, like the calculator's."
+            >
+              Consumption (all islands)
+              <Input
+                type="number"
+                min={50}
+                max={150}
+                step={5}
+                value={cfg.cons}
+                onChange={(e) =>
+                  setPopCfg({ cons: Math.floor(Number(e.target.value)) || 100 })
+                }
+              />
+              %
+            </Label>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface SavedPlanRow {
+  id: string;
+  name: string;
+  data: CalcState;
+}
+
+/** The 🏝 Islands tab: every island's inventory, residents and ledger. Kept
+ *  mounted while another tab shows, like TasksTab. */
+export function IslandsTab({
+  active,
+  calcState,
+  go,
+  taskFilter,
+  allLedgers,
+  fullLedgers,
+  suggestions,
+  routes,
+}: {
+  active: boolean;
+  calcState: CalcState;
+  go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
+  /** The island the Tasks list is filtered to, if any. */
+  taskFilter: string | null;
+  allLedgers: Ledgers;
+  fullLedgers: Ledgers;
+  suggestions: TradeIdea[];
+  routes: RouteBoard;
+}) {
+  const {
+    data,
+    game,
+    sync,
+    addIsland,
+    removeIsland,
+    addIslandCheck,
+    toggleIslandCheck,
+    removeIslandCheck,
+    bumpIslandCheck,
+    recordBuilt,
+    setProductivity,
+    setIslandSilo,
+    setIslandElec,
+    setIslandOff,
+    seedIslandChecks,
+    setIslandPlan,
+    setIslandRegion,
+    setIslandPop,
+    setIslandSetup,
+    setPopCfg,
+    addIslandLink,
+    saveUserRecipe,
+    removeUserRecipe,
+  } = useCompanion();
+  const { starters: ISLAND_STARTERS, suggestions: ISLAND_SUGGESTIONS, services: ISLAND_SERVICES, regionNum: REGION_NUM, regionLabels: REGION_LABELS } = GAME_CONTENT[game];
+  const { status } = useAuth();
+  const REGION_ALIAS = GAME_CONTENT[game].regionAlias || {};
+  // What the item box offers as you type: every production building of that
+  // region (the ledger's own names, so a pick counts in the ledger) plus the
+  // public buildings, which make nothing and so aren't in the ledger at all.
+  const itemSuggestions = (region: string) => {
+    // Cape Trelawney borrows the Old World's chips: same region, same
+    // buildings, its own tag.
+    const r = REGION_ALIAS[region] || region;
+    const inRegion = (s: { regions?: string[] }) =>
+      !s.regions || !r || s.regions.includes(r);
+    return [
+      ...new Set([
+        ...buildingOptionsFor(REGION_NUM[region], game),
+        ...[...ISLAND_SUGGESTIONS, ...ISLAND_SERVICES].filter(inRegion).map((s) => s.t),
+      ]),
+    ].sort();
+  };
+  const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
+  const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
+  const islands = data.islands || [];
+  const [isleDraft, setIsleDraft] = useState("");
+  const [isleRegion, setIsleRegion] = useState(ISLAND_STARTERS[0].key);
+  // Switching game switches the region vocabulary — "ow" is meaningless in
+  // Rome, so fall back to that game's first starter.
+  useEffect(() => {
+    setIsleRegion(GAME_CONTENT[game].starters[0].key);
+  }, [game]);
+  // New islands start blank — the region choice is only the 🌍 tag (typing
+  // suggestions, chips, ledger pricing). The inventory is a production ledger,
+  // not a settle-up checklist, so nothing is seeded.
+  const addIslandTagged = () => {
+    if (!isleDraft.trim()) return;
+    addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion);
+    setIsleDraft("");
+  };
+  const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
+  // Hide the ledger's dimmed end-product rows. UI-only preference, per
+  // browser (own key, not CompanionData — nothing to sync). Read in an
+  // effect so the server render matches the first client render.
+  const [hideFin, setHideFin] = useState(false);
+  // Hide the ledger's balanced rows too (net 0, grey) — build 99. What's left
+  // is exactly the surpluses and the shortfalls: what there is to play with.
+  const [hideZero, setHideZero] = useState(false);
+  // Show each island's items A→Z. Display-only: the stored order (and every
+  // index-based action on a row) is untouched — sorting happens at render.
+  const [sortAZ, setSortAZ] = useState(false);
+  useEffect(() => {
+    try {
+      setHideFin(localStorage.getItem("anno_hide_finals") === "1");
+      setHideZero(localStorage.getItem("anno_hide_zero") === "1");
+      setSortAZ(localStorage.getItem("anno_sort_az") === "1");
+    } catch {}
+  }, []);
+  const toggleFin = () =>
+    setHideFin((h) => {
+      try {
+        localStorage.setItem("anno_hide_finals", h ? "0" : "1");
+      } catch {}
+      return !h;
+    });
+  const toggleZero = () =>
+    setHideZero((h) => {
+      try {
+        localStorage.setItem("anno_hide_zero", h ? "0" : "1");
+      } catch {}
+      return !h;
+    });
+  const toggleSort = () =>
+    setSortAZ((s) => {
+      try {
+        localStorage.setItem("anno_sort_az", s ? "0" : "1");
+      } catch {}
+      return !s;
+    });
+  // Saved calculator plans, offered in the 🎯 link dropdown when signed in.
+  const [savedPlans, setSavedPlans] = useState<SavedPlanRow[]>([]);
+  useEffect(() => {
+    if (status !== "authed") {
+      setSavedPlans([]);
+      return;
+    }
+    (async () => {
+      try {
+        const r = await fetch("/api/plans");
+        if (!r.ok) return;
+        const rows: SavedPlanRow[] = (await r.json()).plans || [];
+        // Plans share one table across both games. Only this game's can be
+        // linked to this game's islands — pre-M10 rows have no marker and are
+        // 1800's. (M10 phase 3)
+        setSavedPlans(rows.filter((p) => (p.data?.game ?? "anno1800") === game));
+      } catch {}
+    })();
+  }, [status, game]);
+  const { checkInQueued, addCheckIn } = useCheckIn();
+  // M9 — suggested trade flows: pair one island's leftover with another's
+  // shortfall, on the POST-trade ledgers, so accepted links and ship routes
+  // are already subtracted and a spent surplus isn't offered twice. With the
+  // quest list filtered to one island, only its arrivals/departures show.
+  const tradeIdeas = suggestions.filter(
+    (s) => !taskFilter || s.from === taskFilter || s.to === taskFilter
+  );
+  // How many islands are missing something. The per-island block works this out
+  // again for its own header; doing it here too keeps the tally at the top of
+  // the card honest when every island is folded away.
+  const islesShort = islands.filter((n) => (allLedgers[n] || []).some((r) => r.fix)).length;
+  // 🌱 (build 122) — per region, the fertilities and deposits no island you
+  // hold there has. Cape Trelawney folds into the Old World (same list, and
+  // the two trade freely). Silent for a region until something is ticked.
+  const fertGaps = useMemo(
+    () =>
+      missingFertilities(
+        game,
+        islands,
+        (n) => (data.islandRegions || {})[n] || "",
+        (n) => (data.islandItems || {})[n]?.[FERT_SOCKET] || []
+      ),
+    [game, islands, data.islandRegions, data.islandItems]
+  );
+  // Landmark quick-add chips, collapsed per island until asked for.
+  const [chipsOpen, setChipsOpen] = useState<Record<string, boolean>>({});
+  // Which islands' 👥 resident editors are unfolded. Session-local, like the
+  // chips row — the counts themselves live in CompanionData and sync.
+  const [popOpen, setPopOpen] = useState<Record<string, boolean>>({});
+  // Folded-up islands (build 72). A settled island's block runs to a screenful
+  // once it has an inventory, a ledger and a plan check, and you are usually
+  // only looking at one of them. Which are folded is remembered per game, and
+  // read after mount rather than during render — localStorage isn't there when
+  // this component is prerendered on the server.
+  const [isleShut, setIsleShut] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let shut: Record<string, boolean> = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem(ISLE_SHUT_KEY(game)) || "[]");
+      if (Array.isArray(raw)) shut = Object.fromEntries(raw.map((n) => [String(n), true]));
+    } catch {}
+    setIsleShut(shut);
+  }, [game]);
+  const writeShut = (next: Record<string, boolean>) => {
+    try {
+      localStorage.setItem(ISLE_SHUT_KEY(game), JSON.stringify(Object.keys(next)));
+    } catch {}
+    return next;
+  };
+  const toggleIsle = (name: string) =>
+    setIsleShut((cur) => {
+      const next = { ...cur };
+      if (next[name]) delete next[name];
+      else next[name] = true;
+      return writeShut(next);
+    });
+  // Unfold an island and go to it — what the collections roll-up does when you
+  // tap an island. Unfolding alone isn't enough: with several islands the one
+  // you asked for can open below the fold and look like nothing happened.
+  const openIsle = (name: string) => {
+    setIsleShut((cur) => {
+      if (!cur[name]) return cur;
+      const next = { ...cur };
+      delete next[name];
+      return writeShut(next);
+    });
+    setTimeout(() => {
+      document
+        .getElementById(isleDomId(name))
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+  // Which inventory row has its controls out (build 133), by island and
+  // STORED position — so the A–Z sort, which reorders the rows on screen only,
+  // can never point it at a different building. One row at a time across the
+  // whole card, the way the fleet does it: the point is that the list reads as
+  // a list. Not persisted — an open row is a thing you're in the middle of,
+  // not a setting.
+  const [editItem, setEditItem] = useState<{ isle: string; i: number } | null>(null);
+  // Tucked checklists (build 98) — same shape as the fold above, its own key:
+  // the island stays open, only its item rows collapse, leaving the ledger.
+  const [isleTuck, setIsleTuck] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let tuck: Record<string, boolean> = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem(ISLE_TUCK_KEY(game)) || "[]");
+      if (Array.isArray(raw)) tuck = Object.fromEntries(raw.map((n) => [String(n), true]));
+    } catch {}
+    setIsleTuck(tuck);
+  }, [game]);
+  const toggleTuck = (name: string) =>
+    setIsleTuck((cur) => {
+      const next = { ...cur };
+      if (next[name]) delete next[name];
+      else next[name] = true;
+      try {
+        localStorage.setItem(ISLE_TUCK_KEY(game), JSON.stringify(Object.keys(next)));
+      } catch {}
+      return next;
+    });
+  // Folded ledgers (build 123) — same shape as the two folds above.
+  const [ledgShut, setLedgShut] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let shut: Record<string, boolean> = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem(ISLE_LEDG_KEY(game)) || "[]");
+      if (Array.isArray(raw)) shut = Object.fromEntries(raw.map((n) => [String(n), true]));
+    } catch {}
+    setLedgShut(shut);
+  }, [game]);
+  const toggleLedg = (name: string) =>
+    setLedgShut((cur) => {
+      const next = { ...cur };
+      if (next[name]) delete next[name];
+      else next[name] = true;
+      try {
+        localStorage.setItem(ISLE_LEDG_KEY(game), JSON.stringify(Object.keys(next)));
+      } catch {}
+      return next;
+    });
+  // What each island's zoo / museum / botanical garden holds (build 91). The
+  // panel itself is inside the island fold and then inside the building fold,
+  // so the answer to "what's on what island" needed to live outside both.
+  const cultureByIsle = useCultureByIsle();
+  const savedLabel = savedLabelOf(sync);
+  if (!active) return null;
+
+  return (
+    <>
+      {(
+      <div className="card">
+        <div className="hd">
+          <h2>🏝 Island Inventory</h2>
+          <span className="muted text-[12px]!">{savedLabel}</span>
+        </div>
+        <div className="bd doc">
+          {islands.length > 0 && (
+            <p className="fleetsum">
+              <span>
+                {islands.length} island{islands.length > 1 ? "s" : ""}
+              </span>
+              {islesShort > 0 && <span className="isleshort">⚠ {islesShort} short</span>}
+            </p>
+          )}
+          {/* The zoo/museum/garden roll-up that used to sit here moved with
+              the pieces to the 🏛 Culture tab (build 101) — inside this card
+              they were three folds deep. The trade suggestions (M9) took the
+              spot: cross-island advice belongs above the per-island blocks. */}
+          {/* Build 191: both strips are folded to a line each — "it's overload".
+              The count says whether it is worth opening. */}
+          {tradeIdeas.length > 0 && (
+            <details className="mb-2">
+            <summary className="cursor-pointer text-[13px] font-medium">
+              🧭 {tradeIdeas.length} suggested trade{tradeIdeas.length > 1 ? "s" : ""}
+            </summary>
+            <div className="trsuggest mt-2">
+              <span
+                className="muted"
+                title="Worked out from the ledgers after every link and ship route has moved its goods: an island's leftover set against another's shortfall. Press one to add the link — the ledger then routes it and the suggestion clears."
+              >
+                🧭 Suggested:
+              </span>
+              {tradeIdeas.map((s) => (
+                <Button
+                  key={`${s.good}|${s.from}|${s.to}`}
+                  className="trchip trsug"
+                  title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
+                  onClick={() => addIslandLink(s.good, s.from, s.to)}
+                >
+                  <GoodIcon name={s.good} game={game} />
+                  {s.good} {fmt(s.tpm)} · {s.from} → {s.to}
+                </Button>
+              ))}
+            </div>
+            </details>
+          )}
+          {fertGaps.length > 0 && (
+          <details className="fertsummary">
+            <summary className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
+              🌱 Region fertilities
+              {(() => {
+                const n = fertGaps.reduce((t, g) => t + g.missing.fert.length + g.missing.deposits.length, 0);
+                return n > 0 ? ` · ${n} missing` : " · full set ✓";
+              })()}
+            </summary>
+            {fertGaps.map((g) => (
+            <div
+              className={
+                "trsuggest fertgaps" +
+                (g.missing.fert.length + g.missing.deposits.length === 0 ? " fertfull" : "")
+              }
+              key={g.key}
+            >
+              {g.missing.fert.length + g.missing.deposits.length === 0 ? (
+                <span
+                  className="muted"
+                  title={`Every fertility and deposit this region can have is ticked on one of ${g.islands.join(", ")}.`}
+                >
+                  ✓ {g.label} — <b>full set ✓</b>
+                </span>
+              ) : (
+                <span
+                  className="muted"
+                  title={
+                    `From the 🌱 ticks on ${g.islands.join(", ")}: what the region can have that none of them does. Settle or seed for these.`
+                  }
+                >
+                  {g.label} lacks:
+                </span>
+              )}
+              {g.missing.fert.length + g.missing.deposits.length === 0 ? null : (
+                <>
+                  {g.missing.fert.map((n) => (
+                    <span className="trchip" key={n} title={n}>
+                      {shortFertName(n)}
+                    </span>
+                  ))}
+                  {g.missing.deposits.map((n) => (
+                    <span className="trchip fertdep" key={n} title={`${n} (deposit)`}>
+                      ⛏ {shortFertName(n)}
+                    </span>
+                  ))}
+                </>
+              )}
+            </div>
+            ))}
+          </details>
+          )}
+          <div className="plrow">
+            <Dropdown
+              className="qisle"
+              ariaLabel="Region of the new island"
+              title="Where the new island is — sets which buildings the item box suggests. The island starts blank."
+              value={isleRegion}
+              onChange={setIsleRegion}
+              options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
+            />
+            <Input
+              placeholder="Add island… (Enter to add)"
+              value={isleDraft}
+              onChange={(e) => setIsleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  addIslandTagged();
+                }
+              }}
+            />
+            <Button variant="outline" className="linkbtn" onClick={addIslandTagged}>
+              <Fa icon={faPlus} className="mr-1.5" />Add
+            </Button>
+            <Button variant="outline"
+              className={"linkbtn" + (sortAZ ? " on" : "")}
+              title="Show every island's items A→Z. Display only — the order you added them in is kept underneath."
+              onClick={toggleSort}
+            >
+              A→Z
+            </Button>
+            {/* Build 171: every island down to its summary line, or back. */}
+            {islands.length > 1 && (
+              <Button variant="outline"
+                className="linkbtn foldall"
+                title={islands.every((n) => isleShut[n]) ? "Open every island" : "Fold every island down to its summary"}
+                onClick={() =>
+                  setIsleShut(writeShut(
+                    islands.every((n) => isleShut[n]) ? {} : Object.fromEntries(islands.map((n) => [n, true]))
+                  ))
+                }
+              >
+                {islands.every((n) => isleShut[n]) ? "▾ Open all" : "▸ Fold all"}
+              </Button>
+            )}
+          </div>
+          {islands.length ? (
+            islands.map((name, idx) => {
+              const items = (data.islandChecks || {})[name] || [];
+              const have = items.filter((c) => c.done).length;
+              const region = (data.islandRegions || {})[name] || "";
+              const chipRegion = REGION_ALIAS[region] || region;
+              const chips = ISLAND_SUGGESTIONS.filter(
+                (s) =>
+                  (!s.regions || !chipRegion || s.regions.includes(chipRegion)) &&
+                  !items.some((c) => c.t.toLowerCase() === s.t.toLowerCase())
+              ).map((s) => s.t);
+              const ledger = allLedgers[name] || [];
+              const canBuild = (t: string) => canBuildHere(t, REGION_NUM[region], game);
+              const inventoryLine = (t: string) =>
+                items.find(c => c.t.trim().toLowerCase() === t.toLowerCase());
+              const plan = (data.islandPlans || {})[name];
+              const shut = !!isleShut[name];
+              const tuck = !!isleTuck[name];
+              const lshut = !!ledgShut[name];
+              // Build 171: a folded island is a SUMMARY — name, residents, one
+              // line saying what is short, and ⏸. Its ledger shows as the
+              // folded head whatever the ledger's own fold says; 👁 and ✕ wait
+              // for the island to be opened.
+              const lfold = lshut || shut;
+              const shortN = ledger.filter((r) => r.fix).length;
+              const cul = cultureByIsle.get(name) || [];
+              // 🌱 count for the folded header — only once something's ticked.
+              const fertList = regionFertility(game, region);
+              const fertHave = fertList
+                ? ((data.islandItems || {})[name]?.[FERT_SOCKET] || []).filter(
+                    (n) => fertList.fert.includes(n) || fertList.deposits.includes(n)
+                  ).length
+                : 0;
+              // 👥 residents (M8): this island's headcounts, and the tiers its
+              // 🌍 region can even house — untagged islands get the full list.
+              const pops = (data.islandPop || {})[name] || {};
+              const popTiers = REGION_NUM[region]
+                ? GROWTH_TIERS.filter((t) => t.region === REGION_NUM[region])
+                : GROWTH_TIERS;
+              return (
+                <div
+                  className={"isleblk" + (shut ? " shut" : "")}
+                  key={name}
+                  id={isleDomId(name)}
+                >
+                  <div className="islehd">
+                    <h4>
+                      <Button
+                        className="isletog"
+                        aria-expanded={!shut}
+                        title={shut ? `Open ${name}` : `Fold ${name} away`}
+                        onClick={() => toggleIsle(name)}
+                      >
+                        {shut ? "▸" : "▾"} 🏝 {name}
+                      </Button>
+                    </h4>
+                    {shut ? (
+                      <span className="muted">
+                        {have}/{items.length}
+                      </span>
+                    ) : (
+                      <Button
+                        className="isletuck"
+                        aria-expanded={!tuck}
+                        title={
+                          tuck
+                            ? "Show the checklist"
+                            : "Tuck the checklist away — the ledger stays"
+                        }
+                        onClick={() => toggleTuck(name)}
+                      >
+                        {tuck ? "▸" : "▾"} {have}/{items.length}
+                      </Button>
+                    )}
+                    {/* The ledger now shows even folded (build 99), carrying
+                        its own ⚠ line — no separate short badge needed. */}
+                    {/* …and what its collections are up to, for the same
+                        reason: it's a thing you'd otherwise open it to see. */}
+                    {shut && fertHave > 0 && fertList && (
+                      <span
+                        className="isleculture"
+                        title={`${fertHave} of the ${
+                          fertList.fert.length + fertList.deposits.length
+                        } fertilities and deposits this region can have`}
+                      >
+                        🌱 {fertHave}/{fertList.fert.length + fertList.deposits.length}
+                      </span>
+                    )}
+                    {shut && cul.length > 0 && (
+                      <span
+                        className="isleculture"
+                        title={cul
+                          .map(
+                            (a) =>
+                              `${a.b.label}: ${a.have}/${a.total} ${a.b.noun}s, ` +
+                              `${a.complete}/${a.sets} sets done`
+                          )
+                          .join(" · ")}
+                      >
+                        {cul.map((a) => (
+                          <span key={a.b.id}>
+                            {CULTURE_EMOJI[a.b.id] || "🏛"} {a.have}/{a.total}
+                          </span>
+                        ))}
+                        {cul.some((a) => a.nearly > 0) && (
+                          <em
+                            className="cuflag"
+                            title="Sets one piece short — open it for which piece"
+                          >
+                            ⚑{cul.reduce((n, a) => n + a.nearly, 0)}
+                          </em>
+                        )}
+                      </span>
+                    )}
+                    {!shut && (
+                      <>
+                    <Dropdown
+                      className="planlink"
+                      ariaLabel={`Region of ${name}`}
+                      title="Which world this island is in — building suggestions only offer that world's buildings. Amend any time; you can still type any name."
+                      value={region}
+                      onChange={(v) => setIslandRegion(name, v || null)}
+                      options={[
+                        { value: "", label: "🌍 region…" },
+                        ...Object.entries(REGION_LABELS).map(([k, l]) => ({
+                          value: k,
+                          label: l as string,
+                        })),
+                      ]}
+                    />
+                    {plan ? (
+                      <Chip
+                        lit className="schip"
+                        title={`Linked plan “${plan.name}” — built vs planned below. Press to unlink.`}
+                        onClick={() => {
+                          if (window.confirm(`Unlink plan “${plan.name}” from ${name}?`))
+                            setIslandPlan(name, null);
+                        }}
+                      >
+                        🎯 {plan.name}
+                      </Chip>
+                    ) : (
+                      <Dropdown
+                        className="planlink"
+                        ariaLabel={`Link a calculator plan to ${name}`}
+                        placeholder="🎯 Link plan…"
+                        title="Link a calculator plan — the island block then shows built vs planned"
+                        value=""
+                        onChange={(v) => {
+                          if (v === "__cur") {
+                            const nm = window.prompt(
+                              "Name this snapshot of the calculator:",
+                              "Calc snapshot"
+                            );
+                            if (nm !== null)
+                              setIslandPlan(name, {
+                                name: nm.trim() || "Calc snapshot",
+                                st: calcState,
+                              });
+                          } else if (v) {
+                            const p = savedPlans.find((x) => x.id === v);
+                            if (p)
+                              setIslandPlan(name, {
+                                name: p.name,
+                                st: { ...DEFAULT_STATE, ...p.data },
+                              });
+                          }
+                        }}
+                        options={[
+                          { value: "__cur", label: "Current calculator setup" },
+                          ...savedPlans.map((p) => ({ value: p.id, label: `💾 ${p.name}` })),
+                        ]}
+                      />
+                    )}
+                      </>
+                    )}
+                    {!shut && (
+                    <Button variant="ghost"
+                      className={"plx qmove qeye" + (checkInQueued(name) ? " on" : "")}
+                      title={
+                        checkInQueued(name)
+                          ? `${name} is already on the quest list to check back in`
+                          : `Leaving ${name}? Add a task to come back and look it over`
+                      }
+                      disabled={checkInQueued(name)}
+                      onClick={() => addCheckIn(name)}
+                    >
+                      👁
+                    </Button>
+                    )}
+                    {/* ⏸ (build 168): the island's one pause — the same switch as
+                        on the Tasks page's 👥 Residents row. It replaced 💤
+                        sleep (build 161) and ⏸ pause growth (build 165). */}
+                    <Chip
+                      className="qsleep"
+                      on={islandPaused(data.islandSetups?.[name])}
+                      aria-label={`Pause ${name}`}
+                      title={
+                        islandPaused(data.islandSetups?.[name])
+                          ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
+                          : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
+                      }
+                      onClick={() =>
+                        setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))
+                      }
+                    >
+                      {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸ Pause"}
+                    </Chip>
+                    {!shut && (
+                    <Button variant="ghost"
+                      className="plx"
+                      title="Remove island and its checklist"
+                      onClick={() => {
+                        if (window.confirm(`Remove ${name} and its checklist?`))
+                          removeIsland(name);
+                      }}
+                    >
+                      ✕
+                    </Button>
+                    )}
+                  </div>
+                  {!shut && (
+                    <>
+                  {GAME_CONTENT[game].portRegions?.includes(region) && (
+                    <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />
+                  )}
+                  <div className="inventoryTools">
+                  {!tuck && (
+                  <div className="plrow">
+                    <Suggest
+                      // The good rides as the hint, so the list also matches
+                      // what a building MAKES — typing "Sausages" offers the
+                      // Slaughterhouse. Picking still inserts the building,
+                      // which is what parses.
+                      options={itemSuggestions(region).map((b) => {
+                        const g = iconGoodName(b, game);
+                        return g && g !== b ? { value: b, hint: g } : b;
+                      })}
+                      placeholder="Add building or search by good…"
+                      value={itemDrafts[name] || ""}
+                      onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          addIslandCheck(name, itemDrafts[name] || "");
+                          setItemDrafts((s) => ({ ...s, [name]: "" }));
+                        }
+                      }}
+                    />
+                  </div>
+                  )}
+                  {!tuck && chips.length > 0 && (
+                    <div className="ichips">
+                      {chipsOpen[name] ? (
+                        <>
+                          {chips.map((s) => (
+                            <Chip
+                              key={s}
+
+                              title={`One press: ${name} has ${s}`}
+                              onClick={() => addIslandCheck(name, s)}
+                            >
+                              ＋ {s}
+                            </Chip>
+                          ))}
+                          <Chip
+
+                            title="Hide the quick-add chips"
+                            onClick={() => setChipsOpen((s) => ({ ...s, [name]: false }))}
+                          >
+                            ▴ hide
+                          </Chip>
+                        </>
+                      ) : (
+                        <Chip
+
+                          title="Quick-add the usual landmarks & facilities"
+                          onClick={() => setChipsOpen((s) => ({ ...s, [name]: true }))}
+                        >
+                          ＋ Landmarks &amp; facilities…
+                        </Chip>
+                      )}
+                    </div>
+                  )}
+                  </div>
+                  {/* Building tiles (build 173): a whole row per building was a
+                      lot. Each is now a small rectangle — picture and count —
+                      and pressing one opens a popover with everything the row
+                      used to carry. One open at a time (editItem). */}
+                  {!tuck && items.length > 0 && (
+                  <div className="invtiles mt-2 flex flex-wrap gap-1.5">
+                  {(sortAZ
+                    ? items
+                        .map((c, i) => ({ c, i }))
+                        .sort((a, b) => a.c.t.localeCompare(b.c.t))
+                    : items.map((c, i) => ({ c, i }))
+                  ).map(({ c, i }) => {
+                    const open = editItem?.isle === name && editItem.i === i;
+                    const nb = c.n || 1;
+                    const sc = Math.min(c.s || 0, nb);
+                    const silos = siloCapable(c.t, game);
+                    // Power is per-world: ⚡ electricity on Old World goods
+                    // (Cape Trelawney counts via the alias), ⛽ New World
+                    // Rising fuel stations on New World ones — the same ×2 in
+                    // the ledger. An island with no region set still gets the
+                    // chip (names merge across worlds, so we can't tell which
+                    // one it is).
+                    const pk = powerKind(c.t, game);
+                    const powered =
+                      !!pk && (!region || chipRegion === (pk === "elec" ? "ow" : "nw"));
+                    const ec = Math.min(c.e || 0, nb);
+                    const sym = pk === "elec" ? "⚡" : "⛽";
+                    const plant = pk === "elec" ? "power plant" : "fuel station";
+                    // What's bolted on, in words — and only what is actually
+                    // fitted, so a plain row says nothing rather than showing
+                    // two empty counters.
+                    const mods: string[] = [];
+                    const bonus = c.productivity;
+                    if (bonus) mods.push((bonus.specialist
+                      ? `${bonus.specialist} +${bonus.percent - 100}%`
+                      : `${bonus.percent}% total`) + ` · ${bonus.covered}/${nb}`);
+                    if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
+                    if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
+                    const pic = iconGoodName(c.t, game);
+                    const state = !c.done ? "not built yet" : c.off ? "switched off" : "";
+                    const tileLabel =
+                      c.t + (nb > 1 ? ` ×${nb}` : "") +
+                      (mods.length ? ` — ${mods.join(" · ")}` : "") +
+                      (state ? ` — ${state}` : "");
+                    const under = [nb > 1 ? `×${nb}` : "", c.done && c.off ? "⏸" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ · .*$/, ""))]
+                      .filter(Boolean).join(" ");
+                    return (
+                      <Popover
+                        key={`${i}:${c.t}`}
+                        open={open}
+                        // Closing only ever clears THIS tile — a popover that is
+                        // already on its way out must not shut the next one.
+                        onOpenChange={(v) =>
+                          setEditItem((cur) =>
+                            v ? { isle: name, i } : cur?.isle === name && cur.i === i ? null : cur
+                          )
+                        }
+                      >
+                        {/* Build 192: the tile and its ＋ are one joined block —
+                            adding a building is the press made most, so it no
+                            longer waits inside the popover. */}
+                        <span className="inline-flex items-stretch">
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={
+                              "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 rounded-r-none px-1.5 py-1 leading-tight text-foreground" +
+                              (c.done ? (c.off ? " off border-dashed opacity-70" : "") : " todo border-dashed") +
+                              (open ? " ring-2 ring-ring/50" : "")
+                            }
+                            aria-label={tileLabel}
+                            title={tileLabel + " · press to change"}
+                          >
+                            {hasGoodIcon(pic, game) ? (
+                              <GoodIcon name={pic} game={game} size={26} />
+                            ) : (
+                              <span className="max-w-28 text-[11px]">{c.t}</span>
+                            )}
+                            {under && <span className="text-[11px] font-bold whitespace-nowrap">{under}</span>}
+                          </Button>
+                        </PopoverTrigger>
+                          <Button
+                            variant="step"
+                            className={
+                              "invadd h-auto! w-7! rounded-l-none border-l-0 text-[13px]" +
+                              (c.done && !c.off ? "" : " border-dashed")
+                            }
+                            title={c.done ? `Add another ${c.t}` : `${c.t} is built — tick it off`}
+                            aria-label={c.done ? `Add another ${c.t}` : `Mark ${c.t} built`}
+                            onClick={() =>
+                              c.done ? bumpIslandCheck(name, i, 1) : toggleIslandCheck(name, i, true)
+                            }
+                          >
+                            <Fa icon={faPlus} />
+                          </Button>
+                        </span>
+                        {/* No focus hand-back on close: Radix returns focus to
+                            the tile on a timer, and when the close came from
+                            pressing ANOTHER tile that late focus move reads as
+                            "focus left the new popover" and shuts it. */}
+                        <PopoverContent align="start" className="invpop w-auto max-w-[min(92vw,30rem)] p-1.5"
+                          onCloseAutoFocus={(e) => e.preventDefault()}>
+                      <div
+                        className={
+                          "plitem questrow invopen" +
+                          (c.done ? (c.off ? " off" : "") : " gap")
+                        }
+                      >
+                        <Label className="qmain" title="Press to toggle">
+                          <Checkbox
+                            checked={c.done}
+                            onCheckedChange={(v) => toggleIslandCheck(name, i, v === true)}
+                          />
+                          <span style={{ flex: 1 }}>
+                            <GoodIcon name={iconGoodName(c.t, game)} game={game} />
+                            {c.t}
+                            {(c.n || 1) > 1 && <b> ×{c.n}</b>}
+                          </span>
+                        </Label>
+                        {mods.length > 0 && <span className="invmods">{mods.join(" · ")}</span>}
+                        {open && itemGood(c.t, game) && (
+                          <ProductivityEditor line={c} game={game} region={chipRegion}
+                            placed={data.islandItems?.[name] || {}}
+                            onChange={mod => setProductivity(name, i, mod)} />
+                        )}
+                        {open && silos && (
+                          <ModChip
+                            n={nb}
+                            count={sc}
+                            unit="silo"
+                            one="silo"
+                            many="silos"
+                            title={
+                              nb === 1
+                                ? sc > 0
+                                  ? "Silo fitted — output doubled, eats feed. Press to remove."
+                                  : "No silo yet — press once you bolt one on (output ×2, eats feed)."
+                                : `${sc} of the ${nb} farms have a silo — one module max per farm, and a line can be part-silo'd. Silo'd farms make ×2 and eat feed.`
+                            }
+                            onSet={(v) => setIslandSilo(name, i, v)}
+                          />
+                        )}
+                        {open && powered && (
+                          <ModChip
+                            n={nb}
+                            count={ec}
+                            unit="powered building"
+                            one={`${sym} ${pk === "elec" ? "power" : "fuel"}`}
+                            many={sym}
+                            title={
+                              nb === 1
+                                ? ec > 0
+                                  ? `Powered — output doubled. Press when the ${plant} no longer covers it.`
+                                  : `Not powered — press once a ${plant} covers it (output ×2).`
+                                : `${ec} of the ${nb} are inside a ${plant}'s radius — powered ones make ×2. Powered and silo'd together makes ×4.`
+                            }
+                            onSet={(v) => setIslandElec(name, i, v)}
+                          />
+                        )}
+                        {/* ⏸ pause (build 129): built but switched off in-game
+                            — the ledger skips the line, freeing its inputs for
+                            something else. Only a built row can pause, and it
+                            stays on the shut row because you press it the
+                            moment you do it in game. */}
+                        {c.done && (
+                          <Button variant="ghost"
+                            className={"plx qoff" + (c.off ? " on" : "")}
+                            title={
+                              c.off
+                                ? `${c.t} is switched off — making and using nothing. Press to start it up.`
+                                : `Running. Press when you switch it off in game — it stays built, but leaves the ledger.`
+                            }
+                            onClick={() => setIslandOff(name, i, !c.off)}
+                          >
+                            {c.off ? "▶" : "⏸"}
+                          </Button>
+                        )}
+                        {/* Teach the ledger this building's numbers (M13) —
+                            only in a game with no data pack, where every item
+                            would otherwise stay free text forever. It stays on
+                            the shut row: in those games it is the row's whole
+                            point, and there are no module chips beside it. */}
+                        {!DATASETS[game].hasCalc && (
+                          <TeachChip
+                            itemName={c.t}
+                            recipe={
+                              (data.userRecipes || []).find(
+                                (r) => r.building.toLowerCase() === c.t.trim().toLowerCase()
+                              ) ?? null
+                            }
+                            onSave={saveUserRecipe}
+                            onRemove={() => removeUserRecipe(c.t)}
+                          />
+                        )}
+                        <>
+                            <Button variant="step"
+                              className="plx qmove size-8! text-[14px]"
+                              title="One fewer"
+                              aria-label="One fewer"
+                              disabled={(c.n || 1) <= 1}
+                              onClick={() => bumpIslandCheck(name, i, -1)}
+                            >
+                              <Fa icon={faMinus} />
+                            </Button>
+                            <Button variant="step"
+                              className="plx qmove size-8! text-[14px]"
+                              title="One more"
+                              aria-label="One more"
+                              onClick={() => bumpIslandCheck(name, i, 1)}
+                            >
+                              <Fa icon={faPlus} />
+                            </Button>
+                            <Button variant="outline"
+                              className="linkbtn shipdone"
+                              title="Done — close"
+                              onClick={() => setEditItem(null)}
+                            >
+                              ✓ Done
+                            </Button>
+                            <Button variant="ghost"
+                              className="plx"
+                              title="Remove item"
+                              onClick={() => {
+                                removeIslandCheck(name, i);
+                                setEditItem(null);
+                              }}
+                            >
+                              ✕
+                            </Button>
+                        </>
+                      </div>
+                        </PopoverContent>
+                      </Popover>
+                    );
+                  })}
+                  </div>
+                  )}
+                    </>
+                  )}
+                  {/* 👥 residents stay OUTSIDE the fold like the ledger they
+                      feed (M8) — a folded island still says who lives there. */}
+                  <ResidentsBlock
+                    island={name}
+                    tiers={popTiers}
+                    pop={pops}
+                    cfg={data.popCfg || DEFAULT_POP_CFG}
+                    game={game}
+                    brief={shut}
+                    open={!shut && !!popOpen[name]}
+                    onToggle={() => {
+                      // Folded, the headcount opens the island on its editor.
+                      if (shut) {
+                        toggleIsle(name);
+                        setPopOpen((s) => ({ ...s, [name]: true }));
+                      } else setPopOpen((s) => ({ ...s, [name]: !s[name] }));
+                    }}
+                    setIslandPop={setIslandPop}
+                    setPopCfg={setPopCfg}
+                    empire={empirePop(data.islandPop)}
+                    region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
+                    quarters={data.islandSetups?.[name]?.quarters}
+                  />
+                  {/* The ledger stays OUTSIDE the fold — a collapsed island is
+                      exactly its header plus this production list (build 99). */}
+                  {ledger.length > 0 && (
+                    <div
+                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
+                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
+                    >
+                      <div className="iledgrow iledghead">
+                        <span>
+                          <Button
+                            className="iledgtog"
+                            aria-expanded={!lfold}
+                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
+                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
+                          >
+                            {lfold ? "▸" : "▾"} Ledger
+                            {lfold
+                              ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
+                              : " · t/min"}
+                          </Button>
+                          {lfold && shortN > 0 && (
+                            <span
+                              className="isleshort"
+                              title="Open the ledger for what to build"
+                            >
+                              ⚠ {shortN} short: {ledger.filter((r) => r.fix).map((r) => r.name).join(", ")}
+                            </span>
+                          )}
+                          {/* A SHORT final never hides — count only the healthy ones. */}
+                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
+                              onClick={toggleFin}
+                            >
+                              {hideFin
+                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
+                                : "hide finals"}
+                            </Button>
+                          )}
+                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
+                              onClick={toggleZero}
+                            >
+                              {hideZero
+                                ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
+                                : "hide 0s"}
+                            </Button>
+                          )}
+                        </span>
+                      </div>
+                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
+                      {!lfold && (
+                        <LedgerTiles
+                          island={name}
+                          game={game}
+                          rows={ledger
+                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
+                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
+                        />
+                      )}
+                      {!lfold && (
+                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
+                      )}
+                    </div>
+                  )}
+                  {!shut && (
+                    <>
+                  {plan &&
+                    (() => {
+                      const pc = planCheck(plan.st, items, ledger);
+                      const seed = planSeed(plan.st, items, pc).filter(c => canBuild(c.t));
+                      return (
+                        <div
+                          className="iledger"
+                          aria-label="Construction checklist"
+                        >
+                          <strong>Construction · {plan.name}</strong>
+                          <div className="muted">Plan shows the original count. Left uses output after trade and assumes new buildings start at 100%. Edit productivity with ✎ in the inventory.</div>
+                          <div className="constructionRow iledghead">
+                            <span>Building</span><span>Built</span><span>Plan</span><span>Left</span>
+                          </div>
+                          {pc.rows.map(r => {
+                            const line = inventoryLine(r.item);
+                            const count = line?.done ? line.n || 1 : 0;
+                            const paused = !!(line?.done && line.off);
+                            const available = canBuild(r.item);
+                            const record = (n: number) => recordBuilt(name, r.item, n);
+                            return (
+                              <div className="constructionRow" key={r.good}>
+                                <Label>
+                                  <Checkbox checked={!r.remaining}
+                                    aria-label={`Complete ${r.item}`}
+                                    disabled={paused || !available || (!r.remaining && !count)}
+                                    onCheckedChange={v => record(v ? count + r.remaining : count - 1)}
+                                    title={r.remaining ? "Record all remaining buildings" : "Undo one building"}
+                                  />
+                                  <GoodIcon name={r.good} game={game} />
+                                  {r.item}{paused ? " · paused" : !available ? " · import" : ""}
+                                </Label>
+                                <span>
+                                  <Button variant="step" aria-label={`One fewer ${r.item}`}
+                                    disabled={!count} onClick={() => record(count - 1)}><Fa icon={faMinus} /></Button>
+                                  {r.built}
+                                  <Button variant="step" aria-label={`One more ${r.item}`}
+                                    disabled={paused || !available} onClick={() => record(count + 1)}><Fa icon={faPlus} /></Button>
+                                </span>
+                                <span>{r.planned}</span>
+                                <b className={r.remaining ? "surplus-warn" : "save"}>{r.remaining || "✓"}</b>
+                              </div>
+                            );
+                          })}
+                          {pc.short.length > 0 && (
+                            <div className="iledgfix">
+                              Remaining building equivalents —{" "}
+                              {pc.short.map((s) => `${s.count}× ${s.building}`).join(" · ")}
+                            </div>
+                          )}
+                          {seed.length > 0 && (
+                            <div className="iseed">
+                              <Button variant="outline"
+                                className="linkbtn"
+                                title={`Adds the plan's buildings that ${name} doesn't list yet as unticked items — red gaps to build, like a new island's starter tasks. Nothing already listed is touched: ${seed
+                                  .map((s) => `${s.t} ×${s.n}`)
+                                  .join(", ")}`}
+                                onClick={() => seedIslandChecks(name, seed)}
+                              >
+                                ⤵ Add the plan&apos;s {seed.length} missing building
+                                {seed.length > 1 ? "s" : ""} as gaps
+                              </Button>
+                            </div>
+                          )}
+                          {pc.extra.length > 0 && (
+                            <div className="iplanextra">
+                              ⤴ Beyond the plan —{" "}
+                              {pc.extra.map((s) => `${s.building} ×${s.count}`).join(" · ")}
+                            </div>
+                          )}
+                          {!pc.short.length && !pc.extra.length && (
+                            <div className="iplanok">✓ Supply covers the plan.</div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  {/* The full collection panel lives in the 🏛 Culture tab
+                      now (build 101) — here just the score and a way there. */}
+                  {cul.length > 0 && (
+                    <Button
+                      className="iledger culink"
+                      title={
+                        cul
+                          .map(
+                            (a) =>
+                              `${a.b.label}: ${a.have}/${a.total} ${a.b.noun}s, ` +
+                              `${a.complete}/${a.sets} sets done` +
+                              (a.nearly ? `, ${a.nearly} one piece away` : "")
+                          )
+                          .join(" · ") + " — open the Culture tab to place pieces"
+                      }
+                      onClick={() => go?.("culture")}
+                    >
+                      {cul.map((a) => (
+                        <span key={a.b.id}>
+                          {CULTURE_EMOJI[a.b.id] || "🏛"} {a.have}/{a.total}
+                          {a.nearly > 0 && <em className="cuflag">⚑{a.nearly}</em>}
+                        </span>
+                      ))}
+                      <span className="muted">→ 🏛 Culture</span>
+                    </Button>
+                  )}
+                  {/* Which deity the island is devoted to (M11c) — 117 only,
+                      patronsFor returns null for 1800 and the block hides. */}
+                  <PatronBlock island={name} game={game} />
+                  {/* What the island came with (build 122) — the region's
+                      fertilities and deposits as toggles. Feeds the 🌱 line
+                      at the top of the card. */}
+                  <FertilityBlock island={name} game={game} region={region} />
+                  {/* Who's socketed in the island's item buildings (M11b) —
+                      appears once a Trade Union / Town Hall / Harbourmaster's
+                      Office / Arctic Lodge (1800) or Villa / Guesthouse (117,
+                      M11c) is ticked above. */}
+                  <ItemsBlock
+                    island={name}
+                    items={items}
+                    game={game}
+                    domId={isleDomId(name)}
+                  />
+
+                    </>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            <div className="empty">
+              No islands yet — add your first above. The quest tracker&apos;s 🏝 dropdown shares
+              this list.
+            </div>
+          )}
+        </div>
+      </div>
+      )}
+    </>
+  );
+}
