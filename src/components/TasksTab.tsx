@@ -4,7 +4,7 @@ import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
-import { aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { GROW_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, pier, running } from "@/lib/islandSetup";
@@ -510,7 +510,7 @@ export function TasksTab({
     const isle = questIsland(q.t, islands);
     const b = taskBuilding(q.t);
     const w = isle && b ? why[isle]?.[b] : undefined;
-    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — nothing on this island makes it${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
+    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — can’t be made here${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
   };
   // Build 198: how many you actually built, per task row — "often you build a
@@ -557,9 +557,11 @@ export function TasksTab({
         {linkify(q.t)}
         {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
           ? /: ship in /i.test(q.t)
-            ? `${whyOf(q) ? whyOf(q) + ". " : ""}Add a trade link or ship route and this ticks itself; ticking it by hand marks it bought in.`
+            ? whyOf(q)
             : `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
-          : unlockWhy(q) || q.note}</small>}
+          // The growth task's stored note carries instructions too; the row
+          // shows only what the milestone opens.
+          : unlockWhy(q) || (q.note.startsWith(GROW_NOTE) ? `Opens: ${q.note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}` : q.note)}</small>}
         {n > 0 && (
           <small
             className="qnote qdep"
@@ -1138,13 +1140,28 @@ export function TasksTab({
                     const b = taskBuilding(q.t);
                     const w = here && b && q.note?.startsWith(BUILD_TASK_NOTE) ? why[here]?.[b] : undefined;
                     const others = islands.filter((n) => n !== here);
-                    return w && here && !/^silo on /i.test(b || "") && others.length ? (
-                      <Dropdown className="wpick qmakeon" value=""
-                        ariaLabel={`Make ${w.good} for ${here} on another island`}
-                        placeholder="Make on…"
-                        onChange={(v) => v && makeOn(w.good, v, here)}
-                        options={others.map((o) => ({ value: o, label: o }))} />
-                    ) : null;
+                    if (!w || !here || /^silo on /i.test(b || "")) return null;
+                    // A "ship in" task needs two answers and nothing else:
+                    // which island it comes from, or that you buy it.
+                    const ship = !!b?.startsWith(SHIP_IN);
+                    return (
+                      <>
+                        {others.length ? (
+                          <Dropdown className="wpick qmakeon" value=""
+                            ariaLabel={ship ? `Import ${w.good} to ${here} from another island` : `Make ${w.good} for ${here} on another island`}
+                            placeholder={ship ? "Import from…" : "Make on…"}
+                            onChange={(v) => v && makeOn(w.good, v, here)}
+                            options={others.map((o) => ({ value: o, label: o }))} />
+                        ) : null}
+                        {ship && (
+                          <label className="qbuy inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap">
+                            <Checkbox checked={false} aria-label={`Buy ${w.good} for ${here} from a trader`}
+                              onCheckedChange={(v) => v === true && toggleQuest(i, true)} />
+                            Buy from trader
+                          </label>
+                        )}
+                      </>
+                    );
                   })()}
                   <Button asChild variant="ghost" className="plx">
                     <a
