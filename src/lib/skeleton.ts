@@ -29,8 +29,11 @@ export interface IslandRow {
   pos: number;
 }
 /** One task. `state` is where it sits in the list: open, waiting (parked) or
- *  done. `islandId` is the island its "Island: …" prefix names, when that
- *  island has a row. Times are epoch ms; 0 = none. */
+ *  done. `islandId` is the island its key names (a task the app wrote), else
+ *  the one its "Island: …" prefix names, when that island has a row. `key` is
+ *  the app's handle on its own tasks ("" for one you typed). `pos` is the
+ *  task's sortable order key — text, so moving one task is one row. Times are
+ *  epoch ms; 0 = none. */
 export interface TaskRow {
   id: string;
   saveId: string;
@@ -42,12 +45,14 @@ export interface TaskRow {
   timerAt: number;
   /** Why it came back by itself: "" | "timer" | "deps". */
   rang: string;
-  pos: number;
+  key: string;
+  pos: string;
   addedAt: number;
   sess: number;
 }
-/** `taskId` waits on `blockerId` — the blob says this by the blocker's TEXT;
- *  here it is the two ids, so rewording a blocker breaks nothing. */
+/** `taskId` waits on `blockerId` — two ids, in the save (`wb`) as here. A save
+ *  from before M14 stage 2b says it by the blocker's TEXT (`wq`), which is
+ *  still read. */
 export interface LinkRow {
   taskId: string;
   blockerId: string;
@@ -79,6 +84,8 @@ export interface SkeletonBackend {
 
 const ISLAND_ID = /^i[a-z0-9]{6,24}$/;
 const TASK_ID = /^t[a-z0-9]{6,24}$/;
+const TASK_KEY = /^(build|unlock|grow|leave)\|(i[a-z0-9]{6,24})\|[^|]*$/;
+const ORDER_KEY = /^[0-9a-z]{1,12}$/;
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === "object" && !Array.isArray(x) ? (x as Obj) : {});
 const lower = (x: string) => x.trim().toLowerCase();
@@ -135,10 +142,13 @@ export function skeletonOf(blob: unknown): Skeleton {
           pos: ipos,
         });
       });
-      // Tasks. A blocker is named by its text; the first NOT-done task with
-      // that text is the one meant (the store's own rule).
+      // Tasks. A blocker is the blocking task's id. One still named by its
+      // text (a save from before stage 2b): the first NOT-done task with that
+      // text is the one meant (the store's own rule).
+      const isleIds = new Set(isleId.values());
       const byText = new Map<string, string>();
-      const mine: { row: TaskRow; wq: string[] }[] = [];
+      const openIds = new Set<string>();
+      const mine: { row: TaskRow; wb: string[]; wq: string[] }[] = [];
       (Array.isArray(d.quests) ? d.quests : []).forEach((raw, tpos) => {
         const q = obj(raw);
         const text = typeof q.t === "string" ? q.t : "";
@@ -151,32 +161,38 @@ export function skeletonOf(blob: unknown): Skeleton {
         seen.add(id);
         const done = q.done === true;
         if (!done && !byText.has(lower(text))) byText.set(lower(text), id);
+        if (!done) openIds.add(id);
         const prefix = /^([^:]+):/.exec(text)?.[1];
+        const key = typeof q.k === "string" && TASK_KEY.test(q.k) ? q.k : "";
+        const keyIsle = key ? TASK_KEY.exec(key)![2] : "";
         mine.push({
           row: {
             id,
             saveId,
-            islandId: (prefix && isleId.get(lower(prefix))) || null,
+            islandId: key
+              ? (isleIds.has(keyIsle) ? keyIsle : null)
+              : (prefix && isleId.get(lower(prefix))) || null,
             text,
             note: typeof q.note === "string" ? q.note : "",
             state: done ? "done" : q.w === true ? "waiting" : "open",
             waitNote: typeof q.wn === "string" ? q.wn : "",
             timerAt: Number(q.wt) > 0 ? Math.round(Number(q.wt)) : 0,
             rang: q.wr === "deps" ? "deps" : q.wr ? "timer" : "",
-            pos: tpos,
+            key,
+            pos: typeof q.p === "string" && ORDER_KEY.test(q.p) ? q.p : "",
             addedAt: Number(q.added) > 0 ? Math.round(Number(q.added)) : 0,
             sess: Number.isFinite(Number(q.sess)) ? Math.round(Number(q.sess)) : 0,
           },
-          wq: (Array.isArray(q.wq) ? q.wq : typeof q.wq === "string" ? [q.wq] : []).filter(
+          wb: done ? [] : (Array.isArray(q.wb) ? q.wb : []).filter((x): x is string => typeof x === "string"),
+          wq: done ? [] : (Array.isArray(q.wq) ? q.wq : typeof q.wq === "string" ? [q.wq] : []).filter(
             (x): x is string => typeof x === "string"
           ),
         });
       });
-      for (const { row, wq } of mine) {
+      for (const { row, wb, wq } of mine) {
         out.tasks.push(row);
         const had = new Set<string>();
-        for (const t of wq) {
-          const blockerId = byText.get(lower(t));
+        for (const blockerId of [...wb.filter((b) => openIds.has(b)), ...wq.map((t) => byText.get(lower(t)))]) {
           if (!blockerId || blockerId === row.id || had.has(blockerId)) continue;
           had.add(blockerId);
           out.links.push({ taskId: row.id, blockerId });
@@ -194,7 +210,7 @@ const linkKey = (l: LinkRow) => `${l.taskId}>${l.blockerId}`;
 const ORDER = {
   saves: ["id", "game", "key", "name", "pos", "current"],
   islands: ["id", "saveId", "name", "region", "pos"],
-  tasks: ["id", "saveId", "islandId", "text", "note", "state", "waitNote", "timerAt", "rang", "pos", "addedAt", "sess"],
+  tasks: ["id", "saveId", "islandId", "text", "note", "state", "waitNote", "timerAt", "rang", "key", "pos", "addedAt", "sess"],
 } as const;
 const tidy = <T extends object>(r: T, keys: readonly string[]): T =>
   Object.fromEntries(keys.map((k) => [k, (r as Obj)[k]])) as T;

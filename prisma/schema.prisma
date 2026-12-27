@@ -60,8 +60,10 @@ model Island {
 }
 
 // M14 stage 2 — a row per task. `state` is open | waiting | done; `islandId`
-// is the island its "Island: …" prefix names. Mirrored from the blob like the
-// two tables above.
+// is the island its key names, else its "Island: …" prefix. `key` is the
+// app's handle on a task it wrote (kind | island id | building; "" = typed).
+// `pos` is a sortable order key (text, stage 2b), so moving one task writes
+// one row. Mirrored from the blob like the two tables above.
 model Task {
   id        String    @id
   saveId    String
@@ -74,7 +76,8 @@ model Task {
   waitNote  String    @default("")
   timerAt   DateTime?
   rang      String    @default("")
-  pos       Int
+  key       String    @default("")
+  pos       String    @default("")
   addedAt   DateTime?
   sess      Int       @default(0)
   updatedAt DateTime  @updatedAt

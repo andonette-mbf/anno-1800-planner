@@ -163,9 +163,16 @@ check(
   rowFor("Build a brickworks")?.querySelector(".qdep")?.textContent.includes("1 task queued behind"),
   rowFor("Build a brickworks")?.querySelector(".qdep")?.textContent
 );
+// M14 stage 2b: a link is saved as the blocking task's ID, not its text.
+const savedLinks = (text) => {
+  const qs = JSON.parse(localStorage.getItem("anno_quests") || "[]");
+  const name = new Map(qs.map((q) => [q.id, q.t]));
+  const q = qs.find((x) => x.t === text);
+  return { names: (q?.wb || []).map((b) => name.get(b)).join("|"), wq: q?.wq, w: q?.w };
+};
 check(
-  "the link is saved",
-  !!localStorage.getItem("anno_quests")?.includes('"wq":["Build a brickworks"]'),
+  "the link is saved — by the blocker's id, no text",
+  savedLinks("Raise the basilica").names === "Build a brickworks" && !savedLinks("Raise the basilica").wq,
   String(localStorage.getItem("anno_quests"))
 );
 
@@ -182,9 +189,7 @@ check(
 );
 check(
   "both are saved",
-  !!localStorage
-    .getItem("anno_quests")
-    ?.includes('"wq":["Build a brickworks","Plant an orchard"]'),
+  savedLinks("Raise the basilica").names === "Build a brickworks|Plant an orchard",
   String(localStorage.getItem("anno_quests"))
 );
 check(
@@ -641,9 +646,14 @@ check(
 );
 const orchardQ = JSON.parse(localStorage.getItem("anno_quests")).find((q) => q.t.includes("orchard"));
 check(
-  "a task queued behind it now waits on the new name",
-  orchardQ.w && orchardQ.wq?.[0] === "Crown Falls: Build a brickworks",
+  "a task queued behind it still waits on it, under its new name",
+  orchardQ.w && savedLinks(orchardQ.t).names === "Crown Falls: Build a brickworks",
   JSON.stringify(orchardQ)
+);
+check(
+  "…and its chip shows the new name",
+  $(".wqchip").some((el) => el.textContent.includes("Crown Falls: Build a brickworks")),
+  $(".wqchip").map((el) => el.textContent).join(" | ")
 );
 await retag("Crown Falls: Build a brickworks", "No island");
 check("“No island” takes the tag off", has("Build a brickworks"), stored().join(" | "));

@@ -3,6 +3,15 @@ import { GAME_CONTENT, type Game } from "./games";
 import { GOODS, POP } from "./data";
 import { harbour, islandPaused, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
+import { keyParts, taskKey, withKey } from "./taskKey";
+
+/** An island's permanent id — what its tasks' keys are made of. */
+const idOf = (d: CompanionData, island: string) => d.islandSetups?.[island]?.id;
+/** The island a task is for: by its key, else by `named` (its wording). */
+function isleOf(d: CompanionData, q: QuestItem, named: (n: string) => boolean): string | undefined {
+  const kp = keyParts(q.k);
+  return (d.islands || []).find(n => (kp ? idOf(d, n) === kp.islandId : named(n)));
+}
 
 const home = ["farmers", "workers", "artisans", "engineers", "investors"];
 const lines: Record<string, string[]> = {
@@ -179,10 +188,11 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
     const note = s.at + " " + POP[tier].lbl + " · " + s.names.join(", ");
     for (const action of s.actions) {
       const t = island + ": " + action;
-      if (quests.some(q => q.t.toLowerCase() === t.toLowerCase() ||
+      const k = taskKey("unlock", idOf(result, island), action);
+      if (quests.some(q => (!!k && q.k === k) || q.t.toLowerCase() === t.toLowerCase() ||
           (action.endsWith(" expedition") && q.t.endsWith(": " + action)))) continue;
       const pos = openEnd(quests);
-      quests.splice(pos, 0, { t, note, done: false, added: Date.now(), sess: next.sessions || 0 });
+      quests.splice(pos, 0, { t, note, done: false, added: Date.now(), sess: next.sessions || 0, ...(k ? { k } : {}) });
     }
   }
   // The standing "what next" task follows the headcount: reworded when its
@@ -199,8 +209,9 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
 // exactly when you most want to be told. It is `populationGoal`'s first
 // upcoming step, written into the list: reach the number and it rewords
 // itself to the next one, while the unlock and build tasks arrive beside it.
-// Quests have no ids, so the handle is the wording plus this note prefix — a
-// "reach …" task you typed yourself is never touched.
+// The app finds it by its key (`grow` + the island's id, M14 stage 2b); one
+// from before keys by the wording plus this note prefix — a "reach …" task
+// you typed yourself is never touched.
 export const GROW_NOTE = "Next unlock — ";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -243,9 +254,10 @@ export function seedGrowth(d: CompanionData, game: Game): CompanionData {
 }
 
 /** Where the island's open growth task sits in the list, or -1. */
-function growthAt(quests: QuestItem[], island: string): number {
+function growthAt(quests: QuestItem[], d: CompanionData, island: string): number {
   const re = new RegExp(`^${esc(island)}:\\s*reach \\d+ .+$`, "i");
-  return quests.findIndex(q => !q.done && !!q.note?.startsWith(GROW_NOTE) && re.test(q.t.trim()));
+  const k = taskKey("grow", idOf(d, island));
+  return quests.findIndex(q => !q.done && (q.k ? q.k === k : !!q.note?.startsWith(GROW_NOTE) && re.test(q.t.trim())));
 }
 
 /** Bring the island's growth task in line with where the island is now.
@@ -253,7 +265,8 @@ function growthAt(quests: QuestItem[], island: string): number {
 export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, island: string, add: boolean): QuestItem[] {
   const want = growthStep(d, game, island);
   const key = (t: string) => t.trim().toLowerCase();
-  const i = growthAt(quests, island);
+  const i = growthAt(quests, d, island);
+  const k = taskKey("grow", idOf(d, island));
   // Nothing left to aim for (capped, paused, no housing): the app's own
   // task goes with it rather than pointing past the cap.
   if (!want) return i < 0 || !GAME_CONTENT[game].populationGoals ? quests : quests.filter((_, j) => j !== i);
@@ -261,19 +274,14 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
     if (!add || quests.some(q => !q.done && key(q.t) === key(want.t))) return quests;
     const out = [...quests];
     const pos = openEnd(out);
-    out.splice(pos, 0, { ...want, done: false, added: Date.now(), sess: d.sessions || 0 });
+    out.splice(pos, 0, { ...want, done: false, added: Date.now(), sess: d.sessions || 0, ...(k ? { k } : {}) });
     return out;
   }
   const old = quests[i];
   if (old.t === want.t && old.note === want.note) return quests;
-  // Tasks are linked by their text, so anything queued behind this one has
-  // to follow the rewording (same rule as the store's renameQuest).
-  const out = quests.map((q, j) => {
-    if (j === i) return { ...q, ...want };
-    return q.wq?.some(b => key(b) === key(old.t))
-      ? { ...q, wq: q.wq.map(b => (key(b) === key(old.t) ? want.t : b)) }
-      : q;
-  });
+  // Anything queued behind this one waits on its ID, so the rewording
+  // touches this task alone.
+  const out = quests.map((q, j) => (j === i ? withKey({ ...q, ...want }, k) : q));
   // A new milestone is a new task, and new tasks ALWAYS join the END of the
   // open list (build 160, asked for) — it used to keep the old one's place,
   // which put "reach 100" ahead of things you had queued before it. A parked
@@ -307,11 +315,11 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
 /** Build 175: the open "Island: Build Trade Union / Town Hall / Arctic Lodge"
  *  tasks earlier builds queued, by text — only the app's own (the unlock note
  *  "150 Workers · …"), never one you typed. The store withdraws them on load. */
-export function placedTasks(d: CompanionData): string[] {
+export function placedTasks(d: CompanionData): QuestItem[] {
   return (d.quests || []).filter(q => {
     const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
     return !q.done && !!name && placed.has(name) && /^\d+ [^·]+ · /.test(q.note || "");
-  }).map(q => q.t);
+  });
 }
 
 /** Build 158: ticking "Island: reach 50 Farmers" means you got there, so the
@@ -321,9 +329,9 @@ export function placedTasks(d: CompanionData): string[] {
  *  at or past the number is left alone. Only the app's own task (GROW_NOTE). */
 export function reachedGrowth(d: CompanionData, game: Game, task: QuestItem): CompanionData {
   if (!task.note?.startsWith(GROW_NOTE) || !GAME_CONTENT[game].populationGoals) return d;
-  const island = (d.islands || []).find(n => new RegExp(`^${esc(n)}:\\s*reach \\d+ .+$`, "i").test(task.t.trim()));
+  const island = isleOf(d, task, n => new RegExp(`^${esc(n)}:\\s*reach \\d+ .+$`, "i").test(task.t.trim()));
   if (!island) return d;
-  const m = /reach (\d+) (.+)$/i.exec(task.t.trim().slice(island.length + 1));
+  const m = /reach (\d+) (.+)$/i.exec(task.t.trim());
   const tier = m && Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === m[2].trim().toLowerCase());
   const at = m ? Number(m[1]) : 0;
   if (!tier || !(at > (d.islandPop?.[island]?.[tier] || 0))) return d;
@@ -349,13 +357,15 @@ const lower = (t: string) => t.trim().toLowerCase();
 export function syncLeave(d: CompanionData, game: Game, island: string, start = false): CompanionData {
   if (!GAME_CONTENT[game].populationGoals) return d;
   let quests = d.quests || [];
-  const at = () => quests.findIndex(q => !q.done && !!q.note?.startsWith(LEAVE_NOTE) && lower(q.t) === lower(leaveText(island)));
+  const k = taskKey("leave", idOf(d, island));
+  const at = () => quests.findIndex(q => !q.done &&
+    (q.k ? q.k === k : !!q.note?.startsWith(LEAVE_NOTE) && lower(q.t) === lower(leaveText(island))));
   if (d.islandSetups?.[island]?.role !== "industry") {
     if (at() < 0 && !start) return d;
     quests = quests.filter((_, j) => j !== at());
     return { ...d, quests: start ? syncGrowth(quests, d, game, island, true) : quests };
   }
-  const gi = growthAt(quests, island);
+  const gi = growthAt(quests, d, island);
   if (gi >= 0) quests = quests.filter((_, j) => j !== gi);
   // Build 162: not before the Commuter Pier stands here. Until then the
   // island needs its own Farmers to run the farms — the plan is "Farmers
@@ -369,14 +379,17 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
   const i = at();
   if (!left.length) {
     // Everyone is out: the task is done, at the bottom with the other ticks.
-    if (i >= 0) quests = [...quests.filter((_, j) => j !== i), { t: quests[i].t, note: quests[i].note, done: true, added: quests[i].added, sess: quests[i].sess }];
+    if (i >= 0) {
+      const { t, note, added, sess, k: key, id } = quests[i];
+      quests = [...quests.filter((_, j) => j !== i), { t, note, done: true, added, sess, ...(key ? { k: key } : {}), ...(id ? { id } : {}) }];
+    }
   } else {
     const note = `${LEAVE_NOTE}the Commuter Pier is built, so workers can come from elsewhere. ${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
     if (i >= 0) quests = quests.map((q, j) => (j === i ? { ...q, note } : q));
     else if (start) {
       const pos = openEnd(quests);
       quests = [...quests];
-      quests.splice(pos, 0, { t: leaveText(island), note, done: false, added: Date.now(), sess: d.sessions || 0 });
+      quests.splice(pos, 0, { t: leaveText(island), note, done: false, added: Date.now(), sess: d.sessions || 0, ...(k ? { k } : {}) });
     }
   }
   return quests === d.quests ? d : { ...d, quests };
@@ -399,7 +412,7 @@ export function pierChanged(prev: CompanionData, next: CompanionData, game: Game
 /** Ticking the "move out" task clears the island's headcounts. */
 export function leftIsland(d: CompanionData, game: Game, task: QuestItem): CompanionData {
   if (!task.note?.startsWith(LEAVE_NOTE) || !GAME_CONTENT[game].populationGoals) return d;
-  const island = (d.islands || []).find(n => lower(leaveText(n)) === lower(task.t));
+  const island = isleOf(d, task, n => lower(leaveText(n)) === lower(task.t));
   if (!island || !d.islandPop?.[island]) return d;
   const islandPop = { ...d.islandPop };
   delete islandPop[island];
@@ -432,7 +445,7 @@ export function checkInAfter(prev: CompanionData, next: CompanionData): Companio
     const was = open(prev, isle);
     if (!was.length || open(next, isle).length) continue;
     const isCheck = (t: string) => lower(t).startsWith(lower(checkInText(isle)));
-    const ticked = was.filter(q => next.quests.some(x => x.done && lower(x.t) === lower(q.t)));
+    const ticked = was.filter(q => next.quests.some(x => x.done && (q.id && x.id ? x.id === q.id : lower(x.t) === lower(q.t))));
     if (!ticked.some(q => !isCheck(q.t))) continue;
     quests = quests === next.quests ? [...quests] : quests;
     quests.splice(openEnd(quests), 0, { t: checkInText(isle), note: CHECK_IN_NOTE, done: false, added: Date.now(), sess: next.sessions || 0 });
@@ -442,10 +455,12 @@ export function checkInAfter(prev: CompanionData, next: CompanionData): Companio
 
 /** Catch-up's share: the growth task an island should have and doesn't.
  *  Islands left off the 👥 Residents card are ones you aren't growing. */
-export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
-  if (d.islandSetups?.[island]?.hidePop || growthAt(d.quests || [], island) >= 0) return null;
+export function missingGrowth(d: CompanionData, game: Game, island: string): { t: string; note: string; k?: string } | null {
+  if (d.islandSetups?.[island]?.hidePop || growthAt(d.quests || [], d, island) >= 0) return null;
   const want = growthStep(d, game, island);
-  return want && !(d.quests || []).some(q => !q.done && q.t.trim().toLowerCase() === want.t.toLowerCase()) ? want : null;
+  const k = taskKey("grow", idOf(d, island));
+  return want && !(d.quests || []).some(q => !q.done && q.t.trim().toLowerCase() === want.t.toLowerCase())
+    ? { ...want, ...(k ? { k } : {}) } : null;
 }
 
 /** Build 154 catch-up: the unlock to-dos an island has ALREADY passed and has
@@ -453,14 +468,15 @@ export function missingGrowth(d: CompanionData, game: Game, island: string): { t
  *  the app been watching when the headcount crossed them. Pure: the store's
  *  `catchUp` adds them. A task that exists in any state (open, parked, ticked)
  *  counts as "there", and a paused island is left alone. */
-export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string }[] {
+export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string; k?: string }[] {
   if (!GAME_CONTENT[game].populationGoals) return [];
   if (islandPaused(d.islandSetups?.[island])) return [];
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : line;
   // (A capped line is a slice, so never `home` itself: no tourists/scholars.)
-  const out: { t: string; note: string }[] = [];
-  const taken = (t: string, action: string) =>
+  const out: { t: string; note: string; k?: string }[] = [];
+  const taken = (t: string, action: string, k?: string) =>
+    (!!k && d.quests.some(q => q.k === k)) ||
     [...d.quests.map(q => q.t), ...out.map(o => o.t)].some(x => x.toLowerCase() === t.toLowerCase() ||
       (action.endsWith(" expedition") && x.endsWith(": " + action)));
   for (const tier of tiers) {
@@ -472,7 +488,8 @@ export function passedUnlocks(d: CompanionData, game: Game, island: string): { t
       const note = s.at + " " + POP[tier].lbl + " · " + s.names.join(", ");
       for (const action of s.actions) {
         const t = island + ": " + action;
-        if (!taken(t, action)) out.push({ t, note });
+        const k = taskKey("unlock", idOf(d, island), action);
+        if (!taken(t, action, k)) out.push({ t, note, ...(k ? { k } : {}) });
       }
     }
   }

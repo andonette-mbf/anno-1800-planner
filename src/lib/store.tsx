@@ -23,7 +23,8 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, skipTarget, staleBuildTasks, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskIsle, type TaskPlan } from "./autotasks";
+import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
 export { GAMES, isGame, type Game } from "./games";
 
@@ -103,9 +104,18 @@ function stripIds(d: CompanionData): CompanionData {
       return [n, rest];
     })
   );
+  // A task's key names an island by id and its blockers are task ids — both
+  // belong to the original. The key goes back to naming its island by NAME
+  // (`keyTasks` gives it the copy's island id) and blockers go back to the
+  // blocker's text (`linkBlockers` turns that into the copy's task id).
+  const text = new Map((d.quests || []).flatMap((q) => (q.id ? [[q.id, q.t] as const] : [])));
+  const isle = new Map(Object.entries(d.islandSetups || {}).flatMap(([n, s]) => (s.id ? [[s.id, n] as const] : [])));
   const quests = (d.quests || []).map((q) => {
-    const { id: _id, ...rest } = q;
-    return rest;
+    const { id: _id, k, wb, wq, ...rest } = q;
+    const kp = keyParts(k);
+    const out: QuestItem = kp && isle.has(kp.islandId) ? { ...rest, k: byName(kp.kind, isle.get(kp.islandId)!, kp.name) } : rest;
+    const on = [...parseBlockers(wq), ...(wb || []).flatMap((b) => (text.has(b) ? [text.get(b)!] : []))];
+    return on.length ? { ...out, wq: on } : out;
   });
   return { ...d, islandSetups, quests };
 }
@@ -152,12 +162,16 @@ export interface QuestItem {
   // list and out of the way, keeping the order you built. Absent = actionable.
   w?: boolean;
   wn?: string; // what it's waiting on, free text ("bricks")
-  // …or on OTHER TASKS in the list, by their text (build 66; a list since build
-  // 70, because a task usually needs several things first). Quests have no ids —
-  // they're identified by position, which every reorder changes — so a blocker's
-  // own text is the only stable handle. Ticking or deleting a blocker drops it
-  // from here, and emptying the list frees the task. Written as an array; a bare
-  // string from before build 70 parses as a list of one.
+  // …or on OTHER TASKS in the list (build 66; a list since build 70, because a
+  // task usually needs several things first) — by their permanent ID since M14
+  // stage 2b, so rewording a blocker touches nothing else. Ticking or deleting
+  // a blocker drops it from here, and emptying the list frees the task.
+  wb?: string[];
+  // Blockers by their TEXT — how they were stored before stage 2b, and how a
+  // copied save (whose tasks get new ids) carries them for a moment. Never
+  // written by an edit: `linkBlockers` turns each into the id above as soon as
+  // the task it names has one. A bare string from before build 70 parses as a
+  // list of one.
   wq?: string[];
   // …or on the clock (build 68): epoch ms at which the wait is up. Some waits
   // are only time passing — a clipper crossing to the New World, a build
@@ -170,6 +184,14 @@ export interface QuestItem {
   // list; without the mark the task would just be quietly sitting at the top
   // next time you glanced over. `true` from before build 70 means a timer.
   wr?: "timer" | "deps";
+  /** M14 stage 2b: set on a task the APP wrote — kind | island id | building
+   *  (taskKey.ts). The automatic queues find their task by this, not by its
+   *  wording, so it can be reworded or recounted and still be found. */
+  k?: string;
+  /** M14 stage 2b: the task's place in the list as a sortable string. The
+   *  array is still the order; `orderKeys` keeps this in step with it,
+   *  changing as few keys as it can. */
+  p?: string;
   /** M14 stage 2: the task's permanent id — the key of its database row.
    *  Given by the provider's id effect (tasks are written in many places,
    *  most of them inside state updaters, where an id must never be minted),
@@ -427,40 +449,40 @@ const qkey = (t: string) => t.trim().toLowerCase();
  *  the completed block and frees whatever was queued behind it. */
 function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
   let quests = d.quests.slice();
+  // The plan names tasks by the task itself. One that an earlier step of this
+  // same plan replaced (a waiter that was just freed) is found by its id.
+  const at = (q: QuestItem) => {
+    const i = quests.indexOf(q);
+    return i >= 0 || !q.id ? i : quests.findIndex((x) => x.id === q.id);
+  };
   for (const r of plan.retext) {
-    const old = qkey(r.from);
-    if (quests.some((x) => !x.done && qkey(x.t) === qkey(r.to))) continue;
-    quests = quests.map((x) => {
-      if (!x.done && qkey(x.t) === old) return { ...x, t: r.to };
-      const on = blockersOf(x);
-      return on.some((b) => qkey(b) === old)
-        ? { ...x, wq: on.map((b) => (qkey(b) === old ? r.to : b)) }
-        : x;
-    });
+    const i = at(r.q);
+    if (i < 0 || quests[i].done) continue;
+    if (quests.some((x, j) => j !== i && !x.done && qkey(x.t) === qkey(r.to))) continue;
+    quests[i] = { ...quests[i], t: r.to };
   }
   for (const t of plan.done) {
-    const i = quests.findIndex((x) => !x.done && qkey(x.t) === qkey(t));
-    if (i < 0) continue;
+    const i = at(t);
+    if (i < 0 || quests[i].done) continue;
     const [q] = quests.splice(i, 1);
     const next: QuestItem = { ...q, done: true };
     delete next.w;
     delete next.wn;
+    delete next.wb;
     delete next.wq;
     delete next.wt;
     delete next.wr;
     quests.push(next);
-    quests = freeBlockedBy(quests, q.t);
+    quests = freeBlockedBy(quests, q);
   }
   for (const t of plan.drop) {
-    const i = quests.findIndex(
-      (x) => !x.done && qkey(x.t) === qkey(t) && x.note === BUILD_TASK_NOTE
-    );
-    if (i < 0) continue;
+    const i = at(t);
+    if (i < 0 || quests[i].done || quests[i].note !== BUILD_TASK_NOTE) continue;
     const [q] = quests.splice(i, 1);
-    quests = freeBlockedBy(quests, q.t);
+    quests = freeBlockedBy(quests, q);
   }
   for (const a of plan.add) {
-    if (quests.some((x) => !x.done && qkey(x.t) === qkey(a.t))) continue;
+    if (quests.some((x) => !x.done && ((!!a.k && x.k === a.k) || qkey(x.t) === qkey(a.t)))) continue;
     // End of the open list, above the waiting block — where addQuest's own
     // entries end up once the list is partitioned.
     const at = openEnd(quests);
@@ -470,6 +492,7 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
       added: Date.now(),
       sess: d.sessions || 0,
       note: a.note,
+      ...(a.k ? { k: a.k } : {}),
     });
   }
   return { ...d, quests };
@@ -499,8 +522,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
   if (task.done) return d;
   if (task.note !== BUILD_TASK_NOTE) {
     const name = unlockWhy(task) ? /: Build (.+)$/.exec(task.t.trim())?.[1] : undefined;
-    const t = task.t.trim().toLowerCase();
-    const island = (d.islands || []).find((n) => t.startsWith(n.toLowerCase() + ":"));
+    const island = taskIsle(d, task);
     if (!name || !island) return d;
     const line = (d.islandChecks[island] || []).find(c => qkey(c.t) === qkey(name));
     if (line?.done && built === undefined) return d;
@@ -508,7 +530,11 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
   }
   for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
     for (const [building, asked] of Object.entries(needs)) {
-      if (qkey(buildTaskText(island, building, asked)) !== qkey(task.t)) continue;
+      // The app's own task for this island + building: by its key, or — one
+      // from before keys — by saying exactly what is still asked for.
+      if (task.k
+        ? task.k !== taskKey("build", d.islandSetups?.[island]?.id, building)
+        : qkey(buildTaskText(island, building, asked)) !== qkey(task.t)) continue;
       // Build 182: ticking "ship in Rum" says it is arriving — the good is
       // marked bought in, never a building called "Ship in Rum".
       if (building.startsWith(SHIP_IN)) {
@@ -544,6 +570,44 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
   return d;
 }
 
+/** M14 stage 2b — the three things every task list is kept to, after any
+ *  edit and for every save on load: the app's own tasks carry their key,
+ *  blockers named by text are linked by id, and the order keys sort the way
+ *  the list does. Pure; the SAME object when there is nothing to do. */
+function tidyTasks(d: CompanionData, was?: CompanionData): CompanionData {
+  const keyed = keyTasks(d);
+  if (!keyed.quests) return keyed;
+  const quests = fieldOrder(orderKeys(linkBlockers(keyed.quests), was?.quests));
+  return quests === keyed.quests ? keyed : { ...keyed, quests };
+}
+
+/** A task's fields in the one order a loaded task has them (`parseQuests`),
+ *  whichever edits added them — so the same list is the same bytes on every
+ *  device, and a save that comes back from a file compares equal. */
+const QUEST_FIELDS = ["t", "done", "added", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
+function fieldOrder(quests: QuestItem[]): QuestItem[] {
+  let hit = false;
+  const out = quests.map((q) => {
+    let last = -1;
+    let ok = true;
+    for (const key of Object.keys(q)) {
+      const i = QUEST_FIELDS.indexOf(key);
+      if (i < 0) continue;
+      if (i < last) ok = false;
+      last = Math.max(last, i);
+    }
+    if (ok) return q;
+    hit = true;
+    const src = q as unknown as Record<string, unknown>;
+    return Object.fromEntries(
+      [...QUEST_FIELDS, ...Object.keys(q).filter((k) => !QUEST_FIELDS.includes(k))]
+        .filter((k) => k in src)
+        .map((k) => [k, src[k]])
+    ) as unknown as QuestItem;
+  });
+  return hit ? out : quests;
+}
+
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
   if (prev === next) return next;
   const plan = buildTaskPlan(prev, next, game);
@@ -565,33 +629,83 @@ function parseBlockers(raw: unknown): string[] {
   return out;
 }
 
-/** A quest's blockers, tolerating the pre-build-70 single string. */
+/** The ids of the tasks this one waits on. */
 export function blockersOf(q: QuestItem): string[] {
-  return parseBlockers(q.wq);
+  return [...new Set((q.wb || []).filter((b) => typeof b === "string" && TASK_ID.test(b)))];
+}
+/** Blockers still named by their text — see QuestItem.wq. */
+const pendingBlockers = (q: QuestItem): string[] => parseBlockers(q.wq);
+
+/** `q` waiting on exactly these — the fields dropped when a list is empty. */
+function withBlockers(q: QuestItem, ids: string[], texts: string[] = []): QuestItem {
+  const { id, ...n } = q;
+  delete n.wb;
+  delete n.wq;
+  if (ids.length) n.wb = ids;
+  if (texts.length) n.wq = texts;
+  return { ...n, ...(id ? { id } : {}) };
 }
 
-/** Blockers are linked by text. Walk outward from this task to exclude
- * anything already depending on it, even through several other islands. */
+/** Blockers named by text become blockers by id, for every one whose task
+ *  has an id (the first not-done task with that text is the one meant — the
+ *  rule the text links always had). Pure; the same array when nothing moved.
+ *  One whose task has no id yet waits for the id effect; one that names no
+ *  open task is left for `healBlockers`. */
+export function linkBlockers(quests: QuestItem[]): QuestItem[] {
+  if (!quests.some((q) => q.wq?.length)) return quests;
+  const byText = new Map<string, QuestItem>();
+  for (const q of quests) if (!q.done && !byText.has(qkey(q.t))) byText.set(qkey(q.t), q);
+  let hit = false;
+  const out = quests.map((q) => {
+    const texts = pendingBlockers(q);
+    if (!texts.length) return q;
+    const ids = blockersOf(q);
+    const left: string[] = [];
+    for (const t of texts) {
+      const b = byText.get(qkey(t));
+      if (b && b !== q && b.id) {
+        if (!ids.includes(b.id) && b.id !== q.id) ids.push(b.id);
+      } else left.push(t);
+    }
+    if (left.length === texts.length) return q;
+    hit = true;
+    return withBlockers(q, ids, left);
+  });
+  return hit ? out : quests;
+}
+
+/** The texts of the tasks that could be put in front of this one: every open
+ *  task except itself, anything it already waits on, and anything that waits
+ *  on IT — even through several others — so a loop can't be made. */
 export function availableBlockers(quests: QuestItem[], i: number): string[] {
   const current = quests[i];
   if (!current || current.done) return [];
+  // blocker → the tasks waiting on it. A task without an id yet stands in
+  // under its text.
+  const handle = (q: QuestItem) => q.id || "text:" + qkey(q.t);
+  const byText = new Map<string, QuestItem>();
+  for (const q of quests) if (!q.done && !byText.has(qkey(q.t))) byText.set(qkey(q.t), q);
+  const on = (q: QuestItem) => [
+    ...blockersOf(q),
+    ...pendingBlockers(q).map((t) => (byText.has(qkey(t)) ? handle(byText.get(qkey(t))!) : "text:" + qkey(t))),
+  ];
   const dependents = new Map<string, string[]>();
   for (const q of quests) {
     if (q.done) continue;
-    for (const b of blockersOf(q)) {
-      const key = qkey(b);
-      if (!dependents.has(key)) dependents.set(key, []);
-      dependents.get(key)!.push(qkey(q.t));
+    for (const b of on(q)) {
+      if (!dependents.has(b)) dependents.set(b, []);
+      dependents.get(b)!.push(handle(q));
     }
   }
-  const excluded = new Set([qkey(current.t)]);
+  const excluded = new Set([handle(current)]);
   for (const key of excluded)
     for (const child of dependents.get(key) || []) excluded.add(child);
-  for (const b of blockersOf(current)) excluded.add(qkey(b));
+  for (const b of on(current)) excluded.add(b);
+  const seen = new Set<string>();
   return quests.flatMap(q => {
     const key = qkey(q.t);
-    if (q.done || excluded.has(key)) return [];
-    excluded.add(key);
+    if (q.done || excluded.has(handle(q)) || seen.has(key)) return [];
+    seen.add(key);
     return [q.t];
   });
 }
@@ -602,34 +716,36 @@ function clearWait(q: QuestItem, why: "timer" | "deps"): QuestItem {
   const n = { ...q, wr: why };
   delete n.w;
   delete n.wt;
+  delete n.wb;
   delete n.wq;
   delete n.wn;
   return n;
 }
 
-// Drop `blocker` from every waiting quest (build 66) — called when that task is
+// Drop `gone` from every waiting quest (build 66) — called when that task is
 // ticked off or deleted. A quest with other blockers left keeps waiting; one
 // that just lost its LAST is free, and goes to the top of the open list with
 // the ⛓ mark, exactly as a rung timer does (build 70). What has just come free
-// is what to go and do.
-function freeBlockedBy(quests: QuestItem[], blocker: string): QuestItem[] {
-  const key = qkey(blocker);
-  if (!key) return quests;
+// is what to go and do. Matched by id; a blocker still named by text (see
+// QuestItem.wq) by that text.
+function freeBlockedBy(quests: QuestItem[], gone: Pick<QuestItem, "id" | "t">): QuestItem[] {
+  const key = qkey(gone.t);
   const freed: QuestItem[] = [];
   const rest: QuestItem[] = [];
   let touched = false;
   for (const q of quests) {
-    const on = blockersOf(q);
-    if (q.done || !q.w || !on.some((b) => qkey(b) === key)) {
+    const ids = blockersOf(q);
+    const texts = pendingBlockers(q);
+    const hit = (!!gone.id && ids.includes(gone.id)) || (!!key && texts.some((b) => qkey(b) === key));
+    if (q.done || !q.w || !hit) {
       rest.push(q);
       continue;
     }
     touched = true;
-    const left = on.filter((b) => qkey(b) !== key);
-    if (left.length) {
-      const n = { ...q, wq: left };
-      rest.push(n);
-    } else freed.push(clearWait(q, "deps"));
+    const leftIds = ids.filter((b) => b !== gone.id);
+    const leftTexts = texts.filter((b) => qkey(b) !== key);
+    if (leftIds.length + leftTexts.length) rest.push(withBlockers(q, leftIds, leftTexts));
+    else freed.push(clearWait(q, "deps"));
   }
   if (!touched) return quests;
   return [...freed, ...rest];
@@ -663,22 +779,25 @@ function ringTimers(quests: QuestItem[], now: number = Date.now()): QuestItem[] 
 // arrives marked, since the blocker was finished somewhere you couldn't see.
 function healBlockers(quests: QuestItem[]): QuestItem[] {
   const open = new Set(quests.filter((q) => !q.done).map((q) => qkey(q.t)));
+  const openIds = new Set(quests.flatMap((q) => (!q.done && q.id ? [q.id] : [])));
   const freed: QuestItem[] = [];
   const rest: QuestItem[] = [];
   let touched = false;
   for (const q of quests) {
-    const on = blockersOf(q);
-    if (!q.w || !on.length) {
+    const ids = blockersOf(q);
+    const texts = pendingBlockers(q);
+    if (!q.w || !(ids.length + texts.length)) {
       rest.push(q);
       continue;
     }
-    const left = on.filter((b) => open.has(qkey(b)));
-    if (left.length === on.length) {
+    const leftIds = ids.filter((b) => openIds.has(b) && b !== q.id);
+    const leftTexts = texts.filter((b) => open.has(qkey(b)));
+    if (leftIds.length === ids.length && leftTexts.length === texts.length) {
       rest.push(q);
       continue;
     }
     touched = true;
-    if (left.length) rest.push({ ...q, wq: left });
+    if (leftIds.length + leftTexts.length) rest.push(withBlockers(q, leftIds, leftTexts));
     else freed.push(clearWait(q, "deps"));
   }
   return touched ? [...freed, ...rest] : quests;
@@ -862,7 +981,14 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
       ...(x?.note ? { note: String(x.note) } : {}),
       ...(x?.w && !x?.done ? { w: true } : {}),
       ...(x?.wn ? { wn: String(x.wn) } : {}),
-      // A bare string is a pre-build-70 single blocker.
+      ...(() => {
+        const on = Array.isArray(x?.wb)
+          ? [...new Set((x.wb as unknown[]).filter((b): b is string => typeof b === "string" && TASK_ID.test(b)))]
+          : [];
+        return on.length && !x?.done ? { wb: on } : {};
+      })(),
+      // Blockers by text, from before M14 stage 2b; a bare string is a
+      // pre-build-70 single blocker.
       ...(() => {
         const on = parseBlockers(x?.wq);
         return on.length && !x?.done ? { wq: on } : {};
@@ -871,6 +997,8 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
       ...(x?.wr && !x?.done
         ? { wr: (x.wr === "deps" ? "deps" : "timer") as "timer" | "deps" }
         : {}),
+      ...(typeof x?.k === "string" && TASK_KEY.test(x.k) ? { k: x.k as string } : {}),
+      ...(typeof x?.p === "string" && ORDER_KEY.test(x.p) ? { p: x.p as string } : {}),
       ...(typeof x?.id === "string" && TASK_ID.test(x.id) ? { id: x.id as string } : {}),
     }))
     .filter((x) => x.t);
@@ -1313,11 +1441,13 @@ interface CompanionCtx {
   toggleQuest: (i: number, done: boolean, built?: number) => void;
   setQuestWaiting: (i: number, w: boolean) => void;
   setQuestWaitNote: (i: number, wn: string) => void;
-  /** Wait on another task by its text. Parks the quest if it wasn't already. */
   /** Reword a task in place (build 139 — the 🏝 on a row retags it). */
   renameQuest: (i: number, t: string) => void;
+  /** Wait on another task, named by its text (stored as its id). Parks the
+   *  quest if it wasn't already. */
   addQuestBlocker: (i: number, blocker: string, create?: boolean) => void;
-  removeQuestBlocker: (i: number, blocker: string) => void;
+  /** Stop waiting on the task with this id. */
+  removeQuestBlocker: (i: number, blockerId: string) => void;
   /** Park a task on the clock: `minutes` from now, or null to cancel. */
   setQuestTimer: (i: number, minutes: number | null) => void;
   /** Drop the ⏰ mark left by a timer that rang. */
@@ -1599,7 +1729,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 162: a Commuter Pier going up on a no-housing island is when
         // its "move the residents out" task appears.
         // Build 174: …and a milestone that moved on goes behind what it opened.
-        const one = checkInAfter(was, growthLast(was, pierChanged(was, withBuildTasks(was, fn(was), game), game)));
+        // M14 2b: …and the list's keys, links and order keys are put in step.
+        const one = tidyTasks(checkInAfter(was, growthLast(was, pierChanged(was, withBuildTasks(was, fn(was), game), game))), was);
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },
@@ -1627,13 +1758,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // twice. In EVERY save of every game, so no save has to be opened first.
   // The app's own edit: saved, never counted as an unsaved change of yours.
   // Ids are minted in the effect body, never in the updater.
+  // M14 2b: the same pass keeps every save's task list tidy (`tidyTasks`) —
+  // keys on the app's own tasks, blockers linked by id, order keys in step —
+  // which is what moves a save from before 2b across, once, on load.
   useEffect(() => {
     const isles: Record<string, string> = {};
     const tasks: Record<string, string> = {};
     const key = (g: Game, sid: string, x: string | number) => `${g}\n${sid}\n${x}`;
     const seen = new Set<string>();
+    let untidy = false;
     for (const g of GAMES)
       for (const [sid, d] of Object.entries(all[g.id]?.data || {})) {
+        if (tidyTasks(d) !== d) untidy = true;
         for (const n of d.islands || []) {
           const id = d.islandSetups?.[n]?.id;
           if (!id || seen.has(id)) isles[key(g.id, sid, n)] = newIslandId();
@@ -1644,7 +1780,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else seen.add(q.id);
         });
       }
-    if (!Object.keys(isles).length && !Object.keys(tasks).length) return;
+    if (!Object.keys(isles).length && !Object.keys(tasks).length && !untidy) return;
     setAll((prev) => {
       const next = { ...prev };
       const had = new Set<string>();
@@ -1678,8 +1814,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             const { id: _old, ...rest } = q;
             return { ...rest, id };
           });
-          if (!hit) continue;
-          data[sid] = { ...d, islandSetups, quests };
+          const tidy = tidyTasks(hit ? { ...d, islandSetups, quests } : d);
+          if (tidy === d) continue;
+          data[sid] = tidy;
           saveLocal(data[sid], g.id, sid);
           changed = true;
         }
@@ -1697,7 +1834,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     update((d) => {
       let quests = d.quests;
       for (const t of placedTasks(d)) {
-        quests = freeBlockedBy(quests.filter((q) => q.done || qkey(q.t) !== qkey(t)), t);
+        quests = freeBlockedBy(quests.filter((q) => q !== t), t);
       }
       return { ...d, quests };
     }, true);
@@ -1877,22 +2014,25 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         t.trim() ? update((d) => ({ ...d, parkinglot: [...d.parkinglot, t.trim()] })) : undefined,
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
-      addQuest: (t, note) =>
-        t.trim()
-          ? update((d) => {
-              // The end of the OPEN list, not the end of the array (build
-              // 160) — past the completed ones, later tasks slot in above it.
-              const quests = d.quests.slice();
-              quests.splice(openEnd(quests), 0, {
-                t: t.trim(),
-                done: false,
-                added: Date.now(),
-                sess: d.sessions || 0,
-                ...(note ? { note } : {}),
-              });
-              return { ...d, quests };
-            })
-          : undefined,
+      addQuest: (t, note) => {
+        if (!t.trim()) return;
+        // Minted here, outside the updater — a typed task has its id at once.
+        const id = newTaskId();
+        update((d) => {
+          // The end of the OPEN list, not the end of the array (build
+          // 160) — past the completed ones, later tasks slot in above it.
+          const quests = d.quests.slice();
+          quests.splice(openEnd(quests), 0, {
+            t: t.trim(),
+            done: false,
+            added: Date.now(),
+            sess: d.sessions || 0,
+            ...(note ? { note } : {}),
+            id,
+          });
+          return { ...d, quests };
+        });
+      },
       toggleQuest: (i, done, built) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
@@ -1914,13 +2054,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (done) {
             delete next.w;
             delete next.wn;
+            delete next.wb;
             delete next.wq;
             delete next.wt;
             delete next.wr;
           }
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
-          if (done) quests = freeBlockedBy(quests, q.t);
+          if (done) quests = freeBlockedBy(quests, q);
           const updated = done ? completeConstruction(d, q, game, built) : d;
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
@@ -1942,6 +2083,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             // Unblocking by hand answers the timer too — you're doing it now.
             delete next.w;
             delete next.wn;
+            delete next.wb;
             delete next.wq;
             delete next.wt;
           }
@@ -1950,24 +2092,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }),
       // One box, two meanings: name another task in the list and this one waits
       // on it (and frees itself when that one is ticked); anything else is just
-      // a note about what you're short of. Matching on text is what makes the
-      // link survive every reorder — see QuestItem.wq.
-      setQuestWaitNote: (i, wn) =>
+      // a note about what you're short of. The task is NAMED by its text in the
+      // box and LINKED by its id — see QuestItem.wb.
+      setQuestWaitNote: (i, wn) => {
+        // For a blocker with no id yet (minted outside the updater).
+        const spare = newTaskId();
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
           const quests = d.quests.slice();
           const next = { ...quests[i] };
           const s = wn.trim();
-          const blocker = s
-            ? quests.find((x, j) => j !== i && !x.done && qkey(x.t) === qkey(s))
-            : undefined;
+          const bj = s ? quests.findIndex((x, j) => j !== i && !x.done && qkey(x.t) === qkey(s)) : -1;
+          if (bj >= 0 && !quests[bj].id) quests[bj] = { ...quests[bj], id: spare };
+          const blocker = bj >= 0 ? quests[bj] : undefined;
           delete next.wn;
           // Naming a task adds it to the blockers rather than replacing them —
           // several things can stand in the way at once (build 70). Clearing the
           // box only clears the note; blockers have their own ✕ on each chip.
           if (blocker) {
             const on = blockersOf(next);
-            if (!on.some((b) => qkey(b) === qkey(blocker.t))) next.wq = [...on, blocker.t];
+            if (!on.includes(blocker.id!)) next.wb = [...on, blocker.id!];
           } else if (s) next.wn = s;
           // Saying what you're short of parks the task, so the answer can be
           // given from the open list rather than only after demoting it there
@@ -1982,34 +2126,33 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(i, 1);
           quests.splice(firstIndexOf(quests, (x) => x.done), 0, next);
           return { ...d, quests };
-        }),
-      // Link/unlink one blocker directly (build 70) — what the ⛓ picker and the
-      // ✕ on each chip call. Adding one to a task that is still open parks it:
-      // something has to happen first, so it isn't actionable now.
-      // Tasks are linked by their TEXT (see QuestItem.wq), so rewording one
-      // has to reword every blocker reference to it too, or the tasks queued
-      // behind it would be waiting on a name that no longer exists. Refused
-      // when another open task already has the new wording — two tasks with
-      // one handle can't be told apart.
+        });
+      },
+      // Rewording a task touches that task alone (M14 stage 2b): whatever is
+      // queued behind it waits on its ID, and the app finds its own tasks by
+      // their key. Still refused when another open task already has the new
+      // wording — the "wait for" box names a task by its text, and two with
+      // one name can't be told apart there. Moving one of the app's tasks to
+      // another island takes its key off: it is no longer that island's task.
       renameQuest: (i, t) =>
         update((d) => {
           const s = t.trim();
           const cur = d.quests[i];
           if (!cur || !s || s === cur.t) return d;
           if (d.quests.some((x, j) => j !== i && !x.done && qkey(x.t) === qkey(s))) return d;
-          const old = qkey(cur.t);
-          return {
-            ...d,
-            quests: d.quests.map((x, j) => {
-              if (j === i) return { ...x, t: s };
-              const on = blockersOf(x);
-              return on.some((b) => qkey(b) === old)
-                ? { ...x, wq: on.map((b) => (qkey(b) === old ? s : b)) }
-                : x;
-            }),
-          };
+          const tag = (x: string) => taskIsle(d, { t: x });
+          const next = { ...cur, t: s };
+          if (cur.k && tag(cur.t) !== tag(s)) delete next.k;
+          return { ...d, quests: d.quests.map((x, j) => (j === i ? next : x)) };
         }),
-      addQuestBlocker: (i, blocker, create = false) =>
+      // Link/unlink one blocker directly (build 70) — what the ⛓ picker and the
+      // ✕ on each chip call. Adding one to a task that is still open parks it:
+      // something has to happen first, so it isn't actionable now. The picker
+      // names the blocker by its text; the link is stored as its id.
+      addQuestBlocker: (i, blocker, create = false) => {
+        // For a blocker made here, or one with no id yet (minted outside the
+        // updater).
+        const spare = newTaskId();
         update((d) => {
           const cur = d.quests[i];
           if (!cur || cur.done || !blocker.trim()) return d;
@@ -2018,9 +2161,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (existing && !availableBlockers(d.quests, i).includes(existing.t)) return d;
           if (!existing && !create) return d;
           const text = existing?.t ?? blocker.trim();
-          const next = { ...cur, w: true, wq: [...blockersOf(cur), text] };
+          const bid = existing?.id ?? spare;
+          const next = { ...cur, w: true, wb: [...blockersOf(cur), bid] };
           delete next.wr;
-          const quests = d.quests.slice();
+          const quests = d.quests.map(q => (q === existing && !q.id ? { ...q, id: bid } : q));
           if (cur.w) quests[i] = next;
           else {
             quests.splice(i, 1);
@@ -2030,10 +2174,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // accidentally attach the prerequisite to a different task.
           if (!existing) {
             const at = cur.w ? firstIndexOf(quests, q => !!q.w || q.done) : i;
-            quests.splice(at, 0, { t: text, done: false, added: Date.now(), sess: d.sessions || 0 });
+            quests.splice(at, 0, { t: text, done: false, added: Date.now(), sess: d.sessions || 0, id: bid });
           }
           return { ...d, quests };
-        }),
+        });
+      },
       // Unlinking by hand leaves the task parked even if that was its last
       // blocker: the row shouldn't jump out from under the tap, and ⤒ is right
       // there. Only a blocker being TICKED OFF promotes it automatically.
@@ -2041,14 +2186,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
           const cur = d.quests[i];
+          // `blocker` is the blocking task's id.
           const on = blockersOf(cur);
-          if (!on.some((b) => qkey(b) === qkey(blocker))) return d;
-          const left = on.filter((b) => qkey(b) !== qkey(blocker));
+          if (!on.includes(blocker)) return d;
           const quests = d.quests.slice();
-          const next = { ...cur };
-          if (left.length) next.wq = left;
-          else delete next.wq;
-          quests[i] = next;
+          quests[i] = withBlockers(cur, on.filter((b) => b !== blocker), pendingBlockers(cur));
           return { ...d, quests };
         }),
       // Waiting on time itself (build 68) — a ship crossing, a build finishing.
@@ -2093,7 +2235,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             ...d,
             quests: freeBlockedBy(
               d.quests.filter((_, j) => j !== i),
-              gone.t
+              gone
             ),
           };
         }),
@@ -2107,7 +2249,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return {
             ...d,
             // The rest of a skipped chain is withdrawn by the build-task pass.
-            quests: freeBlockedBy(d.quests.filter((_, j) => j !== i), q.t),
+            quests: freeBlockedBy(d.quests.filter((_, j) => j !== i), q),
             islandSetups: { ...d.islandSetups, [sk.island]: { ...s, growth: { ...s?.growth, off } } },
           };
         }),
@@ -2156,7 +2298,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           if (!gone.length) return d;
           // Anything parked behind one of them is freed, as for a single ✕.
           let quests = d.quests.filter((q) => !mine(q));
-          for (const g of gone) quests = freeBlockedBy(quests, g.t);
+          for (const g of gone) quests = freeBlockedBy(quests, g);
           return { ...d, quests };
         }),
       addIsland: (name, seed, region) => {

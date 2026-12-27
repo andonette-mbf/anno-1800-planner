@@ -791,11 +791,16 @@ is in CLAUDE.md.
       effect — task writers run inside updaters, where an id must not be
       minted). `Task` and `TaskLink` tables follow the blob; "waits on" is
       two ids there. The mirror now writes only rows that differ.
-    - **2b — the app links tasks by id.** `wq` (blocker texts) becomes ids
-      in the save itself; `renameQuest` stops rewriting other tasks; the
-      automatic queues find their task by a stored key (island id + kind +
-      building) instead of by wording. Position becomes a sortable key, so
-      ticking one task no longer renumbers the rows after it.
+    - **2b — the app links tasks by id: DONE (build 201, 27 Dec 2026).**
+      Blockers are ids in the save (`wb`; old `wq` texts convert on load);
+      rewording a task touches that task alone; the automatic queues find
+      their task by a stored key (`k` = kind | island id | building) with
+      the wording kept only as the way an un-keyed task is recognised; and
+      each task carries a sortable order key (`p`), so a tick, move, add or
+      park writes ONE row. `Task.pos` is text, `Task.key` is new. Nothing
+      new on screen. **Left for 2c/2d:** the array is still the order the
+      app works in (`p` follows it); check-in tasks are not keyed; display
+      lines on the Tasks page still read a build task's wording.
     - **2c — two devices, different tasks, no clash.** On a refused write
       the device merges task by task (by id, against the copy it started
       from) instead of setting its whole copy aside.

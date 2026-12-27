@@ -37,6 +37,15 @@ localStorage.setItem("anno_island_setups", JSON.stringify({ "Crown Falls": { gro
 // …and a second save that is NOT the one showing, plus one in another game.
 localStorage.setItem("anno_saves", JSON.stringify([{ id: "", name: "Main" }, { id: "sold", name: "Old run" }]));
 localStorage.setItem("anno_islands__sold", JSON.stringify(["Far Isle"]));
+// Its tasks are from before stage 2b: a blocker named by its TEXT, and two of
+// the app's own tasks with nothing but their wording and note to go by.
+localStorage.setItem("anno_quests__sold", JSON.stringify([
+  { t: "Far Isle: get bricks", done: false, added: 1, sess: 0 },
+  { t: "Far Isle: build 2× Bakery", done: false, added: 2, sess: 0, note: "Added from the island's ledger — record the building on the island and this ticks itself." },
+  { t: "Far Isle: reach 50 Farmers", done: false, added: 3, sess: 0, note: "Next unlock — Fish. Build Farmers houses." },
+  { t: "Far Isle: lay the harbour", done: false, added: 4, sess: 0, w: true, wq: ["far isle: GET BRICKS"] },
+  { t: "Far Isle: old news", done: true, added: 5, sess: 0 },
+]));
 localStorage.setItem("anno117_islands", JSON.stringify(["Roma"]));
 
 const React = (await import("react")).default;
@@ -183,16 +192,56 @@ check("an island's row carries its name, region, place and save", JSON.stringify
   await K.mirrorSkeleton(backend, blob());
   const touched = table.writes - before;
   check("ticking a task marks its row done", trow(q("Buy a clipper").id)?.state === "done");
-  check("…and touches only the rows that moved, not the whole list", touched >= 1 && touched < table.tasks.length, `${touched} of ${table.tasks.length}`);
+  check("…and writes ONE row — nothing after it is renumbered (stage 2b)", touched === 1, `${touched} of ${table.tasks.length}`);
   before = table.writes;
   await K.mirrorSkeleton(backend, blob());
   check("saving again with nothing changed writes nothing", table.writes === before);
 
-  // Reword the blocker: in the save the waiter's `wq` text is rewritten; in
-  // the tables nothing but the blocker's own text changes — the link is ids.
+  // Reword the blocker (stage 2b): the link is the blocker's id in the save
+  // as in the tables, so the waiting task is not touched at all.
+  const waiter = quests().find((x) => x.id === harbour);
+  check("in the save a blocker is the blocking task's id — no text", waiter.wb?.join() === bricks && !waiter.wq, JSON.stringify(waiter));
+  before = table.writes;
   await act(async () => api.renameQuest(quests().findIndex((x) => x.id === bricks), "Crown Falls: get 200 bricks"));
+  check("rewording a blocker leaves the waiting task alone — the very same object", quests().find((x) => x.id === harbour) === waiter);
   await K.mirrorSkeleton(backend, blob());
   check("rewording a blocker keeps its id and its link", trow(bricks)?.text === "Crown Falls: get 200 bricks" && table.links.some((l) => l.taskId === harbour && l.blockerId === bricks), JSON.stringify([trow(bricks), table.links]));
+  check("…and is one row written", table.writes - before === 1, String(table.writes - before));
+
+  // Stage 2b — order is a sortable key, so one move is one row.
+  {
+    const mineRows = () => table.tasks.filter((t) => t.saveId === "anno1800:" + api.saveId).sort((a, b) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : 0));
+    check("the rows sorted by their order key are the list as you see it", mineRows().map((t) => t.id).join() === quests().map((x) => x.id).join(), mineRows().map((t) => t.pos).join(" "));
+    const open = quests().filter((x) => !x.done && !x.w);
+    before = table.writes;
+    await act(async () => api.moveQuestAfter(quests().indexOf(open[0]), quests().indexOf(open[open.length - 1])));
+    await K.mirrorSkeleton(backend, blob());
+    check("moving a task down the list writes ONE row", table.writes - before === 1 && quests().filter((x) => !x.done && !x.w).pop().id === open[0].id, String(table.writes - before));
+    before = table.writes;
+    await act(async () => api.addQuest("Polish the bell"));
+    await K.mirrorSkeleton(backend, blob());
+    check("adding a task writes ONE row", table.writes - before === 1, String(table.writes - before));
+    before = table.writes;
+    await act(async () => api.setQuestWaiting(quests().findIndex((x) => x.t === "Polish the bell"), true));
+    await K.mirrorSkeleton(backend, blob());
+    check("parking a task writes ONE row", table.writes - before === 1, String(table.writes - before));
+    check("…and the rows still sort into the list's order", mineRows().map((t) => t.id).join() === quests().map((x) => x.id).join(), mineRows().map((t) => t.pos).join(" "));
+    c2 = await K.compareSkeleton(backend, blob());
+    check("…with the tables in step", c2.ok, c2.diffs.slice(0, 3).join(" / "));
+  }
+  // A save from before stage 2b — and not the one showing — moved across on load.
+  {
+    const old = JSON.parse(localStorage.getItem("anno_quests__sold") || "[]");
+    const far = JSON.parse(localStorage.getItem("anno_island_setups__sold") || "{}")["Far Isle"]?.id;
+    const by = (t) => old.find((x) => x.t === t) || {};
+    check("an old save's text blocker became the blocking task's id", by("Far Isle: lay the harbour").wb?.join() === by("Far Isle: get bricks").id && !by("Far Isle: lay the harbour").wq && by("Far Isle: lay the harbour").w === true, JSON.stringify(by("Far Isle: lay the harbour")));
+    check("its build task was given its key", by("Far Isle: build 2× Bakery").k === `build|${far}|bakery`, JSON.stringify(by("Far Isle: build 2× Bakery")));
+    check("…and its growth task", by("Far Isle: reach 50 Farmers").k === `grow|${far}|`, JSON.stringify(by("Far Isle: reach 50 Farmers")));
+    check("a task you typed got none", !("k" in by("Far Isle: get bricks")));
+    check("every task got an order key, rising, with gaps where the blocks meet", old.every((x, i) => /^[0-9a-z]{4}$/.test(x.p || "") && (i === 0 || old[i - 1].p < x.p)), old.map((x) => x.p).join(" "));
+    const row = table.tasks.find((t) => t.id === by("Far Isle: build 2× Bakery").id);
+    check("the table row carries the key and names the island by it", row?.key === `build|${far}|bakery` && row.islandId === far, JSON.stringify(row));
+  }
 
   // Tick the blocker: the waiter comes free, the link goes.
   await act(async () => api.toggleQuest(quests().findIndex((x) => x.id === bricks), true));
@@ -211,9 +260,26 @@ check("an island's row carries its name, region, place and save", JSON.stringify
   check("after removing an island the tables still match the save", c2.ok, c2.diffs.slice(0, 4).join(" / "));
   if (stay && trow(stay.id)) check("…and a task that named it keeps its row, with no island", trow(stay.id).islandId === null, JSON.stringify(trow(stay.id)));
 
-  // A copied save: same tasks, new ids.
+  // A copied save: same tasks, new ids — and (stage 2b) its links and keys
+  // point at the COPY's tasks and islands, not the original's.
+  await act(async () => api.addQuest("Crown Falls: buy sails"));
+  await act(async () => api.addQuest("Crown Falls: rig the clipper"));
+  await act(async () => api.addQuestBlocker(quests().findIndex((x) => x.t === "Crown Falls: rig the clipper"), "Crown Falls: buy sails"));
+  const keyedWas = quests().filter((x) => x.k).map((x) => [x.t, x.k]);
+  const cfWas = idOf("Crown Falls");
   const mine = new Set(quests().map((x) => x.id));
   await act(async () => api.duplicateSave("Third run"));
+  {
+    const rig = quests().find((x) => x.t === "Crown Falls: rig the clipper");
+    const sails = quests().find((x) => x.t === "Crown Falls: buy sails");
+    check("a duplicated save's blocker link points at the copy's own task", rig?.w === true && rig.wb?.join() === sails?.id && !mine.has(sails.id) && !rig.wq, JSON.stringify(rig));
+    const keyedNow = quests().filter((x) => x.k).map((x) => [x.t, x.k]);
+    const cfNow2 = idOf("Crown Falls");
+    const on = (list, id) => list.filter(([, k]) => k.includes(id)).map(([t, k]) => t + k.replace(id, "*")).join();
+    check("…and its keyed tasks carry the copy's island ids", on(keyedWas, cfWas).length > 0 && cfNow2 !== cfWas &&
+      on(keyedNow, cfNow2) === on(keyedWas, cfWas) &&
+      keyedNow.every(([, k]) => /^(build|unlock|grow|leave)\|i[a-z0-9]{6,24}\|/.test(k) && !k.includes(cfWas)), JSON.stringify([keyedWas, keyedNow]));
+  }
   check("a duplicated save's tasks get new ids", quests().length === mine.size && quests().every((x) => TID.test(x.id || "") && !mine.has(x.id)), JSON.stringify(quests().map((x) => x.id)));
 }
 
@@ -239,6 +305,43 @@ check("an island's row carries its name, region, place and save", JSON.stringify
   const sk = K.skeletonOf({ islands: ["Old"], islandSetups: { Old: { id: "iold12345" } }, g117: { islands: [] } });
   check("a blob from before saves existed yields one save per game", sk.saves.map((s) => s.id).join() === "anno1800:,anno117:" && sk.islands[0]?.saveId === "anno1800:", JSON.stringify(sk));
   check("nothing at all is an empty skeleton, not an error", K.skeletonOf(null).saves.length === 0);
+}
+
+// --- stage 2b: order keys, on their own ----------------------------------------
+{
+  const T = await import(path.join(out, "taskKey.js"));
+  const ok = (qs) => qs.every((q, i) => /^[0-9a-z]{1,12}$/.test(q.p || "") && (i === 0 || qs[i - 1].p < q.p));
+  let list = T.orderKeys(Array.from({ length: 40 }, (_, i) => ({ t: "t" + i, done: i >= 30, w: i >= 20 && i < 30 })));
+  check("a list with no keys is numbered in one go, in order", ok(list) && list.every((q) => q.p.length === 4), list.map((q) => q.p).join(" "));
+  check("…with room left where open meets waiting and waiting meets done", list[20].p > list[19].p.slice(0, 1) + "zzz" && list[30].p > list[29].p.slice(0, 1) + "zzz", [list[19].p, list[20].p, list[29].p, list[30].p].join(" "));
+  check("a list already in order is handed back as it is", T.orderKeys(list) === list);
+  // A long play session: add at the end of the open block, tick (to the very
+  // end), free to the top, drag about — 3,000 edits, one at a time.
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  let worst = 0, total = 0, big = 0, n = 0, longest = 0;
+  for (let step = 0; step < 3000; step++) {
+    const was = list;
+    const next = list.slice();
+    const openEnd = () => { let i = next.findIndex((q) => q.w || q.done); return i < 0 ? next.length : i; };
+    const kind = rnd(10);
+    if (kind < 4) next.splice(openEnd(), 0, { t: "n" + step, done: false, id: "x" });
+    else if (kind < 7 && openEnd() > 0) { const [q] = next.splice(rnd(openEnd()), 1); next.push({ ...q, done: true }); }
+    else if (kind < 8) { const i = next.findIndex((q) => q.w); if (i >= 0) { const [q] = next.splice(i, 1); next.unshift({ ...q, w: false }); } }
+    else if (kind < 9 && openEnd() > 1) { const [q] = next.splice(rnd(openEnd()), 1); next.splice(rnd(openEnd()), 0, q); }
+    else if (openEnd() > 0) { const [q] = next.splice(rnd(openEnd()), 1); const d = next.findIndex((x) => x.done); next.splice(d < 0 ? next.length : d, 0, { ...q, w: true }); }
+    list = T.orderKeys(next, was);
+    if (!ok(list)) { worst = -1; break; }
+    const had = new Map(was.map((q) => [q.t, q.p]));
+    const changed = list.filter((q) => had.has(q.t) && had.get(q.t) !== q.p).length + list.filter((q) => !had.has(q.t)).length;
+    if (changed > 1) big++;
+    worst = Math.max(worst, changed); total += changed; n++;
+    longest = Math.max(longest, ...list.map((q) => q.p.length));
+  }
+  check("3,000 edits later every key is still in order", worst >= 0);
+  check("…an edit changes ONE key, bar the rare renumbering", big <= 30 && total / n < 3, `${big} edits changed more than one; ${(total / n).toFixed(2)} keys an edit; worst ${worst}; longest key ${longest}; ${list.length} tasks`);
+  check("…and no key ever grows past twelve characters", longest <= 12, String(longest));
+  check("the id stays the last field when a key is written", Object.keys(T.orderKeys([{ t: "a", done: false, id: "tabc1234" }])[0]).pop() === "id");
 }
 
 await act(async () => r.unmount());

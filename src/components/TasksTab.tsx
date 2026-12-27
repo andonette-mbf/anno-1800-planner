@@ -472,16 +472,15 @@ export function TasksTab({
   const hiddenN = effFilter ? 0 : [...hiddenBy.values()].reduce((a, b) => a + b, 0);
   const visDone = onIsland(doneQuests);
   // How many parked tasks are queued behind each task (build 66), keyed by its
-  // text — the same handle the store links on. Shown on the blocker's row, so
+  // id — the same handle the store links on. Shown on the blocker's row, so
   // "tick this and two things come back" is visible before you tick it. The
   // count ignores the island filter: a task on one island can block another's.
   const behind = new Map<string, number>();
   for (const { q } of indexed)
     if (!q.done && q.w)
-      for (const b of blockersOf(q)) {
-        const k = b.trim().toLowerCase();
-        behind.set(k, (behind.get(k) || 0) + 1);
-      }
+      for (const b of blockersOf(q)) behind.set(b, (behind.get(b) || 0) + 1);
+  // A blocker is stored as the blocking task's id; its chip shows the words.
+  const textOf = new Map(data.quests.flatMap((q) => (q.id ? [[q.id, q.t] as const] : [])));
   // 🏝 on a row (build 139) — move a task to another island, or take its tag
   // off. The add row's picker stays picked now, so a task filed under the
   // wrong island needed a way out that wasn't delete-and-retype.
@@ -552,7 +551,7 @@ export function TasksTab({
     );
   };
   const questBody = (q: QuestItem) => {
-    const n = behind.get(q.t.trim().toLowerCase()) || 0;
+    const n = (q.id && behind.get(q.id)) || 0;
     return (
       <span style={{ flex: 1 }}>
         {linkify(q.t)}
@@ -1227,14 +1226,14 @@ export function TasksTab({
                       {/* One chip per task in the way — tap to unlink. The task
                           comes back on its own when the LAST of them is ticked
                           off, so several can be queued up (build 70). */}
-                      {blockersOf(q).map((b) => (
+                      {blockersOf(q).filter((b) => textOf.has(b)).map((b) => (
                         <Chip
                           key={b}
                           className="schip wqchip"
-                          title={`Waiting on “${b}” — press to unlink. This task frees itself once every blocker is ticked off.`}
+                          title={`Waiting on “${textOf.get(b)}” — press to unlink. This task frees itself once every blocker is ticked off.`}
                           onClick={() => removeQuestBlocker(i, b)}
                         >
-                          ⛓ {b} ✕
+                          ⛓ {textOf.get(b)} ✕
                         </Chip>
                       ))}
                       {islePick(i, q)}

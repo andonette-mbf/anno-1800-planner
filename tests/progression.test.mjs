@@ -522,6 +522,53 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   check("building fewer than asked leaves a task for the rest", n > 1 && built("Slaughterhouse") === 1 && forK().includes(`build ${n - 1}× Slaughterhouse`), want + " → " + forK().join(" / "));
 }
 
+// --- M14 stage 2b: the app finds its own tasks by a stored key, not wording ----
+{
+  await act(async () => api.addIsland("Keyton", [], "ow"));
+  await set("Keyton", "farmers", 100);
+  const kid = api.data.islandSetups.Keyton.id;
+  const at = (k) => api.data.quests.findIndex((q) => q.k === k);
+  const task = (k) => api.data.quests[at(k)];
+  const fishKey = `build|${kid}|fishery`;
+  check("a build task carries its key: kind, island id, building", /^Keyton: build \d+× Fishery$/.test(task(fishKey)?.t || ""), JSON.stringify(api.data.quests.filter((q) => q.t.startsWith("Keyton")).map((q) => [q.t, q.k])));
+  check("the growth task carries one too", / reach \d+ Farmers$/.test(task(`grow|${kid}|`)?.t || ""));
+  check("an unlock task carries one too", api.data.quests.some((q) => q.k === `unlock|${kid}|build pub` || /^unlock\|/.test(q.k || "")) || !api.data.quests.some((q) => /^Keyton: Build /.test(q.t)),
+    JSON.stringify(api.data.quests.filter((q) => /^Keyton: Build /.test(q.t)).map((q) => [q.t, q.k])));
+  check("a task you type gets no key", (await act(async () => api.addQuest("Keyton: build 1× Lighthouse")), !api.data.quests.find((q) => q.t === "Keyton: build 1× Lighthouse").k));
+  // Reword the app's task: it is still the app's task.
+  const fid = task(fishKey).id;
+  await act(async () => api.renameQuest(at(fishKey), "Keyton: fishery by the north beach"));
+  check("rewording keeps the key and the id", task(fishKey)?.t === "Keyton: fishery by the north beach" && task(fishKey).id === fid);
+  await set("Keyton", "farmers", 400);
+  check("a bigger need does not stack a second task beside the reworded one",
+    api.data.quests.filter((q) => !q.done && (q.k === fishKey || /^Keyton: build \d+× Fishery$/.test(q.t))).length === 1,
+    openFor("Keyton").join(" / "));
+  check("…and your wording is left as you wrote it", task(fishKey).t === "Keyton: fishery by the north beach");
+  const need = A.buildNeeds(api.data, "anno1800").Keyton.Fishery;
+  await act(async () => api.addIslandCheck("Keyton", "Fishery", need));
+  check("recording the building ticks the reworded task", api.data.quests.find((q) => q.id === fid)?.done === true, JSON.stringify(api.data.quests.find((q) => q.id === fid)));
+  // The growth task found by key after a reword: the next milestone rewords it
+  // rather than writing a second.
+  const gk = `grow|${kid}|`;
+  await act(async () => api.renameQuest(at(gk), "Keyton: grow the town"));
+  await set("Keyton", "farmers", 600);
+  const grows = api.data.quests.filter((q) => !q.done && q.k === gk);
+  check("the growth task is found by its key after a reword — still one", grows.length === 1 && / reach \d+ /.test(grows[0].t) &&
+    api.data.quests.filter((q) => !q.done && /^Keyton: reach /.test(q.t)).length === 1, openFor("Keyton").join(" / "));
+  // Moving one of the app's tasks to another island takes it out of this
+  // island's hands (as rewording its island always did).
+  const some = api.data.quests.find((q) => !q.done && /^build\|/.test(q.k || "") && q.k.includes(kid));
+  if (some) {
+    const body = some.t.replace(/^[^:]+:\s*/, "");
+    await act(async () => api.renameQuest(api.data.quests.indexOf(some), "Ditchwater: " + body));
+    const moved = api.data.quests.find((q) => q.id === some.id);
+    check("moved to another island, a task no longer carries the old island's key", !!moved && !(moved.k || "").includes(kid), JSON.stringify(moved));
+  }
+  // Order keys: every task has one and they sort the way the list does.
+  const ps = api.data.quests.map((q) => q.p);
+  check("every task has an order key, rising down the list", ps.every((x, i) => /^[0-9a-z]{1,12}$/.test(x || "") && (i === 0 || ps[i - 1] < x)), ps.join(" "));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

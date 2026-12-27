@@ -124,6 +124,43 @@ check("an id under another save moves its row there", c.ok && (await db.island.f
   check("deleting a save removes its tasks and links", c.ok && c.tasks === 1 && c.links === 0, JSON.stringify(c));
 }
 
+// --- stage 2b: links by id, keys, and a text order key ------------------------
+{
+  const T = (id, t, p, extra = {}) => ({ t, done: false, added: 1700000000000, sess: 2, ...extra, p, id });
+  const isles = [["iaaa00001", "Crown Falls"], ["ibbb00001", "Ditchwater"]];
+  const nine = blob(isles, undefined, [
+    T("taaa00001", "Crown Falls: get bricks", "i000"),
+    // Reworded by hand: the key, not the words, says whose it is — and which island.
+    T("tkkk00001", "the bakery by the docks", "i100", { note: "n", k: "build|ibbb00001|bakery" }),
+    T("tbbb00001", "Crown Falls: lay the harbour", "p000", { w: true, wb: ["taaa00001", "tzzz99999"] }),
+    T("tccc00001", "Buy a clipper", "x000", { done: true }),
+  ]);
+  await K.mirrorSkeleton(b, nine);
+  c = await K.compareSkeleton(b, nine);
+  check("2b: tasks with id links, keys and order keys read back equal", c.ok && c.tasks === 5 && c.links === 1, JSON.stringify(c));
+  const k = await db.task.findUnique({ where: { id: "tkkk00001" } });
+  check("2b: a keyed task's row carries its key and its island by id", k.key === "build|ibbb00001|bakery" && k.islandId === "ibbb00001" && k.pos === "i100", JSON.stringify(k));
+  const order = async () => (await db.task.findMany({ where: { saveId: "anno1800:" }, orderBy: { pos: "asc" } })).map((t) => t.id).join();
+  check("2b: ORDER BY pos is the list's order", (await order()) === "taaa00001,tkkk00001,tbbb00001,tccc00001", await order());
+  // Tick the first task: it goes to the end with a new key. One row — nothing
+  // after it is renumbered.
+  const stamps = async () => Object.fromEntries((await db.task.findMany()).map((t) => [t.id, t.updatedAt.getTime()]));
+  const was = await stamps();
+  await new Promise((r) => setTimeout(r, 15));
+  const ten = blob(isles, undefined, [
+    T("tkkk00001", "the bakery by the docks", "i100", { note: "n", k: "build|ibbb00001|bakery" }),
+    T("tbbb00001", "Crown Falls: lay the harbour", "p000", { w: true }),
+    T("tccc00001", "Buy a clipper", "x000", { done: true }),
+    T("taaa00001", "Crown Falls: get bricks", "y000", { done: true }),
+  ]);
+  await K.mirrorSkeleton(b, ten);
+  const now = await stamps();
+  const written = Object.keys(now).filter((id) => now[id] !== was[id]);
+  c = await K.compareSkeleton(b, ten);
+  check("2b: ticking a task writes one row — and its waiter's link goes", c.ok && c.links === 0 && written.join() === "taaa00001", written.join());
+  check("2b: …and the order still reads off the keys", (await order()) === "tkkk00001,tbbb00001,tccc00001,taaa00001", await order());
+}
+
 await K.mirrorSkeleton(b, null);
 await db.$disconnect();
 let bad = 0;

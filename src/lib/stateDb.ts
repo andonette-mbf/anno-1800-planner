@@ -34,6 +34,7 @@ export function skeletonBackend(db: PrismaClient): SkeletonBackend {
           waitNote: t.waitNote,
           timerAt: ms(t.timerAt),
           rang: t.rang,
+          key: t.key,
           pos: t.pos,
           addedAt: ms(t.addedAt),
           sess: t.sess,

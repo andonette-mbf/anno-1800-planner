@@ -123,7 +123,16 @@ const names = () => api.saves.map((s) => s.name).join(" | ");
 const bytes = (d) => JSON.stringify(d);
 // M14 stage 1: an imported save is a NEW playthrough, so its islands and tasks get
 // new permanent ids — everything else must still come back byte for byte.
-const sansIds = (d) => bytes(d).replace(/"id":"[it][a-z0-9]{6,24}"/g, '"id":"*"');
+// M14 stage 2b: a blocker is stored as the blocking task's id, so those are
+// new too — but must still name the same task.
+const sansIds = (d) =>
+  bytes(d)
+    .replace(/"id":"[it][a-z0-9]{6,24}"/g, '"id":"*"')
+    .replace(/"wb":\[[^\]]*\]/g, (m) => m.replace(/"t[a-z0-9]{6,24}"/g, '"*"'));
+const linksOf = (d) => {
+  const name = new Map(d.quests.map((q) => [q.id, q.t]));
+  return d.quests.filter((q) => q.wb?.length).map((q) => q.t + " ← " + q.wb.map((b) => name.get(b)).join("+")).join("; ");
+};
 
 // --- export ---------------------------------------------------------------
 const exported = S.makeSaveExport(api.game, "Main", api.data);
@@ -172,6 +181,12 @@ check(
 );
 check("the import is now showing", api.saveId === api.saves[1].id);
 check("its contents match the file", sansIds(api.data) === sansIds(exported.data));
+check(
+  "…and its blocker link names the same task, by that task's NEW id",
+  linksOf(api.data) === "Ship steel ← Lay bricks" && linksOf(exported.data) === linksOf(api.data) &&
+    api.data.quests.find((q) => q.t === "Ship steel").wb[0] !== exported.data.quests.find((q) => q.t === "Ship steel").wb[0],
+  linksOf(api.data)
+);
 check(
   "…with fresh island ids — a copy never shares a row with its original",
   api.data.islands.every((n) => api.data.islandSetups[n]?.id && api.data.islandSetups[n].id !== exported.data.islandSetups?.[n]?.id),

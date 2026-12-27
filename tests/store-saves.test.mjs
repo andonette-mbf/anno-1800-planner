@@ -102,8 +102,8 @@ check(
 // M14 stage 2: each task has gained a permanent id (the last key) — nothing
 // else about the stored tasks may differ, and they stay on the bare key.
 check(
-  "anno_quests untouched but for each task's new id",
-  localStorage.getItem("anno_quests").replace(/,"id":"t[a-z0-9]{6,24}"/g, "") === before.quests,
+  "anno_quests untouched but for each task's new order key and id",
+  localStorage.getItem("anno_quests").replace(/,"p":"[0-9a-z]{1,12}","id":"t[a-z0-9]{6,24}"/g, "") === before.quests,
   localStorage.getItem("anno_quests")
 );
 check("anno_islands untouched", localStorage.getItem("anno_islands") === before.islands);

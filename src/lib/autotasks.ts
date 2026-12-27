@@ -17,8 +17,9 @@ import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
-import { GROW_NOTE, LEAVE_NOTE, missingGrowth, passedUnlocks } from "./progression";
+import { GROW_NOTE, LEAVE_NOTE, leaveText, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
+import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
 type Slice = Pick<
   CompanionData,
@@ -252,12 +253,12 @@ export function skipTarget(
   steps: Record<string, Record<string, BuildWhy>> = buildSteps(d, game)
 ): { island: string; name: string } | null {
   if (q.done || !q.note) return null;
-  const t = q.t.trim().toLowerCase();
-  const island = (d.islands || []).find((n) => t.startsWith(n.toLowerCase() + ":"));
+  const island = taskIsle(d, q);
   if (!island) return null;
   if (q.note === BUILD_TASK_NOTE) {
+    const id = d.islandSetups?.[island]?.id;
     for (const [b, w] of Object.entries(steps[island] || {}))
-      if (taskRe(island, b).test(q.t.trim()))
+      if (q.k ? q.k === taskKey("build", id, b) : taskRe(island, b).test(q.t.trim()))
         return { island, name: w.root };
     return null;
   }
@@ -266,7 +267,23 @@ export function skipTarget(
   return m && /^\d+ .+ · /.test(q.note) ? { island, name: m[1].trim() } : null;
 }
 
-/** The wording, and the only handle on an auto task — quests have no ids. */
+/** The island a task is for: the one its key names (M14 stage 2b — by the
+ *  island's permanent id), else the one its "Island: …" prefix names. */
+export function taskIsle(d: Pick<CompanionData, "islands" | "islandSetups">, q: Pick<QuestItem, "t" | "k">): string | null {
+  const kp = keyParts(q.k);
+  if (kp) return (d.islands || []).find((n) => d.islandSetups?.[n]?.id === kp.islandId) || null;
+  const t = q.t.trim().toLowerCase();
+  return (d.islands || []).find((n) => t.startsWith(n.toLowerCase() + ":")) || null;
+}
+
+/** An island's permanent id by its name — what a task's key is made of. */
+export type IdOf = (isle: string) => string | undefined;
+export const islandIdOf = (d: Pick<CompanionData, "islandSetups">): IdOf => (isle) => d.islandSetups?.[isle]?.id;
+
+/** The wording of a build task. No longer its handle (M14 stage 2b): the app
+ *  finds its own task by the key it stamps on it (`QuestItem.k`); the wording
+ *  is how a task from BEFORE keys, or one you typed in the same words, is
+ *  still recognised. */
 export const buildTaskText = (isle: string, building: string, n: number) =>
   building.startsWith(SHIP_IN)
     ? `${isle}: ship in ${building.slice(SHIP_IN.length)}`
@@ -286,27 +303,31 @@ export const BUILD_TASK_NOTE =
 function esc(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-/** The open task for this island + building, whatever count it currently says. */
+/** The wording of the task for this island + building, whatever its count. */
 function taskRe(isle: string, building: string): RegExp {
   return building.startsWith(SHIP_IN)
     ? new RegExp(`^${esc(isle)}:\\s*ship in ${esc(building.slice(SHIP_IN.length))}$`, "i")
     : new RegExp(`^${esc(isle)}:\\s*build \\d+× ${esc(building)}$`, "i");
 }
-function findTask(quests: QuestItem[], isle: string, building: string): number {
+/** The open task for this island + building: the one carrying its key, or —
+ *  for a task with no key at all — the one worded like it. */
+function findTask(quests: QuestItem[], isle: string, building: string, key?: string): number {
   const re = taskRe(isle, building);
-  return quests.findIndex((q) => !q.done && re.test(q.t.trim()));
+  return quests.findIndex((q) => !q.done && (q.k ? q.k === key : re.test(q.t.trim())));
 }
 
+/** What to do to the task list. Tasks are named by the task itself (the
+ *  object in the list the plan was made from), never by their wording. */
 export interface TaskPlan {
-  add: { t: string; note: string }[];
-  /** Reword an open task (by its current text) — the count moved. */
-  retext: { from: string; to: string }[];
-  /** Tick these open tasks (by text) — the island makes enough now. */
-  done: string[];
-  /** Take these back (by text) — the DEMAND went away, nothing was built.
-   *  Only ever applied to a task still carrying BUILD_TASK_NOTE, so a task
-   *  you typed yourself is never removed. */
-  drop: string[];
+  add: { t: string; note: string; k?: string }[];
+  /** Reword an open task — the count moved. */
+  retext: { q: QuestItem; from: string; to: string }[];
+  /** Tick these open tasks — the island makes enough now. */
+  done: QuestItem[];
+  /** Take these back — the DEMAND went away, nothing was built. Only ever
+   *  applied to a task still carrying BUILD_TASK_NOTE, so a task you typed
+   *  yourself is never removed. */
+  drop: QuestItem[];
 }
 
 /** What the task list should do about the change from `before` to `after`. */
@@ -317,7 +338,9 @@ export function planBuildTasks(
   /** The edit was to residents or their consumption, not to what's built. A
    *  need that vanishes that way wasn't met — the residents box saves on every
    *  keystroke, and clearing it to retype must not "complete" a dozen tasks. */
-  demandEdit = false
+  demandEdit = false,
+  /** Island ids, for the tasks' keys. Without it tasks go by wording alone. */
+  idOf: IdOf = () => undefined
 ): TaskPlan {
   const plan: TaskPlan = { add: [], retext: [], done: [], drop: [] };
   for (const [isle, need] of Object.entries(after)) {
@@ -325,23 +348,27 @@ export function planBuildTasks(
       const was = before[isle]?.[building] || 0;
       if (was === n) continue;
       const want = buildTaskText(isle, building, n);
-      const at = findTask(quests, isle, building);
+      const k = taskKey("build", idOf(isle), building);
+      const at = findTask(quests, isle, building, k);
       if (at >= 0) {
-        // Same words in other capitals is the same task — leave your typing be.
-        if (quests[at].t.trim().toLowerCase() !== want.toLowerCase())
-          plan.retext.push({ from: quests[at].t, to: want });
+        // Same words in other capitals is the same task — leave your typing
+        // be. So is a keyed task you have reworded: it is still found, and
+        // still ticks itself, but its words are yours now.
+        const t = quests[at].t.trim();
+        if (t.toLowerCase() !== want.toLowerCase() && taskRe(isle, building).test(t))
+          plan.retext.push({ q: quests[at], from: quests[at].t, to: want });
       } else if (n > was) {
         // New, or grown past a task already ticked/deleted. A shrinking need
         // with no open task is someone part-way through — leave them be.
-        plan.add.push({ t: want, note: BUILD_TASK_NOTE });
+        plan.add.push({ t: want, note: BUILD_TASK_NOTE, ...(k ? { k } : {}) });
       }
     }
   }
   for (const [isle, need] of Object.entries(before)) {
     for (const building of Object.keys(need)) {
       if (after[isle]?.[building]) continue;
-      const at = findTask(quests, isle, building);
-      if (at >= 0) (demandEdit ? plan.drop : plan.done).push(quests[at].t);
+      const at = findTask(quests, isle, building, taskKey("build", idOf(isle), building));
+      if (at >= 0) (demandEdit ? plan.drop : plan.done).push(quests[at]);
     }
   }
   return plan;
@@ -361,17 +388,21 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game):
   for (const q of mine) {
     const ship = /^(.+?):\s*ship in (.+)$/i.exec(q.t.trim());
     const m = ship ? [ship[0], ship[1], "1", SHIP_IN + ship[2]] : /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());
-    if (!m) continue;
-    const isle = Object.keys(needs).find((n) => n.toLowerCase() === m[1].trim().toLowerCase());
+    // Which island and building: the key says, else the wording.
+    const kp = keyParts(q.k);
+    if (kp ? kp.kind !== "build" : !m) continue;
+    const named = kp ? taskIsle(d, q) : m![1].trim();
+    const isle = named ? Object.keys(needs).find((n) => n.toLowerCase() === named.toLowerCase()) : undefined;
     // An island that takes no part (no residents typed) is left alone.
     if (!isle) continue;
-    const b = Object.keys(needs[isle]).find((k) => k.toLowerCase() === m[3].trim().toLowerCase());
-    if (!b) plan.drop.push(q.t);
-    else if (needs[isle][b] !== Number(m[2])) {
+    const want = kp ? kp.name : m![3].trim().toLowerCase();
+    const b = Object.keys(needs[isle]).find((k) => k.toLowerCase() === want);
+    if (!b) plan.drop.push(q);
+    else if (m && needs[isle][b] !== Number(m[2])) {
       const to = buildTaskText(isle, b, needs[isle][b]);
       // Already an open task with the right words: this one is the spare.
-      if (d.quests.some((x) => !x.done && x.t.trim().toLowerCase() === to.toLowerCase())) plan.drop.push(q.t);
-      else plan.retext.push({ from: q.t, to });
+      if (d.quests.some((x) => x !== q && !x.done && x.t.trim().toLowerCase() === to.toLowerCase())) plan.drop.push(q);
+      else plan.retext.push({ q, from: q.t, to });
     }
   }
   return plan;
@@ -412,7 +443,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
     // Build 186: so does "make it on…" — nothing was built or shipped here.
     makeSig(prev) !== makeSig(next) ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
-  const plan = planBuildTasks(next.quests || [], before, after, demandEdit);
+  const plan = planBuildTasks(next.quests || [], before, after, demandEdit, islandIdOf(next));
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
     : null;
@@ -431,7 +462,7 @@ export function catchUpPlan(d: CompanionData, game: Game, only?: string | null):
   const mine = (n: string) =>
     (!only || n.toLowerCase() === only.toLowerCase()) && !islandPaused(d.islandSetups?.[n]);
   const needs = Object.fromEntries(Object.entries(buildNeeds(d, game)).filter(([n]) => mine(n)));
-  const plan = planBuildTasks(d.quests || [], {}, needs);
+  const plan = planBuildTasks(d.quests || [], {}, needs, false, islandIdOf(d));
   for (const isle of (d.islands || []).filter(mine)) {
     // An expedition is once per save: don't offer it from two islands at once.
     for (const u of passedUnlocks(d, game, isle)) {
@@ -453,6 +484,50 @@ export function catchUpPlan(d: CompanionData, game: Game, only?: string | null):
  *  same wording. (A check-in is left out: 👁 writes those by hand too.) */
 export function isAutoTask(q: QuestItem): boolean {
   const n = q.note || "";
-  return !q.done && (n === BUILD_TASK_NOTE || n.startsWith(GROW_NOTE) || n.startsWith(LEAVE_NOTE) ||
+  return !q.done && (!!keyParts(q.k) || n === BUILD_TASK_NOTE || n.startsWith(GROW_NOTE) || n.startsWith(LEAVE_NOTE) ||
     (/^\d+ [^·]+ · /.test(n) && /: (Build|Plan|Prepare) /.test(q.t)));
+}
+
+/** M14 stage 2b — give the app's own tasks their key where they have none: a
+ *  task written before keys existed, one written while its island had no id
+ *  yet, or one that lost its key on a trip through /legacy.html. This is the
+ *  one place a task is still recognised by its wording and note; everything
+ *  after goes by the key. Pure; hands back `d` itself when there is nothing
+ *  to do. A task you typed (no app note) never gets one. */
+export function keyTasks<D extends Pick<CompanionData, "islands" | "islandSetups" | "quests">>(d: D): D {
+  let hit = false;
+  const lower = (x: string) => x.trim().toLowerCase();
+  const quests = (d.quests || []).map((q) => {
+    // A key carried into a copied save names its island by name (taskKey.ts):
+    // it takes the copy's island id — or goes, if that island is not here.
+    const np = nameParts(q.k);
+    if (np) {
+      const to = (d.islands || []).find((n) => n === np.island);
+      const k = to && taskKey(np.kind, d.islandSetups?.[to]?.id, np.name);
+      if (to && !k) return q;
+      hit = true;
+      const { k: _old, ...rest } = q;
+      return k ? withKey(rest as typeof q, k) : (rest as typeof q);
+    }
+    if (q.k || !q.note) return q;
+    const isle = (d.islands || []).find((n) => lower(q.t).startsWith(n.toLowerCase() + ":"));
+    const id = isle && d.islandSetups?.[isle]?.id;
+    if (!isle || !id) return q;
+    const body = q.t.trim().slice(isle.length + 1).trim();
+    let k: string | undefined;
+    if (q.note === BUILD_TASK_NOTE) {
+      const b = taskBuilding(q.t);
+      if (b) k = taskKey("build", id, b);
+    } else if (q.note.startsWith(GROW_NOTE)) {
+      if (/^reach \d+ .+$/i.test(body)) k = taskKey("grow", id);
+    } else if (q.note.startsWith(LEAVE_NOTE)) {
+      if (lower(q.t) === lower(leaveText(isle))) k = taskKey("leave", id);
+    } else if (/^\d+ [^·]+ · /.test(q.note) && /^(Build|Plan|Prepare) /.test(body)) {
+      k = taskKey("unlock", id, body);
+    }
+    if (!k) return q;
+    hit = true;
+    return withKey(q, k);
+  });
+  return hit ? { ...d, quests } : d;
 }

@@ -75,11 +75,11 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
 
   // The shortfall is gone because something was built → tick it.
   p = plan([q("Ditchwater: build 2× Bakery")], { Ditchwater: { Bakery: 2 } }, {});
-  check("a met shortfall ticks its task", p.done[0] === "Ditchwater: build 2× Bakery" && !p.drop.length, JSON.stringify(p));
+  check("a met shortfall ticks its task", p.done[0]?.t === "Ditchwater: build 2× Bakery" && !p.drop.length, JSON.stringify(p));
 
   // …gone because the residents were removed → withdraw it, don't "complete" it.
   p = plan([q("Ditchwater: build 2× Bakery")], { Ditchwater: { Bakery: 2 } }, {}, true);
-  check("a vanished demand withdraws its task instead", p.drop[0] === "Ditchwater: build 2× Bakery" && !p.done.length, JSON.stringify(p));
+  check("a vanished demand withdraws its task instead", p.drop[0]?.t === "Ditchwater: build 2× Bakery" && !p.done.length, JSON.stringify(p));
 
   // The same building short on two islands → one task each, on the right one.
   p = plan([q("Ditchwater: build 1× Bakery")], {}, { Ditchwater: { Bakery: 1 }, Crown: { Bakery: 1 } });
@@ -288,7 +288,7 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
     need.Brewery === 1 && need["Hop Farm"] === 1 && need.Malthouse === 1 && need["Grain Farm"] === 1, JSON.stringify(need));
   const plan = A.staleBuildTasks(d, "anno1800");
   check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 1× Hop Farm", JSON.stringify(plan));
-  check("a task nothing asks for is taken back", plan.drop.join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));
+  check("a task nothing asks for is taken back", plan.drop.map((x) => x.t).join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));
   check("…and nothing is ever added", plan.add.length === 0 && plan.done.length === 0);
 }
 
