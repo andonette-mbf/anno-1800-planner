@@ -35,21 +35,22 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
 // line per KIND of building: what it is for, and where on the island it goes.
 // Deliberately by kind, not per building — nothing here is a number, and a
 // building in no kind says only when it unlocked rather than a guess.
-const NEED = "Residents count it as a need. Put it among the houses — it only serves homes within its reach.";
+// Build 203: each line cut to a few words — what it is, where it goes.
+const NEED = "A need — place it among the houses.";
 const WHY: [string[], string][] = [
-  [["Trade Union"], "Holds specialists that boost production. Put it beside your farms and factories — it only reaches buildings near it."],
-  [["Town Hall"], "Holds items that boost houses. Put it in the middle of a housing block — it only reaches homes near it."],
-  [["Arctic Lodge"], "Holds items for the buildings around it. Put it where most of them are."],
-  [["Fire Station"], "Puts out fires. Put it among houses and factories — it only covers streets near it."],
-  [["Police Station"], "Stops riots. Put it among the houses — it only covers streets near it."],
-  [["Hospital"], "Treats illness. Put it among the houses — it only covers streets near it."],
-  [["Zoo", "Museum"], "A culture building: fill it with sets to draw visitors. It needs a lot of room, anywhere on the island."],
-  [["Oil Power Plant"], "Makes electricity, which doubles the output of factories it reaches. Put it by your factories; it needs oil delivered by rail."],
-  [["Sailing Shipyard", "Steam Shipyard"], "Builds ships. It goes on the coast."],
-  [["Brick Factory"], "Makes Bricks, a building material. Anywhere with room — the app then asks for the Clay Pit that feeds it."],
-  [["Steelworks"], "Makes Steel Beams, a building material. Anywhere with room — the app then asks for what feeds it."],
-  [["Window Makers"], "Makes Windows, a building material. Anywhere with room — the app then asks for what feeds it."],
-  [["Concrete Factory"], "Makes Reinforced Concrete, a building material. Anywhere with room — the app then asks for what feeds it."],
+  [["Trade Union"], "Holds specialists — place it beside your farms and factories."],
+  [["Town Hall"], "Holds items for houses — place it in a housing block."],
+  [["Arctic Lodge"], "Holds items for the buildings around it."],
+  [["Fire Station"], "Place it among houses and factories."],
+  [["Police Station"], "Place it among the houses."],
+  [["Hospital"], "Place it among the houses."],
+  [["Zoo", "Museum"], "Culture building — needs a lot of room."],
+  [["Oil Power Plant"], "Doubles nearby factories — needs oil by rail."],
+  [["Sailing Shipyard", "Steam Shipyard"], "Builds ships — on the coast."],
+  [["Brick Factory"], "Makes Bricks."],
+  [["Steelworks"], "Makes Steel Beams."],
+  [["Window Makers"], "Makes Windows."],
+  [["Concrete Factory"], "Makes Reinforced Concrete."],
   [["Pub", "Church", "School", "Variety Theatre", "University", "Bank", "Members Club", "Chapel",
     "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"], NEED],
 ];

@@ -4,7 +4,7 @@ import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
-import { GROW_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, pier, running } from "@/lib/islandSetup";
@@ -513,6 +513,21 @@ export function TasksTab({
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — can’t be made here${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
   };
+  // The line under a task (build 203: a few words each — "all this preamble
+  // is very confusing"). The app's stored notes carry instructions; the row
+  // prints only the fact: what a build is for, what a milestone opens, who
+  // still lives on an island being emptied. A note you chose (a questline's)
+  // is shown as it is.
+  const rowNote = (q: QuestItem): string => {
+    const note = q.note || "";
+    if (note === BUILD_TASK_NOTE) return whyOf(q);
+    const unlock = unlockWhy(q);
+    if (unlock) return unlock;
+    if (note.startsWith(GROW_NOTE)) return `Opens: ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
+    if (note.startsWith(LEAVE_NOTE)) return `${/([^.]*still live here)/.exec(note)?.[1]?.trim() || "Residents still live here"} — tick to clear them.`;
+    if (note === CHECK_IN_NOTE) return "Everything else here is done.";
+    return note;
+  };
   // Build 198: how many you actually built, per task row — "often you build a
   // chain", so a task asking for one Brick Factory can record two. Keyed by
   // the task's wording; unset means what the task itself says.
@@ -555,13 +570,7 @@ export function TasksTab({
     return (
       <span style={{ flex: 1 }}>
         {linkify(q.t)}
-        {q.note && <small className="qnote">{q.note === BUILD_TASK_NOTE
-          ? /: ship in /i.test(q.t)
-            ? whyOf(q)
-            : `${whyOf(q) ? whyOf(q) + " · t" : "T"}ick to record the build in the island inventory.`
-          // The growth task's stored note carries instructions too; the row
-          // shows only what the milestone opens.
-          : unlockWhy(q) || (q.note.startsWith(GROW_NOTE) ? `Opens: ${q.note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}` : q.note)}</small>}
+        {q.note && rowNote(q) && <small className="qnote">{rowNote(q)}</small>}
         {n > 0 && (
           <small
             className="qnote qdep"
