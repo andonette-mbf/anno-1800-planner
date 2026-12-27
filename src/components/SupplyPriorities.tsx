@@ -1,7 +1,7 @@
 import { residentUse, type IslandSupply } from "@/lib/ledger";
 import type { Game } from "@/lib/games";
 import { DATASETS } from "@/lib/dataset";
-import { lifestyleGate, lifestyleOpen, localGood } from "@/lib/lifestyle";
+import { lifestyleGate, lifestyleWait, localGood } from "@/lib/lifestyle";
 import type { PopCfg } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Checkbox } from "./ui/checkbox";
@@ -37,12 +37,14 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
     // least one tier living here; until then say what it is waiting for.
     const waiting = (good: string) => {
       if (key !== "lifestyle" || !empire) return "";
-      const gates = Object.keys(pop).filter(t => pop[t] > 0)
-        .map(t => [t, lifestyleGate(game, t, good)] as const).filter(([, g]) => g);
-      if (!gates.length || gates.some(([t]) => lifestyleOpen(game, t, good, empire))) return "";
-      const g = gates[0][1]!;
+      // Build 208: also waits for the building that makes it (Glasses, at 1 Engineer).
+      const here = Object.keys(pop).filter(t => pop[t] > 0);
+      const rows = here.filter(t => lifestyleGate(game, t, good));
+      const waits = (rows.length ? rows : here.slice(0, 1)).map(t => lifestyleWait(game, t, good, empire));
+      if (!waits.length || waits.some(w => !w)) return "";
+      const g = waits[0]!;
       // Build 167: "1 Obrero", not "1 Obreros".
-      const at = Math.max(1, g.at);
+      const at = g.at;
       const lbl = DATASETS[game].pop[g.by]?.lbl || g.by;
       return `🔒 ${at} ${at === 1 ? lbl.replace(/s$/, "") : lbl}`;
     };

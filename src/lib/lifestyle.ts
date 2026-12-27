@@ -11,6 +11,7 @@
 //  · the calculator has no save to read, so it keeps its plain on/off toggle
 //    and the golden tests stay byte-identical.
 import pack from "./lifestyle-1800.json";
+import unlocks from "./unlocks-1800.json";
 import { GOODS } from "./data";
 import type { Game } from "./games";
 
@@ -37,11 +38,50 @@ export function lifestyleGate(game: Game, tier: string, good: string): { by: str
   return r ? { by: r[2], at: r[3] } : null;
 }
 
-/** Has the save reached this need's unlock? No empire figures = not gated. */
-export function lifestyleOpen(game: Game, tier: string, good: string, empire?: Record<string, number>): boolean {
-  if (!empire) return true;
+/** Build 208: can the save MAKE this good yet? The wiki opens Obreros'
+ *  lifestyle need for Glasses at the first Obrero, but a Spectacle Factory
+ *  needs an Engineer — so a save with none was told to "ship in Glasses" that
+ *  nobody could make. Returns the nearest unlock still ahead (tier + count) of
+ *  the buildings that make `good`, or null when one of them is open — or has
+ *  no row in the unlock table, which reads as open, never as locked. */
+const BUILT: Record<string, Map<string, [string, number][]> | undefined> = {};
+export function makerGate(game: Game, good: string, empire: Record<string, number>): { by: string; at: number } | null {
+  if (game !== "anno1800") return null;
+  const at = (BUILT[game] ??= (() => {
+    const m = new Map<string, [string, number][]>();
+    for (const [tier, n, building] of unlocks as [string, number, string, number][])
+      m.set(building, [...(m.get(building) || []), [tier, n]]);
+    return m;
+  })());
+  const name = good.toLowerCase();
+  let best: { by: string; at: number } | null = null;
+  for (const g of Object.values(GOODS)) {
+    if (g.name.toLowerCase() !== name) continue;
+    for (const b of [g.building, ...g.alts.map((a) => a.building)]) {
+      const rows = at.get(b);
+      if (!rows) return null;
+      for (const [tier, n] of rows) {
+        const need = Math.max(1, n);
+        if ((empire[tier] || 0) >= need) return null;
+        if (!best || need < best.at) best = { by: tier, at: need };
+      }
+    }
+  }
+  return best;
+}
+
+/** What a lifestyle need is still waiting for: the game's own unlock first,
+ *  then the building that makes the good. Null = open. */
+export function lifestyleWait(game: Game, tier: string, good: string, empire: Record<string, number>): { by: string; at: number } | null {
   const g = lifestyleGate(game, tier, good);
-  return !g || (empire[g.by] || 0) >= Math.max(1, g.at);
+  if (g && (empire[g.by] || 0) < Math.max(1, g.at)) return { by: g.by, at: Math.max(1, g.at) };
+  return makerGate(game, good, empire);
+}
+
+/** Has the save reached this need's unlock — and can it make the good? No
+ *  empire figures = not gated. */
+export function lifestyleOpen(game: Game, tier: string, good: string, empire?: Record<string, number>): boolean {
+  return !empire || !lifestyleWait(game, tier, good, empire);
 }
 
 /** Can a good by this display name be made in this region? Region 0 (an

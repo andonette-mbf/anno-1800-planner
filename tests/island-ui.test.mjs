@@ -839,7 +839,8 @@ localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 // (Build 165: lifestyle needs unlock off the SAVE's headcount — Workers' Rum
 // at 500 Artisans, Beef at 1 — so a third island supplies the Artisans.)
-localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 1000 }, Ditchwater: { workers: 1000 }, Uptown: { artisans: 500 } }));
+// (Build 208: and it waits for the Rum Distillery, 100 Jornaleros.)
+localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 1000 }, Ditchwater: { workers: 1000 }, Uptown: { artisans: 500, jornaleros: 100 } }));
 localStorage.setItem("anno_pop_cfg", JSON.stringify({ cons: 100, lifestyle: true, supply: { "Crown Falls": { basic: true, wants: true, lifestyle: "all" } } }));
 app = await mount();
 const crown = "Crown Falls";

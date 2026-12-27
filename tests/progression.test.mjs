@@ -402,11 +402,22 @@ check("…but Sugar still waits for Artisans", !("Sugar" in use({ farmers: 500, 
 check("no save figures, no gate", Ld.residentUse({ farmers: 500 }, "anno1800", { cons: 100 }, ALL).Flour > 0);
 // Everything unlocked, Old World island (region 1), "local": Flour, Jam and
 // Soap are Old World goods; Sugar and Herbs are New World, Hibiscus Enbesa.
-const rich = { farmers: 500, workers: 9999, artisans: 9999, tourists: 9999, artista: 9999, shepherds: 9999 };
+// (Build 208: Obreros too — the Sugar Refinery opens at 1,500 of them.)
+const rich = { farmers: 500, workers: 9999, artisans: 9999, tourists: 9999, artista: 9999, shepherds: 9999, obreros: 9999 };
 const loc = use(rich, { ...ALL, lifestyle: "local" });
 check("local only keeps the Old World goods", loc.Flour > 0 && loc.Jam > 0, Object.keys(loc).join(","));
 check("local only drops what must be shipped in", !("Sugar" in loc) && !("Herbs" in loc) && !("Hibiscus Petals" in loc), Object.keys(loc).join(","));
 check("all still counts them", use(rich).Sugar > 0 && use(rich).Herbs > 0);
+// Build 208: a need the game has opened still waits for the building that
+// MAKES the good. Obreros want Glasses from the first Obrero (pack row at 0),
+// but a Spectacle Factory needs 1 Engineer.
+const obr = (empire) => Ld.residentUse({ obreros: 300 }, "anno1800", { cons: 100 }, ALL, undefined, undefined, { empire, region: 2 });
+check("the pack opens Obreros' Glasses at once", JSON.stringify(Lf.lifestyleGate("anno1800", "obreros", "Glasses")) === '{"by":"obreros","at":0}');
+check("no Engineers in the save: Obreros want no Glasses", !("Glasses" in obr({ obreros: 300, artisans: 689 })), Object.keys(obr({ obreros: 300 })).join(","));
+check("…and it says what it waits for", JSON.stringify(Lf.lifestyleWait("anno1800", "obreros", "Glasses", { obreros: 300 })) === '{"by":"engineers","at":1}');
+check("one Engineer anywhere: Glasses are wanted", obr({ obreros: 300, engineers: 1 }).Glasses > 0);
+check("a good whose building has no unlock row is never locked", Lf.makerGate("anno1800", "Jam", {}) === null);
+check("a building open in either region counts (Cattle Farm: Artisans or Obreros)", Lf.makerGate("anno1800", "Beef", { obreros: 1 }) === null && Lf.makerGate("anno1800", "Beef", {})?.at === 1, JSON.stringify(Lf.makerGate("anno1800", "Beef", {})));
 // "local" survives the store's parser.
 await act(async () => api.setPopCfg({ supply: { Crown: { ...ALL, lifestyle: "local" } } }));
 check("the local choice is kept", api.data.popCfg.supply.Crown.lifestyle === "local", JSON.stringify(api.data.popCfg.supply));
