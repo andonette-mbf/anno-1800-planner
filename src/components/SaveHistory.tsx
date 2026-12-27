@@ -21,6 +21,14 @@ const when = (at: number) =>
     minute: "2-digit",
   });
 
+interface TableCheck {
+  ok: boolean;
+  saves: number;
+  islands: number;
+  waiting: string[];
+  diffs: string[];
+}
+
 export function SaveHistory() {
   const { listVersions, restoreVersion } = useCompanion();
   const [open, setOpen] = useState(false);
@@ -28,8 +36,21 @@ export function SaveHistory() {
   const [arm, setArm] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
 
+  // M14 stage 1: the saves and islands tables, checked against the save.
+  const [tables, setTables] = useState<TableCheck | null | "loading">("loading");
+  const checkTables = async (copy = false) => {
+    setTables("loading");
+    try {
+      const r = await fetch("/api/state/skeleton", { method: copy ? "POST" : "GET" });
+      setTables(r.ok ? ((await r.json()) as TableCheck) : null);
+    } catch {
+      setTables(null);
+    }
+  };
+
   const load = async () => {
     setRows("loading");
+    void checkTables();
     setRows(await listVersions());
   };
 
@@ -98,6 +119,42 @@ export function SaveHistory() {
               ))}
             </ul>
           )}
+          {/* M14 stage 1 — the new tables run beside the save; this says
+              whether they agree with it. */}
+          <div className="savetables border-t border-(color:--line) pt-3 text-[13px]">
+            <div className="font-semibold">Database tables</div>
+            {tables === "loading" ? (
+              <p className="m-0">Checking…</p>
+            ) : tables === null ? (
+              <p className="m-0">Not set up on this database yet — your save is unaffected.</p>
+            ) : (
+              <>
+                <p className="m-0">
+                  {tables.saves} save{tables.saves === 1 ? "" : "s"} and {tables.islands} island
+                  {tables.islands === 1 ? "" : "s"} —{" "}
+                  {tables.ok ? "in step with your save." : <b>not in step with your save.</b>}
+                </p>
+                {tables.waiting.length > 0 && (
+                  <p className="m-0">
+                    Waiting for an id (open that save once): {tables.waiting.join(", ")}.
+                  </p>
+                )}
+                {!tables.ok && (
+                  <>
+                    <ul className="m-0 pl-5">
+                      {tables.diffs.slice(0, 8).map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
+                      {tables.diffs.length > 8 && <li>…and {tables.diffs.length - 8} more</li>}
+                    </ul>
+                    <Button variant="outline" className="mt-2" onClick={() => void checkTables(true)}>
+                      Copy the save into the tables
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

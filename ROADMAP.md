@@ -772,8 +772,16 @@ is in CLAUDE.md.
     shell that works out the shared ledgers once. Every tab stays mounted
     (`active` false draws nothing) so half-typed boxes survive a tab change.
     No change on screen.
-  - **Stage 1 — skeleton:** games, saves, islands, each with an id. An
-    island rename becomes one change instead of a dozen rewrites.
+  - **Stage 1 — skeleton** — tables + ids DONE (build 199, 27 Dec 2026).
+    Every island has a permanent id (`IslandSetup.id`; saves already had
+    one), and `Save` / `Island` tables are brought in line with the blob on
+    every accepted write (`src/lib/skeleton.ts`, rows matched by id — a
+    rename keeps its row). The History window checks the tables against the
+    save. Games are NOT a table: they are a fixed registry in code, so a
+    `game` column is enough. **Left for later stages, on purpose:** the
+    tables are a mirror, not yet the home of anything — nothing in the blob
+    is keyed by island id yet, so a rename button still means rewriting
+    every name-keyed map. That flips as stages 2–4 move each part across.
   - **Stage 2 — tasks:** a row per task (id, island, state, what it waits
     on as links). Two devices can edit different tasks without clashing;
     the "wording IS the handle" workarounds in autotasks/progression go.

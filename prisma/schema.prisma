@@ -25,6 +25,38 @@ model Plan {
   createdAt DateTime @default(now())
 }
 
+// M14 stage 1 — the skeleton. One row per save game and per island, each with
+// a permanent id, kept in step with the blob by src/lib/skeleton.ts every time
+// the blob is written. The blob is still the home of the data; these tables
+// are checked against it (GET /api/state/skeleton) until later stages move
+// what hangs off an island across.
+model Save {
+  // "<game>:<the client's save id>" — the first save's id is "", so "anno1800:".
+  id        String   @id
+  game      String
+  key       String
+  name      String
+  pos       Int
+  current   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  islands   Island[]
+
+  @@unique([game, key])
+}
+
+model Island {
+  // Minted in the browser (IslandSetup.id) and never reused.
+  id        String   @id
+  saveId    String
+  save      Save     @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  name      String
+  region    String   @default("")
+  pos       Int
+  updatedAt DateTime @updatedAt
+
+  @@index([saveId])
+}
+
 // Earlier copies of CompanionState (build 196). `auto` = what the row held
 // before a session's first write (at most one per ten minutes), `aside` = a
 // device's unsaved copy that lost to a newer server one, `restore` = what the

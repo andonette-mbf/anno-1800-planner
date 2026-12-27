@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthed } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { prismaBackend } from "@/lib/stateDb";
+import { mirrorQuietly, prismaBackend } from "@/lib/stateDb";
 import { restoreVersion, setAside } from "@/lib/stateHistory";
 
 // Save history (build 196): GET lists the kept versions (no contents);
@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
       typeof body?.restore === "number"
         ? await restoreVersion(b, body.restore)
         : await setAside(b, body?.data);
+    // A restore replaces the blob, so the tables follow it (M14 stage 1).
+    if (typeof body?.restore === "number" && r.status === 200) await mirrorQuietly(db, r.json.data);
     return NextResponse.json(r.json, { status: r.status });
   } catch (e) {
     console.error("state history write failed:", (e as Error).message);

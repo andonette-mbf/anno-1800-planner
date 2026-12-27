@@ -83,6 +83,21 @@ function newSaveId(): string {
   return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
 
+/** M14 stage 1: an island's permanent id. Like a save id it must be minted
+ *  OUTSIDE a state updater (build 175) — StrictMode runs updaters twice. */
+function newIslandId(): string {
+  return `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+/** Fresh ids for every island of a COPIED save (duplicate, import): two saves
+ *  must never share an island id — it is one row in the database. */
+function reidIslands(d: CompanionData, ids: string[]): CompanionData {
+  const islandSetups = { ...(d.islandSetups || {}) };
+  (d.islands || []).forEach((n, i) => {
+    if (ids[i]) islandSetups[n] = { ...islandSetups[n], id: ids[i] };
+  });
+  return { ...d, islandSetups };
+}
+
 export interface Productivity {
   percent: number; // total % for manual entries, base + bonus for specialists
   covered: number;
@@ -1587,6 +1602,47 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game), true);
   }, [data, game, update]);
 
+  // M14 stage 1: every island carries a permanent id. One made before ids
+  // existed (or arriving in an old blob) gets its id here — in EVERY save of
+  // every game, not just the one showing, so no save has to be opened first.
+  // The app's own edit: saved, never counted as an unsaved change of yours.
+  // Minted in the effect body, never in the updater.
+  useEffect(() => {
+    const ids: Record<string, string> = {};
+    const want = (g: Game, sid: string, n: string) => `${g}\n${sid}\n${n}`;
+    for (const g of GAMES)
+      for (const [sid, d] of Object.entries(all[g.id]?.data || {}))
+        for (const n of d.islands || [])
+          if (!d.islandSetups?.[n]?.id) ids[want(g.id, sid, n)] = newIslandId();
+    if (!Object.keys(ids).length) return;
+    setAll((prev) => {
+      const next = { ...prev };
+      for (const g of GAMES) {
+        const gs = prev[g.id];
+        if (!gs) continue;
+        const data = { ...gs.data };
+        let changed = false;
+        for (const [sid, d] of Object.entries(gs.data)) {
+          const islandSetups = { ...(d.islandSetups || {}) };
+          let hit = false;
+          for (const n of d.islands || []) {
+            const id = ids[want(g.id, sid, n)];
+            if (islandSetups[n]?.id || !id) continue;
+            islandSetups[n] = { ...islandSetups[n], id };
+            hit = true;
+          }
+          if (!hit) continue;
+          data[sid] = { ...d, islandSetups };
+          saveLocal(data[sid], g.id, sid);
+          changed = true;
+        }
+        if (changed) next[g.id] = { ...gs, data };
+      }
+      if (canSync.current) push(next);
+      return next;
+    });
+  }, [all, push]);
+
   // Build 175: Trade Union / Town Hall / Arctic Lodge unlock tasks are no
   // longer written; ones an earlier build queued are withdrawn on load.
   useEffect(() => {
@@ -1668,12 +1724,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       },
       duplicateSave: (name) => {
         const id = newSaveId();
+        const ids = (data.islands || []).map(newIslandId);
         updateSaves((g) => {
           const from = g.list.find((s) => s.id === g.cur)?.name ?? DEFAULT_SAVE_NAME;
           return {
             list: [...g.list, { id, name: name.trim() || `${from} copy` }],
             cur: id,
-            data: { ...g.data, [id]: g.data[g.cur] ?? EMPTY_DATA },
+            data: { ...g.data, [id]: reidIslands(g.data[g.cur] ?? EMPTY_DATA, ids) },
           };
         });
       },
@@ -1703,8 +1760,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }),
       // Not through updateSaves, which is bound to the game being shown — a
       // backup lands in ITS OWN game's list, which may be the other one.
-      importSave: ({ game: g, name, data: d }) => {
+      importSave: ({ game: g, name, data: raw }) => {
         const id = newSaveId();
+        const d = reidIslands(raw, (raw.islands || []).map(newIslandId));
         setAll((prev) => {
           const gsave = prev[g];
           // The save you're on is never touched: a name clash makes a new
@@ -2058,9 +2116,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       addIsland: (name, seed, region) => {
         const n = name.trim();
         if (!n) return;
+        const id = newIslandId();
         update((d) => {
           if ((d.islands || []).some((x) => x.toLowerCase() === n.toLowerCase())) return d;
-          const next = { ...d, islands: [...(d.islands || []), n] };
+          const next = {
+            ...d,
+            islands: [...(d.islands || []), n],
+            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], id } },
+          };
           // Starter tasks for the island's region, unticked — they show as
           // red gaps until built, then stay as inventory.
           if (seed?.length)

@@ -1,0 +1,94 @@
+// M14 stage 1 — the Prisma backend of src/lib/skeleton.ts against a REAL
+// Postgres. Not part of the everyday run: it needs a scratch database, never
+// the live one.
+//
+//   SCRATCH_DB_URL=postgresql://… npx prisma db push   (with DATABASE_URL and
+//   DATABASE_URL_UNPOOLED set to the same scratch address)
+//   SCRATCH_DB_URL=postgresql://… node tests/skeleton-db.test.mjs
+//
+// It EMPTIES the Save and Island tables it is pointed at, so it refuses any
+// address that is not on this machine.
+import { execSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const url = process.env.SCRATCH_DB_URL || "";
+if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
+  console.log("skeleton-db: set SCRATCH_DB_URL to a Postgres on localhost — skipped.");
+  process.exit(0);
+}
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+execSync(
+  `npx tsc src/lib/stateDb.ts --outDir tests/build --rootDir src/lib --module commonjs --target es2020 --esModuleInterop --skipLibCheck`,
+  { cwd: root, stdio: "inherit" }
+);
+const { PrismaClient } = await import("@prisma/client");
+const D = await import(path.join(here, "build", "stateDb.js"));
+const K = await import(path.join(here, "build", "skeleton.js"));
+const db = new PrismaClient({ datasourceUrl: url });
+const b = D.skeletonBackend(db);
+
+const results = [];
+const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
+const blob = (islands, saves = [{ id: "", name: "Main" }, { id: "s2", name: "Second" }]) => ({
+  saves: {
+    anno1800: {
+      list: saves,
+      cur: "",
+      data: {
+        "": {
+          islands: islands.map((i) => i[1]),
+          islandRegions: Object.fromEntries(islands.map((i) => [i[1], "ow"])),
+          islandSetups: Object.fromEntries(islands.map((i) => [i[1], { id: i[0] }])),
+        },
+        s2: { islands: ["Far"], islandSetups: { Far: { id: "ifar00001" } } },
+      },
+    },
+    anno117: { list: [{ id: "", name: "Main" }], cur: "", data: { "": { islands: [] } } },
+  },
+});
+
+await K.mirrorSkeleton(b, null); // start empty
+let one = blob([["iaaa00001", "Crown Falls"], ["ibbb00001", "Ditchwater"]]);
+let c = await K.compareSkeleton(b, one);
+check("empty tables fail the check", !c.ok && c.saves === 0);
+await K.mirrorSkeleton(b, one);
+c = await K.compareSkeleton(b, one);
+check("copied across and read back equal", c.ok && c.saves === 3 && c.islands === 3, JSON.stringify(c));
+await K.mirrorSkeleton(b, one);
+check("copying the same thing twice changes nothing", (await K.compareSkeleton(b, one)).ok);
+const stamp = (await db.island.findUnique({ where: { id: "ibbb00001" } })).updatedAt.getTime();
+
+// Rename + reorder: same ids.
+const two = blob([["ibbb00001", "Wetditch"], ["iaaa00001", "Crown Falls"]]);
+await K.mirrorSkeleton(b, two);
+const w = await db.island.findUnique({ where: { id: "ibbb00001" } });
+check("a rename updates the row it already had", w.name === "Wetditch" && w.pos === 0 && w.updatedAt.getTime() >= stamp, JSON.stringify(w));
+check("…and the tables match again", (await K.compareSkeleton(b, two)).ok);
+
+// An island moves to another save's id space / a save is deleted.
+const three = blob([["iaaa00001", "Crown Falls"]], [{ id: "", name: "Main" }]);
+await K.mirrorSkeleton(b, three);
+c = await K.compareSkeleton(b, three);
+check("a deleted save and a removed island leave no rows behind", c.ok && c.saves === 2 && c.islands === 1, JSON.stringify(c));
+check("…the cascade took the deleted save's island", (await db.island.count({ where: { id: "ifar00001" } })) === 0);
+
+// The same island id turning up under a different save moves the row.
+const four = {
+  saves: { anno1800: { list: [{ id: "", name: "Main" }, { id: "s9", name: "Nine" }], cur: "s9",
+    data: { "": { islands: [] }, s9: { islands: ["Crown Falls"], islandSetups: { "Crown Falls": { id: "iaaa00001" } } } } } },
+};
+await K.mirrorSkeleton(b, four);
+c = await K.compareSkeleton(b, four);
+check("an id under another save moves its row there", c.ok && (await db.island.findUnique({ where: { id: "iaaa00001" } })).saveId === "anno1800:s9", JSON.stringify(c));
+
+await K.mirrorSkeleton(b, null);
+await db.$disconnect();
+let bad = 0;
+for (const t of results) {
+  console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : `  << ${t.detail}`}`);
+  if (!t.ok) bad++;
+}
+if (bad) process.exit(1);
+console.log("\nSKELETON ON POSTGRES VERIFIED");

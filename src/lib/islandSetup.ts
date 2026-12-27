@@ -32,6 +32,9 @@ export interface Growth {
   target?: Record<string, number>;
 }
 export interface IslandSetup {
+  /** M14 stage 1: the island's permanent id — the key of its database row.
+   *  Minted once (store.tsx `newIslandId`), never shown, never reused. */
+  id?: string;
   growth?: Growth;
   role?: Role;
   planPier?: boolean;
@@ -68,6 +71,9 @@ export const pausePatch = (s: IslandSetup | undefined, on: boolean): Partial<Isl
   sleep: on ? true : undefined,
   growth: { ...s?.growth, paused: on ? true : undefined },
 });
+
+/** What an island id looks like: "i" + base-36. */
+export const ISLAND_ID = /^i[a-z0-9]{6,24}$/;
 
 export function parseSetups(raw: unknown): Record<string, IslandSetup> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -120,6 +126,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(Object.keys(balances).length && { balances }),
       ...(s.hidePop === true && { hidePop: true }),
       ...(s.sleep === true && { sleep: true }),
+      // Last, where every writer puts it — a clean save round-trips byte for byte.
+      ...(typeof s.id === "string" && ISLAND_ID.test(s.id) && { id: s.id }),
     };
   }
   return result;

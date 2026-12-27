@@ -121,6 +121,9 @@ const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 const names = () => api.saves.map((s) => s.name).join(" | ");
 const bytes = (d) => JSON.stringify(d);
+// M14 stage 1: an imported save is a NEW playthrough, so its islands get new
+// permanent ids — everything else must still come back byte for byte.
+const sansIds = (d) => bytes(d).replace(/"id":"i[a-z0-9]{6,24}"/g, '"id":"*"');
 
 // --- export ---------------------------------------------------------------
 const exported = S.makeSaveExport(api.game, "Main", api.data);
@@ -168,7 +171,12 @@ check(
   names()
 );
 check("the import is now showing", api.saveId === api.saves[1].id);
-check("its contents match the file", bytes(api.data) === goldenBytes);
+check("its contents match the file", sansIds(api.data) === sansIds(exported.data));
+check(
+  "…with fresh island ids — a copy never shares a row with its original",
+  api.data.islands.every((n) => api.data.islandSetups[n]?.id && api.data.islandSetups[n].id !== exported.data.islandSetups?.[n]?.id),
+  JSON.stringify(api.data.islandSetups)
+);
 await act(async () => api.setSave(""));
 check("Main's bytes never moved", bytes(api.data) === mainBytesBefore);
 
@@ -190,8 +198,8 @@ await act(async () => api.deleteSave(""));
 check("wiped — the tracker is empty", api.data.quests.length === 0 && api.data.islands.length === 0);
 await act(async () => api.importSave(S.parseSaveExport(JSON.parse(fileText))));
 check(
-  "the playthrough came back from the file, byte-identical",
-  bytes(api.data) === goldenBytes,
+  "the playthrough came back from the file, byte-identical but for new island ids",
+  sansIds(api.data) === sansIds(exported.data),
   bytes(api.data).slice(0, 200)
 );
 // The wiped tracker's fresh "" save is already called Main (the default), so

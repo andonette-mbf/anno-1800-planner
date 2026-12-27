@@ -1,5 +1,47 @@
 import type { PrismaClient } from "@prisma/client";
 import type { StateBackend } from "./stateHistory";
+import { mirrorSkeleton, type SkeletonBackend } from "./skeleton";
+
+/** skeleton.ts's storage, on the real database (M14 stage 1). One batch
+ *  transaction: rows are matched by id, so a renamed island keeps its row. */
+export function skeletonBackend(db: PrismaClient): SkeletonBackend {
+  return {
+    async read() {
+      const [saves, islands] = await Promise.all([
+        db.save.findMany({ orderBy: [{ game: "asc" }, { pos: "asc" }] }),
+        db.island.findMany({ orderBy: [{ saveId: "asc" }, { pos: "asc" }] }),
+      ]);
+      return {
+        saves: saves.map(({ id, game, key, name, pos, current }) => ({ id, game, key, name, pos, current })),
+        islands: islands.map(({ id, saveId, name, region, pos }) => ({ id, saveId, name, region, pos })),
+      };
+    },
+    async replace({ saves, islands }) {
+      await db.$transaction([
+        // Islands first: one whose save is going, or which moved save, must
+        // not be caught by the cascade below.
+        db.island.deleteMany({ where: { id: { notIn: islands.map((i) => i.id) } } }),
+        db.save.deleteMany({ where: { id: { notIn: saves.map((s) => s.id) } } }),
+        ...saves.map(({ id, ...rest }) =>
+          db.save.upsert({ where: { id }, create: { id, ...rest }, update: rest })
+        ),
+        ...islands.map(({ id, ...rest }) =>
+          db.island.upsert({ where: { id }, create: { id, ...rest }, update: rest })
+        ),
+      ]);
+    },
+  };
+}
+
+/** Keep the skeleton tables in step with a blob that was just written. Never
+ *  costs a save: a missing table (a schema push that has not run) is logged. */
+export async function mirrorQuietly(db: PrismaClient, blob: unknown) {
+  try {
+    await mirrorSkeleton(skeletonBackend(db), blob);
+  } catch (e) {
+    console.error("skeleton mirror skipped:", (e as Error).message);
+  }
+}
 
 /** stateHistory.ts's storage, on the real database. */
 export function prismaBackend(db: PrismaClient): StateBackend {

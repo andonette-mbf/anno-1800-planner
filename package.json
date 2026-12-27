@@ -37,6 +37,7 @@
     "test:residents": "node tests/residents-ui.test.mjs",
     "test:sync": "node tests/sync.test.mjs",
     "test:headcount": "node tests/headcount.test.cjs",
+    "test:skeleton": "node tests/skeleton.test.mjs",
     "extract:influx": "node scripts/extract-influx.mjs"
   },
   "dependencies": {

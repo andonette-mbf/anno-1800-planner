@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthed } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { prismaBackend } from "@/lib/stateDb";
+import { mirrorQuietly, prismaBackend } from "@/lib/stateDb";
 import { putState } from "@/lib/stateHistory";
 
 export async function GET(req: NextRequest) {
@@ -27,5 +27,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "bad body" }, { status: 400 });
   }
   const r = await putState(prismaBackend(db), body || {});
+  // M14 stage 1: the saves and islands tables follow every accepted write.
+  if (r.status === 200) await mirrorQuietly(db, body.data);
   return NextResponse.json(r.json, { status: r.status });
 }
