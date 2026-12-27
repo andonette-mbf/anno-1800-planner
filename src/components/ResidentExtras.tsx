@@ -115,8 +115,12 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
         return (
           <p className="muted taskpophouses text-[12px] mt-1.5 mb-0" key={t.tid}>
             {[h && `${fmt(h, 0)} houses`, q && `${fmt(q, 0)} hacienda quarters`].filter(Boolean).join(" and ")}{" "}
-            {h ? "hold" : "bring it to"} {fmt(cap, 0)} {t.lbl} and eat for that many
-            {cap !== pop[t.tid] && ` — not the ${fmt(pop[t.tid], 0)} living there`}.
+            {/* Build 194: more people than base capacity is not a mistake —
+                met lifestyle needs add residents to a house. They do not add
+                to what the house eats, so say that instead of "not the N". */}
+            {pop[t.tid] > cap
+              ? `eat as ${fmt(cap, 0)} ${t.lbl}. The other ${fmt(pop[t.tid] - cap, 0)} living there come from lifestyle needs, which add residents but not to what a house eats.`
+              : `${h ? "hold" : "bring it to"} ${fmt(cap, 0)} ${t.lbl} and eat for that many${cap !== pop[t.tid] ? ` — not the ${fmt(pop[t.tid], 0)} living there (the houses are not full)` : ""}.`}
             {q > 0 && hac(t.tid)!.only.length > 0 && ` Only the quarters want ${names(hac(t.tid)!.only)}.`}
           </p>
         );
