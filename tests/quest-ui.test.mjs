@@ -85,7 +85,7 @@ const btn = (row, g) => [...row.querySelectorAll("button")].find((b) => b.textCo
 // ⏳ on an open row is a menu (build 73): park it plainly, or park it AND say
 // what for — a good you're short of, or a stretch of time.
 const wait = async (row, label) => {
-  await fire(row.querySelector(".wpick"), "click");
+  await fire(row.querySelector(".qpark"), "click");
   const opt = [...document.querySelectorAll(".ddpop .ddopt")].find(
     (el) => el.textContent.trim() === label
   );
@@ -433,12 +433,12 @@ check(
   const r = rowFor("Sail to La Isla");
   // Build 178: the everyday actions are on the row as icons; only the wide
   // pickers (wait for, island, timer) wait behind ⋯.
-  check("a shut row carries its icons — up, down, to the end, remove — and ⏳", r.querySelectorAll(".qmove").length === 3 && !!r.querySelector(".taskLater svg") && !!r.querySelector(".wpick") && !!r.querySelector(".qmore"));
+  check("a shut row carries its icons — up, down, to the end, remove — and ⏳", r.querySelectorAll(".qmove").length === 3 && !!r.querySelector(".taskLater svg") && !!r.querySelector(".qpark") && !!r.querySelector(".qmore"));
   check("…but not the timer or island pickers", !r.querySelector(".tpick"));
 }
 await more("Sail to La Isla");
 const isle = rowFor("Sail to La Isla");
-await fire(isle.querySelector(".wpick"), "click");
+await fire(isle.querySelector(".qpark"), "click");
 const offers = [...document.querySelectorAll(".ddpop .ddopt")].map((el) => el.textContent.trim());
 check(
   "⏳ offers goods, not just 'park it'",

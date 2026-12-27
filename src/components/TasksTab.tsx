@@ -6,6 +6,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
+import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, pier, running } from "@/lib/islandSetup";
 import { islandWorkforce } from "@/lib/workforce";
@@ -1050,7 +1051,7 @@ export function TasksTab({
                       This used to be a <Label>, so any tap on the row — reading
                       it on a phone, following a link in the text — completed
                       the thing you were only looking at. */}
-                  <div className="qmain basis-[420px]!">
+                  <div className={taskBuilding(q.t)?.startsWith(SHIP_IN) ? "qmain basis-[240px]!" : "qmain basis-[340px]!"}>
                     <Checkbox
                       checked={q.done}
                       title="Tick off"
@@ -1060,6 +1061,10 @@ export function TasksTab({
                     {questBody(q)}
                     {builtCounter(q)}
                   </div>
+                  {/* Build 206: the actions are ONE group — they sit beside the
+                      text or drop under it together, never one stray button
+                      on a line of its own. */}
+                  <div className="qacts flex flex-none flex-wrap items-center gap-1.5">
                   {q.wr && (
                     <Chip
                       className="schip qrang"
@@ -1080,10 +1085,10 @@ export function TasksTab({
                       for "no bricks yet". Anything else it might be waiting on
                       is still free text on the parked row. */}
                   <Dropdown
-                    className="wpick"
+                    className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
                     ariaLabel={`Park ${q.t}`}
-                    title="Can't do it yet? Park it — and say what you're short of, without leaving the list."
-                    placeholder="⏳ Not now"
+                    title="Can't do it yet? Park it — it waits under the list until you bring it back. You can say what you're short of."
+                    placeholder="⏳ Park"
                     value=""
                     onChange={(v) => {
                       if (v === "park") setQuestWaiting(i, true);
@@ -1127,7 +1132,7 @@ export function TasksTab({
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                   >
-                    <Fa icon={faAnglesDown} /><span className="ml-1 text-[11px]">To end</span>
+                    <Fa icon={faAnglesDown} />
                   </Button>
                   {/* Skip (build 163): an automatic task for something you
                       aren't making on this island — gone, and not asked again. */}
@@ -1150,12 +1155,17 @@ export function TasksTab({
                   {(() => {
                     const here = questIsland(q.t, islands);
                     const b = taskBuilding(q.t);
-                    const w = here && b && q.note?.startsWith(BUILD_TASK_NOTE) ? why[here]?.[b] : undefined;
+                    const mine = !!here && !!b && !!q.note?.startsWith(BUILD_TASK_NOTE);
                     const others = islands.filter((n) => n !== here);
-                    if (!w || !here || /^silo on /i.test(b || "")) return null;
                     // A "ship in" task needs two answers and nothing else:
                     // which island it comes from, or that you buy it.
-                    const ship = !!b?.startsWith(SHIP_IN);
+                    const ship = mine && !!b?.startsWith(SHIP_IN);
+                    // Build 206: an open ship-in task ALWAYS has its two
+                    // answers — also when nothing is short any more (the good
+                    // is already marked bought in), where the row used to be
+                    // left with no way to choose again.
+                    const w = mine ? why[here!]?.[b!] ?? (ship ? { good: b!.slice(SHIP_IN.length) } : undefined) : undefined;
+                    if (!w || !here || /^silo on /i.test(b || "")) return null;
                     return (
                       <>
                         {others.length ? (
@@ -1166,7 +1176,7 @@ export function TasksTab({
                             className="qmakeon w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
                             value=""
                             ariaLabel={ship ? `Import ${w.good} to ${here} from another island` : `Make ${w.good} for ${here} on another island`}
-                            placeholder={ship ? "Import from island…" : "Make on…"}
+                            placeholder={ship ? "Import from…" : "Make on…"}
                             onChange={(v) => v && makeOn(w.good, v, here)}
                             options={others.map((o) => ({ value: o, label: o }))} />
                         ) : null}
@@ -1184,6 +1194,22 @@ export function TasksTab({
                       </>
                     );
                   })()}
+                  <Button variant="ghost" className="plx" title="Remove task" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
+                    <Fa icon={faXmark} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className={"plx qmore" + (moreTask === `${i}:${q.t}` ? " on" : "")}
+                    aria-expanded={moreTask === `${i}:${q.t}`}
+                    aria-label={`More for ${q.t}`}
+                    title="More — look it up on the wiki, wait for another task, change island, set a timer"
+                    onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
+                  >
+                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <Fa icon={faEllipsis} />}
+                  </Button>
+                  </div>
+                  {moreTask === `${i}:${q.t}` && (
+                  <>
                   <Button asChild variant="ghost" className="plx">
                     <a
                       href={wikiUrl(q.t, game)}
@@ -1195,21 +1221,6 @@ export function TasksTab({
                       <Fa icon={faArrowUpRightFromSquare} /><span className="ml-1 text-[11px]">Wiki</span>
                     </a>
                   </Button>
-                  <Button variant="ghost" className="plx" title="Remove task" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
-                    <Fa icon={faXmark} /><span className="ml-1 text-[11px]">Remove</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={"plx qmore" + (moreTask === `${i}:${q.t}` ? " on" : "")}
-                    aria-expanded={moreTask === `${i}:${q.t}`}
-                    aria-label={`More for ${q.t}`}
-                    title="Wait for another task, change island, set a timer"
-                    onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
-                  >
-                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <><Fa icon={faEllipsis} /><span className="ml-1 text-[11px]">More</span></>}
-                  </Button>
-                  {moreTask === `${i}:${q.t}` && (
-                  <>
                   <TaskDependency index={i} task={q} />
                   {islePick(i, q)}
                   {/* Timers belong on any task, not only parked ones (build
@@ -1387,6 +1398,7 @@ export function TasksTab({
           writes its tasks, and the ledger's shortfalls follow — so it is
           editable here, beside the list it feeds, with the next unlock named.
           Same store call as the island card's editor; nothing new is stored. */}
+      <ImportsCard why={why} all={allLedgers} filter={effFilter || null} />
       {GROWTH_TIERS.length > 0 && islands.length > 0 && (
       <div className="card" id="taskpop">
         <div className="hd">

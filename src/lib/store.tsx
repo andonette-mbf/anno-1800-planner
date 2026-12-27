@@ -2703,7 +2703,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // One maker per good per island: a new pick replaces the old one.
           const rest = (d.islandLinks || []).filter((l) =>
             !(l.make && l.good.toLowerCase() === good.toLowerCase() && l.to.toLowerCase() === to.toLowerCase()));
-          return { ...d, islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
+          // Build 206: choosing an island replaces "bought from a trader".
+          const cur = d.islandTrade?.[to] || [];
+          const kept = cur.filter((g) => g.toLowerCase() !== good.toLowerCase());
+          const islandTrade = { ...(d.islandTrade || {}) };
+          if (kept.length) islandTrade[to] = kept;
+          else delete islandTrade[to];
+          return { ...d, islandTrade: kept.length === cur.length ? d.islandTrade : islandTrade,
+            islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
         }),
       addIslandLink: (good, from, to) =>
         update((d) => ({

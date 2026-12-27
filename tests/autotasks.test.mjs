@@ -314,6 +314,14 @@ await act(async () => api.setIslandPop("Rumby", "artisans", 900));
   check("unticking it takes back bought in", !(api.data.islandTrade.Rumby || []).includes("Rum"), JSON.stringify(api.data.islandTrade));
   check("…and the task is open once, not twice", mine().filter((t) => t === "Rumby: ship in Rum").length === 1, mine().join(" / "));
   check("…with none left ticked", !api.data.quests.some((q) => q.t === "Rumby: ship in Rum" && q.done));
+  // Build 206: choosing an island to import from replaces "bought from a trader".
+  await act(async () => api.toggleIslandTrade("Rumby", "Rum"));
+  check("marked bought in again", (api.data.islandTrade.Rumby || []).includes("Rum"));
+  await act(async () => api.addIsland("Rumsource", [], "nw"));
+  await act(async () => api.makeOn("Rum", "Rumsource", "Rumby"));
+  check("picking an island clears bought in", !(api.data.islandTrade.Rumby || []).includes("Rum"), JSON.stringify(api.data.islandTrade));
+  check("…and the source island gets the build task", open().some((t) => t.startsWith("Rumsource: build ") && /Rum Distillery/.test(t)), open().filter((t) => t.startsWith("Rumsource")).join(" / "));
+  await act(async () => api.removeIslandLink("Rum", "Rumsource", "Rumby"));
 }
 
 // --- build 183: a specialist that changes what a building eats ---------------

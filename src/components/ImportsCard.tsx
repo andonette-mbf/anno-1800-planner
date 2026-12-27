@@ -1,0 +1,156 @@
+"use client";
+
+/* Build 206: every good an island needs shipped in, in one place.
+ *
+ * The same two answers a "ship in X" task row carries — which island it
+ * comes from, or that you buy it — but for all of them at once, so a save
+ * with a dozen imports is set in one pass instead of hunting rows in the
+ * list. Nothing new is stored: "needed" is `buildSteps`' ship-in entries
+ * (what the tasks are made from), "arranged" is the make-links and the
+ * bought-in marks, and every button is a store call the rows already use.
+ */
+
+import { useState } from "react";
+import { useCompanion } from "../lib/store";
+import { SHIP_IN, type BuildWhy } from "../lib/autotasks";
+import type { LedgerRow } from "../lib/ledger";
+import { Button } from "./ui/button";
+import { Dropdown } from "./ui/Dropdown";
+import { GoodIcon } from "./GoodIcon";
+import { Fa, faChevronDown, faChevronRight, faCoins, faShip, faXmark } from "../lib/fa";
+
+const tpm = (n?: number) => (n && n > 0.005 ? `${Number(n.toFixed(2))} t/min` : "");
+
+export function ImportsCard({
+  why,
+  all,
+  filter,
+}: {
+  why: Record<string, Record<string, BuildWhy>>;
+  /** Every island's settled ledger — says which island has the good spare. */
+  all: Record<string, LedgerRow[]>;
+  /** The Tasks page's island filter, or null for every island. */
+  filter: string | null;
+}) {
+  const { data, game, makeOn, toggleIslandTrade, removeIslandLink } = useCompanion();
+  const [open, setOpen] = useState(false);
+  const islands = data.islands.filter((n) => !filter || n === filter);
+
+  const needed = islands.flatMap((island) =>
+    Object.entries(why[island] || {})
+      .filter(([b]) => b.startsWith(SHIP_IN))
+      .map(([, w]) => ({ island, good: w.good, tpm: w.tpm }))
+  );
+  const made = (data.islandLinks || []).filter((l) => l.make && islands.includes(l.to));
+  const bought = islands.flatMap((island) => (data.islandTrade?.[island] || []).map((good) => ({ island, good })));
+  const arranged = made.length + bought.length;
+  if (!needed.length && !arranged) return null;
+
+  // Best source first: an island with the good spare, then one that makes it.
+  const sources = (island: string, good: string) =>
+    data.islands
+      .filter((n) => n !== island)
+      .map((n) => {
+        const r = all[n]?.find((x) => x.name === good);
+        const spare = r && r.net > 0.005 ? r.net : 0;
+        return { n, spare, makes: !!r && r.produced > 1e-9 };
+      })
+      .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes))
+      .map((o) => ({
+        value: o.n,
+        label: o.spare ? `${o.n} — ${Number(o.spare.toFixed(1))} spare` : o.makes ? `${o.n} — makes it, none spare` : `${o.n} — makes none yet`,
+      }));
+
+  const byIsle = islands
+    .map((island) => ({ island, rows: needed.filter((n) => n.island === island) }))
+    .filter((g) => g.rows.length);
+
+  return (
+    <div className="card" id="imports">
+      <div className="hd">
+        <h2>
+          <Button
+            variant="bare"
+            className="importstog flex items-center gap-2 text-left uppercase"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <Fa icon={open ? faChevronDown : faChevronRight} />
+            <Fa icon={faShip} /> Imports
+          </Button>
+        </h2>
+        <span className="text-[13px] font-medium">
+          {needed.length ? <b>{needed.length} to arrange</b> : "nothing to arrange"}
+          {arranged ? ` · ${arranged} arranged` : ""}
+        </span>
+      </div>
+      {open && (
+        <div className="bd flex flex-col gap-3">
+          {byIsle.map(({ island, rows }) => (
+            <div key={island} className="importsisle">
+              <div className="mb-1 text-[13px] font-bold">{island}</div>
+              {rows.map((r) => (
+                <div key={r.good} className="importsrow flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
+                  <span className="flex min-w-[180px] flex-1 items-center gap-1.5 font-medium">
+                    <GoodIcon name={r.good} game={game} />
+                    {r.good}
+                    <span className="font-normal text-[var(--dim)]">{tpm(r.tpm)}</span>
+                  </span>
+                  {data.islands.length > 1 && (
+                    <Dropdown
+                      className="importsfrom w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
+                      value=""
+                      ariaLabel={`Import ${r.good} to ${island} from another island`}
+                      placeholder="Import from…"
+                      onChange={(v) => v && makeOn(r.good, v, island)}
+                      options={sources(island, r.good)}
+                    />
+                  )}
+                  <Button
+                    variant="outline"
+                    className="importsbuy whitespace-nowrap"
+                    aria-label={`Buy ${r.good} for ${island} from a trader`}
+                    onClick={() => toggleIslandTrade(island, r.good)}
+                  >
+                    <Fa icon={faCoins} /><span className="ml-1">Buy from trader</span>
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ))}
+          {arranged > 0 && (
+            <div className="importsdone">
+              <div className="mb-1 text-[13px] font-bold">Arranged</div>
+              {made.map((l) => (
+                <div key={`m|${l.good}|${l.from}|${l.to}`} className="flex items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
+                  <span className="flex flex-1 items-center gap-1.5">
+                    <GoodIcon name={l.good} game={game} />
+                    <b>{l.good}</b> for {l.to} — made on {l.from}
+                  </span>
+                  <Button variant="outline" aria-label={`Stop importing ${l.good} to ${l.to} from ${l.from}`}
+                    onClick={() => removeIslandLink(l.good, l.from, l.to)}>
+                    <Fa icon={faXmark} /><span className="ml-1">Undo</span>
+                  </Button>
+                </div>
+              ))}
+              {bought.map((b) => (
+                <div key={`b|${b.island}|${b.good}`} className="flex items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
+                  <span className="flex flex-1 items-center gap-1.5">
+                    <GoodIcon name={b.good} game={game} />
+                    <b>{b.good}</b> for {b.island} — bought from a trader
+                  </span>
+                  <Button variant="outline" aria-label={`Stop buying ${b.good} for ${b.island}`}
+                    onClick={() => toggleIslandTrade(b.island, b.good)}>
+                    <Fa icon={faXmark} /><span className="ml-1">Undo</span>
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default ImportsCard;
