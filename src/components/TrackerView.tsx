@@ -2181,6 +2181,8 @@ export function TrackerView({
                   rows={allLedgers[name] || []}
                   work={islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
                   pooled={running(data.islandChecks?.[name] || [], pier)}
+                  built={(data.islandChecks?.[name] || []).filter((c) => c.done && !c.off).map((c) => c.t)}
+                  onUse={(tid, n) => setIslandPop(name, tid, n)}
                   controls={
                     GAME_CONTENT[game].populationGoals ? (
                       <>

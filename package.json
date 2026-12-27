@@ -35,7 +35,9 @@
     "test:autotasks": "node tests/autotasks.test.mjs",
     "test:progression": "node tests/progression.test.mjs",
     "test:residents": "node tests/residents-ui.test.mjs",
-    "test:sync": "node tests/sync.test.mjs"
+    "test:sync": "node tests/sync.test.mjs",
+    "test:headcount": "node tests/headcount.test.cjs",
+    "extract:influx": "node scripts/extract-influx.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",

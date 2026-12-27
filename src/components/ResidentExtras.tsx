@@ -11,14 +11,16 @@ import type { ReactNode } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
+import { estimatePop } from "@/lib/headcount";
 import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
 import type { PopCfg } from "@/lib/store";
 import type { WorkRow } from "@/lib/workforce";
+import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, pooled }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, pooled, built, onUse }: {
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
@@ -38,12 +40,23 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   work?: WorkRow[];
   /** A Commuter Pier is running here: workforce is shared with other islands. */
   pooled?: boolean;
+  /** Build 197: the island's ticked, running inventory lines by name — the
+   *  estimate reads services (School, University…) off it. */
+  built?: string[];
+  /** Write an estimate into the headcount box. */
+  onUse?: (tid: string, n: number) => void;
 }) {
   const lived =
     DATASETS[game].needsModel === "thresholds"
       ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0 || quarters[t.tid] > 0)
       : [];
-  if (!lived.length)
+  // Build 197: a house box is also offered for the next tier up (or the first,
+  // on an island nobody lives on) — typing houses is now a way IN: the app
+  // works the headcount out from them.
+  const top = Math.max(-1, ...lived.map((t) => tiers.indexOf(t)));
+  const next = DATASETS[game].needsModel === "thresholds" && built ? tiers[top + 1] : undefined;
+  const boxes = next ? [...lived, next] : lived;
+  if (!boxes.length)
     return controls ? <div className="chips taskpopctl mt-1.5 items-center">{controls}</div> : null;
   const full = (tid: string) => DATASETS[game].pop[tid]?.housed || 0;
   const hac = (tid: string) => (setQuarters ? QUARTERS[game]?.[tid] : undefined);
@@ -59,7 +72,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   return (
     <div className="taskpopmore">
       <div className="ipopedit">
-        {lived.map((t) => (
+        {boxes.map((t) => (
           <Label
             className="ipoptier"
             key={t.tid}
@@ -108,6 +121,40 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Label>
         ))}
       </div>
+      {/* Build 197: the headcount, worked out from the houses and what the
+          island actually supplies. Offered, never written unasked — the
+          number drives unlock tasks. Skipped where hacienda quarters are
+          typed (they hold a different number) and when it already agrees. */}
+      {built && boxes.filter((t) => houses[t.tid] > 0 && !(quarters[t.tid] > 0)).map((t) => {
+        const e = estimatePop(game, t.tid, houses[t.tid], rows, built);
+        if (!e || e.est === (pop[t.tid] || 0)) return null;
+        const one = t.lbl.replace(/s$/, "");
+        const pct = (x: number) => `${Math.round(x * 100)}%`;
+        const why = e.short.length
+          ? `${fmt(e.perHouse, 1)} of ${e.full} per house — ${e.short
+              .map((x) => (x.share > 0 ? `${x.name} only ${pct(x.share)} supplied` : `no ${x.name}`))
+              .join(", ")}`
+          : `every basic need met, ${e.full} per house${e.extra > 0 ? ` plus ${fmt(e.extra, 1)} from lifestyle needs` : ""}`;
+        return (
+          <p className="taskpopest m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" key={`e${t.tid}`}>
+            <span>
+              <strong>About {fmt(e.est, 0)} {t.lbl}</strong> by the houses: {fmt(houses[t.tid], 0)} {one} houses, {why}.
+              {e.assumed.length > 0 && ` Assumes ${e.assumed.join(" and ")} within reach.`}
+              {pop[t.tid] > 0 && ` You have ${fmt(pop[t.tid], 0)} typed.`}
+            </span>
+            {onUse && (
+              <Button
+                variant="outline"
+                className="taskpopuse py-1! text-[12px]!"
+                aria-label={`Set ${t.lbl} on ${island} to ${e.est}`}
+                onClick={() => onUse(t.tid, e.est)}
+              >
+                Use {fmt(e.est, 0)}
+              </Button>
+            )}
+          </p>
+        );
+      })}
       {lived.filter((t) => (houses[t.tid] > 0 || (hac(t.tid) && quarters[t.tid] > 0)) && pop[t.tid] > 0).map((t) => {
         const q = hac(t.tid) ? quarters[t.tid] || 0 : 0;
         const h = houses[t.tid] || 0;

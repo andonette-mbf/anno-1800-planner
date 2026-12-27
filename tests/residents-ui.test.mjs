@@ -93,7 +93,9 @@ check("pressing again leaves them out", !/Flour/.test(text(".taskpopshort")));
 // 100 Farmer houses (1,000) + 75 Worker houses (1,500) = 2,500 × 0.0025 = 6.25
 // Fish against 6.0 made: short by 0.25, which is one more Fishery.
 check("a houses box per tier that has residents", box(`Farmers houses on ${ISLE}`) && box(`Workers houses on ${ISLE}`));
-check("…and none for an empty tier", !box(`Artisans houses on ${ISLE}`));
+// Build 197: plus ONE for the next tier up, so houses can be typed before any
+// headcount — the app works the residents out from them.
+check("…plus one for the next tier up, and none beyond", box(`Artisans houses on ${ISLE}`) && !box(`Engineers houses on ${ISLE}`));
 // Build 185: hacienda quarters are a New World thing — Old World tiers get no box.
 check("no hacienda box for Farmers or Workers", !box(`Farmers hacienda quarters on ${ISLE}`) && !box(`Workers hacienda quarters on ${ISLE}`));
 await type(box(`Farmers houses on ${ISLE}`), "100");
@@ -108,6 +110,23 @@ check("the count is saved with the island",
 await type(box(`Farmers houses on ${ISLE}`), "");
 await type(box(`Workers houses on ${ISLE}`), "");
 check("clearing the houses withdraws the Fishery task", !/build 1× Fishery/.test(text("#questList")));
+
+// Build 197 — the headcount worked out from the houses and what is supplied.
+// The maths is pinned by hand in tests/headcount.test.cjs; here: the line
+// shows, names what is missing, and its button writes the number.
+await type(box(`Farmers houses on ${ISLE}`), "40");
+const estLine = () => [...document.querySelectorAll("#taskpop .taskpopest")].find((p) => /Farmers/.test(p.textContent));
+const said = estLine()?.textContent || "";
+const about = Number((said.match(/About (\d+) Farmers/) || [])[1]);
+check("typing houses offers an estimate of the residents", about > 0 && about <= 400 && /40 Farmer houses/.test(said), said);
+check("…saying what it rests on", /per house/.test(said) && /Assumes Market/.test(said), said);
+const use = estLine()?.querySelector("button");
+check("…with a button that names what it will do", use?.getAttribute("aria-label") === `Set Farmers on ${ISLE} to ${about}`, use?.getAttribute("aria-label"));
+await click(use);
+check("pressing it writes the headcount", box(`Farmers on ${ISLE}`)?.value === String(about), box(`Farmers on ${ISLE}`)?.value);
+const after = estLine();
+check("…and the offer goes once they agree", !after || !new RegExp(`About ${about} `).test(after.textContent), after?.textContent);
+await type(box(`Farmers houses on ${ISLE}`), "");
 
 await act(async () => r.unmount());
 // Build 177 — workforce. Rows are the wiki's building infoboxes
