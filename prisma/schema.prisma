@@ -40,6 +40,7 @@ model Save {
   current   Boolean  @default(false)
   updatedAt DateTime @updatedAt
   islands   Island[]
+  tasks     Task[]
 
   @@unique([game, key])
 }
@@ -53,8 +54,46 @@ model Island {
   region    String   @default("")
   pos       Int
   updatedAt DateTime @updatedAt
+  tasks     Task[]
 
   @@index([saveId])
+}
+
+// M14 stage 2 — a row per task. `state` is open | waiting | done; `islandId`
+// is the island its "Island: …" prefix names. Mirrored from the blob like the
+// two tables above.
+model Task {
+  id        String    @id
+  saveId    String
+  save      Save      @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  islandId  String?
+  island    Island?   @relation(fields: [islandId], references: [id], onDelete: SetNull)
+  text      String
+  note      String    @default("")
+  state     String    @default("open")
+  waitNote  String    @default("")
+  timerAt   DateTime?
+  rang      String    @default("")
+  pos       Int
+  addedAt   DateTime?
+  sess      Int       @default(0)
+  updatedAt DateTime  @updatedAt
+  waitsOn   TaskLink[] @relation("waiter")
+  blocks    TaskLink[] @relation("blocker")
+
+  @@index([saveId, state, pos])
+  @@index([islandId])
+}
+
+// "taskId waits on blockerId" — by id, so rewording a blocker breaks nothing.
+model TaskLink {
+  taskId    String
+  blockerId String
+  task      Task   @relation("waiter", fields: [taskId], references: [id], onDelete: Cascade)
+  blocker   Task   @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, blockerId])
+  @@index([blockerId])
 }
 
 // Earlier copies of CompanionState (build 196). `auto` = what the row held

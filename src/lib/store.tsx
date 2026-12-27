@@ -88,14 +88,26 @@ function newSaveId(): string {
 function newIslandId(): string {
   return `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
-/** Fresh ids for every island of a COPIED save (duplicate, import): two saves
- *  must never share an island id — it is one row in the database. */
-function reidIslands(d: CompanionData, ids: string[]): CompanionData {
-  const islandSetups = { ...(d.islandSetups || {}) };
-  (d.islands || []).forEach((n, i) => {
-    if (ids[i]) islandSetups[n] = { ...islandSetups[n], id: ids[i] };
+/** M14 stage 2: a task's permanent id — same rule. */
+function newTaskId(): string {
+  return `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+export const TASK_ID = /^t[a-z0-9]{6,24}$/;
+/** A COPIED save (duplicate, import) is a different playthrough: its islands
+ *  and tasks must not share ids with the original — an id is one database
+ *  row. They are dropped here and the provider's id effect mints new ones. */
+function stripIds(d: CompanionData): CompanionData {
+  const islandSetups = Object.fromEntries(
+    Object.entries(d.islandSetups || {}).map(([n, s]) => {
+      const { id: _id, ...rest } = s;
+      return [n, rest];
+    })
+  );
+  const quests = (d.quests || []).map((q) => {
+    const { id: _id, ...rest } = q;
+    return rest;
   });
-  return { ...d, islandSetups };
+  return { ...d, islandSetups, quests };
 }
 
 export interface Productivity {
@@ -158,6 +170,11 @@ export interface QuestItem {
   // list; without the mark the task would just be quietly sitting at the top
   // next time you glanced over. `true` from before build 70 means a timer.
   wr?: "timer" | "deps";
+  /** M14 stage 2: the task's permanent id — the key of its database row.
+   *  Given by the provider's id effect (tasks are written in many places,
+   *  most of them inside state updaters, where an id must never be minted),
+   *  so a task can be without one for a moment. Kept LAST in the object. */
+  id?: string;
 }
 
 /** One ship in the fleet list. `name` is what you called it in game — the only
@@ -854,6 +871,7 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
       ...(x?.wr && !x?.done
         ? { wr: (x.wr === "deps" ? "deps" : "timer") as "timer" | "deps" }
         : {}),
+      ...(typeof x?.id === "string" && TASK_ID.test(x.id) ? { id: x.id as string } : {}),
     }))
     .filter((x) => x.t);
   return ringTimers(healBlockers(quests));
@@ -1602,37 +1620,66 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game), true);
   }, [data, game, update]);
 
-  // M14 stage 1: every island carries a permanent id. One made before ids
-  // existed (or arriving in an old blob) gets its id here — in EVERY save of
-  // every game, not just the one showing, so no save has to be opened first.
+  // M14 stages 1–2: every island and every task carries a permanent id, and
+  // this effect is the one place they are handed out — to anything without
+  // one (made before ids existed, arriving in an old blob, or just written by
+  // one of the many task writers) and to the LATER holder of an id used
+  // twice. In EVERY save of every game, so no save has to be opened first.
   // The app's own edit: saved, never counted as an unsaved change of yours.
-  // Minted in the effect body, never in the updater.
+  // Ids are minted in the effect body, never in the updater.
   useEffect(() => {
-    const ids: Record<string, string> = {};
-    const want = (g: Game, sid: string, n: string) => `${g}\n${sid}\n${n}`;
+    const isles: Record<string, string> = {};
+    const tasks: Record<string, string> = {};
+    const key = (g: Game, sid: string, x: string | number) => `${g}\n${sid}\n${x}`;
+    const seen = new Set<string>();
     for (const g of GAMES)
-      for (const [sid, d] of Object.entries(all[g.id]?.data || {}))
-        for (const n of d.islands || [])
-          if (!d.islandSetups?.[n]?.id) ids[want(g.id, sid, n)] = newIslandId();
-    if (!Object.keys(ids).length) return;
+      for (const [sid, d] of Object.entries(all[g.id]?.data || {})) {
+        for (const n of d.islands || []) {
+          const id = d.islandSetups?.[n]?.id;
+          if (!id || seen.has(id)) isles[key(g.id, sid, n)] = newIslandId();
+          else seen.add(id);
+        }
+        (d.quests || []).forEach((q, i) => {
+          if (!q.id || seen.has(q.id)) tasks[key(g.id, sid, i)] = newTaskId();
+          else seen.add(q.id);
+        });
+      }
+    if (!Object.keys(isles).length && !Object.keys(tasks).length) return;
     setAll((prev) => {
       const next = { ...prev };
+      const had = new Set<string>();
       for (const g of GAMES) {
         const gs = prev[g.id];
         if (!gs) continue;
         const data = { ...gs.data };
         let changed = false;
         for (const [sid, d] of Object.entries(gs.data)) {
-          const islandSetups = { ...(d.islandSetups || {}) };
           let hit = false;
+          const islandSetups = { ...(d.islandSetups || {}) };
           for (const n of d.islands || []) {
-            const id = ids[want(g.id, sid, n)];
-            if (islandSetups[n]?.id || !id) continue;
+            const cur = islandSetups[n]?.id;
+            if (cur && !had.has(cur)) {
+              had.add(cur);
+              continue;
+            }
+            const id = isles[key(g.id, sid, n)];
+            if (!id) continue;
             islandSetups[n] = { ...islandSetups[n], id };
             hit = true;
           }
+          const quests = (d.quests || []).map((q, i) => {
+            if (q.id && !had.has(q.id)) {
+              had.add(q.id);
+              return q;
+            }
+            const id = tasks[key(g.id, sid, i)];
+            if (!id) return q;
+            hit = true;
+            const { id: _old, ...rest } = q;
+            return { ...rest, id };
+          });
           if (!hit) continue;
-          data[sid] = { ...d, islandSetups };
+          data[sid] = { ...d, islandSetups, quests };
           saveLocal(data[sid], g.id, sid);
           changed = true;
         }
@@ -1724,13 +1771,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       },
       duplicateSave: (name) => {
         const id = newSaveId();
-        const ids = (data.islands || []).map(newIslandId);
         updateSaves((g) => {
           const from = g.list.find((s) => s.id === g.cur)?.name ?? DEFAULT_SAVE_NAME;
           return {
             list: [...g.list, { id, name: name.trim() || `${from} copy` }],
             cur: id,
-            data: { ...g.data, [id]: reidIslands(g.data[g.cur] ?? EMPTY_DATA, ids) },
+            data: { ...g.data, [id]: stripIds(g.data[g.cur] ?? EMPTY_DATA) },
           };
         });
       },
@@ -1762,7 +1808,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // backup lands in ITS OWN game's list, which may be the other one.
       importSave: ({ game: g, name, data: raw }) => {
         const id = newSaveId();
-        const d = reidIslands(raw, (raw.islands || []).map(newIslandId));
+        const d = stripIds(raw);
         setAll((prev) => {
           const gsave = prev[g];
           // The save you're on is never touched: a name clash makes a new

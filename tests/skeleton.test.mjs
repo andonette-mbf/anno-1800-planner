@@ -102,26 +102,17 @@ const blob = () => ({
             islands: JSON.parse(localStorage.getItem(s.id ? `anno_islands__${s.id}` : "anno_islands") || "[]"),
             islandRegions: JSON.parse(localStorage.getItem(s.id ? `anno_island_regions__${s.id}` : "anno_island_regions") || "{}"),
             islandSetups: JSON.parse(localStorage.getItem(s.id ? `anno_island_setups__${s.id}` : "anno_island_setups") || "{}"),
+            quests: JSON.parse(localStorage.getItem(s.id ? `anno_quests__${s.id}` : "anno_quests") || "[]"),
           },
         ])
       ),
     },
   },
 });
-const table = { saves: [], islands: [], writes: 0 };
-const backend = {
-  async read() {
-    return JSON.parse(JSON.stringify({ saves: table.saves, islands: table.islands }));
-  },
-  async replace(sk) {
-    table.saves = JSON.parse(JSON.stringify(sk.saves));
-    table.islands = JSON.parse(JSON.stringify(sk.islands));
-    table.writes++;
-  },
-};
+const { table, backend } = (await import("./skeleton-memory.mjs")).memoryTables();
 
 let c = await K.compareSkeleton(backend, blob());
-check("before anything is copied the check says what is missing", !c.ok && c.diffs.length === 8, JSON.stringify(c));
+check("before anything is copied the check says what is missing", !c.ok && c.diffs.filter((x) => /^(Save|Island) /.test(x)).length === 8, JSON.stringify(c));
 await K.mirrorSkeleton(backend, blob());
 c = await K.compareSkeleton(backend, blob());
 check("copied across: three saves, five islands, and the check passes", c.ok && c.saves === 3 && c.islands === 5 && !c.waiting.length, JSON.stringify(c));
@@ -154,6 +145,76 @@ check("an island's row carries its name, region, place and save", JSON.stringify
   await K.mirrorSkeleton(backend, b);
   c = await K.compareSkeleton(backend, b);
   check("a deleted save takes its islands' rows with it", c.ok && c.saves === 1 && c.islands === 1, JSON.stringify(c));
+}
+
+// --- stage 2: tasks ---------------------------------------------------------------
+// Back on the app's own state. Every task has an id within a moment of being
+// written — whoever wrote it (you, the growth queue, the ledger).
+{
+  const quests = () => api.data.quests;
+  const TID = /^t[a-z0-9]{6,24}$/;
+  check("tasks the app wrote itself have ids", quests().length > 0 && quests().every((q) => TID.test(q.id || "")), JSON.stringify(quests().map((q) => [q.t, q.id])));
+  await act(async () => api.addQuest("Crown Falls: lay the harbour"));
+  await act(async () => api.addQuest("Crown Falls: get bricks"));
+  await act(async () => api.addQuest("Buy a clipper"));
+  const q = (t) => quests().find((x) => x.t === t);
+  const ids = quests().map((x) => x.id);
+  check("a typed task gets an id", TID.test(q("Buy a clipper")?.id || ""), JSON.stringify(q("Buy a clipper")));
+  check("no two tasks share one", new Set(ids).size === ids.length, ids.join());
+  const harbour = q("Crown Falls: lay the harbour").id;
+  const bricks = q("Crown Falls: get bricks").id;
+  // Reorder, park, reword: the id stays with the task.
+  await act(async () => api.addQuestBlocker(quests().findIndex((x) => x.id === harbour), "Crown Falls: get bricks"));
+  check("parking a task behind another keeps both ids", q("Crown Falls: lay the harbour")?.id === harbour && q("Crown Falls: lay the harbour").w === true && q("Crown Falls: get bricks")?.id === bricks);
+
+  table.saves = []; table.islands = []; table.tasks = []; table.links = [];
+  await K.mirrorSkeleton(backend, blob());
+  let c2 = await K.compareSkeleton(backend, blob());
+  check("tasks copy across and the check passes", c2.ok && c2.tasks >= 3 && !c2.waiting.length, JSON.stringify({ ...c2, diffs: c2.diffs.slice(0, 3) }));
+  const trow = (id) => table.tasks.find((t) => t.id === id);
+  const cfNow = idOf("Crown Falls");
+  check("a task's row knows its island by id, and that it is waiting", trow(harbour)?.islandId === cfNow && trow(harbour).state === "waiting" && trow(harbour).text === "Crown Falls: lay the harbour", JSON.stringify(trow(harbour)));
+  check("a task with no island prefix has none", trow(q("Buy a clipper").id)?.islandId === null);
+  check("“waits on” is a link between two ids", table.links.some((l) => l.taskId === harbour && l.blockerId === bricks), JSON.stringify(table.links));
+
+  // One edit, one row: tick the clipper.
+  let before = table.writes;
+  await act(async () => api.toggleQuest(quests().findIndex((x) => x.t === "Buy a clipper"), true));
+  await K.mirrorSkeleton(backend, blob());
+  const touched = table.writes - before;
+  check("ticking a task marks its row done", trow(q("Buy a clipper").id)?.state === "done");
+  check("…and touches only the rows that moved, not the whole list", touched >= 1 && touched < table.tasks.length, `${touched} of ${table.tasks.length}`);
+  before = table.writes;
+  await K.mirrorSkeleton(backend, blob());
+  check("saving again with nothing changed writes nothing", table.writes === before);
+
+  // Reword the blocker: in the save the waiter's `wq` text is rewritten; in
+  // the tables nothing but the blocker's own text changes — the link is ids.
+  await act(async () => api.renameQuest(quests().findIndex((x) => x.id === bricks), "Crown Falls: get 200 bricks"));
+  await K.mirrorSkeleton(backend, blob());
+  check("rewording a blocker keeps its id and its link", trow(bricks)?.text === "Crown Falls: get 200 bricks" && table.links.some((l) => l.taskId === harbour && l.blockerId === bricks), JSON.stringify([trow(bricks), table.links]));
+
+  // Tick the blocker: the waiter comes free, the link goes.
+  await act(async () => api.toggleQuest(quests().findIndex((x) => x.id === bricks), true));
+  await K.mirrorSkeleton(backend, blob());
+  c2 = await K.compareSkeleton(backend, blob());
+  check("ticking the blocker frees the waiter and removes the link", c2.ok && trow(harbour).state === "open" && !table.links.some((l) => l.taskId === harbour), JSON.stringify([trow(harbour), table.links]));
+
+  // Delete a task: its row goes. Remove the island: its tasks lose the island.
+  await act(async () => api.removeQuest(quests().findIndex((x) => x.id === harbour)));
+  await K.mirrorSkeleton(backend, blob());
+  check("a deleted task's row goes", !trow(harbour));
+  const stay = quests().find((x) => !x.done && /^Ditchwater: /.test(x.t));
+  await act(async () => api.removeIsland("Ditchwater"));
+  await K.mirrorSkeleton(backend, blob());
+  c2 = await K.compareSkeleton(backend, blob());
+  check("after removing an island the tables still match the save", c2.ok, c2.diffs.slice(0, 4).join(" / "));
+  if (stay && trow(stay.id)) check("…and a task that named it keeps its row, with no island", trow(stay.id).islandId === null, JSON.stringify(trow(stay.id)));
+
+  // A copied save: same tasks, new ids.
+  const mine = new Set(quests().map((x) => x.id));
+  await act(async () => api.duplicateSave("Third run"));
+  check("a duplicated save's tasks get new ids", quests().length === mine.size && quests().every((x) => TID.test(x.id || "") && !mine.has(x.id)), JSON.stringify(quests().map((x) => x.id)));
 }
 
 // Islands the tables cannot take yet are named, never guessed at.

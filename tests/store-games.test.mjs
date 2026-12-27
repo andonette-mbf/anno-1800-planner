@@ -202,7 +202,13 @@ check(
 await act(async () => api.removeQuest(0));
 
 // --- the invariant -------------------------------------------------------
-check("anno_quests untouched", localStorage.getItem("anno_quests") === before.quests);
+// M14 stage 2: each task has gained a permanent id (the last key) — nothing
+// else about the stored tasks may differ, and they stay on the bare key.
+check(
+  "anno_quests untouched but for each task's new id",
+  localStorage.getItem("anno_quests").replace(/,"id":"t[a-z0-9]{6,24}"/g, "") === before.quests,
+  localStorage.getItem("anno_quests")
+);
 check("anno_islands untouched", localStorage.getItem("anno_islands") === before.islands);
 check("anno_island_checks untouched", localStorage.getItem("anno_island_checks") === before.checks);
 check(

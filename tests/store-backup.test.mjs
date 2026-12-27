@@ -121,9 +121,9 @@ const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 const names = () => api.saves.map((s) => s.name).join(" | ");
 const bytes = (d) => JSON.stringify(d);
-// M14 stage 1: an imported save is a NEW playthrough, so its islands get new
-// permanent ids — everything else must still come back byte for byte.
-const sansIds = (d) => bytes(d).replace(/"id":"i[a-z0-9]{6,24}"/g, '"id":"*"');
+// M14 stage 1: an imported save is a NEW playthrough, so its islands and tasks get
+// new permanent ids — everything else must still come back byte for byte.
+const sansIds = (d) => bytes(d).replace(/"id":"[it][a-z0-9]{6,24}"/g, '"id":"*"');
 
 // --- export ---------------------------------------------------------------
 const exported = S.makeSaveExport(api.game, "Main", api.data);

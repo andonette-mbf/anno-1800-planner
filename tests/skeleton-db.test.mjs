@@ -31,7 +31,7 @@ const b = D.skeletonBackend(db);
 
 const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
-const blob = (islands, saves = [{ id: "", name: "Main" }, { id: "s2", name: "Second" }]) => ({
+const blob = (islands, saves = [{ id: "", name: "Main" }, { id: "s2", name: "Second" }], tasks = []) => ({
   saves: {
     anno1800: {
       list: saves,
@@ -41,8 +41,13 @@ const blob = (islands, saves = [{ id: "", name: "Main" }, { id: "s2", name: "Sec
           islands: islands.map((i) => i[1]),
           islandRegions: Object.fromEntries(islands.map((i) => [i[1], "ow"])),
           islandSetups: Object.fromEntries(islands.map((i) => [i[1], { id: i[0] }])),
+          quests: tasks,
         },
-        s2: { islands: ["Far"], islandSetups: { Far: { id: "ifar00001" } } },
+        s2: {
+          islands: ["Far"],
+          islandSetups: { Far: { id: "ifar00001" } },
+          quests: [{ t: "Far: settle", done: false, added: 5, sess: 0, id: "tfar00001" }],
+        },
       },
     },
     anno117: { list: [{ id: "", name: "Main" }], cur: "", data: { "": { islands: [] } } },
@@ -82,6 +87,42 @@ const four = {
 await K.mirrorSkeleton(b, four);
 c = await K.compareSkeleton(b, four);
 check("an id under another save moves its row there", c.ok && (await db.island.findUnique({ where: { id: "iaaa00001" } })).saveId === "anno1800:s9", JSON.stringify(c));
+
+// --- stage 2: tasks and their links, on the real foreign keys -----------------
+{
+  const T = (id, t, extra = {}) => ({ t, done: false, added: 1700000000000, sess: 2, ...extra, id });
+  const isles = [["iaaa00001", "Crown Falls"], ["ibbb00001", "Ditchwater"]];
+  const five = blob(isles, undefined, [
+    T("taaa00001", "Crown Falls: get bricks", { note: "why" }),
+    T("tbbb00001", "Crown Falls: lay the harbour", { w: true, wq: ["crown falls: GET BRICKS"], wn: "Bricks", wt: 1800000000000 }),
+    T("tccc00001", "Buy a clipper", { done: true }),
+  ]);
+  await K.mirrorSkeleton(b, five);
+  c = await K.compareSkeleton(b, five);
+  check("tasks and a link copy across and read back equal", c.ok && c.tasks === 4 && c.links === 1, JSON.stringify(c));
+  const h = await db.task.findUnique({ where: { id: "tbbb00001" }, include: { waitsOn: true } });
+  check("a waiting task's row: island, state, note, timer and what it waits on", h.islandId === "iaaa00001" && h.state === "waiting" && h.waitNote === "Bricks" && h.timerAt.getTime() === 1800000000000 && h.waitsOn[0]?.blockerId === "taaa00001", JSON.stringify(h));
+  // Tick the blocker and reword the waiter: two rows change, one link goes.
+  const six = blob(isles, undefined, [
+    T("tbbb00001", "Crown Falls: lay the long harbour"),
+    T("tccc00001", "Buy a clipper", { done: true }),
+    T("taaa00001", "Crown Falls: get bricks", { note: "why", done: true }),
+  ]);
+  await K.mirrorSkeleton(b, six);
+  c = await K.compareSkeleton(b, six);
+  check("ticking, rewording and reordering are updates to the same rows", c.ok && c.links === 0 && (await db.task.findUnique({ where: { id: "tbbb00001" } })).text === "Crown Falls: lay the long harbour", JSON.stringify(c));
+  // Remove the island: the task stays, without an island (ON DELETE SET NULL).
+  const seven = blob([["ibbb00001", "Ditchwater"]], undefined, six.saves.anno1800.data[""].quests);
+  await K.mirrorSkeleton(b, seven);
+  c = await K.compareSkeleton(b, seven);
+  check("removing an island leaves its tasks, with no island", c.ok && (await db.task.findUnique({ where: { id: "tbbb00001" } })).islandId === null, JSON.stringify(c));
+  // Delete the save: tasks and links go with it.
+  await K.mirrorSkeleton(b, five);
+  const eight = blob(isles, [{ id: "s2", name: "Second" }]);
+  await K.mirrorSkeleton(b, eight);
+  c = await K.compareSkeleton(b, eight);
+  check("deleting a save removes its tasks and links", c.ok && c.tasks === 1 && c.links === 0, JSON.stringify(c));
+}
 
 await K.mirrorSkeleton(b, null);
 await db.$disconnect();

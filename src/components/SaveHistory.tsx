@@ -25,6 +25,7 @@ interface TableCheck {
   ok: boolean;
   saves: number;
   islands: number;
+  tasks: number;
   waiting: string[];
   diffs: string[];
 }
@@ -130,13 +131,13 @@ export function SaveHistory() {
             ) : (
               <>
                 <p className="m-0">
-                  {tables.saves} save{tables.saves === 1 ? "" : "s"} and {tables.islands} island
-                  {tables.islands === 1 ? "" : "s"} —{" "}
+                  {tables.saves} save{tables.saves === 1 ? "" : "s"}, {tables.islands} island
+                  {tables.islands === 1 ? "" : "s"} and {tables.tasks} task{tables.tasks === 1 ? "" : "s"} —{" "}
                   {tables.ok ? "in step with your save." : <b>not in step with your save.</b>}
                 </p>
                 {tables.waiting.length > 0 && (
                   <p className="m-0">
-                    Waiting for an id (open that save once): {tables.waiting.join(", ")}.
+                    Waiting for an id (they get one within a moment of the app loading): {tables.waiting.slice(0, 6).join(", ")}{tables.waiting.length > 6 ? ` and ${tables.waiting.length - 6} more` : ""}.
                   </p>
                 )}
                 {!tables.ok && (

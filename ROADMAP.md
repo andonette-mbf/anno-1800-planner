@@ -785,7 +785,22 @@ is in CLAUDE.md.
   - **Stage 2 — tasks:** a row per task (id, island, state, what it waits
     on as links). Two devices can edit different tasks without clashing;
     the "wording IS the handle" workarounds in autotasks/progression go.
-    The biggest single piece.
+    The biggest single piece. In steps:
+    - **2a — ids + tables, mirrored: DONE (build 200, 27 Dec 2026).** Every
+      task has a permanent id (`QuestItem.id`, handed out by ONE provider
+      effect — task writers run inside updaters, where an id must not be
+      minted). `Task` and `TaskLink` tables follow the blob; "waits on" is
+      two ids there. The mirror now writes only rows that differ.
+    - **2b — the app links tasks by id.** `wq` (blocker texts) becomes ids
+      in the save itself; `renameQuest` stops rewriting other tasks; the
+      automatic queues find their task by a stored key (island id + kind +
+      building) instead of by wording. Position becomes a sortable key, so
+      ticking one task no longer renumbers the rows after it.
+    - **2c — two devices, different tasks, no clash.** On a refused write
+      the device merges task by task (by id, against the copy it started
+      from) instead of setting its whole copy aside.
+    - **2d — tasks leave the blob.** `/legacy.html` stops sharing tracker
+      data here (agreed cost).
   - **Stop here, play, then decide on the rest:**
   - Stage 3 — island contents (buildings, residents/houses, fitted
     specialists, culture pieces, fertilities).
