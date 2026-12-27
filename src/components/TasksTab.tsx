@@ -523,6 +523,9 @@ export function TasksTab({
     if (note === BUILD_TASK_NOTE) return whyOf(q);
     const unlock = unlockWhy(q);
     if (unlock) return unlock;
+    // Docklands, Commuter Pier and expedition tasks: just when they opened.
+    const at = /: (Plan|Prepare) /.test(q.t) ? /^(\d+ [^·]+?) · /.exec(note)?.[1] : undefined;
+    if (at) return `Unlocked at ${at}.`;
     if (note.startsWith(GROW_NOTE)) return `Opens: ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
     if (note.startsWith(LEAVE_NOTE)) return `${/([^.]*still live here)/.exec(note)?.[1]?.trim() || "Residents still live here"} — tick to clear them.`;
     if (note === CHECK_IN_NOTE) return "Everything else here is done.";
