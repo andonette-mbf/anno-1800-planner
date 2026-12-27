@@ -1,0 +1,256 @@
+// Sync safety + save history (build 196). Renders the real AppProviders in
+// jsdom against a fake server that runs the REAL server rules
+// (src/lib/stateHistory.ts) over an in-memory table — so both halves of the
+// conversation are the shipped code. Each case is one way a save used to be
+// (or could be) lost.
+import { execSync } from "node:child_process";
+import { JSDOM } from "jsdom";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const out = path.join(here, "build");
+
+execSync(
+  `npx tsc src/lib/store.tsx src/lib/stateHistory.ts --outDir tests/build --rootDir src/lib --module commonjs ` +
+    `--target es2020 --resolveJsonModule --esModuleInterop --skipLibCheck --jsx react-jsx`,
+  { cwd: root, stdio: "inherit" }
+);
+
+const dom = new JSDOM("<!doctype html><div id=root></div>", {
+  url: "https://x.test/",
+  pretendToBeVisual: true,
+});
+global.IS_REACT_ACT_ENVIRONMENT = true;
+global.window = dom.window;
+global.document = dom.window.document;
+Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true });
+global.localStorage = dom.window.localStorage;
+
+const H = await import(path.join(out, "stateHistory.js"));
+
+// ---- the server: an in-memory table behind the real rules -----------------
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const srv = { row: null, versions: [], nextId: 1, clock: Date.now(), now: Date.now() };
+const backend = {
+  async row() { return srv.row && { data: clone(srv.row.data), updatedAt: srv.row.updatedAt }; },
+  async write(data) {
+    srv.clock = Math.max(srv.clock + 1, Date.now());
+    srv.row = { data: clone(data), updatedAt: srv.clock };
+    return srv.clock;
+  },
+  async latest(kind) {
+    const v = srv.versions.filter((x) => x.kind === kind).pop();
+    return v ? v.createdAt : null;
+  },
+  async add(v) { srv.versions.push({ ...v, data: clone(v.data), id: srv.nextId++, createdAt: srv.now }); },
+  async prune(kind, keep) {
+    const ids = srv.versions.filter((x) => x.kind === kind).map((x) => x.id);
+    const drop = new Set(ids.slice(0, Math.max(0, ids.length - keep)));
+    srv.versions = srv.versions.filter((x) => !drop.has(x.id));
+  },
+  async list() { return srv.versions.slice().reverse().map(({ id, kind, note, at }) => ({ id, kind, note, at })); },
+  async get(id) { return srv.versions.find((x) => x.id === id) || null; },
+};
+const reply = (r) => ({ ok: r.status < 300, status: r.status, json: async () => r.json });
+let asideFails = false;
+dom.window.fetch = async (url, init = {}) => {
+  const body = init.body ? JSON.parse(init.body) : {};
+  const m = init.method || "GET";
+  if (url === "/api/auth") return reply({ status: 200, json: { auth: true, db: true, authed: true } });
+  if (url === "/api/state" && m === "GET")
+    return reply({ status: 200, json: srv.row ? clone(srv.row) : { data: null, updatedAt: 0 } });
+  if (url === "/api/state" && m === "PUT") return reply(await H.putState(backend, body, srv.now));
+  if (url === "/api/state/history" && m === "GET")
+    return reply({ status: 200, json: { versions: await backend.list() } });
+  if (url === "/api/state/history" && m === "POST") {
+    if (typeof body.restore === "number") return reply(await H.restoreVersion(backend, body.restore));
+    if (asideFails) return reply({ status: 500, json: {} });
+    return reply(await H.setAside(backend, body.data, srv.now));
+  }
+  throw new Error("unexpected " + m + " " + url);
+};
+global.fetch = dom.window.fetch;
+
+const React = (await import("react")).default;
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const S = await import(path.join(out, "store.js"));
+
+let api = null;
+function Probe() {
+  api = S.useCompanion();
+  return null;
+}
+const wait = (ms) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const PUSH = 1500; // the store debounces a save by 1.2s
+let rootEl = null;
+async function mount() {
+  rootEl = createRoot(document.getElementById("root"));
+  await act(async () => {
+    rootEl.render(React.createElement(S.AppProviders, null, React.createElement(Probe)));
+  });
+  await wait(50);
+}
+async function unmount() {
+  await act(async () => rootEl.unmount());
+}
+// Another device saving: the server copy changes behind this one's back.
+async function elsewhere(fn) {
+  const d = clone(srv.row.data);
+  fn(d.saves.anno1800.data[d.saves.anno1800.cur]);
+  await backend.write(d);
+}
+const srvIslands = () => {
+  const s = srv.row.data.saves.anno1800;
+  return s.data[s.cur].islands.join(",");
+};
+const kinds = () => srv.versions.map((v) => v.kind).join(",");
+
+const results = [];
+const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
+
+// --- 1. an ordinary edit reaches the server -------------------------------
+await mount();
+await act(async () => api.addIsland("Crown Falls"));
+await wait(PUSH);
+check("an edit is saved to the server", srvIslands() === "Crown Falls", srvIslands());
+check("…and is no longer marked unsaved", localStorage.getItem("anno_dirty") === "");
+
+// --- 2. the copy before a sitting's first change is kept, once -------------
+srv.now += H.SNAP_EVERY_MS + 1;
+await act(async () => api.addIsland("Ditchwater"));
+await wait(PUSH);
+await act(async () => api.addIsland("Ile Royale"));
+await wait(PUSH);
+const autos = srv.versions.filter((v) => v.kind === "auto");
+const lastAuto = autos[autos.length - 1];
+check(
+  "the copy from before this sitting is kept",
+  lastAuto && lastAuto.data.saves.anno1800.data[""].islands.join(",") === "Crown Falls",
+  JSON.stringify(lastAuto?.note)
+);
+check("…described in words", /1800: 1 island, \d+ open task/.test(lastAuto?.note || ""), lastAuto?.note);
+const autoCount = autos.length;
+await act(async () => api.addIsland("Extra"));
+await wait(PUSH);
+check(
+  "more edits inside ten minutes keep no further copy",
+  srv.versions.filter((v) => v.kind === "auto").length === autoCount
+);
+
+// --- 3. two devices: the other one saved first -----------------------------
+await elsewhere((d) => d.islands.push("From The Laptop"));
+await act(async () => api.addIsland("Typed Here"));
+await wait(PUSH + 200);
+check(
+  "a save based on an older copy does not replace the newer one",
+  srvIslands().includes("From The Laptop") && !srvIslands().includes("Typed Here"),
+  srvIslands()
+);
+check("this device now shows the newer copy", api.data.islands.includes("From The Laptop"), api.data.islands.join(","));
+const aside = srv.versions.filter((v) => v.kind === "aside").pop();
+check(
+  "…and what was typed here is set aside, not lost",
+  aside && aside.data.saves.anno1800.data[""].islands.includes("Typed Here"),
+  kinds()
+);
+
+// --- 4. coming back to the tab picks up another device's save --------------
+// (Let the app's own follow-up save land first — a look is skipped while a
+// save is on its way, because the server checks that one itself.)
+await wait(PUSH);
+await elsewhere((d) => d.islands.push("While Away"));
+await act(async () => document.dispatchEvent(new dom.window.Event("visibilitychange")));
+await wait(100);
+check("returning to the tab fetches the newer copy", api.data.islands.includes("While Away"), api.data.islands.join(","));
+
+// --- 5. restore ------------------------------------------------------------
+const list = await api.listVersions();
+check("the history lists the kept copies, newest first", list && list.length === srv.versions.length && list[0].id > list[list.length - 1].id);
+const target = lastAuto.id;
+let ok = false;
+await act(async () => { ok = await api.restoreVersion(target); });
+check("restore puts the old copy back on the server", ok && srvIslands() === "Crown Falls", srvIslands());
+check("…and on screen", api.data.islands.join(",") === "Crown Falls", api.data.islands.join(","));
+const kept = srv.versions.filter((v) => v.kind === "restore").pop();
+check(
+  "…keeping what it replaced, so the restore can be undone",
+  kept && kept.data.saves.anno1800.data[""].islands.includes("While Away"),
+  kinds()
+);
+await act(async () => api.addIsland("After Restore"));
+await wait(PUSH);
+check("edits after a restore save normally", srvIslands() === "Crown Falls,After Restore", srvIslands());
+await unmount();
+
+// --- 6. THE bug: an out-of-date device that only corrected itself on load --
+// Old data, nothing typed. An island with no residents is written its first
+// milestone on load (build 157) — an edit the app makes by itself. Before
+// build 196 that marked the copy "unsaved", and unsaved local always won.
+const serverBefore = JSON.stringify(srv.row);
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Stale Isle"]));
+localStorage.setItem("anno_sync_ts", "5");
+const asides = srv.versions.filter((v) => v.kind === "aside").length;
+await mount();
+await wait(PUSH + 200);
+check("an out-of-date device does not overwrite the server on load", JSON.stringify(srv.row) === serverBefore, srvIslands());
+check("…it takes the server's copy", api.data.islands.join(",") === "Crown Falls,After Restore", api.data.islands.join(","));
+check(
+  "…and its own automatic correction is not treated as your work",
+  srv.versions.filter((v) => v.kind === "aside").length === asides
+);
+await unmount();
+
+// --- 7. an out-of-date device with REAL unsaved edits -----------------------
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Offline Work"]));
+localStorage.setItem("anno_sync_ts", "5");
+localStorage.setItem("anno_dirty", "1");
+await mount();
+await wait(PUSH + 200);
+check("unsaved edits on an out-of-date device do not overwrite the server", JSON.stringify(srv.row) === serverBefore);
+const a2 = srv.versions.filter((v) => v.kind === "aside");
+check(
+  "…they are set aside in the history",
+  a2.length === asides + 1 && a2[a2.length - 1].data.saves.anno1800.data[""].islands.includes("Offline Work"),
+  kinds()
+);
+await unmount();
+
+// --- 8. if they cannot be set aside, nothing is discarded -------------------
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Precious"]));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Precious: { growth: { told: true } } }));
+localStorage.setItem("anno_sync_ts", "5");
+localStorage.setItem("anno_dirty", "1");
+asideFails = true;
+await mount();
+await wait(PUSH + 200);
+check("when the history is unavailable the server is left alone", JSON.stringify(srv.row) === serverBefore);
+check("…and so is this device's copy", api.data.islands.join(",") === "Precious" && localStorage.getItem("anno_dirty") === "1", api.data.islands.join(","));
+check("…with sync showing a problem", api.sync === "error", api.sync);
+asideFails = false;
+await unmount();
+
+// --- 9. the rules themselves ------------------------------------------------
+const old = await H.putState(backend, { data: { islands: ["x"] } }, srv.now);
+check("a client from before build 196 (no base) can still save", old.status === 200);
+const stale = await H.putState(backend, { data: { islands: ["y"] }, base: 5 }, srv.now);
+check("a stale base is refused", stale.status === 409 && stale.json.updatedAt === srv.row.updatedAt);
+check("a bad body is refused", (await H.putState(backend, { data: "no" })).status === 400);
+check("restoring an unknown copy changes nothing", (await H.restoreVersion(backend, 99999)).status === 404);
+for (let i = 0; i < H.KEEP.aside + 5; i++) await H.setAside(backend, { islands: ["a" + i] }, srv.now);
+check("old copies are pruned", srv.versions.filter((v) => v.kind === "aside").length === H.KEEP.aside);
+check("summary of a bare save", H.summarize({ islands: ["a", "b"], quests: [{ done: false }, { done: true }] }) === "2 islands, 1 open task", H.summarize({ islands: ["a", "b"], quests: [{ done: false }, { done: true }] }));
+check("summary of nothing", H.summarize({}) === "empty");
+
+let fail = 0;
+for (const r of results) {
+  if (!r.ok) fail++;
+  console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.ok || !r.detail ? "" : "  → " + r.detail}`);
+}
+console.log(`\n${results.length - fail}/${results.length} passed`);
+process.exit(fail ? 1 : 0);

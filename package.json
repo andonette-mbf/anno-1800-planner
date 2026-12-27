@@ -34,7 +34,8 @@
     "test:routes": "node tests/routes.test.cjs",
     "test:autotasks": "node tests/autotasks.test.mjs",
     "test:progression": "node tests/progression.test.mjs",
-    "test:residents": "node tests/residents-ui.test.mjs"
+    "test:residents": "node tests/residents-ui.test.mjs",
+    "test:sync": "node tests/sync.test.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",

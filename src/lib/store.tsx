@@ -1248,6 +1248,12 @@ interface CompanionCtx {
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
   sync: "local" | "syncing" | "synced" | "error";
+  /** Build 196: the copies the server has kept of the whole synced state,
+   *  newest first — null when the list could not be fetched. */
+  listVersions: () => Promise<SaveVersion[] | null>;
+  /** Make a kept copy the live one, here and on the server. The copy it
+   *  replaces is kept too, so a restore can itself be undone. */
+  restoreVersion: (id: number) => Promise<boolean>;
   setOpenq: (k: string, v: string) => void;
   setFocus: (k: string, v: string) => void;
   setShutdown: (i: number, v: boolean) => void;
@@ -1346,6 +1352,16 @@ interface CompanionCtx {
   setNotes: (notes: string[]) => void;
 }
 
+/** One kept copy of the synced state (build 196). `kind`: "auto" = how things
+ *  stood before a session's first save, "aside" = a device's unsaved copy that
+ *  gave way to a newer one, "restore" = what a restore replaced. */
+export interface SaveVersion {
+  id: number;
+  kind: string;
+  note: string;
+  at: number;
+}
+
 const CompanionContext = createContext<CompanionCtx | null>(null);
 
 export function useCompanion(): CompanionCtx {
@@ -1397,36 +1413,74 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
+  // Build 196 — sync safety. Three things changed here:
+  //  · a push names the server copy it was based on (`base`); the server
+  //    refuses it (409) if a newer one exists, and `reconcile` sorts it out;
+  //  · an out-of-date device never replaces a newer copy — its own unsaved
+  //    edits are sent to the server's history ("set aside") and it takes the
+  //    newer one; if they cannot be set aside, nothing moves on either side;
+  //  · the app looks again whenever the tab comes back into view.
+  const pushSeq = useRef(0);
+  const pending = useRef(false);
+  const reconcileRef = useRef<(pushAnyway: boolean) => Promise<void>>(async () => {});
+
+  const adopt = useCallback((blob: SyncBlob, updatedAt: number) => {
+    if (pushTimer.current) clearTimeout(pushTimer.current);
+    pushTimer.current = null;
+    pending.current = false;
+    pushSeq.current++;
+    const merged = fromBlob(blob, loadAllGames());
+    setAll(merged);
+    for (const g of GAMES) saveGame(g.id, merged[g.id]);
+    ls.set("anno_sync_ts", String(updatedAt));
+    ls.set("anno_dirty", "");
+    setSync("synced");
+  }, []);
+
   const push = useCallback((next: Record<Game, GameSaves>) => {
     if (!canSync.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
+    const seq = ++pushSeq.current;
+    pending.current = true;
     pushTimer.current = setTimeout(async () => {
+      pushTimer.current = null;
       try {
         setSync("syncing");
         const r = await fetch("/api/state", {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ data: toBlob(next) }),
+          body: JSON.stringify({
+            data: toBlob(next),
+            base: Number(ls.get("anno_sync_ts") || 0),
+          }),
         });
+        if (r.status === 409) {
+          // Someone else saved since this device last looked.
+          if (seq === pushSeq.current) pending.current = false;
+          return void reconcileRef.current(false);
+        }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
         ls.set("anno_sync_ts", String(j.updatedAt));
-        ls.set("anno_dirty", "");
-        setSync("synced");
+        // An edit made while this was in the air has its own push coming.
+        if (seq === pushSeq.current) {
+          ls.set("anno_dirty", "");
+          pending.current = false;
+          setSync("synced");
+        }
       } catch {
+        if (seq === pushSeq.current) pending.current = false;
         ls.set("anno_dirty", "1");
         setSync("error");
       }
     }, 1200);
   }, []);
 
-  // On sign-in: reconcile local vs server.
-  useEffect(() => {
-    if (status !== "authed") {
-      canSync.current = false;
-      return;
-    }
-    (async () => {
+  // Compare this device with the server and settle it. `pushAnyway` (sign-in)
+  // sends the local copy up even when nothing is marked unsaved — the app's
+  // own on-load corrections are not marked, but should still reach the server.
+  const reconcile = useCallback(
+    async (pushAnyway: boolean) => {
       try {
         setSync("syncing");
         const r = await fetch("/api/state");
@@ -1436,24 +1490,56 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const dirty = ls.get("anno_dirty") === "1";
         canSync.current = true;
         const local = loadAllGames();
-        if (j.data && !dirty && j.updatedAt > localTs) {
-          const merged = fromBlob(j.data as SyncBlob, local);
-          setAll(merged);
-          for (const g of GAMES) saveGame(g.id, merged[g.id]);
-          ls.set("anno_sync_ts", String(j.updatedAt));
-          setSync("synced");
-        } else {
-          // Local is authoritative (dirty, newer, or server empty) — push it.
+        if (j.data && j.updatedAt > localTs) {
+          if (dirty) {
+            const a = await fetch("/api/state/history", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ data: toBlob(local) }),
+            });
+            // Could not keep this device's edits — so do not discard them.
+            if (!a.ok) throw new Error("aside " + a.status);
+          }
+          adopt(j.data as SyncBlob, j.updatedAt);
+        } else if (pushAnyway || dirty || !j.data) {
           push(local);
+        } else {
+          setSync("synced");
         }
       } catch {
         setSync("error");
       }
-    })();
-  }, [status, push]);
+    },
+    [adopt, push]
+  );
+  reconcileRef.current = reconcile;
+
+  // On sign-in: reconcile local vs server.
+  useEffect(() => {
+    if (status !== "authed") {
+      canSync.current = false;
+      return;
+    }
+    void reconcile(true);
+  }, [status, reconcile]);
+
+  // Coming back to the tab: another device may have saved since. Skipped
+  // while a save of our own is on its way — that one is checked by the server.
+  useEffect(() => {
+    if (status !== "authed") return;
+    const look = () => {
+      if (document.visibilityState === "visible" && canSync.current && !pending.current)
+        void reconcile(false);
+    };
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [status, reconcile]);
 
   const update = useCallback(
-    (fn: (d: CompanionData) => CompanionData) => {
+    // `auto` (build 196): a correction the app makes by itself (on load, a
+    // timer ringing) — saved like any edit, but NOT counted as your unsaved
+    // work, so it can never be the reason an old copy beats a newer one.
+    (fn: (d: CompanionData) => CompanionData, auto?: boolean) => {
       setAll((prev) => {
         const g = prev[game];
         const cur = g.cur;
@@ -1470,8 +1556,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           [game]: { ...g, data: { ...g.data, [cur]: one } },
         } as Record<Game, GameSaves>;
         saveLocal(one, game, cur);
+        if (!auto) ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
-        else ls.set("anno_dirty", "1");
         return next;
       });
     },
@@ -1482,7 +1568,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // on load as much as on creation, so one made before this existed gets it
   // too. Once per island; seedGrowth hands back `data` itself when idle.
   useEffect(() => {
-    if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game));
+    if (seedGrowth(data, game) !== data) update((d) => seedGrowth(d, game), true);
   }, [data, game, update]);
 
   // Build 175: Trade Union / Town Hall / Arctic Lodge unlock tasks are no
@@ -1495,7 +1581,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         quests = freeBlockedBy(quests.filter((q) => q.done || qkey(q.t) !== qkey(t)), t);
       }
       return { ...d, quests };
-    });
+    }, true);
   }, [data, update]);
 
   // Build 181: the app's own build tasks are brought back in line with the
@@ -1503,7 +1589,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const stale = staleBuildTasks(data, game);
     if (!stale.retext.length && !stale.drop.length) return;
-    update((d) => applyTaskPlan(d, staleBuildTasks(d, game)));
+    update((d) => applyTaskPlan(d, staleBuildTasks(d, game)), true);
   }, [data, game, update]);
 
   // Save-list edits (add / rename / delete / switch). Same persistence path as
@@ -1514,8 +1600,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const g = fn(prev[game]);
         const next = { ...prev, [game]: g } as Record<Game, GameSaves>;
         saveGame(game, g);
+        ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
-        else ls.set("anno_dirty", "1");
         return next;
       });
     },
@@ -1531,7 +1617,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     const id = setInterval(() => {
       const now = Date.now();
       if (data.quests.some((q) => !q.done && q.w && q.wt && q.wt <= now))
-        update((d) => ({ ...d, quests: ringTimers(d.quests, now) }));
+        update((d) => ({ ...d, quests: ringTimers(d.quests, now) }), true);
     }, 1000);
     return () => clearInterval(id);
   }, [data.quests, update]);
@@ -1619,13 +1705,38 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           };
           const next = { ...prev, [g]: gnext } as Record<Game, GameSaves>;
           saveGame(g, gnext);
+          ls.set("anno_dirty", "1");
           if (canSync.current) push(next);
-          else ls.set("anno_dirty", "1");
           return next;
         });
         if (g !== game) setGame(g);
       },
       sync,
+      listVersions: async () => {
+        try {
+          const r = await fetch("/api/state/history");
+          if (!r.ok) return null;
+          const j = await r.json();
+          return Array.isArray(j.versions) ? (j.versions as SaveVersion[]) : null;
+        } catch {
+          return null;
+        }
+      },
+      restoreVersion: async (id) => {
+        try {
+          const r = await fetch("/api/state/history", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ restore: id }),
+          });
+          if (!r.ok) return false;
+          const j = await r.json();
+          adopt(j.data as SyncBlob, j.updatedAt);
+          return true;
+        } catch {
+          return false;
+        }
+      },
       setOpenq: (k, v) => update((d) => ({ ...d, openq: { ...d.openq, [k]: v } })),
       setFocus: (k, v) => update((d) => ({ ...d, focus: { ...d.focus, [k]: v } })),
       setShutdown: (i, v) =>
@@ -2356,7 +2467,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           };
         }),
     }),
-    [data, game, gs, push, setGame, sync, update, updateSaves]
+    [adopt, data, game, gs, push, setGame, sync, update, updateSaves]
   );
 
   const auth = useMemo<AuthCtx>(

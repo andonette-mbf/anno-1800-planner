@@ -24,3 +24,18 @@ model Plan {
   data      Json
   createdAt DateTime @default(now())
 }
+
+// Earlier copies of CompanionState (build 196). `auto` = what the row held
+// before a session's first write (at most one per ten minutes), `aside` = a
+// device's unsaved copy that lost to a newer server one, `restore` = what the
+// row held just before a restore. `at` is when that copy was the live one.
+model StateVersion {
+  id        Int      @id @default(autoincrement())
+  data      Json
+  kind      String   @default("auto")
+  note      String   @default("")
+  at        DateTime
+  createdAt DateTime @default(now())
+
+  @@index([kind, id])
+}

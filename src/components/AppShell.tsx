@@ -15,6 +15,7 @@ import {
 import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd } from "./QuickAdd";
+import { SaveHistory } from "./SaveHistory";
 import { TrackerView } from "./TrackerView";
 import { Dropdown } from "./ui/Dropdown";
 import { Button } from "./ui/button";
@@ -450,8 +451,11 @@ function AuthChip() {
       </Button>
     );
   return (
-    <Button variant="outline" className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
-      ☁️ Synced ✓
-    </Button>
+    <>
+      <SaveHistory />
+      <Button variant="outline" className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
+        ☁️ Synced ✓
+      </Button>
+    </>
   );
 }
