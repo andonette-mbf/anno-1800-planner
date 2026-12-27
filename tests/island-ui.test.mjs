@@ -549,6 +549,10 @@ const impOpt = [...document.querySelectorAll(".ddpop .ddopt")].find((o) =>
   o.textContent.includes("Ditchwater")
 );
 check("…listing Ditchwater", !!impOpt);
+// Build 195: each island in the menu says what it has spare.
+check("…and saying what Ditchwater has of it", / — (\S+ spare|makes it, none spare|makes none)$/.test(impOpt.textContent), impOpt.textContent);
+check("the popover says what picking does", /Shipped in|only carries what is spare/.test(document.querySelector(".buildimphelp")?.textContent || ""),
+  document.querySelector(".buildimphelp")?.textContent);
 await fire(impOpt);
 check(
   "picking it records the link with this island as the destination",

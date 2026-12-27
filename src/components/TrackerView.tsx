@@ -3071,7 +3071,7 @@ export function TrackerView({
                         />
                       )}
                       {!lfold && (
-                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} />
+                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
                       )}
                     </div>
                   )}

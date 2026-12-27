@@ -22,11 +22,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
  *  ☐ 2× Fishery — wrapping on a line per priority group. The tick box on the
  *  chip records the building in ONE press (the thing you do most); pressing
  *  the name opens a popover with what it is for, +1, and "import instead". */
-export function BuildList({ island, game, region, rows }: {
+export function BuildList({ island, game, region, rows, all }: {
   island: string;
   game: Game;
   region: number;
   rows: LedgerRow[];
+  /** Every island's ledger after trade — so the import menu can say who has
+   *  the good spare (build 195). */
+  all?: Record<string, LedgerRow[]>;
 }) {
   const { data, recordBuilt, addIslandLink, removeIslandLink, setIslandOff, setIslandSilo } = useCompanion();
   const [open, setOpen] = useState<string | null>(null);
@@ -81,8 +84,18 @@ export function BuildList({ island, game, region, rows }: {
     const built = line?.done ? line.n || 1 : 0;
     const paused = !!(line?.done && line.off);
     const row = rows.find(r => r.name === good);
+    // Build 195: the menu was a bare list of islands, with no way to tell
+    // which one has any. Each row now says what that island has spare, best
+    // first — a link only ever carries what is spare.
     const sources = data.islands.filter(n => n !== island &&
-      !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()));
+      !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()))
+      .map(n => {
+        const theirs = all?.[n]?.find(r => r.name === good);
+        const spare = theirs && theirs.net > 0.005 ? theirs.net : 0;
+        return { n, spare, makes: !!theirs && theirs.produced > 1e-9 };
+      })
+      .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes));
+    const anySpare = sources.some(o => o.spare > 0);
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
     const can = !!building && !paused;
     const what = silo ? `silo on ${building}` : building;
@@ -172,11 +185,21 @@ export function BuildList({ island, game, region, rows }: {
               {sources.length > 0 && (
                 <Dropdown className="trlink" value=""
                   ariaLabel={`Import ${good} from another island`}
-                  placeholder={`import ${good}…`}
+                  placeholder={`import ${good} from…`}
                   onChange={v => v && addIslandLink(good, v, island)}
-                  options={sources.map(o => ({ value: o, label: o }))} />
+                  options={sources.map(o => ({
+                    value: o.n,
+                    label: !all ? o.n : o.n + (o.spare ? ` — ${fmt(o.spare)} spare` : o.makes ? " — makes it, none spare" : " — makes none"),
+                  }))} />
               )}
             </div>
+            {sources.length > 0 && (
+              <div className="buildimphelp text-foreground">
+                {!all ? "" : anySpare
+                  ? `Pick the island that sends its spare ${good} here. It then shows under “Shipped in” below.`
+                  : `No island has ${good} spare yet. Pick where it will come from anyway, then build more of it there — the link only carries what is spare.`}
+              </div>
+            )}
           </PopoverContent>
         </Popover>
       </span>
