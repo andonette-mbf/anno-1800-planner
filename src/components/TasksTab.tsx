@@ -20,7 +20,7 @@ import {
   faChevronRight,
   faEllipsis,
   faEye,
-  faForwardStep,
+  faCoins, faForwardStep,
   faMinus,
   faPlus,
   faRotate,
@@ -1159,18 +1159,27 @@ export function TasksTab({
                     return (
                       <>
                         {others.length ? (
-                          <Dropdown className="wpick qmakeon" value=""
+                          // Build 205: a boxed menu with its arrow — as faint
+                          // text beside the Buy tick box it read as that
+                          // box's label, and the box got pressed instead.
+                          <Dropdown
+                            className="qmakeon w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
+                            value=""
                             ariaLabel={ship ? `Import ${w.good} to ${here} from another island` : `Make ${w.good} for ${here} on another island`}
-                            placeholder={ship ? "Import from…" : "Make on…"}
+                            placeholder={ship ? "Import from island…" : "Make on…"}
                             onChange={(v) => v && makeOn(w.good, v, here)}
                             options={others.map((o) => ({ value: o, label: o }))} />
                         ) : null}
                         {ship && (
-                          <label className="qbuy inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap">
-                            <Checkbox checked={false} aria-label={`Buy ${w.good} for ${here} from a trader`}
-                              onCheckedChange={(v) => v === true && toggleQuest(i, true)} />
-                            Buy from trader
-                          </label>
+                          <Button
+                            variant="outline"
+                            className="qbuy whitespace-nowrap"
+                            aria-label={`Buy ${w.good} for ${here} from a trader`}
+                            title="Ticks this task and marks the good bought in. Untick the task to undo."
+                            onClick={() => toggleQuest(i, true)}
+                          >
+                            <Fa icon={faCoins} /><span className="ml-1">Buy from trader</span>
+                          </Button>
                         )}
                       </>
                     );

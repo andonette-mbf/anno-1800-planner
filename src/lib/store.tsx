@@ -23,7 +23,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskIsle, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
 export { GAMES, isGame, type Game } from "./games";
@@ -518,6 +518,23 @@ function recordConstruction(d: CompanionData, island: string, building: string, 
 // was moved — a chain often means two where the task asked for one. Without it
 // a build task records its own count, and an unlock task ("Build Brick
 // Factory") records one unless that building already stands there.
+/** Build 205: unticking a "ship in X" task takes back the "bought in" mark
+ *  the tick made — so a wrong press of Buy from trader is undone where it
+ *  was made, and the row's two answers come back. Only the app's own task. */
+function unbuy(d: CompanionData, q: QuestItem): CompanionData {
+  const b = taskBuilding(q.t);
+  const island = taskIsle(d, q);
+  if (!b || !island || !b.startsWith(SHIP_IN) || q.note !== BUILD_TASK_NOTE) return d;
+  const good = b.slice(SHIP_IN.length).toLowerCase();
+  const cur = d.islandTrade?.[island] || [];
+  const next = cur.filter((g) => g.toLowerCase() !== good);
+  if (next.length === cur.length) return d;
+  const islandTrade = { ...(d.islandTrade || {}) };
+  if (next.length) islandTrade[island] = next;
+  else delete islandTrade[island];
+  return { ...d, islandTrade };
+}
+
 function completeConstruction(d: CompanionData, task: QuestItem, game: Game, built?: number): CompanionData {
   if (task.done) return d;
   if (task.note !== BUILD_TASK_NOTE) {
@@ -2062,7 +2079,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q);
-          const updated = done ? completeConstruction(d, q, game, built) : d;
+          const updated = done ? completeConstruction(d, q, game, built) : unbuy(d, q);
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
           return done ? leftIsland(reachedGrowth({ ...updated, quests }, game, q), game, q) : { ...updated, quests };

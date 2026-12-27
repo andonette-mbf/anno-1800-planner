@@ -308,6 +308,12 @@ await act(async () => api.setIslandPop("Rumby", "artisans", 900));
   check("ticking it marks the good bought in", (api.data.islandTrade.Rumby || []).includes("Rum"), JSON.stringify(api.data.islandTrade));
   check("…and records no building", (api.data.islandChecks.Rumby || []).length === lines);
   check("…and it is not asked for again", !mine().includes("Rumby: ship in Rum"), mine().join(" / "));
+  // Build 205: unticking takes the "bought in" mark back — a wrong press of
+  // Buy from trader is undone on the same row.
+  await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Rumby: ship in Rum" && q.done), false));
+  check("unticking it takes back bought in", !(api.data.islandTrade.Rumby || []).includes("Rum"), JSON.stringify(api.data.islandTrade));
+  check("…and the task is open once, not twice", mine().filter((t) => t === "Rumby: ship in Rum").length === 1, mine().join(" / "));
+  check("…with none left ticked", !api.data.quests.some((q) => q.t === "Rumby: ship in Rum" && q.done));
 }
 
 // --- build 183: a specialist that changes what a building eats ---------------
