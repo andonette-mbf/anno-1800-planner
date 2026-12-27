@@ -61,6 +61,20 @@ export function ImportsCard({
         label: o.spare ? `${o.n} — ${Number(o.spare.toFixed(1))} spare` : o.makes ? `${o.n} — makes it, none spare` : `${o.n} — makes none yet`,
       }));
 
+  // Build 207: an arranged row can be CHANGED, not only undone — "bought from
+  // a trader" with nothing but Undo read as a dead end.
+  const change = (island: string, good: string, label: string, skip?: string) =>
+    data.islands.length > 1 && (
+      <Dropdown
+        className="importschange w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
+        value=""
+        ariaLabel={`Import ${good} to ${island} from an island instead`}
+        placeholder={label}
+        onChange={(v) => v && makeOn(good, v, island)}
+        options={sources(island, good).filter((o) => o.value !== skip)}
+      />
+    );
+
   const byIsle = islands
     .map((island) => ({ island, rows: needed.filter((n) => n.island === island) }))
     .filter((g) => g.rows.length);
@@ -122,11 +136,16 @@ export function ImportsCard({
             <div className="importsdone">
               <div className="mb-1 text-[13px] font-bold">Arranged</div>
               {made.map((l) => (
-                <div key={`m|${l.good}|${l.from}|${l.to}`} className="flex items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
-                  <span className="flex flex-1 items-center gap-1.5">
+                <div key={`m|${l.good}|${l.from}|${l.to}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
+                  <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={l.good} game={game} />
                     <b>{l.good}</b> for {l.to} — made on {l.from}
                   </span>
+                  {change(l.to, l.good, "Change island…", l.from)}
+                  <Button variant="outline" className="whitespace-nowrap" aria-label={`Buy ${l.good} for ${l.to} from a trader instead`}
+                    onClick={() => { removeIslandLink(l.good, l.from, l.to); toggleIslandTrade(l.to, l.good); }}>
+                    <Fa icon={faCoins} /><span className="ml-1">Buy instead</span>
+                  </Button>
                   <Button variant="outline" aria-label={`Stop importing ${l.good} to ${l.to} from ${l.from}`}
                     onClick={() => removeIslandLink(l.good, l.from, l.to)}>
                     <Fa icon={faXmark} /><span className="ml-1">Undo</span>
@@ -134,11 +153,12 @@ export function ImportsCard({
                 </div>
               ))}
               {bought.map((b) => (
-                <div key={`b|${b.island}|${b.good}`} className="flex items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
-                  <span className="flex flex-1 items-center gap-1.5">
+                <div key={`b|${b.island}|${b.good}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
+                  <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={b.good} game={game} />
                     <b>{b.good}</b> for {b.island} — bought from a trader
                   </span>
+                  {change(b.island, b.good, "Import from island instead…")}
                   <Button variant="outline" aria-label={`Stop buying ${b.good} for ${b.island}`}
                     onClick={() => toggleIslandTrade(b.island, b.good)}>
                     <Fa icon={faXmark} /><span className="ml-1">Undo</span>
