@@ -754,6 +754,41 @@ is in CLAUDE.md.
 ## switcher) → M8 → M9, M6 slots anywhere as a low-risk session; 117 goes
 ## before M8/M9 so residents + trade routes land per-game, not 1800-shaped)
 
+- **M14 — the save becomes relational** (asked for 27 Dec 2026: "we could
+  store so much in it… get the whole thing SQL driven and relational").
+  Today the database holds ONE row: every game and save as a single JSON
+  blob (`CompanionState`), plus kept copies of it (`StateVersion`, build
+  196). The aim is tables with permanent ids, the database as the home of
+  the data and the browser as a working copy — so the app still opens
+  instantly and survives a dropped connection. Each stage ships alone and
+  the blob stays as the fallback until the last one. Per stage: add the
+  tables → copy the existing data across once → switch that part to saving
+  individual changes → run both side by side and compare → stop writing
+  that part to the blob.
+  - **Stage 0 — split `TrackerView.tsx`** (4,200 lines, one 2,500-line
+    function) into a file per tab. No change on screen; every later stage
+    touches it. *In progress.*
+  - **Stage 1 — skeleton:** games, saves, islands, each with an id. An
+    island rename becomes one change instead of a dozen rewrites.
+  - **Stage 2 — tasks:** a row per task (id, island, state, what it waits
+    on as links). Two devices can edit different tasks without clashing;
+    the "wording IS the handle" workarounds in autotasks/progression go.
+    The biggest single piece.
+  - **Stop here, play, then decide on the rest:**
+  - Stage 3 — island contents (buildings, residents/houses, fitted
+    specialists, culture pieces, fertilities).
+  - Stage 4 — fleet and trade (ships, routes, cargo, links).
+  - Stage 5 — timeline (dated residents / shortages / finished tasks →
+    growth charts and a play log).
+  - Stage 6 — the blob becomes a backup export only.
+  - **Costs agreed up front:** signing in becomes the normal way to use it
+    (a browser-only mode stays, as the lesser path); `/legacy.html` stops
+    sharing tracker data from stage 2 (still a standalone calculator); the
+    game data packs STAY in files — fixed, shipped, pinned by tests.
+  - **Working set-up:** local dev uses the SAME Neon database as live
+    (`.env.local`, filled by hand — Vercel hides the values from the CLI),
+    so a local edit is a real edit. Test schema work against a Neon branch,
+    not the real save.
 - **M13 — teach the ledger** (asked for Aug 2026, mid-M12: "input our own
   data as we learn it from the game… like how long something takes to
   produce"). **Phase A DONE (build 114):** on the four packless games, every
