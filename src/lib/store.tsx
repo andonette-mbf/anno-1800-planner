@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { autoPopulation } from "./autoPopulation";
 import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
 import { chainTasks, deferChain } from "./taskChains";
@@ -1899,7 +1900,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // its "move the residents out" task appears.
         // Build 174: …and a milestone that moved on goes behind what it opened.
         // M14 2b: …and the list's keys, links and order keys are put in step.
-        const edited = withBuildTasks(was, fn(was), game);
+        // Settle the construction first so the added population cannot turn
+        // a completed building into a withdrawn demand task.
+        const supplied = withBuildTasks(was, fn(was), game);
+        const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
         const one = refreshAudit(was, tidyTasks(growthLast(was, pierChanged(was, edited, game)), was));
         const next = {
           ...prev,

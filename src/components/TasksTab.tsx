@@ -601,7 +601,7 @@ export function TasksTab({
     const at = /: (Plan|Prepare) /.test(q.t) ? /^(\d+ [^·]+?) · /.exec(note)?.[1] : undefined;
     if (at) return `Unlocked at ${at}.`;
     if (note.startsWith(GROW_NOTE + "Staff ")) return note.slice(GROW_NOTE.length);
-    if (note.startsWith(GROW_NOTE)) return `Tick to update residents. Unlocks ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
+    if (note.startsWith(GROW_NOTE)) return `Unlocks ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
     if (note.startsWith(LEAVE_NOTE)) return `${/([^.]*still live here)/.exec(note)?.[1]?.trim() || "Residents still live here"} — tick to clear them.`;
     if (note === CHECK_IN_NOTE) return "Everything else here is done.";
     return note;
@@ -1186,7 +1186,7 @@ export function TasksTab({
                 // task text for matching, links, timers and dependencies.
                 const text = build ? title.replace(/^build \d+× /i, "Build ") : growthTitle(q, title);
                 const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
-                  q.note?.startsWith(GROW_NOTE) ? `Update residents for ${q.t}` :
+                  q.note?.startsWith(GROW_NOTE) ? `Mark milestone reached for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
                 return (
                 <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
@@ -1732,7 +1732,7 @@ export function TasksTab({
                   work={poolWorkforce(data, name, game)?.rows || islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
                   shared={poolWorkforce(data, name, game)?.members.filter((n) => n !== name)}
                   built={(data.islandChecks?.[name] || []).filter((c) => c.done && !c.off).map((c) => c.t)}
-                  onUse={(tid, n) => setIslandPop(name, tid, n)}
+
                   controls={
                     GAME_CONTENT[game].populationGoals ? (
                       <>

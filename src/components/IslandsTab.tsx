@@ -1083,8 +1083,7 @@ export function IslandsTab({
                           quarters={data.islandSetups?.[name]?.quarters || {}}
                           setQuarters={quarters => setIslandSetup(name, { quarters })}
                           cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={ledger}
-                          built={items.filter(c => c.done && !c.off).map(c => c.t)}
-                          onUse={(tid, n) => setIslandPop(name, tid, n)} />
+                          built={items.filter(c => c.done && !c.off).map(c => c.t)} />
                       </div>
                     )}
                     brief={shut}

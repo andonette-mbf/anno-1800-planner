@@ -95,8 +95,8 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
       }
       return { perHouse, missing, assumed: [] as string[] };
     }
-    const e = estimatePop(game,tier,1,rows,built);
-    return { perHouse: e?.perHouse || 0, missing: e?.short.map(s=>s.name) || [], assumed: e?.assumed || [] };
+    const e = estimatePop(game,tier,1,rows,built,upgradeSource(state,game,island,tier)?.tier);
+    return { perHouse: e?.target || 0, missing: e?.short.map(s=>s.name) || [], assumed: e?.assumed || [] };
   };
   const base = average(d);
   const initial = override ?? (base.perHouse || capacity);

@@ -20,8 +20,7 @@
 //  · a service the inventory has no line for (Market, Electricity, Canteen…):
 //    ASSUMED supplied if it is a basic need, and named as an assumption;
 //    lifestyle ones (the three Mails, the stores) are left out.
-// An estimate, not a count — it is offered beside the headcount box, never
-// written to it unasked.
+// Automatic housing uses the target. Current supply remains a diagnostic.
 import { GAME_CONTENT, type Game } from "./games";
 import type { LedgerRow } from "./ledger";
 import influx1800 from "./influx-1800.json";
@@ -68,10 +67,14 @@ export function estimatePop(
   tid: string,
   houses: number,
   rows: LedgerRow[],
-  built: string[]
+  built: string[],
+  inheritedTier?: string
 ): PopEstimate | null {
   const pack = PACKS[game]?.filter((r) => r[0] === tid);
   if (!pack?.length || !(houses > 0)) return null;
+  // Upgraded houses start with the inherited basic needs. For Workers
+  // these are Market, Fish and Work Clothes (5 + 3 + 2).
+  const inherited = new Set(PACKS[game]?.filter(r => r[0] === inheritedTier && r[2] === "basic").map(r => r[1]));
   const byName = new Map(rows.map((r) => [norm(r.name), r]));
   const have = new Set(built.map(norm));
   const offered = new Set(GAME_CONTENT[game].services.map((s) => norm(s.t)));
@@ -86,7 +89,9 @@ export function estimatePop(
     const basic = kind === "basic";
     if (basic) full += n;
     let s: number;
-    if (good) {
+    if (basic && inherited.has(name)) {
+      s = 1;
+    } else if (good) {
       const r = byName.get(norm(name));
       // Other tiers and factories can use the same good even when this
       // tier has it disabled or locked. Older rows lack a consumer breakdown.

@@ -17,12 +17,11 @@ import { estimatePop } from "@/lib/headcount";
 import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
 import { useCompanion, type PopCfg } from "@/lib/store";
 import type { WorkRow } from "@/lib/workforce";
-import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, onUse, housingOnly }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, housingOnly }: {
   housingOnly?: boolean;
   game: Game;
   island: string;
@@ -47,11 +46,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   /** Build 197: the island's ticked, running inventory lines by name — the
    *  estimate reads services (School, University…) off it. */
   built?: string[];
-  /** Write an estimate into the headcount box. */
-  onUse?: (tid: string, n: number) => void;
 }) {
   const { data, saveId, addHouses } = useCompanion();
-  const estimated = data.islandSetups[island]?.estimatedPop;
   const scope = JSON.stringify([game, saveId, island]);
   const [correction, setCorrection] = useState("");
   const correcting = correction === scope;
@@ -169,42 +165,20 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
         ))}
       </div>
       <AddHouses island={island} tiers={tiers} />
-      {/* Build 197: the headcount, worked out from the houses and what the
-          island actually supplies. Offered, never written unasked — the
-          number drives unlock tasks. Skipped where hacienda quarters are
-          typed (they hold a different number) and when it already agrees. */}
-      {built && boxes.filter((t) => houses[t.tid] > 0 && !(quarters[t.tid] > 0)).map((t) => {
-        const e = estimatePop(game, t.tid, houses[t.tid], rows, built);
-        if (!e) return null;
-        const repair = e.repairs.length > 0;
-        if (!repair && (e.est === (pop[t.tid] || 0) || (estimated?.[t.tid] && estimated[t.tid] === pop[t.tid]))) return null;
-        const one = t.lbl.replace(/s$/, "");
-        const pct = (x: number) => `${Math.round(x * 100)}%`;
-        const why = e.short.length
-          ? `${fmt(e.perHouse, 1)} of ${e.full} per house — ${e.short
-              .map((x) => (x.share > 0 ? `${x.name} only ${pct(x.share)} supplied` : `no ${x.name}`))
-              .join(", ")}`
-          : `every basic need met, ${e.full} per house${e.extra > 0 ? ` plus ${fmt(e.extra, 1)} from lifestyle needs` : ""}`;
-        return (
-          <p className="taskpopest m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" key={`e${t.tid}`}>
-            <span>
-              {repair && <strong>Target {fmt(e.target, 0)} {t.lbl} after restoring {e.repairs.join(" and ")}. </strong>}
-              <strong>About {fmt(e.est, 0)} {t.lbl}</strong> by the houses: {fmt(houses[t.tid], 0)} {one} houses, {why}.
-              {e.assumed.length > 0 && ` Assumes ${e.assumed.join(" and ")} within reach.`}
-              {pop[t.tid] > 0 && ` You have ${fmt(pop[t.tid], 0)} typed.`}
-            </span>
-            {onUse && e.est !== pop[t.tid] && (
-              <Button
-                variant="outline"
-                className="taskpopuse py-1! text-[12px]!"
-                aria-label={`Set ${t.lbl} on ${island} to ${e.est}`}
-                onClick={() => onUse(t.tid, e.est)}
-              >
-                Use {fmt(e.est, 0)}{repair ? " now" : ""}
-              </Button>
-            )}
-          </p>
-        );
+      {built && lived.filter(t => houses[t.tid] && !quarters[t.tid]).map(t => {
+        const active = rows.filter(r => r.consumers?.some(c => c.tier === t.tid));
+        const e = estimatePop(game, t.tid, houses[t.tid], active, built);
+        const recorded = pop[t.tid] || 0;
+        if (!e || !recorded) return null;
+        if (recorded < e.est) return <p className="taskpopest text-sm" key={t.tid}>
+          <strong>{e.est - recorded} fewer {t.lbl} than expected.</strong> Check deliveries and service access if the houses have stopped filling.
+        </p>;
+        if (recorded === e.est) return null;
+        const gaps = e.short.filter(s => active.some(r => r.name === s.name));
+        return <p className="taskpopest text-sm" key={t.tid}>
+          <strong>Check supply · about {recorded - e.est} {t.lbl} short of plan.</strong>{" "}
+          {gaps.map(s => s.name + " " + Math.round(s.share * 100) + "%").join(" · ") || "Check services and deliveries."}
+        </p>;
       })}
       {lived.filter((t) => (houses[t.tid] > 0 || (hac(t.tid) && quarters[t.tid] > 0)) && pop[t.tid] > 0).map((t) => {
         const q = hac(t.tid) ? quarters[t.tid] || 0 : 0;

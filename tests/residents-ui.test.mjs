@@ -138,21 +138,10 @@ await type(box(`Workers houses on ${ISLE}`), "");
 check("clearing the houses withdraws the Fishery task", !fishTask());
 await click(corrections());
 
-// Build 197 — the headcount worked out from the houses and what is supplied.
-// The maths is pinned by hand in tests/headcount.test.cjs; here: the line
-// shows, names what is missing, and its button writes the number.
+// Forty houses with a Market and Fish, without Work Clothes, hold 40 × 8.
 await type(box(`Farmers houses on ${ISLE}`), "40");
-const estLine = () => [...document.querySelectorAll("#taskpop .taskpopest")].find((p) => /Farmers/.test(p.textContent));
-const said = estLine()?.textContent || "";
-const about = Number((said.match(/About (\d+) Farmers/) || [])[1]);
-check("typing houses offers an estimate of the residents", about > 0 && about <= 400 && /40 Farmer houses/.test(said), said);
-check("…saying what it rests on", /per house/.test(said) && /Assumes Market/.test(said), said);
-const use = estLine()?.querySelector("button");
-check("…with a button that names what it will do", use?.getAttribute("aria-label") === `Set Farmers on ${ISLE} to ${about}`, use?.getAttribute("aria-label"));
-await click(use);
-check("pressing it writes the headcount", box(`Farmers on ${ISLE}`)?.value === String(about), box(`Farmers on ${ISLE}`)?.value);
-const after = estLine();
-check("…and the offer goes once they agree", !after || !new RegExp(`About ${about} `).test(after.textContent), after?.textContent);
+check("houses automatically set the population without a Use button",
+  box(`Farmers on ${ISLE}`).value === "320" && !document.querySelector(".taskpopuse"));
 await type(box(`Farmers houses on ${ISLE}`), "");
 
 const openForecast = async () => {
@@ -199,9 +188,11 @@ check("extra houses are a preview until added", Number(box(`Farmers on ${ISLE}`)
 await click([...housing.querySelectorAll("button")].find(b=>b.textContent==="Add houses"));
 check("one add updates both totals without another confirmation",
   box(`Farmers houses on ${ISLE}`).value==="50" && Number(box(`Farmers on ${ISLE}`).value)===prior+80 &&
-  text("#taskpop").includes("Estimated after move-in"),housing.textContent);
+  text("#taskpop").includes("Planned population"),housing.textContent);
 await type(box(`Farmers on ${ISLE}`), String(prior+79));
-check("manual correction replaces the estimate", !text("#taskpop").includes("Estimated after move-in"));
+check("manual correction replaces the estimate", !JSON.parse(localStorage.getItem("anno_island_setups"))[ISLE].estimatedPop?.farmers && box(`Farmers on ${ISLE}`).value===String(prior+79));
+check("a low observed count prompts a supply check instead of a population edit",
+  text(".taskpopest").includes("1 fewer Farmers") && !document.querySelector(".taskpopuse"));
 await click(housing.querySelector('[aria-label="Residence tier on ' + ISLE + '"]'));
 await click([...document.querySelectorAll(".ddpop .ddopt")].find(el => el.textContent.trim() === "Workers"));
 const upgrade = () => [...housing.querySelectorAll("button")].find(b => b.textContent === "Upgrade houses");
@@ -215,7 +206,7 @@ check("upgrade previews both counts without changing inventory", housing.textCon
 await click(upgrade());
 check("one upgrade moves five homes and updates both populations",
   box(`Farmers houses on ${ISLE}`).value === "45" && box(`Workers houses on ${ISLE}`).value === "45" &&
-  Number(box(`Farmers on ${ISLE}`).value) === Math.round((prior+79)*0.9) && Number(box(`Workers on ${ISLE}`).value)===866);
+  Number(box(`Farmers on ${ISLE}`).value) === Math.round((prior+79)*0.9) && Number(box(`Workers on ${ISLE}`).value)===850);
 await type(box(`New houses on ${ISLE}`), "3");
 await click([...housing.querySelectorAll("button")].find(b => b.textContent === "Add houses"));
 check("adding three new farmhouses after upgrades leaves the Worker total alone",
@@ -241,10 +232,26 @@ check("multi-digit upgrade waits for commit",farmers().value==="46");
 await finish(workers());
 check("directly entering 10 Worker houses converts 46 Farmers to 36",farmers().value==="36" && workers().value==="10" &&
   box("Farmers on Andonville").value==="360");
+check("ten Worker houses start at 100 without re-adding the earlier milestone", box("Workers on Andonville").value==="100");
+// Bring in the pre-existing shortage from the seeded 10-worker save.
+const catchup = document.querySelector(".catchup");
+if (catchup) await click(catchup);
+const slaughter = document.querySelector('[aria-label="Record 1 × Slaughterhouse built on Andonville"]');
+check("the slaughterhouse is a checkable supply task", !!slaughter);
+if (slaughter) await click(slaughter);
+check("ticking Slaughterhouse sets 130 Workers and keeps outstanding needs visible",
+  box("Workers on Andonville").value==="130" && !document.querySelector(".taskpopuse") &&
+  JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.workers===130 &&
+  JSON.parse(localStorage.getItem("anno_quests")).some(q => !q.done && q.t.endsWith("Pig Farm")));
 await type(workers(),"");
 await type(workers(),"13");
 await finish(workers());
 check("changing 10 to 13 deducts only three",farmers().value==="33" && workers().value==="13");
+check("13 houses with sausages reach 169 Workers and unlock the bread chain",
+  box("Workers on Andonville").value==="169" && !!document.querySelector('[aria-label="Record 1 × Bakery built on Andonville"]'));
+await click(document.querySelector('[aria-label="Record 1 × Bakery built on Andonville"]'));
+check("the Bakery raises 13 houses to 208 Workers without counting locked Soap",
+  box("Workers on Andonville").value==="208" && !text(".taskpopest").includes("Soap"));
 await type(workers(),"50");
 await finish(workers());
 check("insufficient homes leaves both totals unchanged",farmers().value==="33" && workers().value==="13");
@@ -280,9 +287,9 @@ await act(async () => romanRoot.unmount());
 const { houseAddition } = await import(path.join(out, "lib/houseAddition.js"));
 const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{farmers:560}},
   islandSetups:{Port:{houses:{farmers:70}}},islandChecks:{Port:[{t:"Fishery",done:true}]}};
-// 100 houses consume 2.5 Fish/min. One fishery produces 2. Market 5 + Fish 3 × 0.8.
+// A partial Fish supply still plans for Market 5 + Fish 3.
 const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
-check("new demand reduces occupancy, preserving earlier residents", extra.perHouse===7.4 && extra.residents===782 && extra.total===100);
+check("partial supply keeps planned occupancy, preserving earlier residents", extra.perHouse===8 && extra.residents===800 && extra.total===100);
 check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);
 for (const [region, line] of Object.entries({ow:["farmers","workers","artisans","engineers","investors"],
   ct:["farmers","workers","artisans","engineers","investors"],nw:["jornaleros","obreros","artista"],

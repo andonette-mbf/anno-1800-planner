@@ -942,7 +942,7 @@ localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
 const starter = createRoot(document.getElementById("root"));
 await switchSection(starter, "tasks");
-const reach = n => fire(document.querySelector('[aria-label="Update residents for Andonville: reach ' + n + ' Farmers"]'), "click");
+const reach = n => fire(document.querySelector('[aria-label="Mark milestone reached for Andonville: reach ' + n + ' Farmers"]'), "click");
 const record = building => document.querySelector('[aria-label="Record 1 × ' + building + ' built on Andonville"]');
 await chooseFocus("Growth");
 await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");

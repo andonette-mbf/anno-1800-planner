@@ -25,8 +25,8 @@ export function AddHouses({ island, tiers }: Props) {
     {game === "anno1800" && !!ordinary.length && <p className="text-sm" role="status">
       Ordinary houses · {ordinary.map(t => t.lbl + " " + setup.houses![t.tid]).join(" · ")}
     </p>}
-    {!!estimates.length && <p className="muted text-xs">Estimated after move-in · {estimates.map(t =>
-      `${fmt(pop[t.tid],0)} ${t.lbl}`).join(" · ")}. Edit the resident count to replace an estimate.</p>}
+    {!!estimates.length && <p className="muted text-xs">Planned population · {estimates.map(t =>
+      `${fmt(pop[t.tid],0)} ${t.lbl}`).join(" · ")}. {game === "anno1800" && "Ordinary houses update automatically as supplies change."}</p>}
   </>;
 }
 

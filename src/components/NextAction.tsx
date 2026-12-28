@@ -42,10 +42,10 @@ export function NextAction({ queue, note, review, complete }: {
   const ship = building?.startsWith(SHIP_IN);
   const text = growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
   const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
-    q.note?.startsWith(GROW_NOTE) ? "Update residents" :
+    q.note?.startsWith(GROW_NOTE) ? "Mark milestone reached" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
   const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
-    note(q).replace(/^Tick to update residents\. /, "").replace(/ — tick to clear them\.$/, ".");
+    note(q).replace(/\. Use Add houses under Residents.*/, ".").replace(/ — tick to clear them\.$/, ".");
   return (
     <>
       <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
