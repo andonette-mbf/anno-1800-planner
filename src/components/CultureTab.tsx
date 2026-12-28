@@ -1,95 +1,161 @@
 "use client";
-import React, { useRef } from "react";
-import { CULTURE_EMOJI } from "@/lib/culture";
-import CultureBlock from "./CultureBlock";
+
+import { useMemo, useState } from "react";
+import { buildingProgress, cultureFor, cultureOn, type CultureBuilding } from "@/lib/culture";
 import { useCompanion } from "@/lib/store";
+import CultureBlock, { collections, stages, type Stage } from "./CultureBlock";
+import { savedLabelOf } from "./trackerShared";
+import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
-import { savedLabelOf, useCultureByIsle } from "./trackerShared";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/input";
 
-
-/** The 🏛 Culture tab. */
-export function CultureTab({ active }: { active: boolean }) {
-  const {
-    data,
-    game,
-    sync,
-  } = useCompanion();
-  // What each island's zoo / museum / botanical garden holds (build 91). The
-  // panel itself is inside the island fold and then inside the building fold,
-  // so the answer to "what's on what island" needed to live outside both.
-  const cultureByIsle = useCultureByIsle();
-  // Where each island's card sits on the 🏛 tab, for the jump chips up top.
-  const cultRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const savedLabel = savedLabelOf(sync);
-  if (!active) return null;
-
+function RecordBuilding({ pack, initial, onAdded }: {
+  pack: CultureBuilding[];
+  initial: string;
+  onAdded: (island: string, building: string) => void;
+}) {
+  const { data, addIslandCheck, toggleIslandCheck } = useCompanion();
+  const [selected, setSelected] = useState(initial);
+  const island = data.islands.includes(selected) ? selected : data.islands[0];
+  const checks = data.islandChecks[island] || [];
   return (
-    <>
-      {/* Build 101: the zoo/museum/garden panels, out from under the island
-          fold. One island heading, buildings already open, sets one tap away —
-          versus the three folds deep they sat on the Islands tab. Tracking is
-          still per (island, building): that's what the game pays bonuses on. */}
-      {(
-      <div className="card">
-        <div className="hd">
-          <h2>🏛 Culture Collections</h2>
-          <span className="muted text-[12px]!">{savedLabel}</span>
-        </div>
-        <div className="bd doc">
-          {cultureByIsle.size === 0 ? (
-            <div className="empty">
-              Nothing to curate yet — on the 🏝 Islands tab, tick a Zoo, Museum
-              or Botanical Garden on an island and its collections appear here.
-            </div>
-          ) : (
-            <>
-              {cultureByIsle.size > 1 && (
-                <p className="fleetsum cujumps">
-                  {[...cultureByIsle].map(([isle, at]) => (
-                    <Chip
-                      key={isle}
-                      className="cujump"
-                      title={`Jump to ${isle}'s collections`}
-                      onClick={() =>
-                        cultRefs.current[isle]?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        })
-                      }
-                    >
-                      <b>{isle}</b>
-                      {at.map((a) => (
-                        <span key={a.b.id}>
-                          {CULTURE_EMOJI[a.b.id] || "🏛"} {a.have}/{a.total}
-                          {a.nearly > 0 && <em className="cuflag">⚑{a.nearly}</em>}
-                        </span>
-                      ))}
-                    </Chip>
-                  ))}
-                </p>
-              )}
-              {[...cultureByIsle.keys()].map((isle) => (
-                <div
-                  key={isle}
-                  className="cuisle"
-                  ref={(el) => {
-                    cultRefs.current[isle] = el;
-                  }}
-                >
-                  <h3 className="cuislehd">🏝 {isle}</h3>
-                  <CultureBlock
-                    island={isle}
-                    items={(data.islandChecks || {})[isle] || []}
-                    game={game}
-                    flat
-                  />
-                </div>
-              ))}
-            </>
-          )}
-        </div>
+    <div className="cultureSetup">
+      <strong>Which buildings are already built?</strong>
+      <p>This marks the building as built in the island inventory.</p>
+      <div className="chips">
+        <Dropdown ariaLabel="Building location" value={island} onChange={setSelected}
+          options={data.islands.map(value => ({ value, label: value }))} />
+        {pack.map(b => {
+          const index = checks.findIndex(c => c.t.trim().toLowerCase() === b.label.toLowerCase());
+          const built = checks[index]?.done;
+          return <Button key={b.id} variant="outline" disabled={built} onClick={() => {
+            if (index < 0) addIslandCheck(island, b.label);
+            else toggleIslandCheck(island, index, true);
+            onAdded(island, b.id);
+          }}>{built ? "✓ " : "+ "}{b.label}</Button>;
+        })}
       </div>
-      )}
-    </>
+    </div>
+  );
+}
+
+export function CultureTab({ active, initialIsland = "", reviewIsland, openIslands }: {
+  active: boolean;
+  initialIsland?: string;
+  reviewIsland?: (island: string) => void;
+  openIslands?: () => void;
+}) {
+  const { data, game, sync, setIslandCulture } = useCompanion();
+  const pack = cultureFor(game);
+  const [selected, setSelected] = useState(initialIsland);
+  const [building, setBuilding] = useState("");
+  const [stage, setStage] = useState<Stage>("All");
+  const [query, setQuery] = useState("");
+  const [change, setChange] = useState<{
+    island: string; building: CultureBuilding; item: string; on: boolean;
+  } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const groups = useMemo(() => active ? data.islands.flatMap(island => {
+    const built = cultureOn(data.islandChecks[island] || [], game);
+    return built.length ? [{ island, buildings: built.map(b =>
+      buildingProgress(b, data.islandCulture[island]?.[b.id] || [])) }] : [];
+  }) : [], [active, data.islands, data.islandChecks, data.islandCulture, game]);
+  if (!active || !pack) return null;
+
+  const canUndo = change && groups.some(g => g.island === change.island &&
+    g.buildings.some(p => p.b === change.building)) &&
+    (data.islandCulture[change.island]?.[change.building.id] || [])
+      .some(n => n.toLowerCase() === change.item.toLowerCase()) === change.on;
+  const island = groups.some(g => g.island === selected) ? selected : "";
+  const term = query.trim().toLowerCase();
+  const available = pack.filter(b => groups.some(g => g.buildings.some(p => p.b === b)));
+  const scope = groups.filter(g => !island || g.island === island).map(g => ({
+    ...g, buildings: g.buildings.filter(p => !building || p.b.id === building),
+  }));
+  const counts: Record<Stage, number> = {
+    All: 0, "In progress": 0, "One away": 0, Complete: 0, Displayed: 0,
+  };
+  const shown = scope.flatMap(g => {
+    const matches = g.buildings.flatMap(p => {
+      const results = collections(p, stage, term);
+      for (const key of stages) counts[key] += results.counts[key];
+      return results.rows.length || results.loose.length ? [{ p, results }] : [];
+    });
+    return matches.length ? [{ island: g.island, matches }] : [];
+  });
+  const reset = (name = "", id = "") => {
+    setSelected(name);
+    setBuilding(id);
+    setStage("All");
+    setQuery("");
+    setAdding(false);
+    setChange(null);
+  };
+  return (
+    <div className="card cultureBoard">
+      <div className="hd">
+        <h2>Culture</h2>
+        <span className="muted text-[12px]!">{savedLabelOf(sync)}</span>
+        {!!groups.length && <Button variant="primary" aria-expanded={adding}
+          onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Building"}</Button>}
+      </div>
+      <div className="bd doc">
+        {!data.islands.length && <div className="empty">
+          <p>Add an island to track your Zoo, Museum and Botanical Garden.</p>
+          {openIslands && <Button variant="primary" onClick={openIslands}>Open Islands</Button>}
+        </div>}
+        {!!data.islands.length && (adding || !groups.length) &&
+          <RecordBuilding pack={pack} initial={island} onAdded={reset} />}
+        {!!groups.length && <>
+          <div className="cultureTools">
+            <Input type="search" className="cufind" aria-label="Search collections"
+              placeholder="Search items, sets, bonuses or rarity" value={query}
+              onChange={e => setQuery(e.target.value)} />
+            {groups.length > 1 && <Dropdown ariaLabel="Filter by island" value={island}
+              onChange={v => { setSelected(v); setBuilding(""); }}
+              options={[{ value: "", label: "All islands" }, ...groups.map(g => ({ value: g.island, label: g.island }))]} />}
+            {available.length > 1 && <Dropdown ariaLabel="Filter by building" value={building} onChange={setBuilding}
+              options={[{ value: "", label: "All buildings" }, ...available.map(b => ({ value: b.id, label: b.label }))]} />}
+          </div>
+          <div className="chips cultureStages">
+            {stages.map(s => <Chip key={s} on={stage === s} onClick={() => setStage(s)}>
+              {s === "All" ? "All items" : s === "Displayed" ? "Displayed items" : s} {counts[s]}
+            </Chip>)}
+            {(island || building || term || stage !== "All") &&
+              <Button variant="ghost" onClick={() => reset()}>Reset filters</Button>}
+          </div>
+          <p className="muted cultureHint">Complete a set in one building to activate its bonus.</p>
+          {canUndo && change && <div role="status" className="cultureNotice">
+            <span>{change.on ? "Displayed" : "Removed"} · {change.item} · {change.island} {change.building.label}</span>
+            <Button variant="outline" onClick={() => {
+              setIslandCulture(change.island, change.building.id, change.item, !change.on);
+              setChange(null);
+            }}>Undo</Button>
+          </div>}
+          {!shown.length && <p role="status">{stage === "One away" && !term
+            ? "No sets are one piece away here." : "No collections match these filters."}</p>}
+          {shown.map(g => (
+            <section className="cuisle" key={g.island}>
+              <div className="cuislehd">
+                <h3>{g.island}</h3>
+                {reviewIsland && <Button className="underline underline-offset-4"
+                  onClick={() => reviewIsland(g.island)}>View island</Button>}
+              </div>
+              <div className="cuwrap">
+                {g.matches.map(({ p, results }) => (
+                  <CultureBlock key={p.b.id + stage}
+                    island={g.island} progress={p} results={results} stage={stage} searching={!!term}
+                    onChange={(item, on) => {
+                      setIslandCulture(g.island, p.b.id, item, on);
+                      setChange({ island: g.island, building: p.b, item, on });
+                    }} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </>}
+      </div>
+    </div>
   );
 }

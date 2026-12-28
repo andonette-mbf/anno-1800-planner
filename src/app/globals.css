@@ -819,3 +819,48 @@ thead th{top:48px}
   .carrierTools>span{flex-basis:100%}
   .carrierTools .ddbtn{flex:1 1 120px}
 }
+
+/* Culture collections */
+.cultureBoard{overflow-wrap:anywhere}
+.cultureBoard .hd,.cultureTools,.cultureBoard .cuislehd,.cultureBoard .curow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cultureBoard .hd span{margin-right:auto}
+.cultureSetup{background:var(--panel2);padding:14px;border-radius:var(--rs);margin-bottom:12px}
+.cultureSetup .ddbtn{width:auto;max-width:100%}
+.cultureTools .cufind{flex:2 1 280px;min-width:0}
+.cultureTools .ddbtn{flex:1 1 140px;width:auto}
+.cultureStages{margin-top:10px;align-items:center}
+.cultureStages button,.cultureHint,.cultureBoard .curow,.cultureBoard .cuislehd button{font-size:12px}
+.cultureBoard .cuislehd{justify-content:space-between;background:var(--panel2);padding:10px 12px;border:0;border-radius:var(--rs);margin:16px 0 0}
+.cultureBoard h3{margin:0;font-size:15px}
+.cultureBoard .cublk{padding:0;border:0;border-bottom:1px solid #ddd}
+.cultureBoard .cuhd{padding:12px 10px;align-items:center;display:grid;grid-template-columns:auto minmax(155px,1fr) 2fr minmax(0,1fr)}
+.cultureBoard .cuhd:hover,.cultureBoard .cusethd:hover{background:#f7f7f7}
+.cultureBoard .cunext{margin:0;font-size:12px;font-weight:650}
+.cultureBoard .cubd{padding:0 10px 10px 28px}
+.cultureBoard .curow{justify-content:space-between;color:var(--dim)}
+.cultureBoard .cusethd{align-items:center;gap:10px;padding:11px 4px}
+.cultureBoard .cusetnm small,.cultureItems small{display:block;font-size:12px;font-weight:400}
+.cultureBoard .cusetnm small{color:var(--dim)}
+.cultureBoard progress{width:90px;height:7px;accent-color:var(--ink)}
+.cultureBoard .cucount{width:46px;text-align:center;border-radius:var(--rs)}
+.cultureBoard .cusetbd{padding:0 4px 15px 20px}
+.cultureBoard .cueffect{margin:0 0 10px;font-size:13px}
+.cultureItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:6px}
+.cultureItems .cuitem{white-space:normal;text-align:left;padding:9px 11px;font-size:13px;line-height:1.45}
+.cultureItems .cuitem span{font-weight:600}
+@media(max-width:620px){
+  .cultureBoard .hd{gap:5px;padding:11px}
+  .cultureBoard .hd button{padding:9px;font-size:12px}
+  .cultureBoard .bd{padding:11px}
+  .cultureTools .ddbtn{flex:1 1 42%;font-size:12px}
+  .cultureTools .cufind{flex-basis:100%}
+  .cultureBoard .cuhd{grid-template-columns:auto 1fr;padding:10px 4px;gap:3px 8px}
+  .cultureBoard .cusum,.cultureBoard .cunext{grid-column:2}
+  .cultureBoard .cubd,.cultureBoard .cusetbd{padding-inline:0}
+  .cultureBoard progress{width:42px}
+  .cultureBoard .cusethd{gap:6px}
+  .cultureBoard .curow{gap:4px}
+  .cultureItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cultureItems .cuitem{padding:7px}
+}
+.cultureNotice{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--panel2);border-left:3px solid var(--ink);font-size:13px}

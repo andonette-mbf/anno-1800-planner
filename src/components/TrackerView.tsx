@@ -77,6 +77,7 @@ export function TrackerView({
     gone: [DESTROYED, DECOMMISSIONED],
   });
   const [focusIsland, setFocusIsland] = useState<string | null>(null);
+  const [cultureTarget, setCultureTarget] = useState({ name: "", visit: 0 });
   const reviewIsland = (name: string) => {
     setFocusIsland(name);
     go?.("islands");
@@ -93,6 +94,7 @@ export function TrackerView({
         active={section === "islands"}
         calcState={calcState}
         go={go}
+        openCulture={name => { setCultureTarget(t => ({ name, visit: t.visit + 1 })); go?.("culture"); }}
         focusIsland={focusIsland}
         onFocused={() => setFocusIsland(null)}
         taskFilter={taskFilter}
@@ -101,7 +103,8 @@ export function TrackerView({
         suggestions={suggestions}
         routes={routes}
       />
-      <CultureTab active={section === "culture"} />
+      <CultureTab key={JSON.stringify([game, saveId, cultureTarget.visit])} active={section === "culture"}
+        initialIsland={cultureTarget.name} reviewIsland={go && reviewIsland} openIslands={() => go?.("islands")} />
       {section === "ships" && (
         <ShipsView key={JSON.stringify([game, saveId])} board={routes} suggestions={suggestions}
           ledgers={allLedgers} savedLabel={savedLabel} reviewIsland={go && reviewIsland} />

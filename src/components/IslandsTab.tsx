@@ -383,6 +383,7 @@ export function IslandsTab({
   active,
   calcState,
   go,
+  openCulture,
   focusIsland,
   onFocused,
   taskFilter,
@@ -394,6 +395,7 @@ export function IslandsTab({
   active: boolean;
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
+  openCulture?: (name: string) => void;
   /** The island the Tasks list is filtered to, if any. */
   focusIsland?: string | null;
   onFocused?: () => void;
@@ -1590,7 +1592,7 @@ export function IslandsTab({
                           )
                           .join(" · ") + " — open the Culture tab to place pieces"
                       }
-                      onClick={() => go?.("culture")}
+                      onClick={() => openCulture ? openCulture(name) : go?.("culture")}
                     >
                       {cul.map((a) => (
                         <span key={a.b.id}>

@@ -1,4 +1,4 @@
-// M11 collection panel: renders the real CultureBlock inside the real store in
+// M11 collection panel: renders the real CultureTab inside the real store in
 // jsdom and clicks it the way a player would.
 //
 // culture.test.cjs already proves the pack and the maths. What this adds is the
@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 const out = path.join(here, "build");
 
-// CultureBlock imports through the @/* alias, so it needs a real tsconfig
+// CultureTab imports through the @/* alias, so it needs a real tsconfig
 // rather than the single-file tsc calls the other packs' tests use.
 execSync("npx tsc -p tests/tsconfig.culture.json", { cwd: root, stdio: "inherit" });
 
@@ -31,6 +31,8 @@ Module._resolveFilename = function (req, ...rest) {
 
 const dom = new JSDOM("<!doctype html><div id=root></div>", { url: "https://x.test/" });
 global.IS_REACT_ACT_ENVIRONMENT = true;
+dom.window.Element.prototype.scrollIntoView = function () {};
+(await import("./radix-env.mjs")).radixEnv(dom);
 global.window = dom.window;
 global.document = dom.window.document;
 Object.defineProperty(global, "navigator", {
@@ -64,13 +66,7 @@ const S = await import(path.join(out, "lib/store.js"));
 const C = await import(path.join(out, "lib/culture.js"));
 // CommonJS through ESM interop: `.default` is module.exports, so the component
 // is one level further in.
-const CB = await import(path.join(out, "components/CultureBlock.js"));
-const CultureBlock = CB.default?.default ?? CB.default;
-
-const ITEMS = [
-  { t: "Zoo", done: true },
-  { t: "Museum", done: false },
-];
+const { CultureTab } = await import(path.join(out, "components/CultureTab.js"));
 
 let api = null;
 function Probe() {
@@ -78,13 +74,13 @@ function Probe() {
   return null;
 }
 
-let game = "anno1800";
+
 function App() {
   return React.createElement(
     S.AppProviders,
     null,
     React.createElement(Probe),
-    React.createElement(CultureBlock, { island: "Crown Falls", items: ITEMS, game })
+    React.createElement(CultureTab, { active: true })
   );
 }
 
@@ -203,7 +199,8 @@ check(
     setter.call(find, target.items[0].n);
     find.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  const shown = [...$(".cuitem")].map((c) => c.textContent);
+  check("filter counts follow the search", text().includes("All items 1") && text().includes("Displayed items 0"));
+  const shown = [...$(".cuitem span")].map((c) => c.textContent);
   check(
     "searching narrows to the piece and opens its set",
     shown.length === 1 && shown[0] === target.items[0].n,
@@ -215,6 +212,24 @@ check(
   });
 }
 
+// Filtered results can vanish on a placement. Undo must still target that building.
+const button = (label) => [...$("button")].find(b => b.textContent.trim() === label);
+await click(button("One away 1"));
+check("one away shows just the unfinished target", $(".cuset").length === 1 && text().includes(target.label));
+await click($(".cuitem")[0]);
+check("finishing the last set updates both filters", !!button("Complete 1") && !$(".cuset").length);
+await click(button("Undo"));
+check("undo brings the missing piece back", !!button("One away 1") && $(".cuset").length === 1);
+await click(button("Displayed items " + (target.items.length - 1)));
+check("displayed view only shows placed pieces", $(".cuitem").length === target.items.length - 1 &&
+  [...$(".cuitem")].every(c => c.getAttribute("aria-pressed") === "true"));
+await click(button("Reset filters"));
+await click($(".cuhd")[0]);
+confirmAnswer = false;
+await click($(".curow .linkbtn")[0]);
+check("declining the empty confirmation keeps placed pieces", api.data.islandCulture["Crown Falls"].zoo.length === target.items.length - 1);
+confirmAnswer = true;
+
 // --- emptying ------------------------------------------------------------
 await click([...$(".curow .linkbtn")][0]);
 check(
@@ -223,19 +238,22 @@ check(
   JSON.stringify(api.data.islandCulture)
 );
 
+await click(button("+ Building"));
+await click(button("+ Museum"));
+const museumLines = api.data.islandChecks["Crown Falls"].filter(c => c.t === "Museum");
+check("recording a planned Museum keeps its existing quantity", museumLines.length === 1 &&
+  museumLines[0].done && (museumLines[0].n || 1) === 1);
+check("the newly recorded Museum is selected", $(".cublk").length === 1 && $(".cunm")[0].textContent.includes("Museum"));
+await click(button("Reset filters"));
+check("both buildings can be browsed together", $(".cublk").length === 2);
+
 // --- 117 has no culture buildings ---------------------------------------
 await act(async () => api.setIslandCulture("Crown Falls", "zoo", target.items[0].n, true));
-game = "anno117";
-await act(async () => {
-  r.render(React.createElement(App));
-});
+await act(async () => api.setGame("anno117"));
 check("117 renders nothing at all", $(".cuwrap").length === 0, text().slice(0, 80));
 
 // --- and 1800's data survived the trip -----------------------------------
-game = "anno1800";
-await act(async () => {
-  r.render(React.createElement(App));
-});
+await act(async () => api.setGame("anno1800"));
 check(
   "1800's collection is untouched by the 117 visit",
   (api.data.islandCulture?.["Crown Falls"]?.zoo || []).includes(target.items[0].n),
