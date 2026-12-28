@@ -125,7 +125,7 @@ await type(box(`Workers houses on ${ISLE}`), "75");
 check("the card says who the houses eat for", /100 houses eat as 1000 Farmers\./.test(text(".taskpophouses")), text(".taskpophouses"));
 check("Fish is now short by 0.25", /Fish -0\.25/.test(text(".taskpopshort")), text(".taskpopshort"));
 const fishTask = () => [...document.querySelectorAll("#questList .checklistRow")].find(row =>
-  row.querySelector(".taskText")?.textContent === "Build Fishery" &&
+  row.querySelector(".taskText")?.textContent === "Build 1 Fishery" &&
   row.querySelector(".taskIsland")?.textContent.startsWith(ISLE));
 check("…and the to-do list asks for one Fishery", fishTask()?.querySelector(".qbuilt")?.textContent === "1",
   text("#questList").slice(0, 300));

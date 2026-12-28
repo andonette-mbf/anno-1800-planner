@@ -752,7 +752,7 @@ await act(async () => {
   );
 });
 {
-  const row = () => rowFor("Ditchwater: Build Brick Factory");
+  const row = () => openRows().find(el => el.querySelector(".recordTask"));
   check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
   check("one Brick Factory shows its workforce gap", rowText(row()).includes("Need 25 more Workers"), rowText(row()));
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
@@ -760,7 +760,7 @@ await act(async () => {
   await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");
   check("＋ raises it to two", row().querySelector(".qbuilt").textContent === "2", row().querySelector(".qbuilt").textContent);
   check("the gap updates with the counter", rowText(row()).includes("Need 50 more Workers"), rowText(row()));
-  check("the row and the checkbox reflect the edited quantity", row().querySelector(".taskText").textContent === "Build Brick Factory" &&
+  check("the row and the checkbox reflect the edited quantity", row().querySelector(".taskText").textContent === "Build 2 Brick Factories" && rowText(row()).includes("Tick to record all 2") &&
     row().querySelector(".recordTask").getAttribute("aria-label").includes("2 × Brick Factory"));
   await fire(row().querySelector("[role=checkbox]"), "click");
   const lines = JSON.parse(localStorage.getItem("anno_island_checks") || "{}").Ditchwater || [];
@@ -791,7 +791,7 @@ await act(async () => {
       input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
   };
-  const fish = "Brighton: Build Fishery";
+  const fish = "Brighton: Build 1 Fishery";
   check("preview names missing tasks without adding them", !has(fish) &&
     $(".recommendations li").some(li => rowText(li).includes("Brighton: build 1× Fishery")));
   await fire($(".catchup")[0], "click");
@@ -818,7 +818,7 @@ await act(async () => {
     openRows().length === 5 && rowText(rowFor(fish)).includes("1.25 t/min short"));
   await searchTasks("clothes");
   check("search finds both steps by the good they supply", openRows().length === 2 &&
-    has("Brighton: Build Sheep Farm") && has("Brighton: Build Framework Knitters"));
+    has("Brighton: Build 1 Sheep Farm") && has("Brighton: Build 1 Framework Knitters"));
   check("filtering never writes a new order", order === stored().join("|"));
   await searchTasks("fish");
   await more(fish);
@@ -1019,6 +1019,35 @@ await act(async () => newHomes.dispatchEvent(new dom.window.KeyboardEvent("keydo
 check("Enter adds the batch and updates population and the visible total", homes().farmers === 45 && newHomes.value === "1" &&
   JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.farmers === 225 && rowText(newHomes.parentElement).includes("45"));
 await act(async () => housing.unmount());
+
+// The 61st farmhouse pushes Schnapps over 2 t/min. Existing tasks stay
+// in their own order, behind the two new steps.
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Andonville: { houses: { farmers: 60 } } }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Andonville: { farmers: 600 } }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ Andonville: [
+  "Potato Farm", "Schnapps Distillery", "Fishery", "Sheep Farm", "Framework Knitters", "Flour Mill"
+].map(t => ({t, done:true})) }));
+localStorage.setItem("anno_quests", JSON.stringify([seed("Check the harbour"), seed("Plan the zoo")]));
+const schnapps = createRoot(document.getElementById("root"));
+await switchSection(schnapps, "tasks");
+await fire(answer("Add Farmer houses on Andonville"), "click");
+const titles = () => openRows().map(el => el.querySelector(".taskText").textContent);
+check("one more farmhouse puts potatoes then Schnapps ahead of earlier work",
+  titles().slice(0,4).join("|") === "Build 1 Potato Farm|Build 1 Schnapps Distillery|Check the harbour|Plan the zoo", titles().join("|"));
+await fire($(".catchup")[0], "click");
+const grainRow = () => openRows().find(el => el.querySelector('[aria-label="One fewer Grain Farm built"]'));
+check("Grain Farm task names the quantity and the effect of the tick",
+  rowText(grainRow()).includes("Build 2 Grain Farms") && rowText(grainRow()).includes("Tick to record all 2"));
+await fire(grainRow().querySelector('[aria-label="One fewer Grain Farm built"]'), "click");
+check("partial count previews what will remain", rowText(grainRow()).includes("Build 1 Grain Farm") &&
+  rowText(grainRow()).includes("Tick to record 1 · 1 left to build"));
+await fire(record("Grain Farm"), "click");
+check("one farm is recorded and one remains", !!record("Grain Farm") &&
+  JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.find(c => c.t === "Grain Farm")?.n === 1);
+await act(async () => schnapps.unmount());
 
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));

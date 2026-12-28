@@ -65,7 +65,7 @@ function factories(d: Slice, game: Game) {
     if (!name || !lineInputs(name, game).length) return [];
     const island = taskIsle(d, q);
     if (!island || d.islandChecks?.[island]?.some(c => c.done && c.t.trim().toLowerCase() === name.toLowerCase())) return [];
-    return [{ island, name, q }];
+    return [{ island, name }];
   });
 }
 
@@ -242,7 +242,7 @@ function findTask(quests: QuestItem[], isle: string, building: string, key?: str
 /** What to do to the task list. Tasks are named by the task itself (the
  *  object in the list the plan was made from), never by their wording. */
 export interface TaskPlan {
-  add: { t: string; note: string; k?: string; before?: QuestItem }[];
+  add: { t: string; note: string; k?: string }[];
   /** Reword an open task — the count moved. */
   retext: { q: QuestItem; from: string; to: string }[];
   /** Tick these open tasks — the island makes enough now. */
@@ -372,10 +372,6 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
     makeSig(prev) !== makeSig(next) ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit, islandIdOf(next));
-  // Insert new suppliers in chain order immediately before the new factory.
-  // Leave every existing task in the player's order.
-  if (fresh.length) for (const a of plan.add)
-    a.before = fresh.find(p => !p.q.w && p.island === taskIsle(next, a))?.q;
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
     : null;

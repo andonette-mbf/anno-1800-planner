@@ -24,6 +24,15 @@ export function taskConstruction(q: QuestItem, island: string | null): { island:
   return name ? { island, name, n: 1 } : null;
 }
 
+// Keep catalogue labels intact for named workshops and collective names.
+export function buildTitle(name: string, n: number) {
+  if (n === 1) return "Build 1 " + name;
+  if (/^[^:()]+[aeiou]y$/i.test(name)) return `Build ${n} ${name}s`;
+  if (/^[^:()]+y$/i.test(name)) return `Build ${n} ${name.slice(0, -1)}ies`;
+  if (/[:()]|s$/i.test(name)) return `Build ${n} × ${name}`;
+  return `Build ${n} ${name}${/(sh|ch|x|z)$/i.test(name) ? "es" : "s"}`;
+}
+
 type Ready = { q: QuestItem; i: number };
 type Steps = ReturnType<typeof buildSteps>;
 
@@ -55,8 +64,8 @@ export function NextAction({ queue, note, review, complete }: {
   const { q, i, island, building, step, shortage } = current;
   const build = taskConstruction(q, island);
   const ship = building?.startsWith(SHIP_IN);
-  const text = growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
-  const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
+  const text = build ? buildTitle(build.name, build.n) : growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
+  const label = ship ? "Bought from trader" : build && build.n > 1 ? `Record all ${build.n} as built` : building || unlockWhy(q) ? "Mark as built" :
     q.note?.startsWith(GROW_NOTE) ? "Mark milestone reached" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
   const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :

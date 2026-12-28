@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { residentFirst, taskConstruction } from "./NextAction";
+import { buildTitle, residentFirst, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -1204,9 +1204,8 @@ export function TasksTab({
                 const build = countable(q);
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
-                // The live count sits between the step buttons. Keep the original
-                // task text for matching, links, timers and dependencies.
-                const text = build ? title.replace(/^build \d+× /i, "Build ") : growthTitle(q, title);
+                // Only the display changes. Timers and dependencies use the stored wording.
+                const text = build && quantity ? buildTitle(build.name, quantity) : growthTitle(q, title);
                 const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Mark milestone reached for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
@@ -1223,7 +1222,12 @@ export function TasksTab({
                     )}
                     <span className="taskSummary">
                       {here && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
-                      <span className="taskText">{linkify(text)}</span>
+                      <span className="taskText" aria-live="polite">{linkify(text)}</span>
+                      {build && quantity && (build.n > 1 || quantity > 1) && (
+                        <small className="muted text-xs">{quantity < build.n
+                          ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
+                          : `Tick to record all ${quantity}`}</small>
+                      )}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>

@@ -212,7 +212,10 @@ const tick = (t) => act(async () => api.toggleQuest(api.data.quests.findIndex((q
   await set("Foundry", "workers", 400);
   const steel = "Foundry: Build Steelworks";
   const supplies = () => open().filter(t => /^Foundry: build .* (Iron Mine|Charcoal Kiln|Coal Mine|Furnace)$/.test(t));
+  const earlier = open();
   await accept("Foundry", "Steelworks");
+  check("new suppliers come first and earlier tasks keep their order", open().slice(0,3).join() === supplies().join() &&
+    open().slice(3,-1).join() === earlier.join() && open()[2] === "Foundry: build 1× Furnace");
   check("accepting Steelworks immediately queues iron, charcoal and a furnace before it",
     ["Iron Mine", "Charcoal Kiln", "Furnace"].every(b =>
       supplies().includes("Foundry: build 1× " + b) && open().indexOf("Foundry: build 1× " + b) < open().indexOf(steel)),
@@ -321,7 +324,7 @@ await act(async () => api.setIslandSetup("Backton", { role: "industry" }));
 await act(async () => api.setIslandSetup("Backton", { role: "capital" }));
 check("switching back removes it and growth resumes", !has("Backton: move the residents out") && grow("Backton").map((q) => q.t).join() === "Backton: reach 100 Farmers", open().filter((t) => t.startsWith("Backton")).join(" / "));
 
-// --- build 160: new tasks always join the END of the open list --------------
+// New supply needs lead the list. Growth goals still follow the existing work.
 await act(async () => api.addIsland("Endby", [], "ow"));
 await act(async () => api.addQuest("Endby: lay the harbour road"));
 await set("Endby", "farmers", 60);
@@ -329,6 +332,7 @@ await set("Endby", "farmers", 60);
   const o = open().filter((t) => t.startsWith("Endby"));
   check("a milestone that moves on goes below what was already queued", o.indexOf("Endby: reach 100 Farmers") > o.indexOf("Endby: lay the harbour road"), o.join(" / "));
   const all = open();
+  check("the newly triggered Fishery leads the entire list", all[0] === "Endby: build 1× Fishery", all.slice(0,3).join(" / "));
   check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers", all.slice(-3).join(" / "));
   // Build 174: Fish unlocks at 50 Farmers, so its Fishery is what to do BEFORE
   // pushing on to 100 — the next milestone goes behind what this one opened.

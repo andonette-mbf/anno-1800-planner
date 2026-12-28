@@ -484,11 +484,10 @@ function guideImport(d: CompanionData, game: Game, matches: IslandMatch[]) {
 
 const qkey = (t: string) => t.trim().toLowerCase();
 
-/** Carry out autotasks.ts's plan on the edit that caused it. Uses the same
- *  moves a hand edit would: a new task joins the end of the open list, a
- *  reworded one takes its blocker references with it, a finished one sinks to
- *  the completed block and frees whatever was queued behind it. */
-function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
+/** Keep new shortages in supplier-first order. Imports and manual catch-up
+ *  still append to the open list. Existing rows retain their positions. */
+function applyTaskPlan(d: CompanionData, plan: TaskPlan, newNeedsFirst = false): CompanionData {
+  let front = 0;
   let quests = d.quests.slice();
   // The plan names tasks by the task itself. One that an earlier step of this
   // same plan replaced (a waiter that was just freed) is found by its id.
@@ -535,10 +534,7 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
         continue;
       }
     }
-    // End of the open list, above the waiting block — where addQuest's own
-    // entries end up once the list is partitioned.
-    const anchor = a.before ? quests.indexOf(a.before) : -1;
-    const at = anchor >= 0 ? anchor : openEnd(quests);
+    const at = newNeedsFirst ? front++ : openEnd(quests);
     quests.splice(at, 0, {
       t: a.t,
       done: false,
@@ -694,7 +690,7 @@ function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): C
       }
     }
   }
-  let result = plan ? applyTaskPlan(next, plan) : next;
+  let result = plan ? applyTaskPlan(next, plan, true) : next;
   for (const island of next.islands) {
     const setup = next.islandSetups?.[island];
     const was = prev.islandSetups?.[island]?.purpose;
