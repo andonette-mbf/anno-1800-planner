@@ -670,7 +670,7 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
 }));
 localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
 app = await mount();
-await fire(document.querySelector(".shipPlanner summary"));
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 await setValue(document.querySelector(".shipPlanner input"), "4:30");
 const preview = document.querySelector(".shipLoad")?.textContent || "";
 check("preview assigns the idle schooner 9 tonnes of wool", preview.includes("Spare") && preview.includes("9 t per lap"), preview);
@@ -679,6 +679,41 @@ check("preview does not edit fleet or links", stored()[0].doing === "Idle" && !J
 await act(async () => app.unmount());
 app = await mount();
 check("lap estimate survives returning to Ships", document.querySelector(".shipPlanner input").value === "4:30");
+
+// The route shortcut must never replace an existing assignment or saved time.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_links", JSON.stringify([{ from: "A", to: "B", good: "Wool" }]));
+localStorage.setItem("anno_ships", JSON.stringify([
+  { name: "Timed", doing: "Idle", rt: 3 },
+  { name: "Spare", type: "Schooner", doing: "Idle" },
+  { name: "Busy", doing: "Patrol" },
+  { name: "Stored", from: "B", doing: "Idle" },
+]));
+app = await mount();
+const current = () => $(".shipsView nav button[aria-pressed=true]")[0]?.textContent;
+check("routes open first when a shipment needs a ship", current()?.startsWith("Trade routes"));
+const search = $(".routeTools input")[0];
+await setValue(search, "cotton");
+check("route search hides other goods", !legs().length);
+await setValue(search, "wOoL");
+check("cargo search ignores case", legs().length === 1);
+await fire($(".carrierTools .ddbtn")[0]);
+const available = $(".ddpop .ddopt");
+check("only an unused ship is offered", available.length === 1 && available[0].textContent.includes("Spare"));
+await fire(available[0]);
+check("choosing a carrier is a preview", stored()[1].doing === "Idle");
+await fire($(".carrierTools button").find(b => b.textContent === "Assign ship"));
+const assigned = stored()[1];
+check("assigning transfers the linked cargo to the chosen ship",
+  assigned.doing === "Trade route" && assigned.from === "A" && assigned.to === "B" &&
+  assigned.cargo.join() === "Wool" && stored()[0].rt === 3 && stored()[3].from === "B");
+await fire($(".routeship")[0]);
+check("the ship opens in Fleet", current()?.startsWith("Fleet") && $(".shipname")[0]?.value === "Spare");
+await fire($(".shipEditor button").find(b => b.textContent === "Back to routes"));
+check("return preserves the route search", current()?.startsWith("Trade routes") && search.value === "wOoL");
+await fire($(".shipsView nav button")[0]);
+await setValue($(".fleetSearch")[0], "wool");
+check("fleet search can find a ship by cargo", rows().length === 1 && names()[0] === "Spare");
 
 let bad = 0;
 for (const x of results) {

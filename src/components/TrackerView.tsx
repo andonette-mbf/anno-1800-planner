@@ -5,8 +5,8 @@ import { GAME_CONTENT } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
-import { ShippingPlanner } from "./ShippingPlanner";
-import { DECOMMISSIONED, DESTROYED, FleetCard, RouteBoardCard, TRADE_JOB } from "./FleetCard";
+import { ShipsView } from "./ShipsView";
+import { DECOMMISSIONED, DESTROYED, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
 import { savedLabelOf } from "./trackerShared";
 import { Overview } from "./Overview";
@@ -33,7 +33,7 @@ export function TrackerView({
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
-  const { data, game, sync, saveId, setShip } = useCompanion();
+  const { data, game, sync, saveId } = useCompanion();
   const islands = data.islands || [];
   // The island the Tasks list is filtered to — reported up by TasksTab so the
   // Islands tab can narrow its suggested trades to it.
@@ -76,10 +76,7 @@ export function TrackerView({
     tradeJob: TRADE_JOB,
     gone: [DESTROYED, DECOMMISSIONED],
   });
-  // Which ship the board asked the manifest to open, by stored position. Reset
-  // once the manifest has taken it, so tapping the same hull twice works.
   const [focusIsland, setFocusIsland] = useState<string | null>(null);
-  const [focusShip, setFocusShip] = useState<number | null>(null);
   const reviewIsland = (name: string) => {
     setFocusIsland(name);
     go?.("islands");
@@ -106,21 +103,8 @@ export function TrackerView({
       />
       <CultureTab active={section === "culture"} />
       {section === "ships" && (
-        <>
-          <RouteBoardCard
-            planner={<ShippingPlanner key={JSON.stringify([game, saveId])} board={routes} game={game} suggestions={suggestions} ledgers={allLedgers} />}
-            board={routes}
-            game={game}
-            onShip={setFocusShip}
-            onTime={(i, rt) => setShip(i, { rt })}
-          />
-          <FleetCard
-            game={game}
-            savedLabel={savedLabel}
-            focus={focusShip}
-            onFocused={() => setFocusShip(null)}
-          />
-        </>
+        <ShipsView key={JSON.stringify([game, saveId])} board={routes} suggestions={suggestions}
+          ledgers={allLedgers} savedLabel={savedLabel} reviewIsland={go && reviewIsland} />
       )}
     </div>
   );

@@ -757,3 +757,65 @@ thead th{top:48px}
   #questList .qmain .taskText{font-size:14px}
   #newTask .plrow:first-child .qisle{flex-basis:100%}
 }
+
+/* Ships */
+.shipsView{min-width:0;overflow-wrap:anywhere}
+.shipsView>nav,.routeTools,.carrierTools,.carrierPair,.shipSection,.shipPlanner>header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.shipsView>nav{gap:18px;margin:0 0 12px;border-bottom:1px solid var(--line);scroll-margin-top:120px}
+.shipsView>nav button[aria-pressed=true]{font-weight:700;border-color:var(--ink);color:var(--ink)}
+.shipsView .hd,.shipPlanner>header,.routeTools,.shipSection{justify-content:space-between;flex-wrap:wrap}
+.routeTools{margin-bottom:16px}
+.routeTools input{flex:1 1 175px;max-width:280px;min-width:0}
+.routeBoard .routeleg{padding:14px;border-radius:var(--rs);margin:10px 0}
+.routeBoard .routehd{font-size:15px;font-weight:650}
+.routeBoard .routegoods,.routeBoard .routeships{gap:8px;margin:9px 0!important}
+.carrierTools{margin:10px 0}
+.carrierTools>span{flex:1 1 160px}
+.carrierPair{gap:5px;max-width:100%}
+.carrierPair .routeship,.carrierPair .laptime,.carrierTools button,.shipsView .shiprow button,.shipsView .chip{max-width:100%;white-space:normal;flex-wrap:wrap}
+.carrierPair .routeship,.carrierPair .laptime{min-height:34px}
+.fleetBoard .plrow{margin:0 0 12px;display:grid;grid-template-columns:1fr 2fr auto}
+.fleetBoard .plrow input,.fleetSearch{width:100%;min-width:0}
+.fleetBoard .shiprow{padding:13px 0;margin:0;border:0;border-top:1px solid #ddd;scroll-margin-top:125px}
+.fleetBoard .shipsum{gap:6px 12px}
+.fleetBoard .shipsum b{font-size:14px}
+.fleetBoard .shipwhere{white-space:normal}
+.fleetBoard .shipEditor{padding:12px;background:var(--panel2)}
+.shipEditor .shipSection{flex-basis:100%}
+.shipEditor strong.shipSection{margin-top:4px;font-size:12px}
+.shipEditor input,.shipEditor .shipdoing,.shipEditor .shipat,.shipEditor .shipcargo{background:var(--panel);max-width:100%}
+.shipEditor .shipdone{margin-left:auto}
+.shipsView .shipPlanner{padding:16px;background:var(--panel);box-shadow:var(--shadow);border-radius:var(--r)}
+.shipPlanner>header{font-size:14px;text-transform:uppercase}
+.shipPlanner>header span{font-size:12px;text-transform:none}
+.shipsView .shipment{margin:12px 0;padding:14px}
+@media(max-width:620px){
+  .shipsView>nav{gap:0;justify-content:space-between}
+  .shipsView>nav button{font-size:12px;padding-inline:2px}
+  .fleetBoard .plrow{grid-template-columns:1fr 1.2fr}
+  .fleetBoard .addShip{grid-column:1/-1}
+  .fleetBoard .shipsum{gap:4px 6px}
+  .fleetBoard .shipsum b,.fleetBoard .shipwhere,.shipEditor .shipname{flex-basis:100%}
+  .fleetBoard .shipread{align-items:flex-start;gap:2px}
+  .fleetBoard .shipread .plx{min-width:30px;justify-content:center}
+  .shipEditor .shiparrow{display:none}
+  .shipEditor .shipfrom,.shipEditor .shipto{min-width:0;flex:1 1 42%}
+  .routeTools input{max-width:none;order:-1}
+  .shipsView .routeleg{padding:10px}
+}
+.routeBoard .hd span{margin-right:auto}
+.routeBoard .routeloosenote,.routeSetup{padding:10px 12px;background:var(--panel2);margin:0 0 12px!important;border-radius:var(--rs)}
+.routeSetup p{margin:0}
+.routeSetup .carrierTools{margin-bottom:0}
+.routeTitle{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+.routeTitle span{font-size:12px;color:var(--dim)}
+.routebad .routeTitle>span{color:var(--ink);font-weight:650}
+.carrierTools .ddbtn{width:auto;flex:0 1 220px}
+.routeBoard .routegoods .routeloose{border-width:1px}
+.fleetBoard .shipread{border-radius:0}
+@media(max-width:620px){
+  .routeBoard .hd{display:grid;grid-template-columns:1fr auto;gap:3px}
+  .routeBoard .hd button{grid-column:2;grid-row:1/3;padding:9px 10px}
+  .carrierTools>span{flex-basis:100%}
+  .carrierTools .ddbtn{flex:1 1 120px}
+}

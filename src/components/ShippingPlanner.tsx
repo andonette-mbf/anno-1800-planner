@@ -62,8 +62,8 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
   const idle = loads.filter(l => l.kind === "idle").length;
   const ready = plans.filter(p => p.loads.length && !p.needsEstimate).length;
   return (
-    <details className="shipPlanner">
-      <summary>Cargo planner <span>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</span></summary>
+    <section className="shipPlanner">
+      <header><strong>Cargo planner</strong> <span>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</span></header>
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
         Changes here leave your routes and ships untouched.</p>
       <div className="shippingTools">
@@ -129,10 +129,10 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
         ))}
         <p className="muted">Suggested loads repack each run. Larger flows get first pick of idle ships.
           Loads are per ship. {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
-      </> : <p>No shipments to size yet. Record production and demand on Islands or add a trade route below.</p>}
+      </> : <p>No shipments to size yet. Record production and demand on Islands or assign a ship in Fleet.</p>}
       {missing.length > 0 && <details><summary>Without a matched supply · {missing.length}</summary>
         {missing.map(m => <div key={JSON.stringify([m.island, m.good])}>{m.island} · {m.good} · {fmt(m.rate)} t/min short</div>)}
       </details>}
-    </details>
+    </section>
   );
 }
