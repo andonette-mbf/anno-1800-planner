@@ -22,7 +22,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -633,7 +633,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
 function tidyTasks(d: CompanionData, was?: CompanionData): CompanionData {
   const keyed = keyTasks(d);
   if (!keyed.quests) return keyed;
-  const quests = fieldOrder(orderKeys(linkBlockers(keyed.quests), was?.quests));
+  const quests = fieldOrder(orderKeys(retireGeneratedChecks(linkBlockers(keyed.quests)), was?.quests));
   return quests === keyed.quests ? keyed : { ...keyed, quests };
 }
 
@@ -786,6 +786,39 @@ function clearWait(q: QuestItem, why: "timer" | "deps"): QuestItem {
   delete n.wq;
   delete n.wn;
   return n;
+}
+
+// Remove only recognizable, unfinished auto-checks from older saves.
+// Bypass each removed row so dependent tasks still wait on actual work.
+function retireGeneratedChecks(quests: QuestItem[]): QuestItem[] {
+  const retired = quests.filter(q => {
+    if (q.done || !q.id) return false;
+    if (q.note === CHECK_IN_NOTE) return q.t.endsWith(": check back in");
+    if (!q.note?.startsWith("Unlock preparation · ")) return false;
+    return /: (verify .+ delivery to .+|check staffing for .+|check access to .+|confirm .+|provide \d+ houses in total for .+)$/.test(q.t);
+  });
+  if (!retired.length || quests.some(q => !q.id)) return quests;
+  const byId = new Map(retired.map(q => [q.id!, q]));
+  const freed: QuestItem[] = [], rest: QuestItem[] = [];
+  for (const q of quests) {
+    if (byId.has(q.id!)) continue;
+    if (!q.w || !q.wb?.some(id => byId.has(id))) {
+      rest.push(q);
+      continue;
+    }
+    const seen = new Set(q.wb);
+    const texts = new Set(pendingBlockers(q));
+    for (const id of seen) {
+      const check = byId.get(id);
+      if (!check) continue;
+      for (const parent of blockersOf(check)) seen.add(parent);
+      for (const text of pendingBlockers(check)) texts.add(text);
+    }
+    const ids = [...seen].filter(id => !byId.has(id) && id !== q.id);
+    if (ids.length || texts.size || q.wt || q.wn) rest.push(withBlockers(q, ids, [...texts]));
+    else freed.push(clearWait(q, "deps"));
+  }
+  return [...freed, ...rest];
 }
 
 // Drop `gone` from every waiting quest (build 66) — called when that task is
@@ -1859,13 +1892,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const was = g.data[cur] ?? EMPTY_DATA;
         // Build 144: an edit that moves an island's shortfalls writes (or
         // rewords, or ticks) the matching "build N× …" tasks in the same step.
-        // Build 161: …and ticking an island's last task queues a check-in.
         // Build 162: a Commuter Pier going up on a no-housing island is when
         // its "move the residents out" task appears.
         // Build 174: …and a milestone that moved on goes behind what it opened.
         // M14 2b: …and the list's keys, links and order keys are put in step.
         const edited = withBuildTasks(was, fn(was), game);
-        const one = refreshAudit(was, tidyTasks(checkInAfter(was, growthLast(was, pierChanged(was, edited, game))), was));
+        const one = refreshAudit(was, tidyTasks(growthLast(was, pierChanged(was, edited, game)), was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

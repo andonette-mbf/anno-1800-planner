@@ -903,6 +903,30 @@ check("finishing the 6 t/min steel checklist fills known jobs without extra clot
   document.querySelector("#questList")?.textContent.includes("All recorded jobs are staffed"), JSON.stringify(pop));
 await act(async () => mill.unmount());
 
+// Retire old generated checks without losing a real prerequisite, a
+// completed record, or reminders the player wrote in the same words.
+localStorage.clear();
+const oldNote = "Unlock preparation · Harbour · Unlock Soap";
+const oldReview = "Everything queued for this island is done — look it over, or mark it 💤 asleep on its card.";
+localStorage.setItem("anno_quests", JSON.stringify([
+  {...seed("Miller: build a bakery"), id:"tbakery"},
+  {...seed("Miller: verify Bread delivery to Harbour"), id:"tmanual"},
+  {...seed("Harbour: check back in"), id:"tremind"},
+  {...seed("Port: check back in"), id:"treview", note:oldReview},
+  {...seed("Miller: verify Bread delivery to Harbour"), id:"tverify", note:oldNote, w:true, wb:["tbakery"]},
+  {...seed("Harbour: check access to Market"), id:"tmarket", note:oldNote},
+  {...seed("Harbour: grow"), id:"tgrowth", w:true, wb:["tverify","tmarket"]},
+  {...seed("Port: check back in"), id:"tfinish", note:oldReview, done:true},
+]));
+const legacyRoot = createRoot(document.getElementById("root"));
+await act(async () => legacyRoot.render(React.createElement(S.AppProviders, null,
+  React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" }))));
+const migrated = JSON.parse(localStorage.getItem("anno_quests"));
+check("old generated checks disappear while the bakery still blocks growth",
+  migrated.length === 5 && migrated.find(q=>q.id==="tgrowth")?.wb?.join() === "tbakery" &&
+  ["tmanual","tremind","tfinish"].every(id=>migrated.some(q=>q.id===id)), JSON.stringify(migrated));
+await act(async () => legacyRoot.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

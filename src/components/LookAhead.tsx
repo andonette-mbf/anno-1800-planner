@@ -74,15 +74,15 @@ function Roadmap({ island }: { island: string }) {
         {goal !== options[0] && <Button variant="ghost" onClick={() => select("")}>Back to next</Button>}
       </div>}
       {goal !== options[0] && <p>Previewing this step on its own. Other resident tiers stay as recorded.</p>}
-      {chain && goal === options[0] && <div className="my-3">
+      {chain && (chain.nodes.length > 0 || chain.warnings.length > 0) && goal === options[0] && <div className="my-3">
         {data.islandSetups[island]?.prepare === goal.id ?
-          <p role="status">Chained in Tasks · complete each prerequisite to release the next step.</p> : <>
+          <p role="status">Added to Tasks. Steps appear as you finish the work they depend on.</p> : <>
           <Button variant="primary" disabled={!!chain.warnings.length} onClick={() => chainUnlock(island)}>
-            Chain next unlock
+            Add steps to Tasks
           </Button>
           <details>
-            <summary>Preview prerequisites · {chain.nodes.length} tasks including the unlock</summary>
-            <p>Reuses open tasks. Independent work can run together. Check housing, staffing and deliveries in game.</p>
+            <summary>Preview the {chain.nodes.length} tasks</summary>
+            <p>Existing tasks are reused. Steps on other islands are included when they supply this island.</p>
             {chain.nodes.map(n => <div className="mb-2" key={n.k || n.t}>
               <b>{n.t}</b>
               {!!n.parents.size && <div>After {[...n.parents].map(p => p.t).join(" · ")}</div>}

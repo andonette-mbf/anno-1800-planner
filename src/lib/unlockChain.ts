@@ -1,4 +1,4 @@
-import { BUILD_TASK_NOTE, buildSteps, buildTaskText, preparedSlice, type BuildWhy } from "./autotasks";
+import { BUILD_TASK_NOTE, buildSteps, buildTaskText, preparedSlice } from "./autotasks";
 import { DATASETS } from "./dataset";
 import { GAME_CONTENT, type Game } from "./games";
 import { islandPaused } from "./islandSetup";
@@ -10,11 +10,9 @@ import { projectGrowth } from "./projection";
 import { settledLedgers } from "./settlement";
 import type { CompanionData, QuestItem } from "./store";
 import { taskKey } from "./taskKey";
-import { buildingWorkforce, islandWorkforce, poolWorkforce } from "./workforce";
 
 type Node = { t: string; note: string; k?: string; parents: Set<Node> };
 const lower = (s: string) => s.trim().toLowerCase();
-const rate = (n: number) => Math.ceil(n * 100) / 100;
 
 // Start at the gate. Only follow a supplier for an actual settled movement,
 // including the virtual exports assigned by "Make on". A product can have
@@ -30,22 +28,21 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
   const report = projectGrowth(d, game, island, goal.targets, 100, goal.band);
   const nodes = new Map<string,Node>();
   const warnings = new Set<string>();
-  const note = "Unlock preparation · " + island + " · " + goal.title;
-  function node(t: string, message = note, k?: string) {
+  function node(t: string, message: string, k?: string) {
     const id = k || lower(t);
     if (!nodes.has(id)) nodes.set(id, { t, note: message, k, parents: new Set() });
     return nodes.get(id)!;
   }
   const growth = growthStep(d, game, island);
-  const finish = growth ? node(growth.t, growth.note, taskKey("grow", setup?.id))
-    : node(island + ": confirm " + goal.title, note + ". Verify in game and update the recorded residents or supply band.");
+  // 117 has no population milestone to tick. Use an internal root to
+  // trace its supply requirements, then queue only the work itself.
+  const finish: Node = growth ? node(growth.t, growth.note, taskKey("grow", setup?.id))
+    : { t: goal.title, note: "", parents: new Set() };
   const built = new Set((d.islandChecks[island] || []).filter(c => c.done && !c.off).map(c => lower(c.t)));
   for (const h of report?.housing || []) {
-    if (h.target > h.now && h.count && (!h.recorded || h.recorded < h.count))
-      finish.parents.add(node(`${island}: provide ${h.count} houses in total for ${h.label}`));
     for (const service of h.services) if (!built.has(lower(service))) {
       const existing = d.quests.find(q => !q.done && lower(q.t) === lower(island + ": Build " + service));
-      finish.parents.add(node(existing?.t || island + ": check access to " + service));
+      if (existing) finish.parents.add(node(existing.t, existing.note || "", existing.k));
     }
   }
 
@@ -61,10 +58,15 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
   for (const r of rows[island] || []) if (r.res) need(island,r.name,finish);
   if (setup?.purpose?.output) need(island,setup.purpose.output.good,finish);
   // A running bakery can still lack flour. Follow the inputs without
-  // adding a second bakery, and include any shortage of its existing crew.
-  const running = new Map<string,Set<string>>();
+  // adding a second bakery.
+  const upstreamGoods = new Map<string,Set<string>>();
+  function follow(k: string, name: string, good: string) {
+    const upstream = key(name,good);
+    if (!upstreamGoods.has(k)) upstreamGoods.set(k,new Set());
+    upstreamGoods.get(k)!.add(upstream);
+    work.set(upstream,{name,good});
+  }
   const providers = new Map<string,Set<Node>>();
-  const jobs = new Map<Node,{ name:string; building:string; step:BuildWhy }>();
   // Map iteration consumes each unique island/good once, even on a loop.
   for (const [k,{name,good}] of work) {
     const supply = new Set<Node>();
@@ -78,7 +80,6 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
       const build = node(buildTaskText(name,building,step.count), BUILD_TASK_NOTE,
         taskKey("build",d.islandSetups[name]?.id,building));
       supply.add(build);
-      jobs.set(build,{name,building,step});
       for (const input of Object.values(builds[name] || {}))
         if (input.forGoods?.includes(step.good)) need(name,input.good,build);
       // Inputs made elsewhere have no local build step.
@@ -98,18 +99,7 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
       const inputs = islandLedger([c],game,GAME_CONTENT[game].regionNum[region],undefined,undefined,undefined,undefined,
         { swap:placedSwaps(game,d.islandItems?.[name]) });
       for (const input of inputs) if (input.used > 0) {
-        const inputKey = key(name,input.name);
-        if (!running.has(k)) running.set(k,new Set());
-        running.get(k)!.add(inputKey);
-        work.set(inputKey,{name,good:input.name});
-      }
-      const w = buildingWorkforce(c.t,region,game);
-      if (w) {
-        const pool = poolWorkforce(d,name,game);
-        const balance = (pool?.rows || islandWorkforce(lines,d.islandPop[name] || {},region,game)).find(r=>r.tier===w.tier);
-        if (balance && balance.need > balance.have)
-          supply.add(node(name + ": check staffing for " + balance.lbl,
-            note + " · " + (balance.need-balance.have) + " missing from current jobs."));
+        follow(k,name,input.name);
       }
     }
     for (const source of d.islands) {
@@ -117,46 +107,25 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
       const row = rows[source]?.find(r => lower(r.name) === lower(good));
       const amount = (row?.exp || []).reduce((n,e) => lower(e.to) === lower(name) ? n + e.tpm : n,0);
       if (amount <= 1e-9) continue;
-      const transfer = node(`${source}: verify ${good} delivery to ${name}`, note + ` · Allow ${rate(amount)} t/min. Check cargo and lap time.`);
-      supply.add(transfer);
-      need(source,good,transfer);
+      // An existing trade link connects production directly to consumption.
+      // Transport quantities belong in the forecast, not in the checklist.
+      follow(k,source,good);
     }
   }
   for (const [k,users] of requested) {
     const upstream = new Set([k]);
     for (const input of upstream) {
-      for (const next of running.get(input) || []) upstream.add(next);
+      for (const next of upstreamGoods.get(input) || []) upstream.add(next);
       for (const user of users) for (const parent of providers.get(input) || []) user.parents.add(parent);
     }
   }
 
-  const pools = new Map<string,{name:string; tier:string; spare:number; jobs:number; users:Node[]}>();
-  for (const [build,{name,building,step}] of jobs) {
-    const region = d.islandRegions[name];
-    const w = !step.tpm && !building.startsWith(SILO_ON) && buildingWorkforce(building,region,game);
-    if (!w) continue;
-    const pool = poolWorkforce(d,name,game);
-    const id = JSON.stringify([pool?.members || [name],w.tier]);
-    const local = d.islandPop[name] || {};
-    const existing = pool?.rows || islandWorkforce(d.islandChecks[name] || [],local,region,game);
-    const spare = (pool?.have[w.tier] || local[w.tier] || 0) - (existing.find(r => r.tier === w.tier)?.need || 0);
-    const group = pools.get(id) || { name,tier:w.tier,spare,jobs:0,users:[] as Node[] };
-    group.jobs += step.count * w.n;
-    group.users.push(build);
-    pools.set(id,group);
-  }
-  for (const {name,tier,spare,jobs,users} of pools.values()) {
-    if (spare >= jobs) continue;
-    const check = node(`${name}: check staffing for ${DATASETS[game].pop[tier].lbl}`,
-      note + ` · ${jobs-spare} more needed across the workforce pool. Check housing or commuters.`);
-    for (const user of users) user.parents.add(check);
-  }
   const ordered = new Set<Node>();
   while (ordered.size < nodes.size) {
     const size = ordered.size;
     for (const n of nodes.values()) if ([...n.parents].every(p => ordered.has(p))) ordered.add(n);
     if (size === ordered.size) {
-      warnings.add("Circular supply dependencies. Check the assigned producers and routes before chaining.");
+      warnings.add("Circular supply dependencies. Check the assigned producers and routes before adding these steps.");
       break;
     }
   }
@@ -167,7 +136,7 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
 // existing blockers. Refuse any new edge that would close a dependency cycle.
 export function queueUnlock(d: CompanionData, game: Game, island: string, mint: () => string) {
   const plan = unlockChain(d,game,island);
-  if (!plan || plan.warnings.length) return d;
+  if (!plan || !plan.nodes.length || plan.warnings.length) return d;
   const qs = d.quests.map(q => ({...q}));
   const tasks = new Map<Node,QuestItem>();
   for (const n of plan.nodes) {

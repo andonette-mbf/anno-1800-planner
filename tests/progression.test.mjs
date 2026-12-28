@@ -299,7 +299,7 @@ await set("Endby", "farmers", 60);
   check("what the milestone opened comes before the next milestone", all.indexOf("Endby: build 1× Fishery") >= 0 && all.indexOf("Endby: build 1× Fishery") < all.indexOf("Endby: reach 100 Farmers"), all.slice(-3).join(" / "));
 }
 
-// --- build 161: finish an island's tasks → a check-in, unless it sleeps ------
+// --- build 161: check-ins are manual reminders ------
 const CI = (isle) => `${isle}: check back in`;
 const openFor = (isle) => open().filter((t) => t.startsWith(isle + ": "));
 const drop = (t) => act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === t && !q.done)));
@@ -312,8 +312,9 @@ await act(async () => api.addQuest("Quarry: build the brick factory"));
 await tick("Quarry: build the clay pit");
 check("one task left: no check-in yet", !has(CI("Quarry")), openFor("Quarry").join(" / "));
 await tick("Quarry: build the brick factory");
-check("ticking the last task queues a check-in", openFor("Quarry").join() === CI("Quarry"), openFor("Quarry").join(" / "));
-check("…at the end of the open list", open()[open().length - 1] === CI("Quarry"), open().slice(-2).join(" / "));
+check("ticking the last task finishes the island", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
+await act(async () => api.addQuest(CI("Quarry")));
+check("manual reminders still work", has(CI("Quarry")));
 await tick(CI("Quarry"));
 check("ticking the check-in doesn't ask for another", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
 // Deleting the last task is not finishing it.
@@ -334,7 +335,7 @@ check("an island that is asleep gets no check-in", !has(CI("Quarry")), openFor("
 await act(async () => api.setIslandSetup("Quarry", { sleep: undefined }));
 await act(async () => api.addQuest("Quarry: c"));
 await tick("Quarry: c");
-check("woken up, it does again", has(CI("Quarry")), openFor("Quarry").join(" / "));
+check("resuming does not create a follow-up either", !has(CI("Quarry")), openFor("Quarry").join(" / "));
 
 // --- build 163: bricks, what a build is for, skip, and a cap ----------------
 // Rows: workers 1 Clay Pit / Brick Factory / Pig Farm / Slaughterhouse.
@@ -650,29 +651,29 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const mill = "Miller: build 1× Flour Mill", bakery = "Miller: build 1× Bakery";
   const send = "Miller: verify Bread delivery to Harbour", end = "Harbour: reach 300 Workers";
   const running = unlockChain({...api.data,islandChecks:{...api.data.islandChecks,Miller:[{t:"Bakery",done:true}]}}, "anno1800","Harbour");
-  check("a standing bakery still requires flour before shipping bread", running.nodes.find(n=>n.t===send)?.parents.has(running.nodes.find(n=>n.t===mill)) &&
+  check("a standing bakery links flour directly to growth", running.finish.parents.has(running.nodes.find(n=>n.t===mill)) &&
     !running.nodes.some(n=>n.t===bakery));
   const oldId = lookup(grain)?.id;
   const paused = {...api.data,islandSetups:{...api.data.islandSetups,Fields:{sleep:true}}};
   check("a paused supplier prevents partial queueing", queueUnlock(paused,"anno1800","Harbour",()=>"t123456") === paused);
   const before = JSON.stringify(api.data.islandPop);
   await chain("Harbour");
-  check("three islands chain raw inputs, deliveries, processing and growth",
-    blocked(end,send) && blocked(send,bakery) && blocked(bakery,mill) && blocked(mill,ship) && blocked(ship,grain),
+  check("three islands link production to growth without delivery checks",
+    blocked(end,bakery) && blocked(bakery,mill) && blocked(mill,grain) && !lookup(ship) && !lookup(send),
     JSON.stringify([end,send,bakery,mill,ship,grain].map(lookup)));
   check("reuses the supplier build and leaves live residents alone", oldId && lookup(grain)?.id===oldId && JSON.stringify(api.data.islandPop)===before);
   check("nothing requires Soap to unlock Soap", !openFor("Harbour").some(t=>t.includes("Soap Factory")));
   const count = api.data.quests.length;
   await chain("Harbour");
   check("queueing twice is idempotent",api.data.quests.length===count);
-  await tick("Fields: check staffing for Farmers");
+  check("only builds and the actual milestone are queued", !api.data.quests.some(q=>q.note?.startsWith("Unlock preparation · ")));
+  check("the flour mill waits for grain", lookup(mill)?.w);
   await tick(grain);
-  check("field work releases only the first shipment", !lookup(ship)?.w && lookup(mill)?.w && lookup(end)?.w &&
+  check("the grain farm releases the mill directly", !lookup(mill)?.w && lookup(bakery)?.w && lookup(end)?.w &&
     api.data.islandChecks.Fields.some(c=>c.t==="Grain Farm" && c.done));
   const roman = {...api.data,islands:["Roma"], islandChecks:{},islandSetups:{},islandPop:{},quests:[],islandRegions:{Roma:"la"},islandLinks:[]};
   const route = unlockChain(roman,"anno117","Roma");
-  check("117 prepares goods and service checks for a first house", route.finish.parents.size > 1 &&
-    route.nodes.some(n=>n.t.includes("Market")) && route.nodes.some(n=>n.t.includes("build ")));
+  check("117 only queues real supply steps", route.nodes.length > 0 && route.nodes.every(n=>n.note===A.BUILD_TASK_NOTE));
 }
 
 let bad = 0;
