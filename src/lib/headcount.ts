@@ -34,6 +34,10 @@ const PACKS: Partial<Record<Game, Row[]>> = {
 export interface PopEstimate {
   /** Residents, rounded. */
   est: number;
+  /** Projected occupancy once partially supplied needs are fully covered.
+   * Kept separate from available workers and actual milestone checks. */
+  target: number;
+  repairs: string[];
   /** Residents per house the estimate rests on, and the tier's full capacity. */
   perHouse: number;
   full: number;
@@ -72,6 +76,8 @@ export function estimatePop(
   const have = new Set(built.map(norm));
   const offered = new Set(GAME_CONTENT[game].services.map((s) => norm(s.t)));
   let per = 0;
+  let recoverable = 0;
+  const repairs: string[] = [];
   let full = 0;
   let extra = 0;
   const short: PopEstimate["short"] = [];
@@ -82,7 +88,15 @@ export function estimatePop(
     let s: number;
     if (good) {
       const r = byName.get(norm(name));
-      s = basic || (r?.res ?? 0) > 0 ? suppliedShare(r) : 0;
+      // Other tiers and factories can use the same good even when this
+      // tier has it disabled or locked. Older rows lack a consumer breakdown.
+      const active = r?.consumers ? r.consumers.some(c => c.tier === tid && c.tpm > 0)
+        : basic || (r?.res ?? 0) > 0;
+      s = active ? suppliedShare(r) : 0;
+      if (s > 0 && s < 1 - 1e-9) {
+        recoverable += n * (1 - s);
+        repairs.push(name);
+      }
     } else if (have.has(norm(name))) {
       s = 1;
     } else if (offered.has(norm(name))) {
@@ -97,5 +111,5 @@ export function estimatePop(
     if (!basic) extra += n * s;
     else if (s < 1 - 1e-9) short.push({ name, share: s });
   }
-  return { est: Math.round(houses * per), perHouse: per, full, short, assumed, extra };
+  return { est: Math.round(houses * per), target: Math.round(houses * (per + recoverable)), repairs, perHouse: per, full, short, assumed, extra };
 }

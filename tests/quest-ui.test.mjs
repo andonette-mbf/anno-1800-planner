@@ -799,6 +799,7 @@ await act(async () => {
     highlighted().length === 5 && rowText(openRows()[0]).includes("frigate") && !openRows()[0].dataset.focused);
   await chooseFocus("Personal");
   check("personal focus changes the suggestion", highlighted().length === 1 && !!openRows()[0].querySelector(".taskPriority"));
+  check("shortages stay flagged alongside a personal focus", rowFor(fish).textContent.includes("Supply Fish"));
   await chooseFocus("Old World");
   check("region includes tagged personal and supply tasks", highlighted().length === openRows().length);
   await chooseFocus("Brighton");

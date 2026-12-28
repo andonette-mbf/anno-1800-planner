@@ -785,7 +785,10 @@ export function TasksTab({
   if (!active) return null;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const suggested = residentFirst(matches, data, why, allLedgers)[0];
+  const ranked = residentFirst(visOpen, data, why, allLedgers);
+  const suggested = ranked.find(x => highlighted.has(x.i));
+  // Keep resident supply problems visible when the player focuses on growth.
+  const shortages = new Map(ranked.map(x => [x.i, x.shortage]));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const filterCount = Number(!!effFilter) + Number(kind !== "all");
   return (
@@ -1173,6 +1176,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
+                const shortage = shortages.get(i);
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1199,6 +1203,9 @@ export function TasksTab({
                       {here && <span className="taskIsland">{here}<span className="sr-only">: </span></span>}
                       <span className="taskText">{linkify(text)}</span>
                       {dependencyCount(q)}
+                      {shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
+                        ⚠ Supply {shortage.name}
+                      </small>}
                       {suggested?.i === i && ready.length > 1 && (
                         <small className="taskPriority" title="Recommended from the visible tasks">Suggested next</small>
                       )}

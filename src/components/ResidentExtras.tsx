@@ -175,7 +175,9 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           typed (they hold a different number) and when it already agrees. */}
       {built && boxes.filter((t) => houses[t.tid] > 0 && !(quarters[t.tid] > 0)).map((t) => {
         const e = estimatePop(game, t.tid, houses[t.tid], rows, built);
-        if (!e || e.est === (pop[t.tid] || 0) || (estimated?.[t.tid] && estimated[t.tid] === pop[t.tid])) return null;
+        if (!e) return null;
+        const repair = e.repairs.length > 0;
+        if (!repair && (e.est === (pop[t.tid] || 0) || (estimated?.[t.tid] && estimated[t.tid] === pop[t.tid]))) return null;
         const one = t.lbl.replace(/s$/, "");
         const pct = (x: number) => `${Math.round(x * 100)}%`;
         const why = e.short.length
@@ -186,18 +188,19 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
         return (
           <p className="taskpopest m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" key={`e${t.tid}`}>
             <span>
+              {repair && <strong>Target {fmt(e.target, 0)} {t.lbl} after restoring {e.repairs.join(" and ")}. </strong>}
               <strong>About {fmt(e.est, 0)} {t.lbl}</strong> by the houses: {fmt(houses[t.tid], 0)} {one} houses, {why}.
               {e.assumed.length > 0 && ` Assumes ${e.assumed.join(" and ")} within reach.`}
               {pop[t.tid] > 0 && ` You have ${fmt(pop[t.tid], 0)} typed.`}
             </span>
-            {onUse && (
+            {onUse && e.est !== pop[t.tid] && (
               <Button
                 variant="outline"
                 className="taskpopuse py-1! text-[12px]!"
                 aria-label={`Set ${t.lbl} on ${island} to ${e.est}`}
                 onClick={() => onUse(t.tid, e.est)}
               >
-                Use {fmt(e.est, 0)}
+                Use {fmt(e.est, 0)}{repair ? " now" : ""}
               </Button>
             )}
           </p>
