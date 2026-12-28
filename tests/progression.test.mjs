@@ -679,6 +679,20 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   check("new Schnapps waits behind the earlier Fishery and new clothing chain",
     place("Fishery") >= 0 && place("Fishery") < place("Potato Farm") &&
     place("Framework Knitters") < place("Potato Farm"), priority.join(", "));
+  await act(async () => api.addIsland("Schoolby", [], "ow"));
+  await set("Schoolby", "workers", 550);
+  await set("Schoolby", "workers", 750);
+  const schoolPlace = suffix => openFor("Schoolby").findIndex(t => t.endsWith(suffix));
+  check("the newly unlocked School leads even the first Beer supplier",
+    schoolPlace("Build School") >= 0 && schoolPlace("Build School") < schoolPlace("Hop Farm"),
+    openFor("Schoolby").join(", "));
+  check("a missing School keeps the Artisan upgrade back", schoolPlace("reach 1 Artisans") > schoolPlace("Brewery"));
+  for (const name of ["Fishery","Framework Knitters","Slaughterhouse","Bakery","Soap Factory"])
+    await act(async () => api.recordBuilt("Schoolby", name, 10));
+  await tick("Schoolby: Build School");
+  check("meeting Worker needs brings the first Artisan ahead of Beer",
+    schoolPlace("reach 1 Artisans") >= 0 && schoolPlace("reach 1 Artisans") < schoolPlace("Hop Farm"),
+    openFor("Schoolby").join(", "));
   await act(async () => api.addIsland("Brew", [], "ow"));
   for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2]])
     await act(async () => api.recordBuilt("Brew", name, n));
@@ -756,6 +770,25 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const roman = {...api.data,islands:["Roma"], islandChecks:{},islandSetups:{},islandPop:{},quests:[],islandRegions:{Roma:"la"},islandLinks:[]};
   const route = unlockChain(roman,"anno117","Roma");
   check("117 only queues real supply steps", route.nodes.length > 0 && route.nodes.every(n=>n.note===A.BUILD_TASK_NOTE));
+}
+
+{
+  await act(async () => api.addIsland("Lather", [], "ow"));
+  await act(async () => api.setPopCfg({ cons:100, supply:{ Lather:{basic:true,wants:[],lifestyle:["Soap"]} } }));
+  for (const name of ["Fishery","Framework Knitters"])
+    await act(async () => api.recordBuilt("Lather", name, 2));
+  await act(async () => api.setIslandSetup("Lather", { houses:{farmers:10, workers:30} }));
+  const pop = () => api.data.islandPop.Lather;
+  const soap = () => A.settledLedgers(api.data,"anno1800",true).Lather.find(r => r.name === "Soap");
+  const before = pop();
+  const demand = soap()?.res;
+  await tick("Lather: build 1× Soap Factory");
+  check("Soap adds one Farmer and two Workers per house", pop().farmers === before.farmers + 10 &&
+    pop().workers === before.workers + 60 && api.data.islandSetups.Lather.houses.farmers === 10,
+    JSON.stringify({before,after:pop(),tasks:openFor("Lather")}));
+  check("both tiers consume Soap at full house rates before and after it arrives",
+    Math.abs(demand - (100 * 0.00035 + 600 * 0.0004167)) < 1e-8 && Math.abs(soap()?.res - demand) < 1e-8,
+    JSON.stringify(soap()));
 }
 
 let bad = 0;

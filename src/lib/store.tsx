@@ -9,6 +9,7 @@
 import { autoPopulation } from "./autoPopulation";
 import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
+import { promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
 import { chainTasks, deferChain, moveRecipe, recipeGroup, recipeWaits } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
@@ -32,7 +33,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildSteps, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
@@ -547,7 +548,13 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan, frontGame?: Game): Comp
     if (rank === 1 || rank === 2) {
       for (let j = front; j < quests.length; j++) {
         const q = quests[j];
-        if (!q.done && !q.w && (priority(q) ?? Infinity) < rank) front = j + 1;
+        if (q.done || q.w) continue;
+        if ((priority(q) ?? Infinity) < rank) front = j + 1;
+        if (promotionStep(q)) {
+          const island = taskIsle(d, q);
+          if (island && island === taskIsle(d, a) && readyPromotion(d, q, island, settledLedgers(d, "anno1800")[island] || []))
+            front = j + 1;
+        }
       }
     }
     quests.splice(frontGame ? front++ : openEnd(quests), 0, {
@@ -1940,7 +1947,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // a completed building into a withdrawn demand task.
         const supplied = withBuildTasks(was, fn(was), game);
         const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
-        const one = refreshAudit(was, tidyTasks(growthLast(was, pierChanged(was, edited, game)), was));
+        const ordered = growthLast(was, pierChanged(was, edited, game));
+        const one = refreshAudit(was, tidyTasks(game === "anno1800" ? promotionOrder(was, ordered) : ordered, was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

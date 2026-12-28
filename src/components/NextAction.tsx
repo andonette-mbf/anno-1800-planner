@@ -1,5 +1,6 @@
 "use client";
 
+import { promotionStep, readyPromotion } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
@@ -45,15 +46,17 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   // Count recorded work, so time away and opening the tab don't advance
   // the rotation. Clearing completed tasks also restarts the count.
   const rotate = game === "anno1800" &&
-    data.quests.filter(q => q.done && q.note === BUILD_TASK_NOTE).length % 5 === 4;
+    data.quests.filter(q => q.done && (q.note === BUILD_TASK_NOTE || promotionStep(q))).length % 5 === 4;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
     const building = q.note === BUILD_TASK_NOTE ? taskBuilding(q.t) : null;
     const step = island && building ? steps[island]?.[building] : undefined;
     const shortage = island && step ? ledgers[island]?.find(r =>
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
-    return { q, i, island, building, step, shortage, older: false };
-  }).sort((a, b) => (a.shortage?.cat ?? (a.shortage ? 4 : 5)) - (b.shortage?.cat ?? (b.shortage ? 4 : 5)));
+    const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
+    const rank = promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
+    return { q, i, island, building, step, shortage, rank, older: false };
+  }).sort((a, b) => a.rank - b.rank);
   if (rotate) {
     const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) && matches(x));
     const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>

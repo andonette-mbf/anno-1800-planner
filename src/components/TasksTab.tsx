@@ -1234,7 +1234,7 @@ export function TasksTab({
                         ⚠ Supply {shortage.name}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
-                        <small className="taskPriority" title={suggested.older ? "Every fifth supply step gives an older want or lifestyle need a turn" : "Recommended from the visible tasks"}>
+                        <small className="taskPriority" title={suggested.older ? "Every fifth supply or levelling step gives an older want or lifestyle need a turn" : "Recommended from the visible tasks"}>
                           {suggested.older ? "Suggested next · older request" : "Suggested next"}
                         </small>
                       )}

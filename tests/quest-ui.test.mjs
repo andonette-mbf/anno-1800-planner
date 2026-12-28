@@ -964,6 +964,31 @@ await act(async () => legacyRoot.unmount());
   check("older suggestions stay inside focus", rank(4, x => x.i !== 0)[0].i === 1);
 }
 
+{
+  const { residentFirst } = await import(path.join(out,"components/NextAction.js"));
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  const { GROW_NOTE } = await import(path.join(out,"lib/progression.js"));
+  const beer = { ...seed("Port: build 1× Brewery"), note:BUILD_TASK_NOTE };
+  const school = { ...seed("Port: Build School"), note:"750 Workers · School" };
+  const grow = t => ({ ...seed("Port: reach " + t), note:GROW_NOTE + "test" });
+  const artisan = grow("1 Artisans"), engineer = grow("1 Engineers");
+  const steps = {Port:{ Brewery:{good:"Beer",root:"Beer"} }};
+  const rows = {Port:[{name:"Beer",cat:1,res:1,net:-1},...["Fish","Work Clothes","Sausages","Bread","Soap",
+    "Canned Food","Sewing Machines","Fur Coats"].map(name => ({name,net:1,used:1,res:1}))]};
+  function next(goal, built, history = []) {
+    const tasks = [beer,goal];
+    const data = {islands:["Port"],islandPop:{Port:{workers:750,artisans:1500}},
+      islandChecks:{Port:built.map(t => ({t,done:true}))},quests:[...tasks,...history.map(q => ({...q,done:true}))]};
+    return residentFirst(tasks.map((q,i) => ({q,i})),data,steps,rows,"anno1800",() => true)[0].q;
+  }
+  check("School before Beer, then Artisan upgrades", next(school,[]) === school &&
+    next(artisan,[]) === beer && next(artisan,["School"]) === artisan);
+  check("the first Engineer needs a University", next(engineer,["School"]) === beer &&
+    next(engineer,["School","University"]) === engineer);
+  check("levelling steps also give Beer a turn", next(engineer,["School","University"],
+    [school,artisan,grow("100 Artisans"),grow("250 Artisans")]) === beer);
+}
+
 // Follow a fresh island through the first two milestones with the real checkboxes.
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
