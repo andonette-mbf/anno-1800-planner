@@ -255,7 +255,7 @@ export function AppShell() {
         <div style={{ display: shown === "calc" ? "none" : "block" }}>
           <TrackerView
             calcState={st}
-            section={shown === "calc" ? "tasks" : shown}
+            section={shown}
             go={go}
           />
         </div>

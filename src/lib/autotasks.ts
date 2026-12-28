@@ -38,7 +38,18 @@ type Slice = Pick<
 /** Every island's ledger AFTER trade — the one settled picture the island
  *  cards, the route board and these tasks all read. Trade moves goods between
  *  islands, so no island's rows can be finished alone. */
-export function settledLedgers(
+export function settledLedgers(d: Slice, game: Game, full = false): Record<string, LedgerRow[]> {
+  // One save object is asked for its ledgers many times over — the shell
+  // (twice), the Tasks tab, and three more times by every edit's task
+  // planning. A save is never changed in place, so the answer is kept per
+  // object; nobody may write to the rows they are handed.
+  let slot = settledCache.get(d);
+  if (!slot) settledCache.set(d, (slot = {}));
+  return (slot[`${game}|${full}`] ??= settle(d, game, full));
+}
+const settledCache = new WeakMap<object, Record<string, Record<string, LedgerRow[]>>>();
+
+function settle(
   d: Slice, game: Game,
   /** Build 180: ignore staffing — every building at full output. Build advice
    *  and tasks are priced on this, so being short of workers asks for HOUSES
@@ -184,6 +195,13 @@ export const madeFor = (d: Pick<Slice, "islandLinks">, n: string): string[] =>
 
 /** island → building → count and what it is for. */
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
+  let slot = stepsCache.get(d);
+  if (!slot) stepsCache.set(d, (slot = {}));
+  return (slot[game] ??= priceSteps(d, game));
+}
+const stepsCache = new WeakMap<object, Record<string, Record<string, Record<string, BuildWhy>>>>();
+
+function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
   const ledgers = settledLedgers(d, game, true);
   const empire = empirePop(d.islandPop);

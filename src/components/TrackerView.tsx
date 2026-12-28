@@ -24,8 +24,11 @@ export function TrackerView({
 }: {
   calcState: CalcState;
   /** Which of the four the tab row is showing (build 84; Culture split out of
-   *  Islands in build 101). Only the one asked for is drawn. */
-  section: "tasks" | "islands" | "culture" | "ships";
+   *  Islands in build 101). Only the one asked for is drawn — and on the
+   *  Calculator ("calc") none is: the tabs stay mounted, so their state
+   *  survives, but nothing is drawn behind a hidden pane (build 213: it used
+   *  to draw the whole Tasks page there, the slowest tab switch of all). */
+  section: "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
 }) {

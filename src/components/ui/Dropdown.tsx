@@ -171,7 +171,11 @@ export function Dropdown({
         aria-label={ariaLabel}
         className="ddpop z-[200] max-h-[min(20rem,var(--radix-select-content-available-height))] max-w-[min(26rem,calc(100vw-16px))] min-w-[220px] border-border"
       >
-        {options.map((it, g) =>
+        {/* Rows are drawn only while the menu is open. Radix draws a CLOSED
+            menu's rows too (to find the label, which we pass ourselves), and
+            every row re-renders as its siblings register — on the Tasks page
+            that was ~7,000 hidden row renders per visit, most of its time. */}
+        {open && options.map((it, g) =>
           isGroup(it) ? (
             <SelectGroup key={`g${g}`}>
               <SelectLabel
