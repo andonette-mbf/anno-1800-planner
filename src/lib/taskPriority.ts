@@ -1,8 +1,9 @@
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, taskBuilding, taskIsle } from "./autotasks";
-import { GOODS } from "./data";
-import { addsResidents, estimatePop } from "./headcount";
+import { POP } from "./data";
+import { influxFor, estimatePop } from "./headcount";
 import { GROW_NOTE, unlockWhy } from "./progression";
-import { itemGood, type LedgerRow } from "./ledger";
+import { islandWorkforce, poolWorkforce } from "./workforce";
+import type { LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
 
 // The promotion gates on the way to Engineers. Only recognise generated
@@ -53,30 +54,105 @@ export function promotionOrder(prev: CompanionData, next: CompanionData) {
   return quests === next.quests ? next : { ...next, quests };
 }
 
-// Trace occupied homes back through actual imports and running factories.
-// Only a live deficit can start a repair. Proposed factories and future
-// residents are only used to identify the tasks that fix it.
-export function populationRisks(d: CompanionData, steps: ReturnType<typeof buildSteps>, ledgers: Record<string, LedgerRow[]>) {
-  const key = (island: string, good: string) => JSON.stringify([island, good]);
+// Trace usable output through running factories and imports. A short input
+// only matters when the remaining capacity cannot cover actual consumption.
+type Ledgers = Record<string, LedgerRow[]>;
+const key = (island: string, good: string) => JSON.stringify([island, good]);
+function coverage(ledgers: Ledgers) {
+  const cache = new Map<string, number>();
+  const visiting = new Set<string>();
+  function share(island: string, name: string): number {
+    const k = key(island, name);
+    const found = cache.get(k);
+    if (found !== undefined) return found;
+    const row = ledgers[island]?.find(r => r.name === name);
+    if (!row || row.traded || visiting.has(k)) return 1;
+    visiting.add(k);
+    let local = row.produced, imports = 0;
+    for (const imp of row.imp || []) {
+      local -= imp.tpm;
+      imports += imp.tpm * share(imp.from, name);
+    }
+    const factor = Math.min(1, ...(row.inputs || []).map(input => share(island, input)));
+    const available = Math.max(0, local) * factor + imports;
+    const fraction = row.used > 0 ? Math.min(1, available / row.used) : 1;
+    visiting.delete(k);
+    cache.set(k, fraction);
+    return fraction;
+  }
+  return share;
+}
+
+// A factory may have served industry for hours before a household ever
+// requested the same good. Only remember fully covered household demand.
+// Forget it when the tier leaves or the player turns the need off.
+export function rememberSupply(before: CompanionData, after: CompanionData) {
+  if (before === after) return after;
+  const old = settledLedgers(before, "anno1800");
+  const current = settledLedgers(after, "anno1800");
+  const was = coverage(old), now = coverage(current);
+  let setups = after.islandSetups;
+  for (const [island, ledger] of Object.entries(current)) {
+    const setup = setups[island];
+    const known = setup?.servedNeeds || {};
+    const served: Record<string, number> = {};
+    for (const row of ledger) for (const c of row.consumers || []) {
+      if (!influxFor(c.tier, row.name) || !(c.tpm > 0)) continue;
+      const id = c.tier + "|" + row.name;
+      const prior = old[island]?.find(r => r.name === row.name)?.consumers?.find(x => x.tier === c.tier);
+      const last = prior && was(island, row.name) >= 1 - 1e-9 ? prior.count : known[id];
+      const count = now(island, row.name) >= 1 - 1e-9 ? c.count : Math.min(c.count, last || 0);
+      if (count > 0) served[id] = count;
+    }
+    if (Object.keys(known).length === Object.keys(served).length &&
+        Object.entries(served).every(([id, count]) => known[id] === count)) continue;
+    if (setups === after.islandSetups) setups = { ...setups };
+    setups[island] = { ...setup, servedNeeds: served };
+  }
+  return setups === after.islandSetups ? after : { ...after, islandSetups: setups };
+}
+
+export function populationRisks(d: CompanionData, steps: ReturnType<typeof buildSteps>, ledgers: Ledgers) {
   const rows = new Map<string, LedgerRow>();
   const queue = new Map<string, { island: string; need: string }>();
   const risks = new Map<string, string>();
+  const share = coverage(ledgers);
+  const losses = new Map<string, { island: string; tier: string; loss: number; needs: string[] }>();
   for (const [island, ledger] of Object.entries(ledgers)) {
-    const established = new Set<string>();
-    for (const c of d.islandChecks?.[island] || []) {
-      const id = c.done && itemGood(c.t);
-      if (id) established.add(GOODS[id]?.name);
-    }
+    const known = d.islandSetups?.[island]?.servedNeeds;
     for (const row of ledger) {
-      const k = key(island, row.name);
-      rows.set(k, row);
-      if (!row.traded && addsResidents(row) && (row.produced > 0 || established.has(row.name)))
-        queue.set(k, { island, need: row.name });
+      rows.set(key(island, row.name), row);
+      for (const c of row.consumers || []) {
+        const served = known?.[c.tier + "|" + row.name];
+        const full = POP[c.tier]?.fh;
+        if (!served || !full || !(c.tpm > 0)) continue;
+        const loss = Math.min(served, c.count) / full * influxFor(c.tier, row.name) * (1 - share(island, row.name));
+        if (loss < 1e-9) continue;
+        const id = key(island, c.tier);
+        const group = losses.get(id) || { island, tier: c.tier, loss: 0, needs: [] as string[] };
+        group.loss += loss;
+        group.needs.push(row.name);
+        losses.set(id, group);
+      }
     }
+  }
+  for (const { island, tier, loss, needs } of losses.values()) {
+    const pop = d.islandPop?.[island] || {};
+    const count = pop[tier] || 0;
+    const target = d.islandSetups[island]?.growth?.target?.[tier] || 0;
+    const pool = poolWorkforce(d, island, "anno1800");
+    const work = pool?.rows ?? islandWorkforce(d.islandChecks[island] || [], pop, d.islandRegions[island], "anno1800");
+    const jobs = work.find(w => w.tier === tier);
+    const totalLoss = pool ? pool.members.reduce((sum, name) =>
+      sum + (losses.get(key(name, tier))?.loss || 0), 0) : loss;
+    const understaffed = jobs && jobs.have >= jobs.need && Math.round(jobs.have - totalLoss) < jobs.need;
+    const belowTarget = target > 0 && count >= target && Math.round(count - loss) < target;
+    if (understaffed || belowTarget)
+      for (const need of needs) queue.set(key(island, need), { island, need });
   }
   for (const [k, { island, need }] of queue) {
     const row = rows.get(k);
-    if (!row || row.traded) continue;
+    if (!row || row.traded || share(island, row.name) >= 1 - 1e-9) continue;
     if (row.net < -1e-9) risks.set(k, need);
     for (const input of row.inputs || []) {
       const source = key(island, input);

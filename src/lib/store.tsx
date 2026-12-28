@@ -9,7 +9,7 @@
 import { autoPopulation } from "./autoPopulation";
 import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
-import { promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
+import { rememberSupply, promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
 import { chainTasks, deferChain, moveRecipe, recipeGroup, recipeWaits } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
@@ -1950,7 +1950,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const supplied = withBuildTasks(was, fn(was), game);
         const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
         const ordered = growthLast(was, pierChanged(was, edited, game));
-        const one = refreshAudit(was, tidyTasks(game === "anno1800" ? promotionOrder(was, ordered) : ordered, was));
+        const tracked = game === "anno1800" ? rememberSupply(was, promotionOrder(was, ordered)) : ordered;
+        const one = refreshAudit(was, tidyTasks(tracked, was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

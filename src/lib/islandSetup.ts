@@ -60,6 +60,8 @@ export interface IslandSetup {
   /** Build 164: tier id → residences of that tier. Residents eat per house at
    *  full capacity, so this (when entered) sets demand instead of headcount. */
   houses?: Record<string, number>;
+  /** Last fully supplied demand in full-house resident equivalents, keyed by tier and good. */
+  servedNeeds?: Record<string, number>;
   estimatedPop?: Record<string, number>;
   /** Build 185: tier id → hacienda quarters of that tier. Bigger than a plain
    *  house, with needs of their own — `QUARTERS` in ledger.ts. */
@@ -118,6 +120,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       const list = g?.[key];
       if (Array.isArray(list)) growth[key] = list.filter(x => typeof x === "string");
     }
+    const servedNeeds = Object.fromEntries(Object.entries(s.servedNeeds || {}).filter(([id, n]) =>
+      /^[a-z]+\|.+$/.test(id) && positive(n)));
     const estimatedPop = Object.fromEntries(Object.entries(s.estimatedPop || {}).filter(([tier, n]) =>
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
     const houses = Object.fromEntries(Object.entries(s.houses || {}).filter(([tier, n]) =>
@@ -138,6 +142,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),
       ...(importOnly.length && { importOnly }),
       ...(Object.keys(purpose).length && { purpose }),
+      ...(Object.keys(servedNeeds).length && { servedNeeds }),
       ...(Object.keys(estimatedPop).length && { estimatedPop }),
       ...(Object.keys(houses).length && { houses }),
       ...(Object.keys(quarters).length && { quarters }),

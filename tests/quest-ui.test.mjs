@@ -992,23 +992,50 @@ await act(async () => legacyRoot.unmount());
 {
   const { BUILD_TASK_NOTE: note } = await import(path.join(out,"lib/autotasks.js"));
   const { populationRisks } = await import(path.join(out,"lib/taskPriority.js"));
-  const { islandLedger } = await import(path.join(out,"lib/ledger.js"));
-  const d = { islandChecks:{ Port:[{t:"Bakery",done:true},{t:"Flour Mill",done:true}] } };
-  const live = islandLedger(d.islandChecks.Port,"anno1800",1,{workers:300});
-  const risk = populationRisks(d, {}, {Port:live});
-  check("missing grain for a running Bakery risks Bread even with enough oven capacity",
-    risk("Port","Grain") === "Bread" && !risk("Port","Beer") && !risk("Port","Fish"));
-  const residents = (tier, name, cat) => ({name,cat,net:-1,res:2,produced:1,consumers:[{tier,tpm:2}]});
-  const needs = populationRisks(d, {}, {Port:[
-    residents("farmers","Soap",2), residents("workers","Beer",1), residents("farmers","Schnapps",1),
-    {...residents("farmers","Flour",2),traded:true}]});
-  check("supplied lifestyle Soap protects Farmers, happiness and covered imports do not",
-    needs("Port","Soap") === "Soap" && !needs("Port","Beer") && !needs("Port","Schnapps") && !needs("Port","Flour"));
+  const { rememberSupply } = await import(path.join(out,"lib/taskPriority.js"));
+  const { parseSetups } = await import(path.join(out,"lib/islandSetup.js"));
+  const { settledLedgers } = await import(path.join(out,"lib/settlement.js"));
+  const save = { islands:["Port"], islandRegions:{Port:"ow"}, islandPop:{Port:{workers:200,artisans:31}},
+    islandSetups:{Port:{houses:{artisans:1},growth:{target:{artisans:31}}}},
+    islandChecks:{Port:[{t:"Clay Pit",done:true},{t:"Brick Factory",n:2,done:true}]},
+    popCfg:{lifestyle:true}, ships:[], islandLinks:[], islandTrade:{}, quests:[] };
+  const previous = {...save,islandPop:{Port:{workers:200}}};
+  const clay = rememberSupply(previous,save);
+  const riskFor = (d,good) => populationRisks(d,{},settledLedgers(d,"anno1800"))("Port",good);
+  check("the first Artisan does not inherit a Clay Pit used by brickworks",
+    !clay.islandSetups.Port.servedNeeds?.["artisans|Clay"] && !riskFor(clay,"Clay"));
+  const covered = rememberSupply(clay,{...clay,islandChecks:{Port:[{t:"Clay Pit",done:true}]}});
+  const lost = rememberSupply(covered,{...covered,islandChecks:{Port:[]}});
+  const loaded = {...lost,islandSetups:parseSetups(JSON.parse(JSON.stringify(lost.islandSetups)))};
+  check("previously supplied Clay falling below a reached target survives reload",riskFor(loaded,"Clay")==="Clay");
+  const goal = n => ({...lost,islandSetups:{Port:{...lost.islandSetups.Port,growth:{target:{artisans:n}}}}});
+  check("exactly enough residents, surplus, and a future goal stay unpinned",
+    !riskFor(goal(30),"Clay") && !riskFor(goal(28),"Clay") && !riskFor(goal(100),"Clay"));
+  const d = {...save,islandPop:{Port:{workers:300}},islandSetups:{Port:{servedNeeds:{"workers|Bread":300},
+    growth:{target:{workers:300}}}}};
+  const live = [{name:"Bread",used:1,produced:1,net:0,inputs:["Flour"],consumers:[{tier:"workers",count:300,tpm:1}]},
+    {name:"Flour",used:1,produced:1,net:0,inputs:["Grain"]},{name:"Grain",used:1,produced:0,net:-1}];
+  check("missing grain can threaten established bread supply",
+    populationRisks(d, {}, {Port:live})("Port","Grain") === "Bread");
+  const fish = {...save,islandPop:{Port:{farmers:100}},islandSetups:{Port:{servedNeeds:{"farmers|Fish":100}}}};
+  const jobs = n=>({...fish,islandChecks:{Port:[{t:"Potato Farm",done:true,n}]}});
+  check("losing 30 of 100 Farmers threatens 80 jobs but leaves 60 covered",
+    riskFor(jobs(4),"Fish")==="Fish" && !riskFor(jobs(3),"Fish"));
+
+  const pier = {t:"Commuter Pier",done:true};
+  const network = spare => ({...fish,islands:["Port","Town"],islandRegions:{Port:"ow",Town:"ow"},
+    islandChecks:{Port:[pier],Town:[pier,{t:"Potato Farm",done:true,n:4}]},
+    islandPop:{Port:{farmers:100},Town:{farmers:spare}}});
+  check("commuters covering the last ten jobs clear the risk",
+    riskFor(network(9),"Fish")==="Fish" && !riskFor(network(10),"Fish"));
+  const disabled = rememberSupply(lost,{...lost,popCfg:{lifestyle:false}});
+  check("turning off a need clears its supply history", !disabled.islandSetups.Port.servedNeeds?.["artisans|Clay"]);
 
   localStorage.clear();
   localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
   localStorage.setItem("anno_island_regions", JSON.stringify({Andonville:"ow"}));
   localStorage.setItem("anno_island_pop", JSON.stringify({Andonville:{farmers:900}}));
+  localStorage.setItem("anno_island_setups", JSON.stringify({Andonville:{servedNeeds:{"farmers|Fish":900},growth:{target:{farmers:900}}}}));
   localStorage.setItem("anno_island_checks", JSON.stringify({Andonville:[{t:"Fishery",done:true}]}));
   localStorage.setItem("anno_quests", JSON.stringify([seed("Plan the zoo"),
     {...seed("Andonville: build 1× Fishery"),note},

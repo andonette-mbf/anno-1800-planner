@@ -32,11 +32,8 @@ const PACKS: Partial<Record<Game, Row[]>> = {
 
 // Only a good that adds residents to a consuming tier can cost a house
 // occupants. Happiness goods never qualify, even when they are short.
-export function addsResidents(row: LedgerRow) {
-  return !!row.res && PACKS.anno1800!.some(([tier, name, , n, good]) =>
-    good && n > 0 && name === row.name && (row.consumers
-      ? row.consumers.some(c => c.tier === tier && c.tpm > 0)
-      : row.cat === 0 || row.cat === 2));
+export function influxFor(tier: string, name: string) {
+  return PACKS.anno1800!.find(([t, label, , , good]) => good && t === tier && label === name)?.[3] ?? 0;
 }
 
 export interface PopEstimate {
