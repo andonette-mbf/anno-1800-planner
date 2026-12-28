@@ -8,10 +8,11 @@
 // Storage is the islandItems pseudo-socket FERT_SOCKET (see fertility.ts), so
 // sync, saves and island rename/delete are already handled.
 import React from "react";
-import { FERT_SOCKET, fertilitiesFor, regionFertility, shortFertName } from "@/lib/fertility";
+import { DEPOSIT_SOCKET, FERT_SOCKET, depositUse, fertilitiesFor, regionFertility, shortFertName } from "@/lib/fertility";
 import type { Game } from "@/lib/games";
 import { useCompanion } from "@/lib/store";
 import { Chip } from "./ui/Chip";
+import { Input } from "./ui/input";
 
 export default function FertilityBlock({
   island,
@@ -37,6 +38,41 @@ export default function FertilityBlock({
       </div>
     );
   }
+  // Build 209: how many of each deposit. A typed number is what caps the
+  // "build N× Iron Mine" advice; an empty box means not told, and caps nothing.
+  const placed = (data.islandItems || {})[island];
+  const uses = depositUse(game, placed, data.islandChecks?.[island] || []);
+  const setCount = (n: string, raw: string) => {
+    const old = (placed?.[DEPOSIT_SOCKET] || []).filter((r) => r.startsWith(n + ":"));
+    const v = raw.replace(/\D/g, "").slice(0, 2);
+    const row = v === "" ? "" : `${n}:${+v}`;
+    // New row first, then the old ones go — never a moment with no count.
+    if (row) setIslandItem(island, DEPOSIT_SOCKET, row, true);
+    for (const r of old) if (r !== row) setIslandItem(island, DEPOSIT_SOCKET, r, false);
+    if (row && +v > 0 !== has(n)) setIslandItem(island, FERT_SOCKET, n, +v > 0);
+  };
+  const countBox = (n: string) => {
+    const u = uses.find((x) => x.name === n);
+    const short = shortFertName(n);
+    return (
+      <span key={n + "|n"} className="depcount inline-flex items-center gap-1 text-xs">
+        <Input
+          inputMode="numeric"
+          className="h-6! w-9! px-1! text-center text-xs! font-semibold"
+          aria-label={`How many ${short} deposits ${island} has`}
+          title={`How many ${short} deposits ${island} has — leave empty if you don't know`}
+          placeholder="?"
+          value={u ? String(u.total) : ""}
+          onChange={(e) => setCount(n, e.target.value)}
+        />
+        {u?.capped && (
+          <span className={u.used >= u.total ? "font-bold" : ""} title={`${u.used} of ${u.total} ${short} deposits have a building on them`}>
+            {u.used} used
+          </span>
+        )}
+      </span>
+    );
+  };
   const total = list.fert.length + list.deposits.length;
   const count = have.filter((n) => list.fert.includes(n) || list.deposits.includes(n)).length;
   const chip = (n: string, kind: "fert" | "deposit") => (
@@ -66,7 +102,12 @@ export default function FertilityBlock({
             ⛏
           </span>
         )}
-        {list.deposits.map((n) => chip(n, "deposit"))}
+        {list.deposits.map((n) => (
+          <span key={n} className="inline-flex items-center gap-1">
+            {chip(n, "deposit")}
+            {countBox(n)}
+          </span>
+        ))}
       </div>
     </details>
   );

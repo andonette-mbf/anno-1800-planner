@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useCompanion } from "../lib/store";
 import { SHIP_IN, type BuildWhy } from "../lib/autotasks";
 import type { LedgerRow } from "../lib/ledger";
+import { depositNote } from "../lib/fertility";
 import { Button } from "./ui/button";
 import { Dropdown } from "./ui/Dropdown";
 import { GoodIcon } from "./GoodIcon";
@@ -58,7 +59,8 @@ export function ImportsCard({
       .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes))
       .map((o) => ({
         value: o.n,
-        label: o.spare ? `${o.n} — ${Number(o.spare.toFixed(1))} spare` : o.makes ? `${o.n} — makes it, none spare` : `${o.n} — makes none yet`,
+        label: (o.spare ? `${o.n} — ${Number(o.spare.toFixed(1))} spare` : o.makes ? `${o.n} — makes it, none spare` : `${o.n} — makes none yet`) +
+          depositNote(game, good, data.islandItems?.[o.n], data.islandChecks?.[o.n] || []),
       }));
 
   // Build 207: an arranged row can be CHANGED, not only undone — "bought from

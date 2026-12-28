@@ -16,6 +16,7 @@ import { buildingWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
+import { depositRoom } from "./fertility";
 import { empirePop } from "./lifestyle";
 import { GROW_NOTE, LEAVE_NOTE, leaveText, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
@@ -159,6 +160,8 @@ export type BuildNeeds = Record<string, Record<string, number>>;
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
 export interface BuildWhy { count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
+  /** ship-in only (build 209): it could be made here, but every deposit is taken */
+  full?: boolean;
   /** ship-in only: a specialist that would make the building eat something else */
   alt?: { item: string; socket: string; building: string; to: string } }
 
@@ -199,7 +202,8 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
       ...skipped(d, n),
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
-      placedSwaps(game, d.islandItems?.[n]));
+      placedSwaps(game, d.islandItems?.[n]), undefined,
+      depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []));
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
@@ -219,6 +223,7 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
           need[SHIP_IN + step.good] = {
             count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
             alt: swapOptions(game, step.good, around, d.islandItems?.[n])[0],
+            ...(step.full ? { full: true } : {}),
           };
         continue;
       }

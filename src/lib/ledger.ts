@@ -1171,7 +1171,13 @@ export interface BuildStep {
   forGoods: string[];
   importTpm: number;
   priority: number;
+  /** Build 209: an import only because every deposit here is taken. */
+  full?: boolean;
 }
+
+/** Build 209: what to build when a mine's deposits run out, before asking for
+ *  the good to be shipped in. Coal is the one good with a second maker. */
+const NO_DEPOSIT: Record<string, string> = { "coal mine": "Charcoal Kiln" };
 
 /** Project whole new buildings without changing the live ledger.
  * Spend each surplus once, including overproduction from earlier branches.
@@ -1188,7 +1194,11 @@ export function constructionSteps(
   /** Build 187: goods another island makes for this one ("Make on…"), keyed
    *  lowercase. Nothing is priced for them or beneath them here; what would
    *  have been needed is ADDED to each entry, for the maker to be asked. */
-  away?: Record<string, number>
+  away?: Record<string, number>,
+  /** Build 209: `depositRoom()` — mines (lower case) → deposits still free.
+   *  A mine beyond them is not asked for: the rest is a Charcoal Kiln for
+   *  coal, and a "ship in" for everything else. Counted down as it is spent. */
+  mines?: Record<string, number>
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
@@ -1246,21 +1256,50 @@ export function constructionSteps(
       }
       return;
     } else {
-      const added = alone([{ t: fix.building, n: fix.count, done: true }]);
-      step.building = fix.building;
-      step.count += fix.count;
-      visiting.add(good);
       // Build 181: the new buildings only have to make the missing amount, so
       // that is all their inputs are priced for — one brewery for 0.45 t of
       // beer wants 0.45 t of hops, not a brewery's full 1 t.
-      const made = added.find((r) => r.name === good)?.net || 0;
-      const share = made > 1e-9 ? Math.min(1, deficit / made) : 1;
-      for (const r of added) {
-        const d = r.net < 0 ? r.net * share : r.net;
-        balances.set(r.name, (balances.get(r.name) || 0) + d);
-        if (d < 0) cover(r.name, priority, good);
+      const raise = (building: string, n: number, want: number) => {
+        const added = alone([{ t: building, n, done: true }]);
+        visiting.add(good);
+        const made = added.find((r) => r.name === good)?.net || 0;
+        const share = made > 1e-9 ? Math.min(1, want / made) : 1;
+        for (const r of added) {
+          const d = r.net < 0 ? r.net * share : r.net;
+          balances.set(r.name, (balances.get(r.name) || 0) + d);
+          if (d < 0) cover(r.name, priority, good);
+        }
+        visiting.delete(good);
+      };
+      const key = fix.building.toLowerCase();
+      const room = mines?.[key];
+      const n = room === undefined ? fix.count : Math.min(fix.count, room);
+      if (mines && room !== undefined) mines[key] = room - n;
+      if (n > 0) {
+        step.building = fix.building;
+        step.count += n;
+        raise(fix.building, n, deficit);
       }
-      visiting.delete(good);
+      // Build 209: out of deposits. What the mines that fit leave uncovered
+      // is a kiln's job for coal, and otherwise has to arrive by ship.
+      const left = -(balances.get(good) || 0);
+      if (n < fix.count && left > 1e-9) {
+        const alt = NO_DEPOSIT[key];
+        const one = alt && canBuildHere(alt, region, game)
+          ? alone([{ t: alt, n: 1, done: true }]).find((r) => r.name === good)?.net || 0 : 0;
+        const forGoods = step.forGoods;
+        if (alt && one > 1e-9) {
+          const k = Math.ceil(left / one - 1e-9);
+          raise(alt, k, left);
+          const had = steps.get(good + "|alt");
+          steps.set(good + "|alt", { good, priority, forGoods, count: (had?.count || 0) + k, importTpm: 0, building: alt });
+        } else {
+          const had = steps.get(good + "|in");
+          steps.set(good + "|in", { good, priority, forGoods, count: 0, importTpm: (had?.importTpm || 0) + left, full: true });
+          balances.set(good, 0);
+        }
+      }
+      if (!step.building && !existing) return;
     }
     steps.set(good, step);
   }

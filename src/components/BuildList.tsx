@@ -3,6 +3,7 @@ import { DATASETS } from "@/lib/dataset";
 import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
 import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
+import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
@@ -38,7 +39,8 @@ export function BuildList({ island, game, region, rows, all }: {
   // offered before another farm.
   const steps = constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
-    placedSwaps(game, data.islandItems?.[island]));
+    placedSwaps(game, data.islandItems?.[island]), undefined,
+    depositRoom(game, data.islandItems?.[island], items));
   // Build 183: a specialist that makes a building here eat something else is
   // the other way out of an import.
   const around = [...items.map(c => c.t), ...steps.flatMap(s => s.building ? [s.building] : [])];
@@ -78,7 +80,7 @@ export function BuildList({ island, game, region, rows, all }: {
     group.push(step);
     groups.set(title, group);
   }
-  const renderStep = ({ good, building, count, forGoods, importTpm, silo }: typeof steps[number]) => {
+  const renderStep = ({ good, building, count, forGoods, importTpm, silo, full }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
@@ -100,7 +102,8 @@ export function BuildList({ island, game, region, rows, all }: {
     const can = !!building && !paused;
     const what = silo ? `silo on ${building}` : building;
     const text = can ? `${count}× ${what}` : paused ? `Resume ${building}` : `Source ${good}`;
-    const id = good + (silo ? "|silo" : "");
+    // Build 209: one good can now have a mine, a kiln and an import side by side.
+    const id = good + "|" + (silo ? "silo" : building || "in");
     const crew = can ? staff(building, count, silo) : null;
     const isOpen = open === id;
     // A silo goes onto farms already listed: the first lines with room.
@@ -154,7 +157,7 @@ export function BuildList({ island, game, region, rows, all }: {
               {can ? `${count} × ${what}` : paused ? building : good}
             </div>
             <div className="text-muted-foreground">
-              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — nothing here can make it`}
+              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${full ? "every deposit here is taken" : "nothing here can make it"}`}
             </div>
             {!can && !paused && !silo && swapOptions(game, good, around, data.islandItems?.[island]).slice(0, 2).map(a => (
               <div key={a.item} className="text-muted-foreground">

@@ -411,6 +411,26 @@ check(
 await fire(fertChip("Crown Falls", "Saltpetre"));
 check("…and drops back to 'lacks' when one goes", /lacks:/.test(gaps().textContent) && gapNames().join() === "Saltpetre", gaps().textContent);
 
+// --- build 209: how many of a deposit ---------------------------------------
+// Each deposit chip has a number box beside it. Typing a count stores an
+// "Iron:3" row under the "deposits" pseudo-socket and ticks the deposit;
+// emptying the box forgets the count and leaves the tick. Put back after.
+{
+  const box = (n, label) => fertBlk(n).querySelector(`input[aria-label="How many ${label} deposits ${n} has"]`);
+  const had = fertStored()["Crown Falls"]?.fert?.join();
+  check("every deposit has a count box, and only deposits", !!box("Crown Falls", "Iron") && !!box("Crown Falls", "Oil") && !box("Crown Falls", "Hops") && fertChips("Crown Falls").length === 14);
+  await setValue(box("Crown Falls", "Iron"), "3");
+  check("a typed count is stored and ticks the deposit", fertStored()["Crown Falls"]?.deposits?.join() === "Iron:3" && fertStored()["Crown Falls"].fert.includes("Iron"), localStorage.getItem("anno_island_items"));
+  check("…and the block says how many are used", /0 used/.test(box("Crown Falls", "Iron").closest(".depcount").textContent), box("Crown Falls", "Iron").closest(".depcount").textContent);
+  await setValue(box("Crown Falls", "Iron"), "2");
+  check("changing it leaves one row", fertStored()["Crown Falls"]?.deposits?.join() === "Iron:2", localStorage.getItem("anno_island_items"));
+  await setValue(box("Crown Falls", "Iron"), "");
+  check("emptying the box forgets the count, not the tick", !fertStored()["Crown Falls"]?.deposits && fertStored()["Crown Falls"].fert.includes("Iron"), localStorage.getItem("anno_island_items"));
+  const same = () => [...(fertStored()["Crown Falls"]?.fert || [])].sort().join() === had.split(",").sort().join();
+  if (!same()) await fire(fertChip("Crown Falls", "Iron"));
+  check("put back as it was", same(), localStorage.getItem("anno_island_items"));
+}
+
 // --- the ledger folds on its own (build 123) ---------------------------------
 // Independent of the island fold and the checklist tuck: fold the ledger with
 // the island open, the rows and ⚠ line go, a one-line count stays; fold the

@@ -176,3 +176,74 @@ export function missingFertilities(
   }
   return out;
 }
+
+// --- Build 209: how MANY deposits ------------------------------------------
+// A tick says an island has iron; it does not say whether a third Iron Mine
+// fits. The count rides `islandItems` under a second pseudo-socket, as
+// "Iron:3" rows (the last row for a name wins, so a change is "add the new
+// row, then drop the old one" and never passes through "no count"). No row =
+// not told, and nothing is capped: the app only limits an island once a
+// number has been typed.
+export const DEPOSIT_SOCKET = "deposits";
+
+export function depositCounts(placed: Record<string, string[]> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of placed?.[DEPOSIT_SOCKET] || []) {
+    const m = /^(.+):(\d+)$/.exec(row);
+    if (m) out[m[1]] = +m[2];
+  }
+  return out;
+}
+
+/** Deposit → the buildings that sit on one. Hand-typed like the table above;
+ *  a deposit with no row (Oil, Helium, Gas — wells feed power plants, and the
+ *  data has no building for the others) is counted and shown, never capped. */
+const MINES: Partial<Record<Game, Record<string, string[]>>> = {
+  anno1800: {
+    Clay: ["Clay Pit", "Clay Harvester"],
+    Iron: ["Iron Mine"],
+    Coal: ["Coal Mine"],
+    Cement: ["Limestone Quarry"],
+    Copper: ["Copper Mine"],
+    Zinc: ["Zinc Mine"],
+    "Gold Ore": ["Gold Mine"],
+    Bauxite: ["Bauxite Mine"],
+    Minerals: ["Mineral Mine"],
+  },
+};
+
+interface Built { t: string; n?: number; done?: boolean }
+
+export interface DepositUse { name: string; total: number; used: number; capped: boolean }
+
+/** Per deposit with a count typed: how many there are and how many already
+ *  carry a building (a switched-off mine still sits on its deposit). */
+export function depositUse(game: Game, placed: Record<string, string[]> | undefined, built: Built[]): DepositUse[] {
+  const mines = MINES[game] || {};
+  return Object.entries(depositCounts(placed)).map(([name, total]) => {
+    const on = (mines[name] || []).map((b) => b.toLowerCase());
+    let used = 0;
+    for (const c of built) if (c.done && on.includes(c.t.trim().toLowerCase())) used += c.n || 1;
+    return { name, total, used, capped: on.length > 0 };
+  });
+}
+
+/** Building (lower case) → deposits still free, for `constructionSteps`. Only
+ *  buildings whose deposit has a count; undefined when none has. */
+export function depositRoom(
+  game: Game, placed: Record<string, string[]> | undefined, built: Built[]
+): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const u of depositUse(game, placed, built))
+    if (u.capped) for (const b of MINES[game]![u.name]) out[b.toLowerCase()] = Math.max(0, u.total - u.used);
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** For an import menu: " · 2 free Iron deposits" / " · no free Iron deposit"
+ *  when `good` comes off a deposit this island has a count for, else "". */
+export function depositNote(game: Game, good: string, placed: Record<string, string[]> | undefined, built: Built[]): string {
+  const u = depositUse(game, placed, built).find((x) => x.capped && x.name === good);
+  if (!u) return "";
+  const free = Math.max(0, u.total - u.used);
+  return free ? ` · ${free} free ${good} deposit${free === 1 ? "" : "s"}` : ` · no free ${good} deposit`;
+}

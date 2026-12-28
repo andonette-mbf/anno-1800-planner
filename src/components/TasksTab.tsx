@@ -511,7 +511,7 @@ export function TasksTab({
     const isle = questIsland(q.t, islands);
     const b = taskBuilding(q.t);
     const w = isle && b ? why[isle]?.[b] : undefined;
-    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — can’t be made here${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
+    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
   };
   // The line under a task (build 203: a few words each — "all this preamble

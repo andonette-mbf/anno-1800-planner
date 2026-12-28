@@ -391,6 +391,37 @@ await act(async () => api.setIslandPop("Homeby", "farmers", 200));
   check("…the distillery stays", of("Midby").includes("Midby: build 1× Schnapps Distillery") && !of("Spudby").some((t) => /Distillery/.test(t)), [...of("Spudby"), ...of("Midby")].join(" / "));
 }
 
+// --- build 209: how many deposits an island has ----------------------------
+// Minby (Old World), 9,000 Artisans: Sewing Machines want steel, so the ledger
+// asks for Iron Mines and Coal Mines. A typed deposit count caps those tasks:
+// iron beyond the deposits is shipped in, coal beyond them is a Charcoal Kiln.
+{
+  const of = () => open().filter((t) => t.startsWith("Minby: "));
+  const n = (re) => { const m = of().map((t) => re.exec(t)).find(Boolean); return m ? +m[1] : 0; };
+  await act(async () => api.addIsland("Minby", [], "ow"));
+  await act(async () => api.setIslandPop("Minby", "artisans", 9000));
+  const iron = n(/build (\d+)× Iron Mine$/), coal = n(/build (\d+)× Coal Mine$/);
+  check("no count typed: mines are asked for as before", iron >= 2 && coal >= 1 && !of().includes("Minby: ship in Iron"), of().join(" / "));
+  await act(async () => api.setIslandItem("Minby", "deposits", "Iron:1", true));
+  check("one iron deposit: one Iron Mine", n(/build (\d+)× Iron Mine$/) === 1, of().join(" / "));
+  check("…and the rest is shipped in", of().includes("Minby: ship in Iron"), of().join(" / "));
+  check("no task was ticked by the change", !api.data.quests.some((q) => q.done && /^Minby: .*Iron/.test(q.t)));
+  await act(async () => api.setIslandItem("Minby", "deposits", "Iron:0", true));
+  await act(async () => api.setIslandItem("Minby", "deposits", "Iron:1", false));
+  check("no iron deposit: no Iron Mine at all", n(/build (\d+)× Iron Mine$/) === 0 && of().includes("Minby: ship in Iron"), of().join(" / "));
+  await act(async () => api.setIslandItem("Minby", "deposits", "Coal:0", true));
+  check("no coal deposit: Charcoal Kilns, not a ship-in", n(/build (\d+)× Coal Mine$/) === 0 && n(/build (\d+)× Charcoal Kiln$/) >= coal && !of().includes("Minby: ship in Coal"), of().join(" / "));
+  // A mine already standing uses a deposit.
+  await act(async () => api.setIslandItem("Minby", "deposits", `Iron:${iron}`, true));
+  await act(async () => api.setIslandItem("Minby", "deposits", "Iron:0", false));
+  check("enough deposits: back to mines, nothing shipped", n(/build (\d+)× Iron Mine$/) === iron && !of().includes("Minby: ship in Iron"), of().join(" / "));
+  const Fe = await import(path.join(out, "lib/fertility.js"));
+  const room = Fe.depositRoom("anno1800", { deposits: ["Iron:3"] }, [{ t: "Iron Mine", n: 2, done: true }, { t: "Iron Mine", n: 5 }]);
+  check("built mines use deposits; unbuilt lines do not", room["iron mine"] === 1, JSON.stringify(room));
+  check("a deposit with no building is counted but never capped", Fe.depositRoom("anno1800", { deposits: ["Oil:2"] }, []) === undefined && Fe.depositUse("anno1800", { deposits: ["Oil:2"] }, [])[0].total === 2);
+  check("no count typed: nothing is capped", Fe.depositRoom("anno1800", { fert: ["Iron"] }, []) === undefined);
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);
