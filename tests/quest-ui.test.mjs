@@ -995,6 +995,26 @@ await fire(btn(document, "Restore Fire Station on Andonville"), "click");
 check("a declined choice can be restored", !!answer("No, skip Fire Station on Andonville"));
 await act(async () => starter.unmount());
 
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Andonville: { houses: { farmers: 36, workers: 10 } } }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Andonville: { farmers: 180, workers: 100 } }));
+const housing = createRoot(document.getElementById("root"));
+await switchSection(housing, "tasks");
+const homes = () => JSON.parse(localStorage.getItem("anno_island_setups")).Andonville.houses;
+const newHomes = answer("Farmer houses to add on Andonville");
+const addHomes = answer("Add Farmer houses on Andonville");
+await fire(addHomes, "click");
+check("one click in Tasks adds one Farmer house without changing Workers", homes().farmers === 37 && homes().workers === 10);
+await typeBuilding(newHomes, "2.5");
+check("partial house additions are blocked", addHomes.disabled);
+await typeBuilding(newHomes, "8");
+await act(async () => newHomes.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+check("Enter adds the batch and updates population and the visible total", homes().farmers === 45 && newHomes.value === "1" &&
+  JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.farmers === 225 && rowText(newHomes.parentElement).includes("45"));
+await act(async () => housing.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);
