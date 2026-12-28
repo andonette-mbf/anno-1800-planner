@@ -80,14 +80,18 @@ export function TrackerView({
   // once the manifest has taken it, so tapping the same hull twice works.
   const [focusIsland, setFocusIsland] = useState<string | null>(null);
   const [focusShip, setFocusShip] = useState<number | null>(null);
+  const reviewIsland = (name: string) => {
+    setFocusIsland(name);
+    go?.("islands");
+  };
   const savedLabel = savedLabelOf(sync);
   return (
     <div className="docwrap">
       {section === "overview" && go && (
         <Overview ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
-          review={name => { setFocusIsland(name); go("islands"); }} />
+          review={reviewIsland} />
       )}
-      <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} />
+      <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} reviewIsland={go && reviewIsland} />
       <IslandsTab
         active={section === "islands"}
         calcState={calcState}

@@ -6,6 +6,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
+import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, commutes, pier, running } from "@/lib/islandSetup";
@@ -40,7 +41,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
-import { GROWTH_TIERS_BY_GAME, houses, savedLabelOf, useCheckIn } from "./trackerShared";
+import { GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, savedLabelOf, useCheckIn } from "./trackerShared";
 import type { Ledgers } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -308,7 +309,9 @@ export function TasksTab({
   active,
   allLedgers,
   onFilter,
+  reviewIsland,
 }: {
+  reviewIsland?: (name: string) => void;
   active: boolean;
   /** Every island's settled ledger, worked out once in TrackerView. */
   allLedgers: Ledgers;
@@ -319,6 +322,7 @@ export function TasksTab({
   const {
     data,
     game,
+    saveId,
     sync,
     addQuest,
     toggleQuest,
@@ -351,6 +355,10 @@ export function TasksTab({
   const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
+  const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState<TaskFilter>("all");
+  const [query, setQuery] = useState("");
+  const resetList = () => { setKind("all"); setQuery(""); };
   const [questDraft, setQuestDraft] = useState("");
   const quests = data.quests || [];
   // Done quests hide behind a "N completed" toggle instead of cluttering the
@@ -404,19 +412,15 @@ export function TasksTab({
   // ⟳ Catch up (builds 154–155): what each island is behind by. An island
   // with nothing queued yet but something to catch up on still gets a filter
   // chip — otherwise a fresh save could never catch up one island at a time.
-  const owed = useMemo(() => {
-    const p = catchUpPlan(data, game);
-    const by = new Map<string, number>();
-    for (const t of [...p.add.map((a) => a.t), ...p.retext.map((r) => r.to)]) {
-      const isle = questIsland(t, data.islands || []) || "";
-      by.set(isle, (by.get(isle) || 0) + 1);
-    }
-    return by;
-  }, [data, game]);
+  const catchPlan = useMemo(() => catchUpPlan(data, game), [data, game]);
+  const owed = useMemo(() => new Set(
+    [...catchPlan.add.map(a => a.t), ...catchPlan.retext.map(r => r.to)]
+      .map(t => questIsland(t, data.islands))
+  ), [catchPlan, data.islands]);
   const filterIslands = islands.filter((n) => anyTagged.has(n) || owed.has(n));
   const effFilter = isleFilter && filterIslands.includes(isleFilter) ? isleFilter : null;
-  let catchN = 0;
-  for (const [isle, c] of owed) if (!effFilter || isle === effFilter) catchN += c;
+  const changes = useMemo(() => effFilter ? catchUpPlan(data, game, effFilter) : catchPlan, [data, game, effFilter, catchPlan]);
+  const catchN = changes.add.length + changes.retext.length;
   // The 🏝 picker on the add row STAYS picked (build 138). It used to type
   // "Island: " into the box, which the add then wiped — so a run of tasks for
   // one island meant re-picking it every time. Now the tag is applied as the
@@ -431,10 +435,15 @@ export function TasksTab({
     // A tag typed by hand ("Crown Falls: …") wins — never double-prefix.
     addQuest(tagIsle && !questIsland(t, islands) ? `${tagIsle}: ${t}` : t);
     setQuestDraft("");
+    setAdding(true);
+    resetList();
   };
   // Switching islands changes what "clear" would take with it, so it disarms.
-  useEffect(() => setArmClear(false), [effFilter]);
-  // Build 171: the app's own open tasks, countable and clearable in one go.
+  useEffect(() => setArmClear(false), [effFilter, quests]);
+  // Quantity drafts and the expanded row belong to the current save.
+  const [builtN, setBuiltN] = useState<Record<string, number>>({});
+  // A recalculated requirement can keep the same id but change its quantity.
+  const counterKey = (q: QuestItem) => JSON.stringify([q.id, q.t]);
   const [moreTask, setMoreTask] = useState<string | null>(null);
   const [armAuto, setArmAuto] = useState(false);
   useEffect(() => {
@@ -442,7 +451,21 @@ export function TasksTab({
     const id = setTimeout(() => setArmAuto(false), 4000);
     return () => clearTimeout(id);
   }, [armAuto]);
-  useEffect(() => setArmAuto(false), [effFilter]);
+  useEffect(() => {
+    resetList();
+    setMoreTask(null);
+    setIsleFilter(null);
+    setArmAuto(false);
+    setArmClear(false);
+    setBuiltN({});
+  }, [game, saveId]);
+  useEffect(() => setArmAuto(false), [effFilter, quests]);
+  const skipped = islands.filter(name => !effFilter || name === effFilter).flatMap(name =>
+    (data.islandSetups?.[name]?.growth?.off || []).map(good => ({ name, good })));
+  const restoreSuggestion = (name: string, good: string) => {
+    const growth = data.islandSetups?.[name]?.growth;
+    setIslandSetup(name, { growth: { ...growth, off: (growth?.off || []).filter(x => x !== good) } });
+  };
   const autoN = quests.filter(
     (q) => isAutoTask(q) && (!effFilter || questIsland(q.t, islands) === effFilter)
   ).length;
@@ -463,11 +486,11 @@ export function TasksTab({
         !overCap(x.q) &&
         (!!effFilter || !pausedIsles.has(questIsland(x.q.t, islands) || ""))
     );
-  const capHidden = [...openQuests, ...waitQuests].filter(
-    (x) => overCap(x.q) && !pausedIsles.has(questIsland(x.q.t, islands) || "")
+  const capHidden = onIsland([...openQuests, ...waitQuests]).filter(
+    (x) => overCap(x.q) && (effFilter || !pausedIsles.has(questIsland(x.q.t, islands) || ""))
   );
   const capIsles = [...new Set(capHidden.map((x) => questIsland(x.q.t, islands) || ""))];
-  const visOpen = awake(onIsland(openQuests));
+  const ready = awake(onIsland(openQuests));
   const visWait = awake(onIsland(waitQuests));
   const hiddenBy = new Map<string, number>();
   for (const x of [...openQuests, ...waitQuests]) {
@@ -498,7 +521,7 @@ export function TasksTab({
         className="bpick ipick"
         ariaLabel={`Change the island on ${q.t}`}
         title={cur ? `On ${cur} — move it to another island` : "Tag this task with an island"}
-        placeholder="🏝"
+        placeholder="Island"
         value=""
         onChange={(v) => renameQuest(i, v === "__none" ? body : `${v}: ${body}`)}
         options={[
@@ -516,7 +539,13 @@ export function TasksTab({
     const b = taskBuilding(q.t);
     const w = isle && b ? why[isle]?.[b] : undefined;
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
-    return w ? (w.good === w.root ? `For ${w.root}` : `${w.good}, for ${w.root}`) : "";
+    if (!w || !isle) return "";
+    const deficit = allLedgers[isle]?.find(r => r.name === w.root && isShort(r));
+    const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
+    if (!deficit) return `For ${reason}`;
+    return w.good === w.root
+      ? `${w.root} · ${shortRate(deficit)} t/min short`
+      : `${w.good} for ${w.root} · ${w.root} short by ${shortRate(deficit)} t/min`;
   };
   // The line under a task (build 203: a few words each — "all this preamble
   // is very confusing"). The app's stored notes carry instructions; the row
@@ -531,15 +560,29 @@ export function TasksTab({
     // Docklands, Commuter Pier and expedition tasks: just when they opened.
     const at = /: (Plan|Prepare) /.test(q.t) ? /^(\d+ [^·]+?) · /.exec(note)?.[1] : undefined;
     if (at) return `Unlocked at ${at}.`;
-    if (note.startsWith(GROW_NOTE)) return `Opens: ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
+    if (note.startsWith(GROW_NOTE)) return `Tick to update residents. Unlocks ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
     if (note.startsWith(LEAVE_NOTE)) return `${/([^.]*still live here)/.exec(note)?.[1]?.trim() || "Residents still live here"} — tick to clear them.`;
     if (note === CHECK_IN_NOTE) return "Everything else here is done.";
     return note;
   };
-  // Build 198: how many you actually built, per task row — "often you build a
-  // chain", so a task asking for one Brick Factory can record two. Keyed by
-  // the task's wording; unset means what the task itself says.
-  const [builtN, setBuiltN] = useState<Record<string, number>>({});
+  // Keep the stored indices while filtering so reordering or completing a
+  // filtered result always changes the task the player sees.
+  const needle = query.trim().toLowerCase();
+  const visOpen = ready.filter(({ q }) =>
+    (kind === "all" || taskCategory(q) === kind) &&
+    (!needle || `${q.t} ${rowNote(q)}`.toLowerCase().includes(needle)));
+  const jump = (id: string) => {
+    if (id === "waitingTasks") setShowWait(true);
+    if (id === "completedTasks") setShowDone(true);
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+    });
+  };
+  // An explicit count overrides the suggested quantity for this task only.
   /** The building a tick on this row records, and how many it asks for — null
    *  for a typed task, a ship-in, a silo or anything else with no count. */
   const countable = (q: QuestItem): { island: string; name: string; n: number } | null => {
@@ -553,11 +596,19 @@ export function TasksTab({
     const name = unlockWhy(q) ? /: Build (.+)$/.exec(q.t.trim())?.[1] : undefined;
     return name ? { island, name, n: 1 } : null;
   };
-  const builtCounter = (q: QuestItem) => {
+  const complete = (i: number, q: QuestItem) => {
+    toggleQuest(i, true, builtN[counterKey(q)]);
+    setBuiltN(prev => {
+      const next = { ...prev };
+      delete next[counterKey(q)];
+      return next;
+    });
+  };
+  const builtCounter = (q: QuestItem, i: number) => {
     const c = countable(q);
     if (!c) return null;
-    const n = builtN[q.t] ?? c.n;
-    const set = (v: number) => setBuiltN((cur) => ({ ...cur, [q.t]: Math.max(1, v) }));
+    const n = builtN[counterKey(q)] ?? c.n;
+    const set = (v: number) => setBuiltN((cur) => ({ ...cur, [counterKey(q)]: Math.max(1, v) }));
     return (
       <span
         className="qbuilt inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-medium"
@@ -566,19 +617,33 @@ export function TasksTab({
         <Button variant="step" aria-label={`One fewer ${c.name} built`} disabled={n <= 1} onClick={() => set(n - 1)}>
           <Fa icon={faMinus} />
         </Button>
-        <span aria-label={`${n} ${c.name} built`}>built ×{n}</span>
+        <span>×{n}</span>
         <Button variant="step" aria-label={`One more ${c.name} built`} onClick={() => set(n + 1)}>
           <Fa icon={faPlus} />
         </Button>
+        <Label className="recordTask">
+          <Checkbox checked={false} aria-label={`Record ${n} × ${c.name} built on ${c.island}`} onCheckedChange={() => complete(i, q)} />
+          <span><span className="recordVerb">Record </span>built</span>
+        </Label>
       </span>
     );
   };
   const questBody = (q: QuestItem) => {
     const n = (q.id && behind.get(q.id)) || 0;
+    const source = q.note === CHECK_IN_NOTE ? "Check-in" :
+      { personal: "Personal", supply: "Supply", unlock: "Unlock", growth: "Growth" }[taskCategory(q)];
+    const note = rowNote(q);
+    const building = q.note === BUILD_TASK_NOTE && taskBuilding(q.t);
+    const effect = q.w && countable(q) ? "Tick to record construction." :
+      q.w && building && building.startsWith(SHIP_IN) ? "Tick to mark bought in." :
+      building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
       <span style={{ flex: 1 }}>
-        {linkify(q.t)}
-        {q.note && rowNote(q) && <small className="qnote">{rowNote(q)}</small>}
+        <strong className="taskText">{linkify(q.t)}</strong>
+        <small className="qnote">
+          <span className="taskOrigin">{source}</span>
+          {(note || effect) && <span>{note} {effect}</span>}
+        </small>
         {n > 0 && (
           <small
             className="qnote qdep"
@@ -648,6 +713,7 @@ export function TasksTab({
     );
     // Number clears, island and tier stay — the next goal is usually a
     // sibling on the same island.
+    resetList();
     setGrowthN("");
   };
   // Route task builder ("from, to, what"), collapsed until asked for.
@@ -668,11 +734,15 @@ export function TasksTab({
       `${routeTo}: ship ${routeWhat.trim()} from ${routeFrom}`,
       "Route task — set up the trade route in game, tick when it's shipping."
     );
+    resetList();
     setRouteWhat(""); // keep from/to: often several goods ride the same route
   };
   const { checkInQueued, addCheckIn } = useCheckIn();
   const [ciIsle, setCiIsle] = useState("");
   const savedLabel = savedLabelOf(sync);
+  const hasImports = islands.some(name => (!effFilter || name === effFilter) &&
+    (Object.keys(why[name] || {}).some(b => b.startsWith(SHIP_IN)) ||
+      data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
   useEffect(() => onFilter(effFilter), [effFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!active) return null;
 
@@ -681,64 +751,25 @@ export function TasksTab({
       {/* Build 187: the task list comes FIRST — "I have to scroll for ages just
           to see tasks". The Residents card sits under it. */}
       {(
-      <div className="card">
+      <div className="card taskBoard">
         <div className="hd">
-          <h2>📜 Quest Tracker</h2>
-          {/* Build 189: status and the two list-wide actions sit together at
-              the right — they used to be spread across the bar like columns. */}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <span className="muted text-[12px]!">{savedLabel}</span>
-          {/* Build 154: tasks for what was already short or already unlocked
-              before the app was watching. Shown only while there are some. */}
-          {catchN > 0 && (
-            <Button
-              variant="outline"
-              className="linkbtn catchup"
-              title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
-              onClick={() => catchUp(effFilter)}
-            >
-              <Fa icon={faRotate} className="mr-1.5" />Catch up{effFilter ? ` ${effFilter}` : ""} · {catchN}
-            </Button>
-          )}
-          {/* Build 171: "removing all of those generated tasks I don't want" —
-              every open task the app wrote, in two presses. Not lost for good:
-              ⟳ Catch up (above) offers back whatever is still owed. */}
-          {autoN > 0 && (
-            <Button
-              variant="outline"
-              className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
-              title={`Remove the ${autoN} task${autoN > 1 ? "s" : ""} the app added by itself${effFilter ? ` for ${effFilter}` : ""} — yours stay. Press ⟳ Catch up later to get back the ones still needed.`}
-              onClick={() => {
-                if (!armAuto) return setArmAuto(true);
-                setArmAuto(false);
-                clearAutoQuests(effFilter ?? undefined);
-              }}
-            >
-              {armAuto ? `✕ Really remove ${autoN}?` : `✕ Clear ${autoN} automatic${effFilter ? ` on ${effFilter}` : ""}`}
-            </Button>
-          )}
-          </div>
+          <h2>Tasks</h2>
+          <span className="muted text-xs">{savedLabel}</span>
+          {quests.length > 0 && <Button variant="primary" className="ml-auto" aria-expanded={adding}
+            aria-controls="newTask" onClick={() => setAdding(!adding)}>
+            {adding ? "Close form" : "+ Add task"}
+          </Button>}
         </div>
         <div className="bd doc">
-          {/* A tally, not an essay (build 83). Every button says what it does
-              on hover; the paragraph that used to be here said it all again. */}
-          {quests.length > 0 && (
-            <p className="fleetsum">
-              <span>To do ×{awake(openQuests).length}</span>
-              {awake(waitQuests).length > 0 && <span>Waiting ×{awake(waitQuests).length}</span>}
-              {capHidden.length > 0 && (
-                <span className="qcapped" title="Tasks for tiers above an island's limit. Kept, just out of the list — raise the island's 'Grows to' under 👥 Residents and they come back.">
-                  {capHidden.length} hidden — above {capIsles.join(", ")}'s limit
-                </span>
-              )}
-              {hiddenN > 0 && (
-                <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
-                  ⏸ {hiddenN} hidden — {[...hiddenBy.keys()].join(", ")} paused
-                </span>
-              )}
-              {doneQuests.length > 0 && <span>Done ×{doneQuests.length}</span>}
-            </p>
-          )}
+          <div className="taskJump">
+            {visWait.length > 0 && <Button variant="ghost" onClick={() => jump("waitingTasks")}>Waiting ({visWait.length})</Button>}
+            {visDone.length > 0 && <Button variant="ghost" onClick={() => jump("completedTasks")}>Completed ({visDone.length})</Button>}
+            {hasImports && <Button variant="ghost" onClick={() => jump("imports")}>Imports</Button>}
+            {islands.length > 0 && GROWTH_TIERS.length > 0 &&
+              <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
+            <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>
+          </div>
+          <div id="newTask" hidden={!adding && quests.length > 0}>
           <div className="plrow">
             <Dropdown
               className="qisle"
@@ -786,7 +817,8 @@ export function TasksTab({
             />
             <Suggest
               options={QUEST_SUGGESTIONS}
-              placeholder="Quest or goal… (type for suggestions, Enter to add)"
+              aria-label="New task"
+              placeholder="Quest or goal…"
               value={questDraft}
               onChange={(e) => setQuestDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -795,6 +827,7 @@ export function TasksTab({
             />
             <Button variant="outline"
               className="linkbtn"
+              disabled={!questDraft.trim()}
               onClick={addTagged}
             >
               <Fa icon={faPlus} className="mr-1.5" />Add
@@ -805,7 +838,7 @@ export function TasksTab({
               chips now; pressing one opens its boxes underneath, one at a
               time. The typed box above is the one used a dozen times a day. */}
           <div className="chips qmoreadd mb-2 items-center">
-            <span className="muted text-[12px]">Or add:</span>
+            <span className="muted text-[12px]">Or add</span>
               <Dropdown
                 className="qisle qstory"
               ariaLabel="Add a story questline or add-on goal"
@@ -816,7 +849,7 @@ export function TasksTab({
               hints
               onChange={(v) => {
                 const entry = STORYLINES.flatMap(([, items]) => items).find((s) => s.t === v);
-                if (entry) addQuest(entry.t, entry.note);
+                if (entry) { resetList(); addQuest(entry.t, entry.note); }
               }}
               options={STORYLINES.map(([group, items]) => ({
                 group,
@@ -986,6 +1019,7 @@ export function TasksTab({
                     : `Adds “${checkInText(ciIsle)}” to the bottom of the list`
                 }
                 onClick={() => {
+                  resetList();
                   addCheckIn(ciIsle);
                   setAddForm(null);
                 }}
@@ -997,8 +1031,9 @@ export function TasksTab({
               </Button>
             </div>
           )}
+          </div>
           {filterIslands.length > 0 && (
-            <div className="chips qfilter">
+            <div className="chips qfilter" role="group" aria-label="Filter by island">
               <Chip
                 on={!effFilter}
                 title="Show every quest"
@@ -1047,28 +1082,101 @@ export function TasksTab({
               )}
             </div>
           )}
+          {(autoN > 0 || catchN > 0 || skipped.length > 0) && (
+            <details className="recommendations" key={effFilter || ""} onToggle={e => {
+              if (!e.currentTarget.open) setArmAuto(false);
+            }}>
+              <summary>Automatic recommendations{catchN > 0 && ` · ${catchN} update${catchN === 1 ? "" : "s"} available`}{skipped.length > 0 && ` · ${skipped.length} off`}</summary>
+              <p>Residents and inventory changes update supply tasks. Population milestones add unlocks and growth goals.</p>
+              {skipped.length > 0 && (
+                <div className="chips mutedSuggestions">
+                  <strong>Suggestions turned off</strong>
+                  {skipped.map(({ name, good }) => (
+                    <Button key={JSON.stringify([name, good])} variant="outline"
+                      onClick={() => restoreSuggestion(name, good)}>Restore {good} on {name}</Button>
+                  ))}
+                </div>
+              )}
+              {catchN > 0 && <>
+                <strong>Suggested changes{effFilter && ` for ${effFilter}`}</strong>
+                <ul>
+                  {changes.add.map((x, i) => <li key={i}>Add · {x.t}</li>)}
+                  {changes.retext.map((x, i) => <li key={`change-${i}`}>Update · {x.to}</li>)}
+                </ul>
+              </>}
+              {autoN > 0 && <p>Clearing removes unfinished automatic tasks {effFilter ? `on ${effFilter}` : "across all islands"}, including waiting and hidden ones. Personal tasks stay.</p>}
+              <div className="chips">
+                {catchN > 0 && (
+                  <Button
+                    variant="outline"
+                    className="linkbtn catchup"
+                    title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
+                    onClick={() => { resetList(); catchUp(effFilter); }}
+                  >
+                    <Fa icon={faRotate} className="mr-1.5" />Apply {catchN} update{catchN !== 1 && "s"}
+                  </Button>
+                )}
+                {/* Build 171: "removing all of those generated tasks I don't want" —
+                    every open task the app wrote, in two presses. Not lost for good:
+                    ⟳ Catch up (above) offers back whatever is still owed. */}
+                {autoN > 0 && (
+                  <Button
+                    variant="outline"
+                    className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
+                    title={`Remove the ${autoN} task${autoN > 1 ? "s" : ""} the app added by itself${effFilter ? ` for ${effFilter}` : ""} — yours stay. Review suggested updates to restore those still needed.`}
+                    onClick={() => {
+                      if (!armAuto) return setArmAuto(true);
+                      setArmAuto(false);
+                      clearAutoQuests(effFilter ?? undefined);
+                    }}
+                  >
+                    {armAuto ? `✕ Really remove ${autoN}?` : `Clear ${autoN} automatic tasks${effFilter ? ` on ${effFilter}` : ""}`}
+                  </Button>
+                )}
+              </div>
+            </details>
+          )}
+          {(capHidden.length > 0 || hiddenN > 0) && (
+            <p className="fleetsum">
+              {capHidden.length > 0 && (
+                <span className="qcapped" title="Tasks for tiers above an island's limit. Kept, just out of the list — raise the island's 'Grows to' under 👥 Residents and they come back.">
+                  {capHidden.length} hidden — above {capIsles.join(", ")}'s limit
+                </span>
+              )}
+              {hiddenN > 0 && (
+                <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
+                  ⏸ {hiddenN} hidden — {[...hiddenBy.keys()].join(", ")} paused
+                </span>
+              )}
+            </p>
+          )}
+          {(ready.length > 0 || kind !== "all" || query) && (
+            <TaskFilters tasks={ready} selected={kind} select={setKind} query={query} search={setQuery} />
+          )}
           <div id="questList">
             {visOpen.length ? (
-              visOpen.map(({ q, i }, k) => (
-                <div className="plitem questrow" key={`${i}:${q.t}`}>
-                  {/* The box ticks the task, and nothing else does (build 78).
-                      This used to be a <Label>, so any tap on the row — reading
-                      it on a phone, following a link in the text — completed
-                      the thing you were only looking at. */}
-                  <div className={taskBuilding(q.t)?.startsWith(SHIP_IN) ? "qmain basis-[240px]!" : "qmain basis-[340px]!"}>
+              visOpen.map(({ q, i }, k) => {
+                const id = q.id ?? `${i}:${q.t}`;
+                const expanded = moreTask === id;
+                const here = questIsland(q.t, islands);
+                const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
+                return (
+                <div className={"plitem questrow" + (expanded ? " expanded" : "")} key={id}>
+                  {/* Task text stays separate from completion controls so links are safe to follow. */}
+                  <div className="qmain">
+                    {!countable(q) && !shipIn && (
                     <Checkbox
                       checked={q.done}
                       title="Tick off"
                       aria-label={`Tick off ${q.t}`}
-                      onCheckedChange={(v) => toggleQuest(i, v === true, builtN[q.t])}
+                      onCheckedChange={() => complete(i, q)}
                     />
+                    )}
                     {questBody(q)}
-                    {builtCounter(q)}
+                    {builtCounter(q, i)}
                   </div>
-                  {/* Build 206: the actions are ONE group — they sit beside the
-                      text or drop under it together, never one stray button
-                      on a line of its own. */}
-                  <div className="qacts flex flex-none flex-wrap items-center gap-1.5">
+
+                  <div className="qacts flex flex-wrap items-center gap-1.5">
                   {q.wr && (
                     <Chip
                       className="schip qrang"
@@ -1092,7 +1200,7 @@ export function TasksTab({
                     className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
                     ariaLabel={`Park ${q.t}`}
                     title="Can't do it yet? Park it — it waits under the list until you bring it back. You can say what you're short of."
-                    placeholder="⏳ Park"
+                    placeholder="Park"
                     value=""
                     onChange={(v) => {
                       if (v === "park") setQuestWaiting(i, true);
@@ -1106,11 +1214,7 @@ export function TasksTab({
                       },
                     ]}
                   />
-                  {/* Build 178: the everyday actions are back ON the row, as
-                      icons — build 171 put all of them behind ⋯ and "move to
-                      end" became two presses. Out in the open: up, down, to
-                      the end, ⏳ not now, skip, look up, remove. Behind ⋯: the
-                      three wide ones — wait for a task, island, timer. */}
+                  {/* Keep the frequent move-to-end action on the row at every width. */}
                   <Button variant="ghost"
                     className="plx qmove"
                     title="Move up — do sooner"
@@ -1131,33 +1235,16 @@ export function TasksTab({
                   </Button>
                   <Button variant="ghost"
                     className="plx qmove taskLater"
-                    title={effFilter ? `Move to the end of ${effFilter}’s open tasks` : "Move to the end of the open list"}
+                    title="Move after the last visible to-do item"
                     aria-label={`Move ${q.t} to the end`}
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                   >
                     <Fa icon={faAnglesDown} />
                   </Button>
-                  {/* Skip (build 163): an automatic task for something you
-                      aren't making on this island — gone, and not asked again. */}
-                  {(() => {
-                    const sk = skipTarget(data, game, q, why);
-                    return sk ? (
-                      <Button
-                        variant="ghost"
-                        className="plx qskip"
-                        aria-label={`Skip ${q.t}`}
-                        title={`Skip — not doing ${sk.name} on ${sk.island}. Removes this and stops asking; bring it back from the 👥 Residents card.`}
-                        onClick={() => skipQuest(i)}
-                      >
-                        <Fa icon={faForwardStep} /><span className="ml-1 text-[11px]">Skip</span>
-                      </Button>
-                    ) : null;
-                  })()}
                   {/* Build 186: make it on another island — the task, and all
                       that feeds it, moves there. Not for a silo. */}
                   {(() => {
-                    const here = questIsland(q.t, islands);
                     const b = taskBuilding(q.t);
                     const mine = !!here && !!b && !!q.note?.startsWith(BUILD_TASK_NOTE);
                     const others = islands.filter((n) => n !== here);
@@ -1189,7 +1276,7 @@ export function TasksTab({
                             variant="outline"
                             className="qbuy whitespace-nowrap"
                             aria-label={`Buy ${w.good} for ${here} from a trader`}
-                            title="Ticks this task and marks the good bought in. Untick the task to undo."
+                            title="Completes this task and marks the good bought in. Reopen it to undo."
                             onClick={() => toggleQuest(i, true)}
                           >
                             <Fa icon={faCoins} /><span className="ml-1">Buy from trader</span>
@@ -1198,29 +1285,26 @@ export function TasksTab({
                       </>
                     );
                   })()}
-                  <Button variant="ghost" className="plx" title="Remove task" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
-                    <Fa icon={faXmark} />
-                  </Button>
                   <Button
                     variant="ghost"
-                    className={"plx qmore" + (moreTask === `${i}:${q.t}` ? " on" : "")}
-                    aria-expanded={moreTask === `${i}:${q.t}`}
+                    className={"plx qmore" + (expanded ? " on" : "")}
+                    aria-expanded={expanded}
                     aria-label={`More for ${q.t}`}
-                    title="More — look it up on the wiki, wait for another task, change island, set a timer"
-                    onClick={() => setMoreTask(moreTask === `${i}:${q.t}` ? null : `${i}:${q.t}`)}
+                    title="More actions, dependencies, reminders and removal"
+                    onClick={() => setMoreTask(expanded ? null : id)}
                   >
-                    {moreTask === `${i}:${q.t}` ? "✓ Done" : <Fa icon={faEllipsis} />}
+                    {expanded ? "Close" : <><Fa icon={faEllipsis} /><span>More</span></>}
                   </Button>
                   </div>
-                  {moreTask === `${i}:${q.t}` && (
-                  <>
+                  {expanded && (
+                  <div className="taskOptions">
                   <Button asChild variant="ghost" className="plx">
                     <a
                       href={wikiUrl(q.t, game)}
                       target="_blank"
                       rel="noreferrer"
                       aria-label={`Look up ${q.t}`}
-                      title="Look up on the Anno 1800 wiki"
+                      title="Look up this task"
                     >
                       <Fa icon={faArrowUpRightFromSquare} /><span className="ml-1 text-[11px]">Wiki</span>
                     </a>
@@ -1234,7 +1318,7 @@ export function TasksTab({
                     className="tpick"
                     ariaLabel={`Set a timer on ${q.t}`}
                     title="Waiting on nothing but time — a ship crossing, a build finishing? Give it a rough length: the task parks itself and comes back to the top when the clock runs out."
-                    placeholder="⏱"
+                    placeholder="Timer"
                     value=""
                     onChange={(v) => setQuestTimer(i, Number(v))}
                     options={TIMER_MINS.map((m) => ({
@@ -1242,13 +1326,42 @@ export function TasksTab({
                       label: m === 60 ? "1 hour" : `${m} min`,
                     }))}
                   />
-                  </>
+                  {reviewIsland && here && (
+                    <Button variant="outline" onClick={() => reviewIsland(here)}>
+                      View island
+                    </Button>
+                  )}
+                  <div className="taskRemoval">
+                  {/* Skip (build 163): an automatic task for something you
+                      aren't making on this island — gone, and not asked again. */}
+                  {(() => {
+                    const sk = skipTarget(data, game, q, why);
+                    return sk ? (
+                      <Button
+                        variant="ghost"
+                        className="plx qskip"
+                        aria-label={`Stop suggesting ${sk.name} on ${sk.island}`}
+                        title={`Skip — not doing ${sk.name} on ${sk.island}. Removes this and stops asking; bring it back from the 👥 Residents card.`}
+                        onClick={() => skipQuest(i)}
+                      >
+                        <Fa icon={faForwardStep} /><span className="ml-1">Stop suggesting {sk.name} here</span>
+                      </Button>
+                    ) : null;
+                  })()}
+                  <Button variant="ghost" className="plx" title="Remove this task once" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
+                    <Fa icon={faXmark} /> Remove task
+                  </Button>
+                  </div>
+                  </div>
                   )}
                 </div>
-              ))
+                );
+              })
             ) : (
               <div className="empty">
-                {visWait.length
+                {kind !== "all" || needle ? (
+                  <>No matching to-do items. <Button variant="outline" onClick={resetList}>Reset filters</Button></>
+                ) : visWait.length
                   ? `Nothing you can do yet — ${visWait.length} waiting below.`
                   : effFilter
                     ? `Nothing open for ${effFilter}.`
@@ -1256,17 +1369,17 @@ export function TasksTab({
                       ? "All caught up — nothing open."
                       : hiddenN > 0
                         ? `Nothing to do — ${hiddenN} task${hiddenN > 1 ? "s" : ""} hidden while ${[...hiddenBy.keys()].join(", ")} ${hiddenBy.size > 1 ? "are" : "is"} paused.`
-                        : "No quests tracked — add one above."}
+                        : "Add a task above or enter residents to get recommendations."}
               </div>
             )}
             {visWait.length > 0 && (
-              <div className="waitblk">
-                <Button variant="outline" className="linkbtn" onClick={() => setShowWait((v) => !v)}>
+              <div className="waitblk" id="waitingTasks">
+                <Button variant="outline" aria-expanded={showWait} className="linkbtn" onClick={() => setShowWait((v) => !v)}>
                   {showWait ? "▾" : "▸"} ⏳ {visWait.length} waiting
                 </Button>
                 {showWait &&
                   visWait.map(({ q, i }) => (
-                    <div className="plitem questrow waiting" key={`${i}:${q.t}`}>
+                    <div className="plitem questrow waiting" key={q.id ?? `${i}:${q.t}`}>
                       <div className="qmain">
                         <Checkbox
                           checked={q.done}
@@ -1325,7 +1438,7 @@ export function TasksTab({
                           className="tpick"
                           ariaLabel={`Set a timer on ${q.t}`}
                           title="Waiting on nothing but time — a ship crossing, a build finishing? Give it a rough length and the task frees itself when the clock runs out."
-                          placeholder="⏱"
+                          placeholder="Timer"
                           value=""
                           onChange={(v) => setQuestTimer(i, Number(v))}
                           options={TIMER_MINS.map((m) => ({
@@ -1335,13 +1448,13 @@ export function TasksTab({
                         />
                       )}
                       <Button variant="ghost"
-                        className="plx qmove qwait"
-                        title="Unblocked — back to the top of the list"
+                        className="plx qwait"
+                        aria-label={`Resume ${q.t}`} title="Unblocked — back to the top of the list"
                         onClick={() => setQuestWaiting(i, false)}
                       >
-                        ⤒
+                        Resume
                       </Button>
-                      <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
+                      <Button variant="ghost" className="plx" aria-label={`Remove ${q.t}`} title="Remove quest" onClick={() => removeQuest(i)}>
                         ✕
                       </Button>
                     </div>
@@ -1349,8 +1462,8 @@ export function TasksTab({
               </div>
             )}
             {visDone.length > 0 && (
-              <div className="doneblk">
-                <Button variant="outline" className="linkbtn" onClick={() => setShowDone((v) => !v)}>
+              <div className="doneblk" id="completedTasks">
+                <Button variant="outline" aria-expanded={showDone} className="linkbtn" onClick={() => setShowDone((v) => !v)}>
                   {showDone ? "▾" : "▸"} {visDone.length} completed
                 </Button>
                 {/* Clearing used to be inside the fold, so you had to open it
@@ -1374,9 +1487,10 @@ export function TasksTab({
                     ? `✕ Really clear ${visDone.length}?`
                     : `✕ Clear ${visDone.length} completed${effFilter ? ` on ${effFilter}` : ""}`}
                 </Button>
+                {showDone && <p className="muted text-xs">Untick to reopen a task. Recorded buildings and residents stay in place. Reopening a trader purchase removes its bought-in mark.</p>}
                 {showDone &&
                   visDone.map(({ q, i }) => (
-                    <div className="plitem questrow done" key={`${i}:${q.t}`}>
+                    <div className="plitem questrow done" key={q.id ?? `${i}:${q.t}`}>
                       <div className="qmain">
                         <Checkbox
                           checked={q.done}
@@ -1386,7 +1500,7 @@ export function TasksTab({
                         />
                         <span style={{ flex: 1 }}>{linkify(q.t)}</span>
                       </div>
-                      <Button variant="ghost" className="plx" title="Remove quest" onClick={() => removeQuest(i)}>
+                      <Button variant="ghost" className="plx" aria-label={`Remove ${q.t}`} title="Remove quest" onClick={() => removeQuest(i)}>
                         ✕
                       </Button>
                     </div>
@@ -1406,8 +1520,8 @@ export function TasksTab({
       {GROWTH_TIERS.length > 0 && islands.length > 0 && (
       <div className="card" id="taskpop">
         <div className="hd">
-          <h2>👥 Residents</h2>
-          <span className="muted text-[12px]!">type what the game shows — unlocks join the queue</span>
+          <h2>Residents</h2>
+          <span className="muted text-[12px]!">Updates supply and unlock tasks</span>
         </div>
         <div className="bd doc">
           {/* Build 155: pick which islands this card lists. Lit = listed. The
@@ -1582,18 +1696,13 @@ export function TasksTab({
                 {GAME_CONTENT[game].populationGoals &&
                   (data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
                   <div className="chips taskpopskip mt-1.5 items-center">
-                    <span className="muted text-[12px]">Skipping:</span>
+                    <span className="muted text-[12px]">Suggestions off</span>
                     {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
                       <Chip
                         key={x}
                         lit
                         title={`Ask for ${x} on ${name} again`}
-                        onClick={() => {
-                          const g = data.islandSetups?.[name]?.growth;
-                          setIslandSetup(name, {
-                            growth: { ...g, off: (g?.off || []).filter((y) => y !== x) },
-                          });
-                        }}
+                        onClick={() => restoreSuggestion(name, x)}
                       >
                         {x} ✕
                       </Chip>
@@ -1627,10 +1736,10 @@ export function TasksTab({
           Rides the save: a duplicated save keeps its notes, a fresh one
           starts clean. */}
       {(
-      <div className="card">
+      <div className="card" id="taskNotes">
         <div className="hd">
-          <h2>🗒 Notes</h2>
-          <span className="muted text-[12px]!">notes to self — they ride this save</span>
+          <h2>Notes</h2>
+          <span className="muted text-[12px]!">Saved with this playthrough</span>
         </div>
         <div className="bd doc">
           {(data.parkinglot || []).map((n, i) => (

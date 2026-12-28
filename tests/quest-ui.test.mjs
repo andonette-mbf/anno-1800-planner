@@ -80,7 +80,7 @@ const fire = async (el, type) => {
     );
   });
 };
-// The one button in a row whose glyph is `g` (⤒ unblock, ✕ remove).
+// The one button in a row whose glyph is `g` (Resume unblock, ✕ remove).
 const btn = (row, g) => [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === g);
 // ⏳ on an open row is a menu (build 73): park it plainly, or park it AND say
 // what for — a good you're short of, or a stretch of time.
@@ -311,10 +311,10 @@ check(
   String(orchard?.wt && orchard.wt - Date.now())
 );
 
-// --- ⤒ still works by hand -----------------------------------------------
-await fire(btn(waitRows()[0], "⤒"), "click");
+// --- Resume still works by hand -----------------------------------------------
+await fire(btn(waitRows()[0], "Resume"), "click");
 check(
-  "⤒ brings it back to the top",
+  "Resume brings it back to the top",
   $(".waitblk").length === 0 && rowText(openRows()[0]).startsWith("Raise the basilica"),
   openRows().map((el) => rowText(el).split("\n")[0]).join(" | ")
 );
@@ -482,7 +482,7 @@ check(
 await fire(
   btn(
     waitRows().find((el) => rowText(el).startsWith("Sail to La Isla")),
-    "⤒"
+    "Resume"
   ),
   "click"
 );
@@ -508,11 +508,11 @@ check(
 
 // --- the row is text, not a button (build 78) -----------------------------
 // It used to be a <label>: reading a task on a phone completed it.
-// Everything open is parked by now, so bring one back with ⤒ to poke at.
+// Everything open is parked by now, so bring one back with Resume to poke at.
 await fire(
   btn(
     waitRows().find((el) => rowText(el).startsWith("Build a brickworks")),
-    "⤒"
+    "Resume"
   ),
   "click"
 );
@@ -732,8 +732,59 @@ await act(async () => {
 }
 await act(async () => r5.unmount());
 
-// A running countdown means a live interval, which would keep node alive after
-// the last check — the run ends by tearing the tracker down (r4, above).
+// Recommendations are a view of the existing queue. Search and category
+// filters must not reorder it or change which stored task an action edits.
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Brighton"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Brighton: "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Brighton: { farmers: 500 } }));
+localStorage.setItem("anno_quests", JSON.stringify([seed("Brighton: buy a frigate")]));
+const r6 = createRoot(document.getElementById("root"));
+await act(async () => {
+  r6.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
+});
+{
+  const pick = label => fire($(".taskTypes button").find(el => rowText(el).startsWith(label)), "click");
+  const searchTasks = async value => {
+    const input = document.querySelector(".taskFilters input");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, value);
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  const fish = "Brighton: build 1× Fishery";
+  check("preview names missing tasks without adding them", !has(fish) &&
+    $(".recommendations li").some(li => rowText(li).includes(fish)));
+  await fire($(".catchup")[0], "click");
+  const order = stored().join("|");
+  await pick("Personal");
+  check("personal filter keeps the typed task", openRows().length === 1 && has("Brighton: buy a frigate"));
+  await pick("Supply");
+  check("500 Farmers need five supply steps, Fish is short 500 × 0.0025 t/min",
+    openRows().length === 5 && rowText(rowFor(fish)).includes("1.25 t/min short"));
+  await searchTasks("clothes");
+  check("search finds both steps by the good they supply", openRows().length === 2 &&
+    has("Brighton: build 1× Sheep Farm") && has("Brighton: build 1× Framework Knitters"));
+  check("filtering never writes a new order", order === stored().join("|"));
+  await searchTasks("fish");
+  await more(fish);
+  await fire(rowFor(fish).querySelector(".qskip"), "click");
+  check("stop suggesting hides the matching task", !has(fish) && $(".mutedSuggestions button").length === 1);
+  await fire($(".mutedSuggestions button")[0], "click");
+  check("restore brings back the shortage", has(fish));
+  await fire(rowFor(fish).querySelector(".qbuilt [role=checkbox]"), "click");
+  check("filtered completion records the correct building", !has(fish) &&
+    JSON.parse(localStorage.getItem("anno_island_checks")).Brighton.some(x => x.t === "Fishery" && x.done));
+  await pick("To do");
+  await searchTasks("");
+  await fire($(".clearauto")[0], "click");
+  check("clearing recommendations needs confirmation", openRows().length > 1);
+  await fire($(".clearauto")[0], "click");
+  check("clearing recommendations keeps personal tasks and completed history",
+    openRows().length === 1 && has("Brighton: buy a frigate") && doneCount() === 1);
+}
+await act(async () => r6.unmount());
 
 let bad = 0;
 for (const x of results) {
