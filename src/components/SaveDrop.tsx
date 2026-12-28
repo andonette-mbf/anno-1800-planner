@@ -5,10 +5,12 @@ import { makeSaveExport, useCompanion } from "@/lib/store";
 import { GAME_CONTENT } from "@/lib/games";
 import { auditInventory, auditKey } from "@/lib/islandAudit";
 import { importedTasks, matchIslands, type IslandMatch } from "@/lib/a7sMerge";
+import type { Snapshot } from "@/lib/a7s";
+import { itinerary, mergeFleet } from "@/lib/a7sFleet";
 import { Button } from "./ui/button";
 import Dropdown from "./ui/Dropdown";
 
-type Preview = { file: string; matches: IslandMatch[]; known: Set<string> };
+type Preview = { snapshot: Snapshot; file: string; matches: IslandMatch[]; known: Set<string> };
 const sum = (counts: Record<string, number>) => Object.values(counts).reduce((a, b) => a + b, 0);
 
 export function SaveDrop() {
@@ -32,11 +34,12 @@ export function SaveDrop() {
     setBusy(true);
     setStatus("Reading " + file.name + " on this device…");
     try {
-      const { readA7s, buildings } = await import("@/lib/a7s");
-      const rows = await readA7s(file);
+      const { readA7sSnapshot, buildings } = await import("@/lib/a7s");
+      const snapshot = await readA7sSnapshot(file);
       setPreview({
         file: file.name,
-        matches: matchIslands(data, rows),
+        snapshot,
+        matches: matchIslands(data, snapshot.islands),
         known: new Set(Object.values(buildings).map(auditKey)),
       });
       setStatus("");
@@ -53,10 +56,19 @@ export function SaveDrop() {
   const conflict = targets.size !== matches.length;
   const gone = preview ? importedTasks(data, matches).length : 0;
   const residents = matches.reduce((n, m) => n + sum(m.source.pop), 0);
+  const snapshot = preview?.snapshot;
+  const routes = snapshot?.routes.filter(r => r.ships.length) ?? [];
+  const equipped = matches.reduce((n, m) => n + Object.values(m.source.items).flat().length, 0)
+    + (snapshot?.ships ?? []).reduce((n, s) => n + s.items.length, 0);
+  const count = (n: number, label: string) => n + " " + label + (n === 1 ? "" : "s");
+  const summary = snapshot && [count(snapshot.ships.length, "ship"), count(routes.length, "staffed route"),
+    count(equipped, "equipped item")].join(" · ");
+  const projected = snapshot && !conflict ? mergeFleet(data, matches, snapshot) : undefined;
+  const removed = projected && data.ships.filter(s => s.a7sId && !projected.ships.some(next => next.a7sId === s.a7sId));
   function apply(guide: boolean) {
     if (!preview || conflict) return;
     setBackup(JSON.stringify(makeSaveExport(game, name, data)));
-    importIslands(matches, preview.known, guide);
+    importIslands(matches, preview.known, guide, preview.snapshot);
     setStatus(
       "Updated " +
         matches.length +
@@ -65,7 +77,7 @@ export function SaveDrop() {
         " · " +
         residents.toLocaleString() +
         " residents · " +
-        (guide ? "Supply and growth tasks updated." : gone + " automatic tasks cleared."),
+        (guide ? summary + ". Supply and growth tasks updated." : gone + " automatic tasks cleared."),
     );
     setPreview(undefined);
   }
@@ -123,6 +135,34 @@ export function SaveDrop() {
             {matches.length} islands · {residents.toLocaleString()} residents. Check the matches below. The
             file stays on this device. Imported tracker data follows your sync settings.
           </p>
+          {snapshot && (
+            <details className="my-3 [overflow-wrap:anywhere]">
+              <summary className="cursor-pointer font-semibold">{summary}</summary>
+              <h4>Fleet and equipment</h4>
+              {snapshot.ships.map(s => (
+                <div key={s.id}>{s.name} · {s.type}{s.items.length ? " · " + s.items.join(" · ") : ""}</div>
+              ))}
+              <h4>Trade routes</h4>
+              {routes.map((r, i) => {
+                const { title, legs, cargo } = itinerary(snapshot, matches, r);
+                const via = r.charter ? "Charter" : r.ships.map(id =>
+                  snapshot.ships.find(s => s.id === id)?.name || "Ship #" + id).join(", ");
+                return (
+                  <div key={i} className="mb-2">
+                    <b>{title}</b>
+                    <div>{via} · {cargo.join(", ")}</div>
+                    {!legs.length && <small>No delivery between tracked islands</small>}
+                  </div>
+                );
+              })}
+              <p>Only deliveries between your islands count toward supply. A charter moves goods without adding a ship to your fleet.</p>
+              <h4>Island equipment</h4>
+              {matches.map(({ target, source }) => Object.entries(source.items).map(([socket, items]) => (
+                <div key={source.areaId + socket}>{target} · {socket.toUpperCase()} · {items.join(" · ")}</div>
+              )))}
+            </details>
+          )}
+          {!!removed?.length && <p>Previously imported ships leaving the fleet · {removed.map(s => s.name).join(", ")}</p>}
           {matches.map(({ source, target }, i) => {
             const old = auditInventory(data.islandChecks[target] || []);
             const counts = new Map(Object.entries(source.counts).map(([n, c]) => [auditKey(n), c]));
@@ -187,11 +227,12 @@ export function SaveDrop() {
           {conflict && <p role="alert">Choose a different tracker island for each row.</p>}
           <p>
             This replaces resident totals, mapped building counts and livestock silos, including removals.
-            Blueprints are excluded. Personal tasks, history, custom entries, ships, routes and other islands stay.
+            Blueprints are excluded. Personal tasks, history, custom entries and other islands stay.
           </p>
           <p>
-            Sync recalculates supply and growth tasks for these islands and keeps your pauses.
-            Updating inventory alone clears {gone} unfinished automatic tasks on these islands.
+            Sync also updates ships, routes and equipped items, including empty sockets. It matches ships by game ID
+            or name and keeps manual links. Supply and growth tasks recalculate with your pauses in place.
+            Updating inventory alone leaves the fleet and equipment unchanged and clears {gone} unfinished automatic tasks on these islands.
           </p>
           <Button variant="primary" disabled={conflict} onClick={() => apply(true)}>
             Sync and plan next steps

@@ -6,6 +6,8 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { mergeFleet } from "./a7sFleet";
+import type { Snapshot } from "./a7s";
 import { importedTasks, mergeIslands, type IslandMatch } from "./a7sMerge";
 import { refreshAudit, verifyCount } from "./islandAudit";
 import React, {
@@ -216,6 +218,8 @@ export interface QuestItem {
  *  than dropping. A trade route is the exception, and gets its own three: the
  *  two islands it runs between and what it carries. */
 export interface ShipItem {
+  a7sId?: string;
+  a7sRoute?: string;
   name: string;
   type?: string;
   doing?: string;
@@ -246,6 +250,7 @@ export interface ShipItem {
  *  the good as exported, the destination stops alarming on its deficit.
  *  `good` is the ledger row's display name; islands are their given names. */
 export interface TradeLink {
+  a7sVia?: { carrier: string; title: string };
   good: string;
   from: string;
   to: string;
@@ -262,7 +267,7 @@ function parseLinks(raw: unknown): TradeLink[] {
   const seen = new Set<string>();
   const out: TradeLink[] = [];
   for (const x of raw) {
-    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown };
+    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown } };
     const good = String(o?.good ?? "").trim();
     const from = String(o?.from ?? "").trim();
     const to = String(o?.to ?? "").trim();
@@ -277,6 +282,8 @@ function parseLinks(raw: unknown): TradeLink[] {
       to,
       // A junk cap (negative, NaN, from an old blob) parses as uncapped.
       ...(o?.tpm != null && Number.isFinite(cap) && cap >= 0 ? { tpm: cap } : {}),
+      ...(typeof o?.a7sVia?.carrier === "string" && typeof o.a7sVia.title === "string"
+        ? { a7sVia: { carrier: o.a7sVia.carrier, title: o.a7sVia.title } } : {}),
       ...(o?.make === true ? { make: true } : {}),
     });
   }
@@ -344,6 +351,8 @@ function parseShips(raw: unknown): ShipItem[] {
         cargo?: unknown;
         items?: unknown;
         rt?: unknown;
+        a7sId?: unknown;
+        a7sRoute?: unknown;
       };
       const name = String(o?.name ?? "").trim();
       const type = String(o?.type ?? "").trim();
@@ -369,6 +378,8 @@ function parseShips(raw: unknown): ShipItem[] {
         ...(cargo.length ? { cargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
+        ...(typeof o?.a7sId === "string" && /^\d{1,20}$/.test(o.a7sId) ? { a7sId: o.a7sId } : {}),
+        ...(typeof o?.a7sRoute === "string" && o.a7sRoute ? { a7sRoute: o.a7sRoute } : {}),
       };
     })
     .filter((s) => s.name);
@@ -1488,7 +1499,7 @@ interface CompanionCtx {
   renameSave: (id: string, name: string) => void;
   /** Delete a save and its contents; refuses to remove the last one. */
   deleteSave: (id: string) => void;
-  importIslands: (matches: IslandMatch[], known: Set<string>, guide?: boolean) => void;
+  importIslands: (matches: IslandMatch[], known: Set<string>, guide?: boolean, snapshot?: Snapshot) => void;
   /** Land a parsed backup (parseSaveExport's output) as a NEW save of its
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
@@ -2003,14 +2014,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       saveId: gs.cur,
       // A snapshot already describes what was built. Bypass update's task
       // generation, including check-ins, while keeping normal persistence.
-      importIslands: (matches, known, guide) => {
+      importIslands: (matches, known, guide, snapshot) => {
         if (game !== "anno1800" || !matches.length) return;
         updateSaves((g) => {
           if (g.cur !== gs.cur) return g;
           const was = g.data[g.cur] ?? EMPTY_DATA;
           const next = mergeIslands(was, matches, known);
           if (guide) {
-            const planned = guideImport(next, game, matches);
+            const planned = guideImport(snapshot ? mergeFleet(next, matches, snapshot) : next, game, matches);
             const one = refreshAudit(was, tidyTasks(planned, was));
             return { ...g, data: { ...g.data, [g.cur]: one } };
           }
@@ -2781,6 +2792,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             } else if (v) next[key] = v;
             else delete next[key];
           }
+          // A manually edited route supersedes the last imported itinerary.
+          if (["doing", "from", "to", "cargo"].some(k => k in patch)) delete next.a7sRoute;
           // Cargo is a list, so it takes the same trim-and-dedupe as loading.
           if ("cargo" in patch) {
             const c = parseCargo(patch.cargo);
@@ -2887,7 +2900,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 ? l
                 : tpm != null && Number.isFinite(tpm) && tpm >= 0
                   ? { ...l, tpm }
-                  : { good: l.good, from: l.from, to: l.to }
+                  : { good: l.good, from: l.from, to: l.to, ...(l.a7sVia ? { a7sVia: l.a7sVia } : {}) }
             ),
           };
         }),

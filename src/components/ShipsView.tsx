@@ -11,6 +11,45 @@ import { Button } from "./ui/button";
 
 type View = "fleet" | "routes" | "planner";
 
+// The board groups deliveries by island pair. Keep the original itineraries
+// available too, including NPC stops that have no player ledger.
+function ImportedRoutes({ open }: { open: (index: number) => void }) {
+  const { data } = useCompanion();
+  const runs = new Map<string, { ships: number[]; cargo: Set<string> }>();
+  function run(title: string) {
+    if (!runs.has(title)) runs.set(title, { ships: [], cargo: new Set() });
+    return runs.get(title)!;
+  }
+  data.ships.forEach((s, i) => {
+    if (!s.a7sRoute) return;
+    const row = run(s.a7sRoute);
+    row.ships.push(i);
+    for (const good of s.cargo ?? []) row.cargo.add(good);
+  });
+  for (const l of data.islandLinks) {
+    if (!l.a7sVia) continue;
+    const { title } = l.a7sVia;
+    run(title).cargo.add(l.good);
+  }
+  if (!runs.size) return null;
+  return (
+    <details className="card mb-3 p-4 text-sm [overflow-wrap:anywhere]">
+      <summary className="cursor-pointer font-semibold">Routes from the last save ({runs.size})</summary>
+      <p>Stops are in sailing order. Only deliveries between your islands affect the supply calculations.</p>
+      {Array.from(runs, ([title, row]) => (
+        <div key={title} className="mb-3">
+          <b>{title}</b>
+          <div className="flex flex-wrap items-center gap-2">
+            {row.ships.map(i => <Button key={i} variant="outline" onClick={() => open(i)}>{data.ships[i].name}</Button>)}
+            {!row.ships.length && (data.islandLinks.some(l => l.a7sVia?.title === title && l.a7sVia.carrier === "Charter") ? "Charter" : "In transit")}
+            <span>{Array.from(row.cargo).join(", ")}</span>
+          </div>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIsland }: {
   board: RouteBoard;
   suggestions: TradeSuggestion[];
@@ -62,6 +101,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
       </nav>
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
+        <ImportedRoutes open={openShip} />
         <RouteBoardCard board={board} game={game} onShip={openShip}
           onTime={(i, rt) => setShip(i, { rt })} reviewIsland={reviewIsland}
           onFleet={() => navigate("fleet")} />

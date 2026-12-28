@@ -34,7 +34,7 @@ Object.assign(global, {
   },
 });
 Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true });
-const { AppProviders, useCompanion } = require("./build/lib/store");
+const { AppProviders, useCompanion, makeSaveExport, parseSaveExport } = require("./build/lib/store");
 const { Overview } = require("./build/components/Overview");
 const { settledLedgers } = require("./build/lib/autotasks");
 const parser = require("./build/lib/a7s");
@@ -71,7 +71,7 @@ const root = createRoot(document.querySelector("#root"));
 await act(async () => root.render(React.createElement(AppProviders, null, React.createElement(Render))));
 // A tiny two-island FileDB archive. Include a competing player's island
 // and a blueprint to guard against counting every object on the map.
-function fixture(pop = 30) {
+function fixture(pop = 30, fleet = false, renamed = false) {
   const uint = (n) => {
     const b = Buffer.alloc(4);
     b.writeUInt32LE(n);
@@ -122,6 +122,17 @@ function fixture(pop = 30) {
     ["Owner", ["id", owner]],
   ];
   const fish = ["entry", ["guid", 1010278]];
+  const id = n => Buffer.concat([uint(n), uint(0x200001)]);
+  const socket = guid => ["ItemContainer", ["SocketContainer", ["SocketItems", ["entry", ["GUID", guid]]]]];
+  const hull = (name, owner, n) => ["entry", ["guid", 100441], ["StateBits", 22],
+    owner ? ["ParticipantID", ["id", owner]] : ["ParticipantID"],
+    ["Nameable", ["VehicleName", Buffer.from(name, "utf16le")]],
+    ["MetaPersistent", ["MetaID", id(n)]], socket(191991)];
+  const station = (area, product, load) => ["entry", ["AreaID", area], ["GoodInfos",
+    ["entry", ["ProductGUID", product], ["Amount", 50], ...(load ? [] : [["IsLoading", 0]])]]];
+  const route = (n, owner, charter, product) => ["entry", ["Owner", ["id", owner]], ["Type", ["id", charter]],
+    ["Ships", id(n)], ["Name", Buffer.from("Shuttle", "utf16le")],
+    ["Stations", station(7, product, true), station(8, product, false), station(9, product, false)]];
   const session = db([
     "GameSessionManager",
     [
@@ -134,13 +145,16 @@ function fixture(pop = 30) {
         ["entry", ["guid", 1010278], ["StateBits", 1]],
         ["entry", ["guid", 1010343], ["Residence7", ["ResidentCount", pop]]],
       ),
-      area(8),
+      area(8, ...(fleet ? [["entry", ["guid", 101284], ...(renamed ? [] : [socket(190628)])]] : [])),
+      ...(fleet ? [area(2, hull(renamed ? "Heron" : "Swift", 0, 1), hull("NPC", 8, 2))] : []),
       area(9, fish),
     ],
     ["AreaInfo", ["key", 7], info("PORT", 0), ["key", 8], info("Empty", 0), ["key", 9], info("NPC", 22)],
   ]);
   const data = db([
     "MetaGameManager",
+    ...(fleet ? [["SessionTradeRouteManager", ["RouteMap", route(1, 0, 0, 1010207),
+      route(2, 8, 0, 1010214), route(3, 0, 1, 1010205)]]] : []),
     ["GameSessions", ["key", 180023], ["entry", ["SessionData", ["BinaryData", session]]]],
   ]);
   const body = Buffer.concat([deflateSync(data), deflateSync(Buffer.alloc(0)), uint(data.length)]);
@@ -227,17 +241,81 @@ assert.ok(open().includes("Port: reach 50 Farmers"));
 assert.ok(!open().some(t => t.startsWith("Empty:")));
 assert.equal(tracker.data.islandSetups.Empty.sleep, true);
 
+await drop(fixture(30, true));
+assert.match(document.body.textContent, /1 ship · 2 staffed routes · 2 equipped items/);
+assert.match(document.body.textContent, /Port → Empty → NPC/);
+assert.equal(tracker.data.ships.length, 0);
+await apply("Sync and plan");
+const first = tracker.data;
+assert.equal(first.ships.length, 1);
+assert.equal(first.ships[0].name, "Swift");
+assert.equal(first.ships[0].from, "Port");
+assert.equal(first.ships[0].to, "Empty");
+assert.deepEqual(first.ships[0].items, ["Great White Flag"]);
+assert.deepEqual(first.ships[0].cargo, ["Windows"]);
+assert.equal(first.islandLinks.length, 1);
+assert.equal(first.islandLinks[0].good, "Bricks");
+assert.equal(first.islandLinks[0].a7sVia.carrier, "Charter");
+const { routeBoard } = require("./build/lib/routes");
+const board = routeBoard({ links: first.islandLinks, ships: first.ships, islands: first.islands,
+  ledgers: settledLedgers(first, "anno1800"), tradeJob: "Trade route" });
+assert.equal(board.legs.length, 1);
+assert.ok(!board.legs[0].notes.some(n => n.kind === "no-ship"));
+assert.deepEqual(board.legs[0].goods.find(g => g.good === "Bricks").ships, ["Charter"]);
+assert.deepEqual(first.islandItems.Empty.tu, ["Baker"]);
+const restored = parseSaveExport(JSON.parse(JSON.stringify(makeSaveExport("anno1800", "Port", first)))).data;
+assert.deepEqual(restored.ships, first.ships);
+assert.deepEqual(restored.islandLinks, first.islandLinks);
+assert.deepEqual(restored.islandItems, first.islandItems);
+// A return cargo crosses the end of the loop. One ship must not become
+// two rows, and a new island match applies to both directions.
+const { mergeFleet } = require("./build/lib/a7sFleet");
+const loop = await parser.readA7sSnapshot(fixture(30, true));
+loop.routes[0].stops[1].load.push("Fish");
+loop.routes[0].stops[0].unload.push("Fish");
+const matched = loop.islands.map((source, i) => ({ source, target: i ? "Bay" : "Port" }));
+const extra = mergeFleet(first, matched, loop);
+assert.equal(extra.ships.length, 1);
+assert.equal(extra.ships[0].from, "Bay");
+assert.equal(extra.ships[0].to, "Port");
+assert.deepEqual(extra.ships[0].cargo, ["Fish"]);
+assert.ok(extra.islandLinks.some(l => l.from === "Port" && l.to === "Bay" && l.good === "Windows"));
+assert.ok(extra.islandLinks.every(l => l.to !== "NPC"));
+const cleared = mergeFleet(extra, matched, { ...loop, routes: [] });
+assert.equal(cleared.ships[0].from, undefined);
+assert.equal(cleared.islandLinks.length, 0);
+assert.equal(mergeFleet(cleared, matched, { ...loop, ships: [], routes: [], roster: new Set() }).ships.length, 0);
+await drop(fixture(30, true));
+await apply("Sync and plan");
+assert.deepEqual(tracker.data, first);
+await act(async () => tracker.setShip(0, { rt: 6 }));
+await drop(fixture(30, true, true));
+await apply("Sync and plan");
+assert.equal(tracker.data.ships.length, 1);
+assert.equal(tracker.data.ships[0].name, "Heron");
+assert.equal(tracker.data.ships[0].rt, 6);
+assert.equal(tracker.data.islandItems.Empty.tu, undefined);
+assert.equal(tracker.data.islandSetups.Empty.sleep, true);
+
 if (process.argv[2]) {
   const file = new File([readFileSync(process.argv[2])], "test.a7s");
-  const rows = await parser.readA7s(file);
+  const snapshot = await parser.readA7sSnapshot(file);
+  const rows = snapshot.islands;
   console.log(
     rows.length,
     "islands",
     rows.reduce((s, r) => s + Object.values(r.pop).reduce((a, b) => a + b, 0), 0),
     "residents",
   );
+  await act(async () => tracker.addSave("Private test"));
   await drop(file);
-  await apply();
+  await apply("Sync and plan");
+  const actual = tracker.data;
+  console.log(actual.ships.length, "ships", snapshot.routes.length, "routes", actual.islandLinks.length, "links");
+  assert.equal(actual.ships.length, snapshot.ships.length);
+  await drop(file);
+  await apply("Sync and plan");
+  assert.deepEqual(tracker.data, actual);
   for (const row of rows) assert.deepEqual(tracker.data.islandPop[row.name], row.pop);
 }
 // A brand-new playthrough goes from landfall to the first supply gap

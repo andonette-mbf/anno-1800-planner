@@ -52,6 +52,7 @@ function inventory(lines: CheckItem[], source: SaveIsland, known: Set<string>) {
     if (want.s !== undefined) {
       row.s = Math.min(n, want.s);
       want.s -= row.s;
+      if (!row.s) delete row.s;
     } else if (row.s) row.s = Math.min(n, row.s);
     if (row.e) row.e = Math.min(n, row.e);
     if (row.productivity)

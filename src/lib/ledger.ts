@@ -562,6 +562,7 @@ export interface LedgerRow {
 /** The flows applyTrade reads: explicit links (ticked on a ledger row) and
  *  ship routes, which imply the same when from/to/cargo are all filled in. */
 export interface TradeFlow {
+  a7sVia?: { carrier: string; title: string };
   good: string;
   from: string;
   to: string;

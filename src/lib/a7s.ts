@@ -3,8 +3,20 @@
 // presets.json), with factory IDs checked against NiHoel/Anno1800Calculator
 // js/params.js. See public/a7s-license.txt. No private save data in that map.
 import labels from "./a7s-data.json";
+import assets from "./a7s-assets.json";
 
-export const buildings: Record<number, string> = labels.buildings;
+const hulls: Record<number, string> = assets.hulls;
+const products: Record<number, string> = assets.products;
+const equipment: Record<number, string> = assets.equipment;
+const sockets: Record<string, string> = {
+  "Trade Union": "tu", "Town Hall": "th", "Harbourmaster's Office": "hm", "Arctic Lodge": "al",
+};
+export const buildings: Record<number, string> = {
+  ...labels.buildings,
+  101284: "Trade Union", 101285: "Town Hall", 101286: "Harbourmaster's Office",
+  117858: "Trade Union", 117859: "Town Hall", 117860: "Harbourmaster's Office",
+  112678: "Arctic Lodge",
+};
 const cities: Record<number, string> = labels.cities;
 const regions: Record<number, string> = {
   180023: "ow",
@@ -53,6 +65,8 @@ const livestock = new Set([
 ]);
 
 export interface SaveIsland {
+  areaId: number;
+  items: Record<string, string[]>;
   name: string;
   region: string;
   pop: Record<string, number>;
@@ -166,7 +180,28 @@ function number(data: Uint8Array, p: number, n: number) {
   return value;
 }
 
-function readSession(data: Uint8Array, region: string) {
+export type SaveShip = { region: string; id: string; name: string; type: string; items: string[] };
+export type SaveStop = { area: number; load: string[]; unload: string[] };
+export type SaveRoute = { name: string; ships: string[]; charter: boolean; stops: SaveStop[] };
+export type Snapshot = {
+  islands: SaveIsland[];
+  ships: SaveShip[];
+  routes: SaveRoute[];
+  ports: Record<number, string>;
+  hasRoutes: boolean;
+  roster?: Set<string>;
+};
+
+function text(data: Uint8Array, p: number, n: number) {
+  check(n <= 2048 && !(n % 2));
+  return utf16.decode(data.subarray(p, p + n)).replace(/[\x00-\x1f]/g, "").trim();
+}
+function shipId(data: Uint8Array, p: number, n: number) {
+  check(n === 8);
+  return new DataView(data.buffer, data.byteOffset + p, n).getBigUint64(0, true).toString();
+}
+
+function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
   const islands: SaveIsland[] = [];
   const areas = new Map<number, SaveIsland>();
   const inventories = new Set<SaveIsland>();
@@ -175,6 +210,7 @@ function readSession(data: Uint8Array, region: string) {
     owner = -1,
     name = "",
     city = 0;
+  let meta = "", vehicle = "", participant = -1, items: string[] = [];
   let guid = 0,
     residents = 0,
     blueprint = false,
@@ -202,6 +238,7 @@ function readSession(data: Uint8Array, region: string) {
           .trim();
       }
       if (tag === "CityNameGuid" && n) city = number(data, p, n);
+      if (!tag && (name || cities[city])) snapshot.ports[id] = name || cities[city];
       if (!tag && owner === 0) {
         const row = areas.get(id);
         check(row && inventories.has(row));
@@ -217,7 +254,7 @@ function readSession(data: Uint8Array, region: string) {
     }
     if (path[1] !== "AreaManagers") return;
     if (depth === 2 && tag.startsWith("AreaManager_")) {
-      area = { name: "", region, pop: {}, counts: {}, silos: {}, unknown: [] };
+      area = { areaId: Number(tag.slice(12)), items: {}, name: "", region, pop: {}, counts: {}, silos: {}, unknown: [] };
       areas.set(Number(tag.slice(12)), area);
     }
     if (!area || path[3] !== "AreaObjectManager" || path[4] !== "GameObject") return;
@@ -225,7 +262,21 @@ function readSession(data: Uint8Array, region: string) {
     if (path[5] !== "objects") return;
     if (depth === 6 && tag === "entry") {
       guid = residents = 0;
+      meta = vehicle = "";
+      participant = -1;
+      items = [];
       blueprint = silo = factory = modulePart = false;
+    }
+    // Participant zero is encoded by an empty ParticipantID branch on ships.
+    // Their StateBits describe movement, not building blueprints.
+    if (depth === 7 && tag === "ParticipantID") participant = 0;
+    if (depth === 8 && parent === "ParticipantID" && tag === "id" && n) participant = number(data, p, n);
+    if (depth === 8 && parent === "MetaPersistent" && tag === "MetaID" && n) meta = shipId(data, p, n);
+    if (depth === 8 && parent === "Nameable" && tag === "VehicleName" && n) vehicle = text(data, p, n);
+    if (depth === 11 && path[7] === "ItemContainer" && path[8] === "SocketContainer" &&
+        path[9] === "SocketItems" && parent === "entry" && tag === "GUID" && n) {
+      const item = number(data, p, n);
+      if (item) items.push(equipment[item] || "Item #" + item);
     }
     if (depth === 8 && parent === "Residence7" && tag === "ResidentCount" && n)
       residents = number(data, p, n);
@@ -236,11 +287,19 @@ function readSession(data: Uint8Array, region: string) {
     if (tag === "StateBits") blueprint = true;
     if (tag === "BuildingModule") modulePart = true;
     if (tag === "Factory7") factory = true;
-    if (tag || blueprint) return;
+    if (tag) return;
+    if (meta && participant === 0 && (hulls[guid] || vehicle)) {
+      const type = hulls[guid] || "Ship #" + guid;
+      snapshot.ships.push({ region, id: meta, type, name: vehicle || type + " " + meta, items: [...new Set(items)] });
+      return;
+    }
+    if (blueprint) return;
     const tier = tiers[guid],
       building = buildings[guid];
     if (tier) area.pop[tier] = (area.pop[tier] || 0) + residents;
     else if (building) {
+      const socket = sockets[building];
+      if (socket && items.length) area.items[socket] = [...new Set([...(area.items[socket] || []), ...items])];
       area.counts[building] = (area.counts[building] || 0) + 1;
       if (livestock.has(building)) area.silos[building] = (area.silos[building] || 0) + Number(silo);
     } else if ((factory && !modulePart) || residents) {
@@ -250,12 +309,70 @@ function readSession(data: Uint8Array, region: string) {
   return islands;
 }
 
-export async function readA7s(file: Blob) {
+export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
   const data = await payload(file);
   const sessions: { region: string; bytes: Uint8Array }[] = [];
+  const snapshot: Snapshot = { islands: [], ships: [], routes: [], ports: {}, hasRoutes: false };
   let session = 0;
+  let route: SaveRoute | undefined, stop: SaveStop | undefined;
+  let owner = -1, product = 0, loading = true, amount = 0;
   walk(data, (path, tag, p, n) => {
-    if (path[0] !== "MetaGameManager" || path[1] !== "GameSessions") return;
+    if (path[0] !== "MetaGameManager") return;
+    if (path[1] === "MetaGameObjectManager" && path[2] === "MetaObjectMap" &&
+        path.length === 4 && tag === "ID" && n === 8) {
+      (snapshot.roster ??= new Set()).add(shipId(data, p, n));
+    }
+    if (path[1] === "SessionTradeRouteManager") {
+      const depth = path.length;
+      if (depth === 2 && tag === "RouteMap") snapshot.hasRoutes = true;
+      if (path[2] !== "RouteMap") return;
+      if (depth === 3 && tag === "entry") {
+        owner = -1;
+        route = { name: "", ships: [], charter: false, stops: [] };
+      }
+      if (!route) return;
+      if (depth === 4) {
+        if (tag === "Name") route.name = text(data, p, n);
+        if (tag === "Ships") {
+          check(n % 8 === 0 && n <= 8192);
+          for (let i = 0; i < n; i += 8) route.ships.push(shipId(data, p + i, 8));
+        }
+        if (!tag) {
+          if (owner === 0 && route.stops.length) snapshot.routes.push(route);
+          route = undefined;
+          return;
+        }
+      }
+      if (depth === 5 && tag === "id" && n) {
+        if (path[4] === "Owner") owner = number(data, p, n);
+        if (path[4] === "Type") route.charter = number(data, p, n) === 1;
+      }
+      if (!route || path[4] !== "Stations") return;
+      if (depth === 5 && tag === "entry") stop = { area: 0, load: [], unload: [] };
+      if (!stop) return;
+      if (depth === 6 && tag === "AreaID" && n) stop.area = number(data, p, n);
+      if (depth === 6 && !tag) {
+        if (stop.area) route.stops.push(stop);
+        stop = undefined;
+      }
+      if (!stop || path[6] !== "GoodInfos") return;
+      if (depth === 7 && tag === "entry") {
+        product = amount = 0;
+        loading = true; // FileDB omits IsLoading for a pickup.
+      }
+      if (depth === 8) {
+        if (tag === "ProductGUID" && n) product = number(data, p, n);
+        if (tag === "Amount" && n) amount = number(data, p, n);
+        if (tag === "IsLoading" && n) loading = !!number(data, p, n);
+        if (!tag && product && amount) {
+          const goods = loading ? stop.load : stop.unload;
+          const good = products[product] || "Product #" + product;
+          if (!goods.includes(good)) goods.push(good);
+        }
+      }
+      return;
+    }
+    if (path[1] !== "GameSessions") return;
     if (path.length === 2 && tag === "key") session = number(data, p, n);
     if (path[3] === "SessionData" && tag === "BinaryData" && n) {
       const region = regions[session];
@@ -266,11 +383,15 @@ export async function readA7s(file: Blob) {
       sessions.push({ region, bytes: data.subarray(p, p + n) });
     }
   });
-  const islands: SaveIsland[] = [];
+  const { islands } = snapshot;
   for (const { region, bytes } of sessions) {
     await new Promise((resolve) => setTimeout(resolve, 0));
-    islands.push(...readSession(bytes, region));
+    islands.push(...readSession(bytes, region, snapshot));
   }
   check(islands.length && islands.length <= 500);
-  return islands;
+  return snapshot;
+}
+
+export async function readA7s(file: Blob) {
+  return (await readA7sSnapshot(file)).islands;
 }

@@ -289,6 +289,7 @@ export function RouteBoardCard({
                       >
                         <GoodIcon name={g.good} game={game} />
                         {g.good}
+                        {g.ships.includes("Charter") && <em>Charter</em>}
                         {g.tpm !== undefined && <em>{fmt(g.tpm)} t/min</em>}
                       </span>
                     ))}
@@ -507,7 +508,7 @@ export function FleetCard({
   const shown = ships
     .map((s, i) => ({ s, i }))
     .filter(({ s, i }) => i === editing || ((!job || shipJob(s) === job) &&
-      [s.name, s.type, s.doing, s.at, s.from, s.to, ...(s.cargo || []), ...(s.items || [])]
+      [s.name, s.type, s.doing, s.at, s.from, s.to, s.a7sRoute, ...(s.cargo || []), ...(s.items || [])]
         .some(v => v?.toLowerCase().includes(term))))
     .sort((a, b) => cmpShips(sort, a, b));
   const add = () => {
@@ -681,6 +682,7 @@ export function FleetCard({
               >
                 <b>{s.name}</b>
                 {s.type && <span className="muted">{s.type}</span>}
+                {!isGone(s) && s.a7sRoute && <span className="shipwhere">{s.a7sRoute}</span>}
                 {s.doing && (
                   <span className="shipjob">
                     {isLost(s) ? "☠" : isRetired(s) ? "⚑" : s.doing === TRADE_JOB ? "🚢" : "⚓"}{" "}
@@ -691,7 +693,7 @@ export function FleetCard({
                     carrying anything, so a lost row says only what it was. The
                     route and hold are kept, and come back if you un-sink it. */}
                 {isGone(s) ? null : s.doing === TRADE_JOB ? (
-                  (s.from || s.to) && (
+                  !s.a7sRoute && (s.from || s.to) && (
                     <span className="shipwhere">
                       🏝 {s.from || "?"} → {s.to || "?"}
                     </span>

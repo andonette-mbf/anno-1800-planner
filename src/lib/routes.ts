@@ -312,6 +312,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   for (const l of links) {
     if (!l?.good || !l.from || !l.to) continue;
     addGood(leg(l.from, l.to), l.good, "link");
+    if (l.a7sVia) addGood(leg(l.from, l.to), l.good, l.a7sVia.carrier);
   }
 
   const loose: RouteNote[] = [];
@@ -484,10 +485,13 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // otherwise capacity is a floor, and calling a run short because you
     // hadn't got round to timing the second ship would be crying wolf. The
     // untimed ones are reported instead, and the card asks for their times.
-    const needed = goods.reduce((a, g) => a + (g.tpm ?? 0), 0);
+    // A charter or another leg of a loop carries its own cargo. Don't
+    // charge that tonnage to a timed hull sharing the same island pair.
+    const sizedGoods = goods.filter(g => !g.ships.length || d.ships.some(s => g.ships.includes(s.name)));
+    const needed = sizedGoods.reduce((a, g) => a + (g.tpm ?? 0), 0);
     const capacity = d.ships.reduce((a, sh) => a + (sh.moves ?? 0), 0);
     const untimed = d.ships.filter((sh) => sh.moves === undefined).map((sh) => sh.name);
-    const slotsFor = (minutes: number) => goods.reduce((sum, g) =>
+    const slotsFor = (minutes: number) => sizedGoods.reduce((sum, g) =>
       sum + cargoSlots(g.tpm ?? 0, minutes, slotTons!), 0);
     const lap = d.ships[0]?.rt;
     if (slotTons && lap && !untimed.length && d.ships.every(sh => sh.rt === lap) &&
