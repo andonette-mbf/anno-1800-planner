@@ -21,6 +21,7 @@ import { planCheck, planSeed } from "@/lib/plancheck";
 import { SaveDrop } from "./SaveDrop";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
+import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurpose } from "./IslandPurpose";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
@@ -455,20 +456,23 @@ export function IslandsTab({
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
   const [adding, setAdding] = useState(false);
+  const [purpose, setPurpose] = useState(blankPurpose);
   const [isleDraft, setIsleDraft] = useState("");
   const [isleRegion, setIsleRegion] = useState(ISLAND_STARTERS[0].key);
   // Switching game switches the region vocabulary — "ow" is meaningless in
   // Rome, so fall back to that game's first starter.
   useEffect(() => {
+    setPurpose(blankPurpose);
     setIsleRegion(GAME_CONTENT[game].starters[0].key);
   }, [game]);
   // New islands start blank — the region choice is only the 🌍 tag (typing
   // suggestions, chips, ledger pricing). The inventory is a production ledger,
   // not a settle-up checklist, so nothing is seeded.
   const addIslandTagged = () => {
-    if (!isleDraft.trim()) return;
+    if (!isleDraft.trim() || !validPurpose(purpose)) return;
     openIsle(isleDraft.trim());
-    addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion);
+    addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion, game === "anno1800" ? purposeFrom(purpose) : undefined);
+    setPurpose(blankPurpose);
     setIsleDraft("");
     setAdding(false);
   };
@@ -818,7 +822,7 @@ export function IslandsTab({
               ariaLabel="Region of the new island"
               title="Where the new island is — sets which buildings the item box suggests. The island starts blank."
               value={isleRegion}
-              onChange={setIsleRegion}
+              onChange={region => { setIsleRegion(region); setPurpose(blankPurpose); }}
               options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
             />
             <Input
@@ -832,7 +836,11 @@ export function IslandsTab({
                 }
               }}
             />
-            <Button variant="primary" className="linkbtn" onClick={addIslandTagged}>
+            {game === "anno1800" && REGION_NUM[isleRegion] > 0 && <details className="portPlan">
+              <summary>Island purpose{purpose.good && " · " + purpose.good}</summary>
+              <PurposeFields region={isleRegion} draft={purpose} change={setPurpose} />
+            </details>}
+            <Button variant="primary" className="linkbtn" disabled={!validPurpose(purpose)} onClick={addIslandTagged}>
               <Fa icon={faPlus} className="mr-1.5" />Add
             </Button>
           </div>
@@ -1056,6 +1064,8 @@ export function IslandsTab({
                   </div>
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
+                  {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
+                    <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
                   {firstGoal && (
                     <div className="my-2 text-sm">
                       <b>{firstGoal.t}</b> · {firstGoal.note}

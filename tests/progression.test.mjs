@@ -580,6 +580,60 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   check("every task has an order key, rising down the list", ps.every((x, i) => /^[0-9a-z]{1,12}$/.test(x || "") && (i === 0 || ps[i - 1] < x)), ps.join(" "));
 }
 
+{
+  const { productionPlan } = await import(path.join(out, "lib/productionPlan.js"));
+  const { settledLedgers } = await import(path.join(out, "lib/settlement.js"));
+  const { docklandsPlan } = await import(path.join(out, "lib/islandSetup.js"));
+  const { deferChain, chainTasks } = await import(path.join(out, "lib/taskChains.js"));
+  const purpose = { output: { good: "Lobsters", tpm: 2 } };
+  await act(async () => api.addIsland("Reef", [], "en", purpose));
+  const reef = () => productionPlan(api.data, "anno1800", "Reef");
+  check("two fisheries and milk for their workforce", reef()?.staff[0]?.need === 100 &&
+    openFor("Reef").some(t => t.includes("reach 100 Shepherds")), openFor("Reef").join(", "));
+  await act(async () => api.setIslandSetup("Reef", { importOnly: ["Goat Milk"] }));
+  check("importing milk reduces staffing without losing the need", reef().staff[0].need === 70 &&
+    openFor("Reef").some(t => t.includes("reach 70 Shepherds")) && openFor("Reef").some(t => t.includes("Goat Milk")) &&
+    !openFor("Reef").some(t => t.includes("Goat Farm")), openFor("Reef").join(", "));
+  await set("Reef", "shepherds", 70);
+  check("staffed islands stop growing", !P.growthStep(api.data, "anno1800", "Reef"));
+  await act(async () => api.addIsland("Tins", [], "ow", { through: "artisans/canned_food" }));
+  await set("Tins", "artisans", 1000);
+  const food = settledLedgers(api.data, "anno1800").Tins.filter(r => r.res).map(r => r.name);
+  check("a canned food limit retains cans and stops before sewing machines",
+    food.includes("Canned Food") && !food.includes("Sewing Machines") && !P.growthStep(api.data,"anno1800","Tins"), food.join(", "));
+  const names = ["Steel first", "Soap second", "Grow to 500", "Separate job"];
+  for (const name of names) await act(async () => api.addQuest(name));
+  const index = i => api.data.quests.findIndex(q => q.t === names[i]);
+  const task = i => api.data.quests[index(i)];
+  const ids = [0,1,2].map(i => task(i).id);
+  const qs = api.data.quests;
+  check("repeated steps refused", chainTasks(qs, [...ids,ids[0]]) === qs);
+  await act(async () => api.chainQuests(ids));
+  check("chain keeps steel and holds both successors", task(0) && !task(0).w && task(1)?.w && task(2)?.w);
+  await act(async () => api.moveQuestAfter(index(0), index(3)));
+  check("deferring moves all three behind unrelated work", index(3)<index(0) && index(0)<index(1) && index(1)<index(2));
+  await act(async () => api.toggleQuest(index(0),true));
+  check("steel releases only soap", !task(1).w && task(2).w);
+  await act(async () => api.toggleQuest(index(1),true));
+  check("soap releases growth", !task(2).w);
+  await act(async () => api.addIsland("Lye", [], "ow", { output: { good: "Soap", tpm: 1 } }));
+  const build = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Lye:") && q.t.endsWith(name));
+  await act(async () => api.moveQuestAfter(build("Pig Farm"), build("Framework Knitters")));
+  check("pigs carry sausages and the whole soap chain behind unrelated knitters",
+    build("Framework Knitters") < build("Pig Farm") && build("Pig Farm") < build("Slaughterhouse") &&
+    build("Pig Farm") < build("Rendering Works") && build("Rendering Works") < build("Soap Factory"), openFor("Lye").join(", "));
+  const cycle = [{t:"a",id:"a",wb:["b"]},{t:"b",id:"b",wb:["a"]},{t:"c",id:"c"}];
+  check("cyclic legacy links move once", deferChain({...api.data,quests:cycle},"anno1800",0,2).map(q=>q.id).join("")==="cab");
+  const strategy = docklandsPlan([
+    {name:"Fish",net:-0.21,res:0.21,cat:0}, {name:"Ore",net:-3},
+    {name:"Soap",net:6.25,imp:[{tpm:2}],dockIn:1,exp:[{tpm:1}]},
+    {name:"Furs",net:1,dockIn:1}
+  ], { minutes:10, purpose:{output:{good:"Soap",tpm:3}} }, [{good:"Fish",tpm:0.21}]);
+  check("whole tons per visit, basics first and promised exports protected",
+    strategy.imports.length===2 && strategy.imports[0].tons===3 && strategy.exports.length===1 &&
+    strategy.exports[0].tons===12);
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

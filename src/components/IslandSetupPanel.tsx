@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fmt } from "@/lib/data";
-import { commuteName, commuterPool, commutes, harbour, pier, profiles, running, type Role } from "@/lib/islandSetup";
+import { buildSteps } from "@/lib/autotasks";
+import { docklandsPlan, commuteName, commuterPool, commutes, harbour, pier, profiles, running, type Role } from "@/lib/islandSetup";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
@@ -45,6 +46,10 @@ export function IslandSetupPanel({ island, goods, ledger }: {
   const giveName = good(give), takeName = good(take);
   const valid = giveName && takeName && giveName !== takeName &&
     Number(out) > 0 && Number(incoming) > 0 && Number.isFinite(+out) && Number.isFinite(+incoming);
+  const strategy = open && docklandsPlan(ledger, setup, Object.values(buildSteps(data, "anno1800")[island] || {}));
+  const want = strategy && strategy.imports.find(i => i.good === takeName);
+  const spare = strategy && strategy.exports.find(i => i.good === giveName);
+  const price = valid && want && want.tons ? Math.ceil(want.tons * +out / +incoming) : 0;
   const live = dock && !!setup.minutes;
   const status = [
     connected ? `${nw ? "Station" : "Pier"} connected` : setup.planPier ? `${nw ? "Station" : "Pier"} planned` : "",
@@ -127,6 +132,26 @@ export function IslandSetupPanel({ island, goods, ledger }: {
               </div>
             );
           })}
+          {strategy && strategy.imports.length > 0 && <>
+            <strong>Docklands strategy</strong>
+            <p>Cover resident needs and import-only goods first. Check unlocks and exchange rates in game.
+              {!setup.minutes && " Enter minutes per visit to size each exchange."}</p>
+            <div className="portRow">Import
+              {strategy.imports.map(i => <Button key={i.good} variant="outline" onClick={() => {
+                setTake(i.good); setIncoming(String(i.tons ?? "")); setOut("");
+              }}>{i.good} · {i.tons ? i.tons + " t/visit" : fmt(i.tpm) + " t/min"}</Button>)}
+            </div>
+            <div className="portRow">Available to export
+              {strategy.exports.map(i => <Button key={i.good} variant="outline" onClick={() => {
+                setGive(i.good); setOut("");
+              }}>{i.good} · up to {i.tons ? i.tons + " t/visit" : fmt(i.tpm) + " t/min"}</Button>)}
+              {!strategy.exports.length && <span>No spare local output. Increase production or supply by ship.</span>}
+            </div>
+            {price > 0 && want && <p>At this ratio, covering {want.good} needs {price} t of {giveName} per visit.
+              {spare && spare.tons && spare.tons >= price
+                ? <Button variant="ghost" onClick={() => { setOut(String(price)); setIncoming(String(want.tons)); }}>Size to shortage</Button>
+                : <span className="surplus-warn"> Insufficient local surplus.</span>}</p>}
+          </>}
           <div className="portForm">
             <Suggest options={goods} placeholder="Export good" aria-label="Export good" value={give} onChange={e => setGive(e.target.value)} />
             <Input type="number" placeholder="t" aria-label="Tonnes exported" min={0} value={out} onChange={e => setOut(e.target.value)} />

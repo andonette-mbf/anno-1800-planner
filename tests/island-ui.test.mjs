@@ -1113,6 +1113,26 @@ check("a second island has its own region and progress", recorded("Hacienda Pota
   !document.querySelector('[role="dialog"] time') && !recorded("Bakery"));
 await act(async () => app.unmount());
 
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Reef"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Reef: "en" }));
+app = await mount();
+const purposePanel = blockFor("Reef").querySelector(".purposePlan");
+await act(async () => {
+  purposePanel.open = true;
+  purposePanel.dispatchEvent(new dom.window.Event("toggle"));
+});
+await fire(purposePanel.querySelector('[aria-label="Production goal"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Lobsters"));
+await setValue(purposePanel.querySelector('[aria-label="Export tonnes per minute"]'), "2");
+await fire(btnIn(purposePanel, "Save purpose"));
+check("island purpose shows the workers supplying themselves", purposePanel.textContent.includes("100 needed"));
+await fire(purposePanel.querySelector('[aria-label="Only import on Reef"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Goat Milk"));
+check("an import-only pick replans staffing immediately", purposePanel.textContent.includes("70 needed") &&
+  purposePanel.textContent.includes("Import Goat Milk"));
+await act(async () => app.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

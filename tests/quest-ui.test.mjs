@@ -858,6 +858,26 @@ check("one thing records the supply step and advances without ticking the person
   JSON.parse(localStorage.getItem("anno_quests")).some(q => q.t === "Take a walk" && !q.done));
 await act(async () => r7.unmount());
 
+localStorage.clear();
+const sequence = ["Steel", "Soap", "Grow to 500"];
+localStorage.setItem("anno_quests", JSON.stringify(sequence.map(seed)));
+const r8 = createRoot(document.getElementById("root"));
+await act(async () => {
+  r8.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
+});
+await allTasks();
+await fire(btn(document, "Chain tasks"), "click");
+for (const name of sequence) {
+  await fire(document.querySelector('[aria-label="Next task in chain"]'), "click");
+  await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === name), "click");
+}
+await fire(btn(document, "Create chain"), "click");
+const chain = JSON.parse(localStorage.getItem("anno_quests"));
+check("chain menu saves the order as prerequisites", chain.length === 3 && !chain[0].w &&
+  chain[1].wb?.[0] === chain[0].id && chain[2].wb?.[0] === chain[1].id);
+await act(async () => r8.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

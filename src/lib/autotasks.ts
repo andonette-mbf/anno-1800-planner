@@ -11,160 +11,19 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
-import { applyContracts, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
-import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
+import { islandPaused } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
-import { policyCut } from "./policies";
-import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
+import { SILO_ON, constructionSteps, siloRoom } from "./ledger";
 import { depositRoom } from "./fertility";
 import { empirePop } from "./lifestyle";
 import { GROW_NOTE, LEAVE_NOTE, leaveText, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
-type Slice = Pick<
-  CompanionData,
-  | "islands"
-  | "islandChecks"
-  | "islandRegions"
-  | "islandPop"
-  | "popCfg"
-  | "islandLinks"
-  | "ships"
-  | "islandSetups"
-  | "islandTrade"
-> & Partial<Pick<CompanionData, "islandItems">>;
-
-/** Every island's ledger AFTER trade — the one settled picture the island
- *  cards, the route board and these tasks all read. Trade moves goods between
- *  islands, so no island's rows can be finished alone. */
-export function settledLedgers(d: Slice, game: Game, full = false): Record<string, LedgerRow[]> {
-  // One save object is asked for its ledgers many times over — the shell
-  // (twice), the Tasks tab, and three more times by every edit's task
-  // planning. A save is never changed in place, so the answer is kept per
-  // object; nobody may write to the rows they are handed.
-  let slot = settledCache.get(d);
-  if (!slot) settledCache.set(d, (slot = {}));
-  return (slot[`${game}|${full}`] ??= settle(d, game, full));
-}
-const settledCache = new WeakMap<object, Record<string, Record<string, LedgerRow[]>>>();
-
-function settle(
-  d: Slice, game: Game,
-  /** Build 180: ignore staffing — every building at full output. Build advice
-   *  and tasks are priced on this, so being short of workers asks for HOUSES
-   *  (on the island card) rather than for more farms to staff. */
-  full = false
-): Record<string, LedgerRow[]> {
-  const regionNum = GAME_CONTENT[game].regionNum;
-  // Ticked links, plus every ship route whose from/to/cargo are all filled in
-  // — a recorded route already says the same thing.
-  const flows = [
-    ...(d.islandLinks || []),
-    ...(d.ships || []).flatMap((s) =>
-      s.from && s.to && s.cargo?.length
-        ? s.cargo.map((g) => ({ good: g, from: s.from!, to: s.to! }))
-        : []
-    ),
-  ];
-  // Build 186: "make it on…" links. What the destination lacks is asked of the
-  // source as demand, so the SOURCE's ledger goes short and gets the build
-  // task. Settled by repetition, since a source can itself be supplied.
-  const lc = (x: string) => x.trim().toLowerCase();
-  const makes = (d.islandLinks || []).filter((l) => l.make);
-  const madeAway = new Set(makes.map((l) => `${l.good}|${l.from}`.toLowerCase()));
-  const isle = (name: string) => (d.islands || []).find((n) => lc(n) === lc(name));
-  let ledgers: Record<string, LedgerRow[]> = {};
-  const regions: Record<string, number> = {};
-  const empire = empirePop(d.islandPop);
-  let extra: Record<string, Record<string, number>> = {};
-  let asked: { from: string; to: string; name: string; amt: number }[] = [];
-  for (let round = 0; round < (makes.length ? 6 : 1); round++) {
-    ledgers = {};
-    for (const n of d.islands || []) {
-      regions[n] = regionNum[(d.islandRegions || {})[n] || ""] || 0;
-      // Resident consumption lands here, BEFORE applyTrade, so links serve what
-      // the population really leaves uncovered.
-      const items = (d.islandChecks || {})[n] || [];
-      const rkey = (d.islandRegions || {})[n] || "";
-      // Build 181: what this island ships away — those makers run flat out.
-      const flatOut = new Set<string>([
-        ...flows.filter((f) => f.from.toLowerCase() === n.toLowerCase() && !madeAway.has(`${f.good}|${f.from}`.toLowerCase())).map((f) => f.good.toLowerCase()),
-        ...(d.islandSetups?.[n]?.deals || []).filter((x) => x.active).map((x) => x.give.toLowerCase()),
-      ]);
-      const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, poolWorkforce(d, n, game)?.rows);
-      ledgers[n] = islandLedger(
-        items,
-        game,
-        regions[n],
-        (d.islandPop || {})[n],
-        d.popCfg,
-        d.popCfg?.supply?.[n],
-        d.islandSetups?.[n]?.houses,
-        {
-          empire, region: regions[n], flatOut, extra: extra[n],
-          quarters: d.islandSetups?.[n]?.quarters,
-          swap: placedSwaps(game, d.islandItems?.[n]),
-          eatLess: policyCut(game, d.islandItems?.[n]),
-          staff: Object.keys(ratio).length
-            ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
-            : undefined,
-        }
-      );
-      const setup = d.islandSetups?.[n];
-      if (setup && GAME_CONTENT[game].portRegions?.includes(d.islandRegions?.[n]) &&
-          running(d.islandChecks?.[n] || [], harbour)) {
-        applyContracts(ledgers[n], setup);
-      }
-    }
-    // A "make it on" link carries what was asked for and no more.
-    applyTrade(ledgers, regions, flows.filter((f) => !("make" in f && f.make)), game);
-    // ⚓ goods bought in from off the map — last, because applyTrade re-prices
-    // every fix from what the islands left uncovered.
-    applyExternalTrade(ledgers, d.islandTrade || {});
-    if (!makes.length) break;
-    // What each destination would have had to build for a good made
-    // elsewhere — a root shortage or one deep in a chain (Copper for Glasses)
-    // alike — is what its maker is asked for.
-    const next: typeof extra = {};
-    asked = [];
-    for (const to of d.islands || []) {
-      const mine = makes.filter((l) => lc(l.to) === lc(to) && isle(l.from));
-      if (!mine.length) continue;
-      const away: Record<string, number> = {};
-      for (const l of mine) away[lc(l.good)] = 0;
-      constructionSteps(ledgers[to], game, regions[to], [...(d.islandTrade?.[to] || []), ...skipped(d, to)],
-        undefined, placedSwaps(game, d.islandItems?.[to]), away);
-      const seen = new Set<string>();
-      for (const l of mine) {
-        const g = lc(l.good);
-        if (seen.has(g) || away[g] <= 1e-9) continue;
-        seen.add(g);
-        const from = isle(l.from)!;
-        const name = ledgers[to].find((r) => lc(r.name) === g)?.name || l.good;
-        (next[from] ??= {})[name] = (next[from][name] || 0) + away[g];
-        asked.push({ from, to, name, amt: away[g] });
-      }
-    }
-    if (JSON.stringify(next) === JSON.stringify(extra)) break;
-    extra = next;
-  }
-  // A good the destination is itself short of counts as delivered — the
-  // shortage now shows where the work is (the maker's row carries it as used).
-  for (const a of asked) {
-    const dst = ledgers[a.to].find((r) => r.name === a.name);
-    const src = ledgers[a.from].find((r) => lc(r.name) === lc(a.name));
-    if (src) (src.exp ??= []).push({ to: a.to, tpm: a.amt });
-    if (!dst || dst.net > -1e-9) continue;
-    const amt = Math.min(a.amt, -dst.net);
-    dst.produced += amt;
-    dst.net += amt;
-    (dst.imp ??= []).push({ from: a.from, tpm: amt });
-    if (dst.net > -1e-9) delete dst.fix;
-  }
-  return ledgers;
-}
+import { settledLedgers, skipped, madeFor, type Slice } from "./settlement";
+export { settledLedgers, madeFor } from "./settlement";
+import { productionPlan } from "./productionPlan";
 
 /** island → building → how many the ledger says to build. */
 export type BuildNeeds = Record<string, Record<string, number>>;
@@ -172,7 +31,7 @@ export type BuildNeeds = Record<string, Record<string, number>>;
 /** What a "build N× X" is FOR (build 163): the good the building makes and
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
-export interface BuildWhy { count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
+export interface BuildWhy { forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
   /** ship-in only (build 209): it could be made here, but every deposit is taken */
   full?: boolean;
   /** ship-in only: a specialist that would make the building eat something else */
@@ -185,15 +44,6 @@ export interface BuildWhy { count: number; good: string; root: string; /** ship-
  *  route or "buy in" covers the good. No amount in the wording — the amount
  *  moves with every house, and the wording is the handle. */
 export const SHIP_IN = "Ship in ";
-
-/** Goods and buildings you've said you aren't doing on this island (the
- *  Skip button, build 163). Rides `growth.off`, which the unlock steps
- *  already honoured for building names. */
-const skipped = (d: Slice, n: string): string[] => d.islandSetups?.[n]?.growth?.off || [];
-
-/** Build 187: goods another island has been asked to make for this one. */
-export const madeFor = (d: Pick<Slice, "islandLinks">, n: string): string[] =>
-  (d.islandLinks || []).filter((l) => l.make && l.to.trim().toLowerCase() === n.trim().toLowerCase()).map((l) => l.good);
 
 /** island → building → count and what it is for. */
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
@@ -211,19 +61,20 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
     const pop = (d.islandPop || {})[n] || {};
     // Build 186: …or an island asked to make something for another one.
     const makesFor = (d.islandLinks || []).some((l) => l.make && l.from.trim().toLowerCase() === n.trim().toLowerCase());
-    if (!Object.values(pop).some((v) => v > 0) && !makesFor) continue;
+    const plan = productionPlan(d, game, n);
+    if (!Object.values(pop).some((v) => v > 0) && !makesFor && !plan) continue;
     const need: Record<string, BuildWhy> = {};
     const region = GAME_CONTENT[game].regionNum[d.islandRegions?.[n] || ""] || 0;
     // A skipped good is treated like one bought in: nothing is priced for it
     // or for the chain beneath it. (The ledger itself still shows it short —
     // skipping silences the to-do, it doesn't pretend the island is supplied.)
-    const steps = constructionSteps(ledgers[n] || [], game, region, [
+    const steps = plan?.steps ?? constructionSteps(ledgers[n] || [], game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]), undefined,
-      depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []));
+      depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []), d.islandSetups?.[n]?.importOnly);
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
@@ -241,7 +92,7 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       if (!step.building) {
         if (step.importTpm >= 0.005)
           need[SHIP_IN + step.good] = {
-            count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
+            forGoods: step.forGoods, count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
             alt: swapOptions(game, step.good, around, d.islandItems?.[n])[0],
             ...(step.full ? { full: true } : {}),
           };
@@ -252,7 +103,7 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       const had = need[name];
       need[name] = had
         ? { ...had, count: had.count + step.count }
-        : { count: step.count, good: step.good, root: rootOf(step.good) };
+        : { forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
     }
     if (Object.keys(need).length) out[n] = need;
   }
@@ -461,7 +312,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
-    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters]));
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.importOnly]));
   const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||

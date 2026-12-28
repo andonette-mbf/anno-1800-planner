@@ -231,6 +231,31 @@ export function taskAboveCap(data: ReturnType<typeof useCompanion>["data"], why:
   return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
 }
 
+function TaskChain({ ready }: { ready: { q: QuestItem }[] }) {
+  const { chainQuests } = useCompanion();
+  const [ids, select] = useState<string[]>([]);
+  const [open, show] = useState(false);
+  const options = ready.flatMap(({ q }) => q.id ? [{ value: q.id, label: q.t }] : []);
+  const selected = ids.filter(id => options.some(o => o.value === id));
+  return (
+    <Popover open={open} onOpenChange={v => { show(v); select([]); }}>
+      <PopoverTrigger asChild><Button variant="outline">Chain tasks</Button></PopoverTrigger>
+      <PopoverContent className="dependencyMenu" aria-label="Chain tasks">
+        <strong>Choose tasks in order</strong>
+        <p>Each step waits for the one before it. Moving the first to the end moves the chain with it.</p>
+        <ol>{selected.map(id => <li key={id}>{options.find(o => o.value === id)?.label}</li>)}</ol>
+        {selected.length < options.length && <Dropdown ariaLabel="Next task in chain" value=""
+          placeholder={selected.length ? "Then…" : "First…"} onChange={id => select([...selected, id])}
+          options={options.filter(o => !selected.includes(o.value))} />}
+        <Button variant="ghost" disabled={!selected.length} onClick={() => select(selected.slice(0, -1))}>Undo last</Button>
+        <Button variant="primary" disabled={selected.length < 2} onClick={() => {
+          chainQuests(selected); select([]); show(false);
+        }}>Create chain</Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function TaskDependency({ index, task }: { index: number; task: QuestItem }) {
   const { data, addQuestBlocker } = useCompanion();
   const [open, setOpen] = useState(false);
@@ -573,6 +598,7 @@ export function TasksTab({
     // Docklands, Commuter Pier and expedition tasks: just when they opened.
     const at = /: (Plan|Prepare) /.test(q.t) ? /^(\d+ [^·]+?) · /.exec(note)?.[1] : undefined;
     if (at) return `Unlocked at ${at}.`;
+    if (note.startsWith(GROW_NOTE + "Staff ")) return note.slice(GROW_NOTE.length);
     if (note.startsWith(GROW_NOTE)) return `Tick to update residents. Unlocks ${note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")}`;
     if (note.startsWith(LEAVE_NOTE)) return `${/([^.]*still live here)/.exec(note)?.[1]?.trim() || "Residents still live here"} — tick to clear them.`;
     if (note === CHECK_IN_NOTE) return "Everything else here is done.";
@@ -790,6 +816,7 @@ export function TasksTab({
                   Filters{filterCount ? ` (${filterCount})` : ""}
                 </Button>
               )}
+              {visOpen.length > 1 && <TaskChain ready={visOpen} />}
               <Dropdown className="taskSections" value="" placeholder="Jump to…" ariaLabel="Jump to a task section"
                 onChange={jump} options={[
                   ...(visWait.length ? [{ value: "waitingTasks", label: `Waiting (${visWait.length})` }] : []),
@@ -1240,7 +1267,7 @@ export function TasksTab({
                   </Button>
                   <Button variant="ghost"
                     className="plx qmove taskLater"
-                    title="Move after the last visible to-do item"
+                    title="Move this task and its dependent steps to the end"
                     aria-label={`Move ${q.t} to the end`}
                     disabled={k === visOpen.length - 1}
                     onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}

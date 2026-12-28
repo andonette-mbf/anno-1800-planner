@@ -31,4 +31,6 @@ for (const item of [...calc.items, ...calc.residenceEffects]) {
   if (item.name && items.includes(item.name)) equipment[item.guid] = item.name;
 }
 for (const item of calc.products) if (item.name) products[item.guid] = canonical(item.name, goods);
+// The tracker uses the plural while the save labels use the singular.
+products[118728] = "Lobsters";
 writeFileSync("src/lib/a7s-assets.json", JSON.stringify({ assetsRev, calcRev, hulls, products, equipment }, null, 1) + "\n");

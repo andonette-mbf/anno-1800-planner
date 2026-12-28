@@ -1,3 +1,4 @@
+import { needLimit } from "./needLimit";
 import type { CheckItem, CompanionData } from "./store";
 import type { LedgerRow } from "./ledger";
 
@@ -31,7 +32,10 @@ export interface Growth {
   off?: string[];
   target?: Record<string, number>;
 }
+export type IslandPurpose = { output?: { good: string; tpm: number }; through?: string };
 export interface IslandSetup {
+  purpose?: IslandPurpose;
+  importOnly?: string[];
   /** M14 stage 1: the island's permanent id — the key of its database row.
    *  Minted once (store.tsx `newIslandId`), never shown, never reused. */
   id?: string;
@@ -112,7 +116,15 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
     const quarters = Object.fromEntries(Object.entries(s.quarters || {}).filter(([tier, n]) =>
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
+    const purpose: IslandPurpose = {};
+    const output = s.purpose?.output;
+    if (typeof output?.good === "string" && output.good.trim() && positive(output.tpm))
+      purpose.output = { good: output.good.trim(), tpm: output.tpm };
+    if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
+    const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
     result[name] = {
+      ...(importOnly.length && { importOnly }),
+      ...(Object.keys(purpose).length && { purpose }),
       ...(Object.keys(houses).length && { houses }),
       ...(Object.keys(quarters).length && { quarters }),
       ...(Object.keys(growth).length && { growth }),
@@ -187,4 +199,34 @@ export function applyContracts(rows: LedgerRow[], setup: IslandSetup) {
     dest.net += incoming;
     dest.dockIn = (dest.dockIn || 0) + incoming;
   }
+}
+
+// Use post-trade balances. Reserve promised exports and never offer imports
+// for re-export. Planned ship-ins may include the same shortage as the ledger.
+export function docklandsPlan(rows: LedgerRow[], setup: IslandSetup,
+  planned: { good: string; tpm?: number }[] = []) {
+  const minutes = setup.minutes;
+  const target = setup.purpose?.output;
+  const needs = new Map<string, { good: string; tpm: number; rank: number }>();
+  const offers = [];
+  for (const r of rows) {
+    if (r.traded) continue;
+    const rank = r.res ? (r.cat ?? 0) : 4;
+    if (r.net < -1e-9) needs.set(r.name, { good: r.name, tpm: -r.net, rank });
+    const incoming = (r.imp || []).reduce((n, i) => n + i.tpm, r.dockIn || 0);
+    const sent = (r.exp || []).reduce((n, i) => n + i.tpm, r.dockOut || 0);
+    const reserve = target?.good === r.name ? Math.max(0, target.tpm - sent) : 0;
+    const tpm = r.net - incoming - reserve;
+    const tons = minutes ? Math.floor(tpm * minutes + 1e-9) : undefined;
+    if (tpm > 1e-9 && tons !== 0) offers.push({ good: r.name, tpm, tons });
+  }
+  for (const { good, tpm } of planned) {
+    if (tpm && tpm > (needs.get(good)?.tpm || 0))
+      needs.set(good, { good, tpm, rank: needs.get(good)?.rank ?? 4 });
+  }
+  const imports = [...needs.values()].map(n => ({ ...n,
+    rank: setup.importOnly?.includes(n.good) ? Math.min(n.rank, 1) : n.rank,
+    tons: minutes ? Math.ceil(n.tpm * minutes - 1e-9) : undefined,
+  })).sort((a,b) => a.rank - b.rank || b.tpm - a.tpm);
+  return { imports, exports: offers.filter(o => !needs.has(o.good)).sort((a,b) => b.tpm - a.tpm) };
 }

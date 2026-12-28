@@ -819,6 +819,7 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  through?: { tier: string; at: number };
   /** Build 186: good display name → t/min another island has asked this one
    *  to make for it ("make it on…"). Counts as wanted here, like a resident. */
   extra?: Record<string, number>;
@@ -889,6 +890,10 @@ export function residentUse(
   };
   const out: Record<string, number> = {};
   const include = (gid: string, category: number) => {
+    if (ctx?.through && cur === ctx.through.tier && category !== 2) {
+      const gate = DATASETS[game].pop[cur]?.n[gid];
+      if (gate && (gate[3] || 1) > ctx.through.at) return false;
+    }
     const name = I.goodName(gid);
     if (supply && DATASETS[game].needsModel === "thresholds") {
       if (category === 0 && !supply.basic) return false;
@@ -910,7 +915,7 @@ export function residentUse(
   const scale = houseScale(pop, game, houses);
   const Q = QUARTERS[game];
   const hac = !!Q && Object.keys(pop).some((t) => Q[t] || TOWER_ONLY[game]?.[t]);
-  if (!scale && !ctx?.empire && !hac) add(popTargets(st, include));
+  if (!scale && !ctx?.empire && !ctx?.through && !hac) add(popTargets(st, include));
   else
     // One tier at a time, so each can be scaled by its own houses. The other
     // tiers stay readable (the unlock gates look them up) but are hidden from
@@ -1224,7 +1229,8 @@ export function constructionSteps(
   /** Build 209: `depositRoom()` — mines (lower case) → deposits still free.
    *  A mine beyond them is not asked for: the rest is a Charcoal Kiln for
    *  coal, and a "ship in" for everything else. Counted down as it is spent. */
-  mines?: Record<string, number>
+  mines?: Record<string, number>,
+  importOnly: string[] = []
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
@@ -1246,7 +1252,7 @@ export function constructionSteps(
       balances.set(good, 0);
       return;
     }
-    const fix = priceFix(index, good, region, deficit);
+    const fix = importOnly.includes(good) ? null : priceFix(index, good, region, deficit);
     const step: BuildStep = existing ?? {
       good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
     };

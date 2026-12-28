@@ -1,5 +1,7 @@
 import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
+import { needLimit } from "./needLimit";
+import { growthLines as lines, productionPlan } from "./productionPlan";
 import { GOODS, POP } from "./data";
 import { harbour, islandPaused, commutes, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
@@ -13,11 +15,7 @@ function isleOf(d: CompanionData, q: QuestItem, named: (n: string) => boolean): 
   return (d.islands || []).find(n => (kp ? idOf(d, n) === kp.islandId : named(n)));
 }
 
-const home = ["farmers", "workers", "artisans", "engineers", "investors"];
-const lines: Record<string, string[]> = {
-  ow: home, ct: home, nw: ["jornaleros", "obreros", "artista"],
-  ar: ["explorers", "technicians"], en: ["shepherds", "elders"],
-};
+const home = lines.ow;
 export const extras = ["Docklands", "Enbesa", "Cape Trelawney", "Arctic"];
 // Anno 1800 Wiki, destination pages and The Passage DLC. Story gates
 // can still apply. A destination only needs one expedition across the save.
@@ -65,11 +63,16 @@ const WHY: [string[], string][] = [
  *     nobody eats (bricks) is construction, and never hidden.
  *  No cap = never. Pure, a view rule like pause: nothing is deleted. */
 export function aboveCap(d: CompanionData, island: string, q: { t: string; note?: string }, root?: string): boolean {
-  const cap = d.islandSetups?.[island]?.growth?.cap;
+  const cap = needLimit(d.islandSetups?.[island]?.purpose?.through)?.tier ?? d.islandSetups?.[island]?.growth?.cap;
   const line = tierLine(d, island);
+  const purpose = d.islandSetups?.[island]?.purpose;
+  if (root && root === purpose?.output?.good) return false;
+  const limit = needLimit(purpose?.through);
+  const gate = /^(\d+) ([^·]+?) · /.exec(q.note || "");
+  if (limit && gate && gate[2] === POP[limit.tier].lbl && Number(gate[1]) > limit.at) return true;
   if (!cap || !line.includes(cap)) return false;
   const allowed = line.slice(0, line.indexOf(cap) + 1);
-  const lbl = /^\d+ ([^·]+?) · /.exec(q.note || "")?.[1];
+  const lbl = gate?.[2];
   if (lbl && /: (Build|Plan|Prepare) /.test(q.t)) {
     const tier = Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === lbl.trim().toLowerCase());
     return !!tier && !allowed.includes(tier);
@@ -121,7 +124,7 @@ function track(d: CompanionData, island: string) {
   if (role === "industry") return [];
   // Build 163: a cap ends the line at that tier — its own milestones still
   // come, the next tier's never do.
-  const cap = d.islandSetups?.[island]?.growth?.cap;
+  const cap = needLimit(d.islandSetups?.[island]?.purpose?.through)?.tier ?? d.islandSetups?.[island]?.growth?.cap;
   if (cap && line.includes(cap)) return line.slice(0, line.indexOf(cap) + 1);
   if (role === "workforce" && line === home) return home.slice(0, 2);
   return line;
@@ -134,8 +137,11 @@ function steps(d: CompanionData, island: string, tier: string) {
   const setup = d.islandSetups?.[island];
   const g = setup?.growth;
   const done = (name: string) => d.islandChecks?.[island]?.some(c => c.done && c.t.toLowerCase() === name.toLowerCase());
+  const limit = needLimit(setup?.purpose?.through);
   const map = new Map<number, Step>();
   function add(at: number, name: string, action?: string) {
+    if (limit?.tier === tier && at > limit.at) return;
+    if (setup?.purpose && action && !services.has(name)) action = undefined;
     const step = map.get(at) || { at, names: [], actions: [] };
     if (!step.names.includes(name)) step.names.push(name);
     if (action) step.actions.push(action);
@@ -159,6 +165,7 @@ function steps(d: CompanionData, island: string, tier: string) {
     if (tier !== id || g?.off?.includes(name) || Object.values(d.islandRegions || {}).includes(region)) continue;
     add(at, name + " expedition", "Prepare " + name + " expedition");
   }
+  if (limit?.tier === tier) add(limit.at, limit.good);
   if (g?.target?.[tier]) add(g.target[tier], "Personal target");
   return [...map.values()].filter(s => !g?.skip?.includes(tier + "-" + s.at)).sort((a,b) => a.at - b.at);
 }
@@ -166,6 +173,14 @@ function steps(d: CompanionData, island: string, tier: string) {
 export function populationGoal(d: CompanionData, island: string) {
   const line = track(d, island);
   if (!line.length) return null;
+  const output = d.islandSetups?.[island]?.purpose?.output;
+  if (output) {
+    const plan = productionPlan(d, "anno1800", island);
+    const upcoming = (plan?.staff || []).filter(w => w.target > w.have && line.includes(w.tier))
+      .map(w => ({ tier: w.tier, at: w.target, names: [`Staff ${output.tpm} t/min of ${output.good} and supply the workforce`], actions: [] as string[] }));
+    const tier = upcoming[0]?.tier || line[0];
+    return { upcoming, tier, count: d.islandPop?.[island]?.[tier] || 0 };
+  }
   const current = [...line].reverse().find(t => peak(d, island, t)) || line[0];
   const upcoming = line.slice(line.indexOf(current)).flatMap(tier =>
     steps(d, island, tier).filter(s => s.at > peak(d, island, tier)).map(s => ({ ...s, tier })));
@@ -224,6 +239,9 @@ export function growthStep(d: CompanionData, game: Game, island: string): { t: s
   const s = populationGoal(d, island)?.upcoming[0];
   if (!s || !POP[s.tier]) return null;
   const lbl = POP[s.tier].lbl;
+  if (d.islandSetups?.[island]?.purpose?.output) return {
+    t: `${island}: reach ${s.at} ${lbl}`, note: GROW_NOTE + s.names[0] + ".",
+  };
   const empty = !Object.values(d.islandPop?.[island] || {}).some(n => n > 0);
   return {
     t: `${island}: reach ${s.at} ${lbl}`,

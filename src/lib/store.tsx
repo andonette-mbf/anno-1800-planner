@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { chainTasks, deferChain } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
 import type { Snapshot } from "./a7s";
@@ -20,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, checkInAfter, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -665,7 +666,17 @@ function fieldOrder(quests: QuestItem[]): QuestItem[] {
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
   if (prev === next) return next;
   const plan = buildTaskPlan(prev, next, game);
-  return plan ? applyTaskPlan(next, plan) : next;
+  let result = plan ? applyTaskPlan(next, plan) : next;
+  for (const island of next.islands) {
+    const setup = next.islandSetups?.[island];
+    const was = prev.islandSetups?.[island]?.purpose;
+    if (!setup?.purpose && !was) continue;
+    const changed = JSON.stringify(setup?.purpose) !== JSON.stringify(was);
+    if (!changed && (!setup?.purpose?.output ||
+        growthStep(prev, game, island)?.t === growthStep(next, game, island)?.t)) continue;
+    result = { ...result, quests: syncGrowth(result.quests, result, game, island, !setup?.hidePop) };
+  }
+  return result;
 }
 
 /** Blocker texts out of stored data: an array, or the pre-build-70 single
@@ -1538,13 +1549,14 @@ interface CompanionCtx {
    *  and stops it (and, for a build task, its whole chain) being asked again. */
   skipQuest: (i: number) => void;
   swapQuests: (i: number, j: number) => void;
+  chainQuests: (ids: string[]) => void;
   moveQuestAfter: (from: number, to: number) => void;
   /** Drop the completed tasks — all of them, or one island's. */
   clearDoneQuests: (island?: string) => void;
   /** Build 171: drop every open task the app wrote itself — all of them, or
    *  one island's. ⟳ Catch up brings back whatever is still owed. */
   clearAutoQuests: (island?: string) => void;
-  addIsland: (name: string, seed?: string[], region?: string) => void;
+  addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"]) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
   removeIsland: (name: string) => void;
@@ -2406,18 +2418,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           [quests[i], quests[j]] = [quests[j], quests[i]];
           return { ...d, quests };
         }),
-      // Move the quest at `from` to sit immediately after the one at `to`,
-      // leaving everything between in order — "send to bottom" passes the
-      // last visible open quest, so filtered and hidden rows stay put.
+      chainQuests: ids => update(d => ({ ...d, quests: chainTasks(d.quests, ids) })),
       moveQuestAfter: (from, to) =>
-        update((d) => {
-          if (from < 0 || to < 0 || from >= d.quests.length || to >= d.quests.length)
-            return d;
-          const quests = d.quests.slice();
-          const [q] = quests.splice(from, 1);
-          quests.splice((to > from ? to - 1 : to) + 1, 0, q);
-          return { ...d, quests };
-        }),
+        update(d => ({ ...d, quests: deferChain(d, game, from, to) })),
       // Clearing the completed fold. With an island named, only that island's
       // are dropped (build 78) — the button sits under a filtered list, and
       // "clear" there has to mean what you can see. Island tags are an
@@ -2446,7 +2449,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           for (const g of gone) quests = freeBlockedBy(quests, g);
           return { ...d, quests };
         }),
-      addIsland: (name, seed, region) => {
+      addIsland: (name, seed, region, purpose) => {
         const n = name.trim();
         if (!n) return;
         const id = newIslandId();
@@ -2455,7 +2458,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const next = {
             ...d,
             islands: [...(d.islands || []), n],
-            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], id } },
+            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], ...(purpose && { purpose }), id } },
           };
           // Starter tasks for the island's region, unticked — they show as
           // red gaps until built, then stay as inventory.
