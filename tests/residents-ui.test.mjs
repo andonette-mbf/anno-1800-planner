@@ -100,7 +100,7 @@ check("…plus one for the next tier up, and none beyond", box(`Artisans houses 
 check("no hacienda box for Farmers or Workers", !box(`Farmers hacienda quarters on ${ISLE}`) && !box(`Workers hacienda quarters on ${ISLE}`));
 await type(box(`Farmers houses on ${ISLE}`), "100");
 await type(box(`Workers houses on ${ISLE}`), "75");
-check("the card says who the houses eat for", /100 houses hold 1000 Farmers/.test(text(".taskpophouses")), text(".taskpophouses"));
+check("the card says who the houses eat for", /100 houses eat as 1000 Farmers\./.test(text(".taskpophouses")), text(".taskpophouses"));
 check("Fish is now short by 0.25", /Fish -0\.25/.test(text(".taskpopshort")), text(".taskpopshort"));
 check("…and the to-do list asks for a Fishery", /Freddiesburg: build 1× Fishery/.test(text("#questList")), text("#questList").slice(0, 300));
 check("the count is saved with the island",
