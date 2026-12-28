@@ -24,13 +24,15 @@ export interface VersionMeta {
   note: string;
   at: number;
 }
+export type Snapshot = Omit<VersionMeta, "id"> & { data: unknown };
 export interface StateBackend {
   row(): Promise<StateRow | null>;
-  /** Replace the live copy; returns its new updatedAt. */
-  write(data: unknown): Promise<number>;
+  /** Atomically replace only the version read (null means first insert).
+   *  Return null on conflict. Only the winning write keeps a snapshot. */
+  write(data: unknown, expected: number | null, snapshot?: Snapshot): Promise<number | null>;
   /** When the newest version of this kind was stored, or null. */
   latest(kind: string): Promise<number | null>;
-  add(v: { data: unknown; kind: string; note: string; at: number }): Promise<void>;
+  add(v: Snapshot): Promise<void>;
   /** Drop all but the newest `keep` versions of this kind. */
   prune(kind: string, keep: number): Promise<void>;
   list(): Promise<VersionMeta[]>;
@@ -69,9 +71,21 @@ export function summarize(blob: unknown): string {
   return parts.join(" · ") || "empty";
 }
 
-async function keep(b: StateBackend, kind: string, data: unknown, at: number) {
-  await b.add({ data, kind, note: summarize(data), at });
+function snapshot(kind: string, data: unknown, at: number): Snapshot {
+  return { data, kind, note: summarize(data), at };
+}
+
+export async function keep(b: Pick<StateBackend, "add" | "prune">, v: Snapshot) {
+  const { kind } = v;
+  await b.add(v);
   await b.prune(kind, KEEP[kind] ?? 10);
+}
+
+async function replace(b: StateBackend, row: StateRow | null, data: unknown, version?: Snapshot): Promise<Reply> {
+  const updatedAt = await b.write(data, row?.updatedAt ?? null, version);
+  if (updatedAt === null)
+    return { status: 409, json: { error: "stale", updatedAt: (await b.row())?.updatedAt ?? 0 } };
+  return { status: 200, json: { updatedAt } };
 }
 
 export async function putState(
@@ -83,25 +97,26 @@ export async function putState(
   if (!data || typeof data !== "object") return { status: 400, json: { error: "bad body" } };
   const row = await b.row();
   // A client from before build 196 sends no base and is let through, as ever.
-  if (row && typeof base === "number" && row.updatedAt > base)
+  if (row && typeof base === "number" && row.updatedAt !== base)
     return { status: 409, json: { error: "stale", updatedAt: row.updatedAt } };
+  let version: Snapshot | undefined;
   if (row) {
     // History must never cost a save: if the table is missing (a schema push
     // that failed), carry on and write.
     try {
       const last = await b.latest("auto");
-      if (last === null || now - last >= SNAP_EVERY_MS) await keep(b, "auto", row.data, row.updatedAt);
+      if (last === null || now - last >= SNAP_EVERY_MS) version = snapshot("auto", row.data, row.updatedAt);
     } catch (e) {
       console.error("state history skipped:", (e as Error).message);
     }
   }
-  return { status: 200, json: { updatedAt: await b.write(data) } };
+  return replace(b, row, data, version);
 }
 
 /** A device's unsaved copy that is about to give way to a newer server one. */
 export async function setAside(b: StateBackend, data: unknown, now = Date.now()): Promise<Reply> {
   if (!data || typeof data !== "object") return { status: 400, json: { error: "bad body" } };
-  await keep(b, "aside", data, now);
+  await keep(b, snapshot("aside", data, now));
   return { status: 200, json: { ok: true } };
 }
 
@@ -110,6 +125,7 @@ export async function restoreVersion(b: StateBackend, id: number): Promise<Reply
   const v = await b.get(id);
   if (!v) return { status: 404, json: { error: "no such version" } };
   const row = await b.row();
-  if (row) await keep(b, "restore", row.data, row.updatedAt);
-  return { status: 200, json: { data: v.data, updatedAt: await b.write(v.data) } };
+  const result = await replace(b, row, v.data, row ? snapshot("restore", row.data, row.updatedAt) : undefined);
+  if (result.status === 200) result.json.data = v.data;
+  return result;
 }

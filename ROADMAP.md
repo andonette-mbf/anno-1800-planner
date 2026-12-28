@@ -750,13 +750,18 @@ is in CLAUDE.md.
   row at a time across the whole card, and not persisted: an open row is
   something you are in the middle of, not a setting.
 
-## Next (order confirmed with the user Aug 2026 — M7 → M10 (Anno 117
-## switcher) → M8 → M9, M6 slots anywhere as a low-risk session; 117 goes
-## before M8/M9 so residents + trade routes land per-game, not 1800-shaped)
+## Next — priorities from the design and data review
+
+1. **M14 sync safety**, then task conflict resolution and database checks.
+2. **M15 usability** and **M16 playthrough overview**.
+3. **M17 game data** and the island and fleet tables in M14 stages 3–4.
+4. **M18 expansion planning** and historical analysis in M14 stage 5.
+
+### Saves and sync
 
 - **M14 — the save becomes relational** (asked for 27 Dec 2026: "we could
   store so much in it… get the whole thing SQL driven and relational").
-  Today the database holds ONE row: every game and save as a single JSON
+  The authoritative copy holds every game and save in a single JSON
   blob (`CompanionState`), plus kept copies of it (`StateVersion`, build
   196). The aim is tables with permanent ids, the database as the home of
   the data and the browser as a working copy — so the app still opens
@@ -801,17 +806,29 @@ is in CLAUDE.md.
       new on screen. **Left for 2c/2d:** the array is still the order the
       app works in (`p` follows it); check-in tasks are not keyed; display
       lines on the Tasks page still read a build task's wording.
+    - **Atomic sync before 2c — DONE locally.** PostgreSQL
+      checks the version during the write, including concurrent first saves.
+      The winner advances the timestamp and alone records the outgoing copy.
+      A conflicting write returns 409 and the client preserves unsaved edits
+      in History before adopting the server copy. Restores require a successful
+      undo snapshot. Run `npm run test:sync` and `npm run test:sync-db` (local
+      Postgres binaries, disposable cluster). No database migration required.
     - **2c — two devices, different tasks, no clash.** On a refused write
       the device merges task by task (by id, against the copy it started
       from) instead of setting its whole copy aside.
     - **2d — tasks leave the blob.** `/legacy.html` stops sharing tracker
       data here (agreed cost).
-  - **Stop here, play, then decide on the rest:**
+  - Before moving authority to each table, check for missing or duplicate
+    IDs, broken links, and drift after concurrent writes, restore and offline
+    reconnect. Test export and reimport. Keep offline storage and JSON backups.
+  - **After task migration, play-test before moving the remaining data.**
   - Stage 3 — island contents (buildings, residents/houses, fitted
     specialists, culture pieces, fertilities).
   - Stage 4 — fleet and trade (ships, routes, cargo, links).
-  - Stage 5 — timeline (dated residents / shortages / finished tasks →
-    growth charts and a play log).
+  - Stage 5 — record dated population, shortages, production, completed
+    tasks and route usage. Show growth charts, recurring supply problems,
+    unused capacity, redundant routes and time between milestones. Keep
+    analysis scoped to one save and distinguish unknown data from zero.
   - Stage 6 — the blob becomes a backup export only.
   - **Costs agreed up front:** signing in becomes the normal way to use it
     (a browser-only mode stays, as the lesser path); `/legacy.html` stops
@@ -1087,3 +1104,58 @@ is in CLAUDE.md.
      - `TierView.housed` stays null for 117 on purpose — a single static
        figure would be wrong at every band but one, so the number lives on the
        growth panel, which knows the player's band.
+
+## Design and game data follow-up
+
+### M15 — Make the planner easier to use during play
+
+- [ ] Check phone layouts at 320, 390 and 430 px. Keep scrolling tables
+  inside their cards, wrap long product names and prevent page overflow.
+  Compact navigation and Quick Add, with a persistent calculator total
+  and an easy switch between inputs and results.
+- [ ] Give shortages, low supply, surplus and trade distinct colours,
+  icons and labels. Check contrast and keyboard focus. Try navy, ivory
+  and gold for the main layout while keeping dense tables easy to scan.
+- [ ] Continue build 218's first-use flow from adding an island through
+  recording residents and buildings to explaining the first shortage.
+  Avoid duplicate prompts and leave standalone calculation available.
+
+### M16 — Extend My Playthrough
+
+- [x] Build 218 added a separate calculator and playthrough overview
+  with post-trade shortages, suggested building counts, tasks and routes.
+- [ ] Add population and island totals, workforce gaps, a global goods
+  balance and island comparisons. Show where each number came from.
+- [ ] Rank urgent resident shortages and overloaded routes. Link each
+  recommendation to the relevant island, task, production plan or ship.
+  Use the existing ledger and route calculations throughout.
+
+### M17 — Improve Anno reference data
+
+- [ ] Keep game packs versioned and available offline. Give goods,
+  buildings and items stable IDs with aliases for existing saves. Record
+  source revisions, patch and extraction date for 1800 as for 117.
+  Report missing icons, unresolved targets, unsupported effects and
+  stale sources. Verify changed values against the game and run both
+  engines' tests before updating a pack.
+- [ ] Add DLC ownership filters per save. Preserve existing entries and
+  explain when a suggested recipe or specialist needs unavailable DLC.
+- [ ] Start with structured workforce substitutions, staffing reductions
+  and productivity effects. Test Coffee Sommelier and Tractor Barn effects
+  through to commuter totals. Add specialist acquisition sources and a
+  finder. Distinguish estimated benefits from verified modifiers.
+- [ ] Add construction quantities, maintenance, footprint, influence,
+  power, storage and loading capacity, workforce and trade prices where
+  verified for each game. Support profitability and buy-versus-produce
+  comparisons. Flag incomplete cost data explicitly.
+
+### M18 — Preview an expansion before committing
+
+- [ ] Pick an island and a population increase, such as 2,000 Engineers.
+  Compare the current and proposed plans, reusing spare capacity and
+  available imports. Include housing, resident demand, production chains,
+  workforce, trade capacity, extra ships and maintenance where known.
+- [ ] Compare possible islands using fertility, deposits, labour and
+  supply. Produce a construction shopping list by island, highlighting
+  materials to ship. Preview without changing the save, then let the
+  player create selected tasks without duplicating existing ones.

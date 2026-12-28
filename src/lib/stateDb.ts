@@ -1,5 +1,5 @@
-import type { PrismaClient } from "@prisma/client";
-import type { StateBackend } from "./stateHistory";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { keep, type StateBackend } from "./stateHistory";
 import { mirrorSkeleton, type Changes, type SkeletonBackend, type TaskRow } from "./skeleton";
 
 /** skeleton.ts's storage, on the real database (M14 stages 1–2). The changes
@@ -76,35 +76,8 @@ export async function mirrorQuietly(db: PrismaClient, blob: unknown) {
   }
 }
 
-/** stateHistory.ts's storage, on the real database. */
-export function prismaBackend(db: PrismaClient): StateBackend {
-  const meta = (v: { id: number; kind: string; note: string; at: Date }) => ({
-    id: v.id,
-    kind: v.kind,
-    note: v.note,
-    at: v.at.getTime(),
-  });
+function historyWriter(db: Prisma.TransactionClient): Pick<StateBackend, "add" | "prune"> {
   return {
-    async row() {
-      const r = await db.companionState.findUnique({ where: { id: 1 } });
-      return r ? { data: r.data, updatedAt: r.updatedAt.getTime() } : null;
-    },
-    async write(data) {
-      const r = await db.companionState.upsert({
-        where: { id: 1 },
-        create: { id: 1, data: data as object },
-        update: { data: data as object },
-      });
-      return r.updatedAt.getTime();
-    },
-    async latest(kind) {
-      const v = await db.stateVersion.findFirst({
-        where: { kind },
-        orderBy: { id: "desc" },
-        select: { createdAt: true },
-      });
-      return v ? v.createdAt.getTime() : null;
-    },
     async add(v) {
       await db.stateVersion.create({
         data: { data: v.data as object, kind: v.kind, note: v.note, at: new Date(v.at) },
@@ -120,6 +93,60 @@ export function prismaBackend(db: PrismaClient): StateBackend {
       if (old.length)
         await db.stateVersion.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
     },
+  };
+}
+
+/** stateHistory.ts's storage, on the real database. */
+export function prismaBackend(db: PrismaClient): StateBackend {
+  const meta = (v: { id: number; kind: string; note: string; at: Date }) => ({
+    id: v.id,
+    kind: v.kind,
+    note: v.note,
+    at: v.at.getTime(),
+  });
+  return {
+    async row() {
+      const r = await db.companionState.findUnique({ where: { id: 1 } });
+      return r ? { data: r.data, updatedAt: r.updatedAt.getTime() } : null;
+    },
+    async write(data, expected, version) {
+      // updatedAt is also the client's version token. Advance even when two
+      // saves land in one millisecond or the server clock moves backwards.
+      const next = Math.max(Date.now(), (expected ?? 0) + 1);
+      const values = { data: data as object, updatedAt: new Date(next) };
+      const swap = async (tx: Prisma.TransactionClient) => {
+        const result = expected === null
+          ? await tx.companionState.createMany({ data: [{ id: 1, ...values }], skipDuplicates: true })
+          : await tx.companionState.updateMany({
+              where: { id: 1, updatedAt: new Date(expected) },
+              data: values,
+            });
+        return result.count === 1 ? next : null;
+      };
+      if (!version) return swap(db);
+      try {
+        return await db.$transaction(async (tx) => {
+          const saved = await swap(tx);
+          if (saved !== null) await keep(historyWriter(tx), version);
+          return saved;
+        });
+      } catch (e) {
+        // Restore requires an undo copy. An automatic backup is best effort.
+        // Retry with the SAME condition, so a concurrent winner is still safe.
+        if (version.kind !== "auto") throw e;
+        console.error("state history transaction failed:", (e as Error).message);
+        return swap(db);
+      }
+    },
+    async latest(kind) {
+      const v = await db.stateVersion.findFirst({
+        where: { kind },
+        orderBy: { id: "desc" },
+        select: { createdAt: true },
+      });
+      return v ? v.createdAt.getTime() : null;
+    },
+    ...historyWriter(db),
     async list() {
       const vs = await db.stateVersion.findMany({
         orderBy: { id: "desc" },

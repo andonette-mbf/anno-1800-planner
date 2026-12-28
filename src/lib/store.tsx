@@ -1618,7 +1618,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   //  · the app looks again whenever the tab comes back into view.
   const pushSeq = useRef(0);
   const pending = useRef(false);
-  const reconcileRef = useRef<(pushAnyway: boolean) => Promise<void>>(async () => {});
+  const reconcileRef = useRef<(pushAnyway: boolean, conflict?: boolean) => Promise<void>>(async () => {});
 
   const adopt = useCallback((blob: SyncBlob, updatedAt: number) => {
     if (pushTimer.current) clearTimeout(pushTimer.current);
@@ -1653,7 +1653,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (r.status === 409) {
           // Someone else saved since this device last looked.
           if (seq === pushSeq.current) pending.current = false;
-          return void reconcileRef.current(false);
+          return void reconcileRef.current(false, true);
         }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
@@ -1676,7 +1676,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // sends the local copy up even when nothing is marked unsaved — the app's
   // own on-load corrections are not marked, but should still reach the server.
   const reconcile = useCallback(
-    async (pushAnyway: boolean) => {
+    async (pushAnyway: boolean, conflict = false) => {
       try {
         setSync("syncing");
         const r = await fetch("/api/state");
@@ -1686,7 +1686,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const dirty = ls.get("anno_dirty") === "1";
         canSync.current = true;
         const local = loadAllGames();
-        if (j.data && j.updatedAt > localTs) {
+        // A rejected base can also be ahead of a restored database. Preserve
+        // local edits and adopt the server version instead of retrying forever.
+        if (j.data && (j.updatedAt > localTs || (conflict && j.updatedAt !== localTs))) {
           if (dirty) {
             const a = await fetch("/api/state/history", {
               method: "POST",

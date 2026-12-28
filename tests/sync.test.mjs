@@ -35,9 +35,11 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const srv = { row: null, versions: [], nextId: 1, clock: Date.now(), now: Date.now() };
 const backend = {
   async row() { return srv.row && { data: clone(srv.row.data), updatedAt: srv.row.updatedAt }; },
-  async write(data) {
+  async write(data, expected = srv.row?.updatedAt ?? null, version) {
+    if ((srv.row?.updatedAt ?? null) !== expected) return null;
     srv.clock = Math.max(srv.clock + 1, Date.now());
     srv.row = { data: clone(data), updatedAt: srv.clock };
+    if (version) await H.keep(backend, version);
     return srv.clock;
   },
   async latest(kind) {
@@ -235,6 +237,17 @@ check("…with sync showing a problem", api.sync === "error", api.sync);
 asideFails = false;
 await unmount();
 
+// A database restored to an earlier timestamp must not cause a retry loop.
+localStorage.setItem("anno_sync_ts", String(srv.row.updatedAt + 100000));
+await mount();
+await wait(PUSH + 200);
+check("a rejected future base reconciles to the live save",
+  api.sync === "synced" && Number(localStorage.getItem("anno_sync_ts")) === srv.row.updatedAt &&
+  JSON.stringify(srv.row) === serverBefore && !api.data.islands.includes("Precious"));
+check("the future device's edits are recoverable", srv.versions.at(-1)?.kind === "aside" &&
+  srv.versions.at(-1).data.saves.anno1800.data[""].islands.includes("Precious"));
+await unmount();
+
 // --- 9. the rules themselves ------------------------------------------------
 const old = await H.putState(backend, { data: { islands: ["x"] } }, srv.now);
 check("a client from before build 196 (no base) can still save", old.status === 200);
@@ -246,6 +259,25 @@ for (let i = 0; i < H.KEEP.aside + 5; i++) await H.setAside(backend, { islands: 
 check("old copies are pruned", srv.versions.filter((v) => v.kind === "aside").length === H.KEEP.aside);
 check("summary of a bare save", H.summarize({ islands: ["a", "b"], quests: [{ done: false }, { done: true }] }) === "2 islands, 1 open task", H.summarize({ islands: ["a", "b"], quests: [{ done: false }, { done: true }] }));
 check("summary of nothing", H.summarize({}) === "empty");
+
+// Both calls read the same row before either reaches the conditional write.
+for (const initial of [true, false]) {
+  if (initial) srv.row = null;
+  const base = srv.row?.updatedAt ?? 0;
+  srv.now += H.SNAP_EVERY_MS + 1;
+  const before = srv.versions.length;
+  const results = await Promise.all(["A", "B"].map(device =>
+    H.putState(backend, { base, data: { device } }, srv.now)));
+  const winner = results.findIndex(r => r.status === 200);
+  const loser = results.find(r => r.status === 409);
+  const label = initial ? "first insert" : "existing save";
+  check(label + " has one winner and one conflict", winner >= 0 && !!loser);
+  check(label + " keeps the winner and reports its version",
+    srv.row.data.device === ["A", "B"][winner] && loser?.json.updatedAt === srv.row.updatedAt);
+  check(label + " records no duplicate history", srv.versions.length === before + (initial ? 0 : 1));
+}
+const future = await H.putState(backend, { base: srv.row.updatedAt + 1, data: {} });
+check("a future version cannot overwrite the current save", future.status === 409);
 
 let fail = 0;
 for (const r of results) {
