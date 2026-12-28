@@ -71,7 +71,7 @@ const root = createRoot(document.querySelector("#root"));
 await act(async () => root.render(React.createElement(AppProviders, null, React.createElement(Render))));
 // A tiny two-island FileDB archive. Include a competing player's island
 // and a blueprint to guard against counting every object on the map.
-function fixture(pop = 30, fleet = false, renamed = false) {
+function fixture(pop = 30, fleet = false, renamed = false, map) {
   const uint = (n) => {
     const b = Buffer.alloc(4);
     b.writeUInt32LE(n);
@@ -161,11 +161,21 @@ function fixture(pop = 30, fleet = false, renamed = false) {
     ],
     ["AreaInfo", ["key", 7], info("PORT", 0), ["key", 8], info("Empty", 0), ["key", 9], info("NPC", 22)],
   ]);
+  const capital = (region, file, slots) => [
+    ["key", region], ["entry", ["SessionData", ["BinaryData", db(["GameSessionManager",
+      ["MapTemplate", ["TemplateElement", ["Element",
+        ["MapFilePath", Buffer.from("data/" + file + ".a7m", "utf16le")],
+        ["MineSlotMapping", ...slots.flatMap((guid, i) => [["key", id(i)], ["key", guid]])]]],
+        ["TemplateElement", ["Element", ["MapFilePath", Buffer.from("other.a7m", "utf16le")],
+          ["MineSlotMapping", ["key", id(1)], ["key", 101061]]]]]])]]]
+  ];
   const data = db([
     "MetaGameManager", ["GameCount", 10000],
     ...(fleet ? [["SessionTradeRouteManager", ["RouteMap", route(1, 0, 0, 1010207),
       route(2, 8, 0, 1010214), route(3, 0, 1, 1010205)]]] : []),
-    ["GameSessions", ["key", 180023], ["entry", ["SessionDesc", ["MapGeneratorSettings", ["RandomSeed", 15]]], ["SessionData", ["BinaryData", session]]]],
+    ["GameSessions", ["key", 180023], ["entry", ["SessionDesc", ["MapGeneratorSettings", ["RandomSeed", map?.seed ?? 15]]], ["SessionData", ["BinaryData", map?.early ? db(["GameSessionManager"]) : session]]],
+      ...(map && !map.early ? [...capital(110934, "moderate_c_01", [101061, ...Array(8).fill(102498)]),
+        ...capital(180025, "colony01_c_01", [...Array(map.clay).fill(101061), ...Array(map.oil).fill(101062)])] : [])],
   ]);
   const body = Buffer.concat([deflateSync(data), deflateSync(Buffer.alloc(0)), uint(data.length)]);
   const header = Buffer.alloc(792),
@@ -195,6 +205,31 @@ async function apply(label = "Update ") {
   assert.ok(button, document.body.textContent.slice(0, 180));
   await act(async () => button.click());
 }
+const early = fixture(30,false,false,{early:true,seed:0});
+assert.equal((await parser.readCapitalMap(early)).seed,0);
+await assert.rejects(parser.readA7sSnapshot(early));
+const compareFiles = [
+  fixture(30,false,false,{seed:42,clay:0,oil:20}),
+  fixture(30,false,false,{seed:17,clay:2,oil:9}),
+  fixture(), new File(["broken"],"bad.a7s"),
+];
+const missingClay = await parser.readA7sSnapshot(compareFiles[0]);
+assert.deepEqual(missingClay.crown,{oil:8,clay:1});
+assert.deepEqual(missingClay.manola,{oil:20,clay:0});
+await apply("Compare seeds");
+const comparison = document.querySelector('[aria-label="Compare Anno saves"]');
+Object.defineProperty(comparison, "files", {value: compareFiles});
+await act(async()=> comparison.dispatchEvent(new dom.window.Event("change", {bubbles:true})));
+for(let i=0;i<100 && !document.body.textContent.includes("bad.a7s");i++)
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,30)));
+const results = document.querySelector('[aria-label="Capital deposits"]');
+assert.equal(results.querySelector("tbody strong").textContent,"17");
+assert.match(results.textContent,/No clay on Manola/);
+assert.match(results.textContent,/Incomplete map/);
+assert.match(document.body.textContent,/1 of 3 meet both/);
+assert.match(document.body.textContent,/Couldn’t read bad.a7s/);
+await apply("Clear comparisons");
+await apply("Hide seed comparison");
 await drop(fixture());
 assert.equal(tracker.data.islandPop.Port.farmers, 10);
 await apply();
@@ -365,13 +400,13 @@ if (process.argv[2]) {
 // without any manual quest or calculator input.
 await act(async () => tracker.addSave("Landfall"));
 await act(async () => tracker.addIsland("Home", undefined, "ow"));
-assert.match(action().textContent, /Reach 50 Farmers/);
+assert.match(action().textContent, /reach 50 Farmers/i);
 await choose("Update residents");
 assert.equal(tracker.data.islandPop.Home.farmers, 50);
 assert.match(action().textContent, /Build 1× Fishery/);
 await choose("Mark as built");
 assert.ok(tracker.data.islandChecks.Home.some(c => c.t === "Fishery" && c.done));
-assert.match(action().textContent, /Reach 100 Farmers/);
+assert.match(action().textContent, /reach 100 Farmers/i);
 await act(async () => root.unmount());
 dom.window.close();
 console.log("A7S import checks passed");

@@ -183,12 +183,13 @@ function number(data: Uint8Array, p: number, n: number) {
 export type SaveShip = { guid: number; region: string; id: string; name: string; type: string; items: string[] };
 export type SaveStop = { area: number; load: string[]; unload: string[] };
 export type SaveRoute = { id?: number; name: string; ships: string[]; charter: boolean; stops: SaveStop[] };
-export type Snapshot = {
+export type Deposits = { oil: number; clay: number };
+export type CapitalMap = { seed?: number; crown?: Deposits; manola?: Deposits };
+export type Snapshot = CapitalMap & {
   islands: SaveIsland[];
   ships: SaveShip[];
   routes: SaveRoute[];
   visits: Map<number, Visit[]>;
-  seed?: number;
   tick?: number;
   ports: Record<number, string>;
   hasRoutes: boolean;
@@ -257,6 +258,10 @@ function historyReader(data: Uint8Array, snapshot: Snapshot) {
 function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
   const islands: SaveIsland[] = [];
   const history = historyReader(data, snapshot);
+  // MapTemplate records generated deposits even on unowned or renamed islands.
+  // MineSlotMapping alternates 64-bit slot IDs and 32-bit asset GUIDs.
+  let capital: "crown" | "manola" | undefined;
+  let slots: Deposits | undefined;
   const areas = new Map<number, SaveIsland>();
   const inventories = new Set<SaveIsland>();
   let area: SaveIsland | undefined;
@@ -275,6 +280,24 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     const depth = path.length;
     if (path[0] !== "GameSessionManager") return;
     const parent = path[depth - 1];
+    if (path[1] === "MapTemplate") {
+      if (parent === "TemplateElement" && tag === "Element") {
+        capital = undefined;
+        slots = undefined;
+      } else if (parent === "Element" && tag === "MapFilePath" && n && n <= 2048 && !(n % 2)) {
+        const file = text(data, p, n).toLowerCase().split(/[\\/]/).pop();
+        if (region === "ct" && file === "moderate_c_01.a7m") capital = "crown";
+        if (region === "nw" && file === "colony01_c_01.a7m") capital = "manola";
+      } else if (parent === "MineSlotMapping" && tag === "key" && n === 4) {
+        const asset = number(data, p, n);
+        slots ??= { oil: 0, clay: 0 };
+        if (asset === 101061) slots.clay++;
+        if (asset === 102498 || asset === 101062) slots.oil++;
+      } else if (parent === "Element" && !tag && capital && slots) {
+        snapshot[capital] = slots;
+      }
+      return;
+    }
     if (path[1] === "AreaInfo") {
       if (path[3] === "PassiveTrade" && path[4] === "History" && path[5] === "TradeRouteEntries") {
         history(id, path, tag, p, n);
@@ -368,6 +391,17 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
 }
 
 export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
+  return readSnapshot(file, false);
+}
+
+// The first save may have a seed before the player owns any island.
+// Keep the stricter island requirement for actual tracker imports.
+export async function readCapitalMap(file: Blob): Promise<CapitalMap> {
+  const { seed, crown, manola } = await readSnapshot(file, true);
+  return { seed, crown, manola };
+}
+
+async function readSnapshot(file: Blob, mapOnly: boolean): Promise<Snapshot> {
   const data = await payload(file);
   const sessions: { region: string; bytes: Uint8Array }[] = [];
   const snapshot: Snapshot = { islands: [], ships: [], routes: [], visits: new Map(), ports: {}, hasRoutes: false };
@@ -376,6 +410,7 @@ export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
   let owner = -1, product = 0, loading = true, amount = 0;
   walk(data, (path, tag, p, n) => {
     if (path[0] !== "MetaGameManager") return;
+    if (mapOnly && path[1] !== "GameSessions") return;
     if (path.length === 1 && tag === "GameCount" && n === 4) snapshot.tick = number(data, p, n);
     if (path[1] === "GameSessions" && path[4] === "MapGeneratorSettings" && tag === "RandomSeed" && n === 4)
       snapshot.seed ??= number(data, p, n);
@@ -438,6 +473,7 @@ export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
     if (path.length === 2 && tag === "key") session = number(data, p, n);
     if (path[3] === "SessionData" && tag === "BinaryData" && n) {
       const region = regions[session];
+      if (mapOnly && region !== "ct" && region !== "nw") return;
       if (!region)
         throw new Error(
           "Unsupported game session " + session + ". Use a standard Anno 1800 sandbox or campaign save.",
@@ -450,7 +486,8 @@ export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
     await new Promise((resolve) => setTimeout(resolve, 0));
     islands.push(...readSession(bytes, region, snapshot));
   }
-  check(islands.length && islands.length <= 500);
+  if (mapOnly) check(snapshot.seed !== undefined || snapshot.crown || snapshot.manola);
+  else check(islands.length && islands.length <= 500);
   return snapshot;
 }
 

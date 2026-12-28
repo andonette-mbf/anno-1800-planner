@@ -9,6 +9,7 @@ import type { Snapshot } from "@/lib/a7s";
 import { lapEstimate } from "@/lib/tradeHistory";
 import { itinerary, mergeFleet } from "@/lib/a7sFleet";
 import { Button } from "./ui/button";
+import { CapitalSeeds } from "./CapitalSeeds";
 import Dropdown from "./ui/Dropdown";
 
 type Preview = { snapshot: Snapshot; file: string; matches: IslandMatch[]; known: Set<string> };
@@ -19,6 +20,7 @@ export function SaveDrop() {
   const name = saves.find((s) => s.id === saveId)?.name || "Current save";
   const picker = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Preview>();
+  const [compare, setCompare] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [drag, setDrag] = useState(false);
@@ -125,6 +127,17 @@ export function SaveDrop() {
         {busy ? "Reading save…" : "Drop an Anno 1800 save here or choose an .a7s file"}
       </Button>
       <div role="status">{status}</div>
+      <Button variant="outline" className="mt-2" aria-expanded={compare} onClick={() => setCompare(!compare)}>
+        {compare ? "Hide seed comparison" : "Compare seeds · oil & clay"}
+      </Button>
+      {snapshot && !compare && <div className="mt-2">
+        <strong>Seed {snapshot.seed ?? "unknown"}</strong>
+        {([["Crown Falls", snapshot.crown], ["Manola", snapshot.manola]] as const).map(([label, d]) =>
+          <div key={label}>{label} · {d ? d.oil + " oil · " + d.clay + " clay" : "Unknown"}</div>)}
+      </div>}
+      <div hidden={!compare}>
+        <CapitalSeeds preview={preview && {file:preview.file,seed:snapshot?.seed,crown:snapshot?.crown,manola:snapshot?.manola}} />
+      </div>
       {backup && (
         <Button variant="ghost" onClick={download}>
           Download tracker backup from before the last import
