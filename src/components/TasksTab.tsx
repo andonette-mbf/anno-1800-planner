@@ -12,6 +12,7 @@ import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
 import { residentFirst } from "./NextAction";
+import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskFocus, type Focus } from "./TaskFocus";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
@@ -637,8 +638,9 @@ export function TasksTab({
     const name = unlockWhy(q) ? /: Build (.+)$/.exec(q.t.trim())?.[1] : undefined;
     return name ? { island, name, n: 1 } : null;
   };
+  const milestone = useMilestonePrompt();
   const complete = (i: number, q: QuestItem) => {
-    toggleQuest(i, true, builtN[counterKey(q)]);
+    milestone.complete(i, builtN[counterKey(q)]);
     setBuiltN(prev => {
       const next = { ...prev };
       delete next[counterKey(q)];
@@ -798,6 +800,10 @@ export function TasksTab({
           <span className="muted text-xs">{savedLabelOf(sync)}</span>
         </div>
         <div className="bd doc">
+          {milestone.prompt(ready, i => {
+            resetList();
+            jump("ready-task-" + i);
+          })}
           {(showFilters || quests.length > 0) && (
             <div className="taskFilters">
               {(ready.length > 0 || query) && (
@@ -1180,7 +1186,7 @@ export function TasksTab({
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
                 return (
                 <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
-                <Item data-focused={focus.value && highlighted.has(i) ? "true" : undefined} className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
+                <Item id={"ready-task-" + i} data-focused={focus.value && highlighted.has(i) ? "true" : undefined} className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
                   <div className="qmain">
                     {shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}

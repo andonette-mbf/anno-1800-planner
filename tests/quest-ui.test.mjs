@@ -31,6 +31,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.Element.prototype.scrollIntoView = function () {};
 (await import("./radix-env.mjs")).radixEnv(dom);
 global.window = dom.window;
+global.HTMLDetailsElement = dom.window.HTMLDetailsElement;
 global.document = dom.window.document;
 Object.defineProperty(global, "navigator", {
   value: dom.window.navigator,
@@ -933,6 +934,33 @@ check("old generated checks disappear while the bakery still blocks growth",
   migrated.length === 5 && migrated.find(q=>q.id==="tgrowth")?.wb?.join() === "tbakery" &&
   ["tmanual","tremind","tfinish"].every(id=>migrated.some(q=>q.id===id)), JSON.stringify(migrated));
 await act(async () => legacyRoot.unmount());
+
+// Follow a fresh island through the first two milestones with the real checkboxes.
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
+const starter = createRoot(document.getElementById("root"));
+await switchSection(starter, "tasks");
+const reach = n => fire(document.querySelector('[aria-label="Update residents for Andonville: reach ' + n + ' Farmers"]'), "click");
+const record = building => document.querySelector('[aria-label="Record 1 × ' + building + ' built on Andonville"]');
+await chooseFocus("Growth");
+await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
+await fire($(".taskTypes button").find(el => rowText(el).startsWith("Growth")), "click");
+await reach(50);
+check("50 Farmers explicitly prompts the Fishery even behind a Growth filter",
+  !record("Fishery") && $('[role=status]').some(el => rowText(el).includes("build 1× Fishery")));
+await fire(btn(document, "Show tasks"), "click");
+check("show tasks reveals one checkable Fishery before the next milestone",
+  !!record("Fishery") && openRows().length === 2 && openRows()[0].contains(record("Fishery")));
+await fire(record("Fishery"), "click");
+check("recording Fishery clears its prompt and adds exactly one building",
+  !btn(document, "Show tasks") && JSON.parse(localStorage.getItem("anno_island_checks")).Andonville
+    .filter(c => c.done && c.t === "Fishery").reduce((n,c) => n + (c.n || 1), 0) === 1);
+await reach(100);
+check("100 Farmers prompts both production chains without repeating the Fishery",
+  !record("Fishery") && ["Potato Farm","Schnapps Distillery","Sheep Farm","Framework Knitters"].every(b =>
+    record(b) && $('[role=status]').some(el => rowText(el).includes(b))));
+await act(async () => starter.unmount());
 
 let bad = 0;
 for (const x of results) {

@@ -12,6 +12,7 @@ import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
 import { NextAction, residentFirst } from "./NextAction";
+import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskFocus, type Focus } from "./TaskFocus";
 import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
 import { Button } from "./ui/button";
@@ -32,6 +33,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
   const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers);
+  const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
   const shortages = islands.map(name => ({
     name,
@@ -54,8 +56,9 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
               <h3>Next step</h3>
               <Button variant="outline" onClick={() => go("tasks")}>Open tasks ({tasks.length})</Button>
             </div>
+            {milestone.prompt(tasks, () => go("tasks"))}
             <TaskFocus focus={focus} count={matching.length} />
-            {matching.length ? <NextAction key={JSON.stringify([game, saveId, focus.value])} queue={matching}
+            {matching.length ? <NextAction key={JSON.stringify([game, saveId, focus.value])} queue={matching} complete={milestone.complete}
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}

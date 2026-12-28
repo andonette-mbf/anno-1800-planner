@@ -27,12 +27,13 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   }).sort((a, b) => (a.shortage?.cat ?? (a.shortage ? 4 : 5)) - (b.shortage?.cat ?? (b.shortage ? 4 : 5)));
 }
 
-export function NextAction({ queue, note, review }: {
+export function NextAction({ queue, note, review, complete }: {
+  complete: (index: number) => void;
   queue: ReturnType<typeof residentFirst>;
   note: (q: QuestItem) => string;
   review?: (name: string) => void;
 }) {
-  const { game, toggleQuest } = useCompanion();
+  const { game } = useCompanion();
   const [picked, setPicked] = useState<string>();
   const at = picked ? Math.max(0, queue.findIndex(x => x.q.id === picked)) : 0;
   const current = queue[at];
@@ -57,7 +58,7 @@ export function NextAction({ queue, note, review }: {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={() => { setPicked(undefined); toggleQuest(i, true); }}>{label}</Button>
+        <Button variant="primary" onClick={() => { setPicked(undefined); complete(i); }}>{label}</Button>
         {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>
           Something else
         </Button>}
