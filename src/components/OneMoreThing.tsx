@@ -27,6 +27,46 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   }).sort((a, b) => (a.shortage?.cat ?? (a.shortage ? 4 : 5)) - (b.shortage?.cat ?? (b.shortage ? 4 : 5)));
 }
 
+export function NextAction({ queue, picked, setPicked, note, review }: {
+  queue: ReturnType<typeof residentFirst>;
+  picked?: string;
+  setPicked: (id?: string) => void;
+  note: (q: QuestItem) => string;
+  review?: (name: string) => void;
+}) {
+  const { game, toggleQuest } = useCompanion();
+  const at = picked ? Math.max(0, queue.findIndex(x => x.q.id === picked)) : 0;
+  const current = queue[at];
+  if (!current) return null;
+  const { q, i, island, building, step, shortage } = current;
+  const ship = building?.startsWith(SHIP_IN);
+  const text = island ? q.t.replace(/^[^:]+:\s*/, "") : q.t;
+  const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
+    q.note?.startsWith(GROW_NOTE) ? "Update residents" :
+    q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
+  const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
+    note(q).replace(/^Tick to update residents\. /, "").replace(/ — tick to clear them\.$/, ".");
+  return (
+    <>
+      <div aria-live="polite" aria-atomic="true" className="py-7 flex items-center gap-4">
+        <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
+          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" onClick={() => { setPicked(undefined); toggleQuest(i, true); }}>{label}</Button>
+        {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>
+          Something else
+        </Button>}
+        {island && review && <Button variant="ghost" onClick={() => review(island)}>View island</Button>}
+      </div>
+    </>
+  );
+}
+
 export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, waiting, draft, setDraft, picked, setPicked }: {
   draft: string;
   setDraft: (text: string) => void;
@@ -40,11 +80,9 @@ export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, wai
   review?: (name: string) => void;
   waiting: number;
 }) {
-  const { data, game, toggleQuest, addQuest } = useCompanion();
+  const { data, game, addQuest } = useCompanion();
   const summary = useRef<HTMLDetailsElement>(null);
   const queue = residentFirst(ready, data, steps, ledgers);
-  const at = picked ? Math.max(0, queue.findIndex(x => x.q.id === picked)) : 0;
-  const current = queue[at];
   const shortages = data.islands.flatMap(island => {
     if (islandPaused(data.islandSetups?.[island])) return [];
     return (ledgers[island] ?? []).filter(r => r.res && isShort(r)).map(row => ({ island, row }));
@@ -52,39 +90,13 @@ export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, wai
   const islandCount = new Set(shortages.map(x => x.island)).size;
 
   function action() {
-    if (!current) return (
+    if (!queue.length) return (
       <div className="py-6">
         <h3 className="m-0 text-xl">{shortages.length ? "Check resident supply" : waiting ? "Waiting on other tasks" : "Nothing queued"}</h3>
         {shortages.length > 0 && <p>Review shortages below to see which islands need supplies.</p>}
       </div>
     );
-    const { q, i, island, building, step, shortage } = current;
-    const ship = building?.startsWith(SHIP_IN);
-    const text = island ? q.t.replace(/^[^:]+:\s*/, "") : q.t;
-    const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
-      q.note?.startsWith(GROW_NOTE) ? "Update residents" :
-      q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
-    const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
-      note(q).replace(/^Tick to update residents\. /, "").replace(/ — tick to clear them\.$/, ".");
-    return (
-      <>
-        <div aria-live="polite" aria-atomic="true" className="py-7 flex items-center gap-4">
-          <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
-            <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
-            {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={() => { setPicked(undefined); toggleQuest(i, true); }}>{label}</Button>
-          {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>
-            Something else
-          </Button>}
-          {island && review && <Button variant="ghost" onClick={() => review(island)}>View island</Button>}
-        </div>
-      </>
-    );
+    return <NextAction queue={queue} picked={picked} setPicked={setPicked} note={note} review={review} />;
   }
 
   return (

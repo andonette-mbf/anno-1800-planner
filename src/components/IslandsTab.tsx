@@ -6,7 +6,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { empirePop } from "@/lib/lifestyle";
-import { tierLine } from "@/lib/progression";
+import { tierLine, GROW_NOTE } from "@/lib/progression";
 import {
   buildingOptionsFor,
   canBuildHere,
@@ -872,6 +872,9 @@ export function IslandsTab({
               // 👥 residents (M8): this island's headcounts, and the tiers its
               // 🌍 region can even house — untagged islands get the full list.
               const pops = (data.islandPop || {})[name] || {};
+              const firstGoal = !Object.values(pops).some(n => n > 0) &&
+                !islandPaused(data.islandSetups?.[name]) && data.quests.find(q =>
+                  !q.done && !q.w && q.note?.startsWith(GROW_NOTE) && q.t.startsWith(name + ": "));
               const popTiers = REGION_NUM[region]
                 ? GROWTH_TIERS.filter((t) => t.region === REGION_NUM[region])
                 : GROWTH_TIERS;
@@ -1051,6 +1054,12 @@ export function IslandsTab({
                   </div>
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
+                  {firstGoal && (
+                    <div className="my-2 text-sm">
+                      <b>{firstGoal.t}</b> · {firstGoal.note}
+                      {go && <Button variant="outline" className="ml-2" onClick={() => go("tasks")}>Open tasks</Button>}
+                    </div>
+                  )}
                   <ResidentsBlock
                     island={name}
                     tiers={popTiers}

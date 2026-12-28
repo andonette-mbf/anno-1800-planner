@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SaveDrop } from "./SaveDrop";
 import { buildSteps } from "@/lib/autotasks";
 import { isShort, shortRate } from "./trackerShared";
 import { supplySteps } from "./BuildList";
@@ -8,7 +10,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
-import { residentFirst } from "./OneMoreThing";
+import { NextAction, residentFirst } from "./OneMoreThing";
 import { Button } from "./ui/button";
 
 export function Overview({ ledgers, fullLedgers, routes, go, review }: {
@@ -18,7 +20,8 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
   routes: RouteBoard;
   go: (view: "calc" | "islands" | "tasks" | "ships") => void;
 }) {
-  const { game, data } = useCompanion();
+  const { game, data, saveId } = useCompanion();
+  const [picked, setPicked] = useState<string>();
   const { islands, quests } = data;
   const steps = buildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
@@ -37,7 +40,18 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
   return (
     <div className="overview">
       <h2>{fresh ? "Where would you like to start?" : "Playthrough overview"}</h2>
+      {game === "anno1800" && <SaveDrop key={saveId} />}
       <div className="overviewGrid">
+        {!!tasks.length && (
+          <section className="card supplySummary" aria-label="Next step">
+            <div className="overviewHeading">
+              <h3>Next step</h3>
+              <Button variant="outline" onClick={() => go("tasks")}>Open tasks ({tasks.length})</Button>
+            </div>
+            <NextAction queue={tasks} picked={picked} setPicked={setPicked}
+              note={q => q.note || ""} review={review} />
+          </section>
+        )}
         {!islands.length && (
           <section className="card">
             <h3>Track an island</h3>
@@ -72,12 +86,13 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
           </section>
         )}
         {!fresh && <>
-          <section className="card">
-            <h3>{count(tasks.length, "task")} to do</h3>
-            {tasks.length ? <ul>{tasks.slice(0, 3).map(({ q, i }) => <li key={q.id ?? i}>{q.t}</li>)}</ul>
-              : <p>Track quests, reminders and population goals.</p>}
-            <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>
-          </section>
+          {!tasks.length && (
+            <section className="card">
+              <h3>No ready tasks</h3>
+              <p>Review paused islands, waiting tasks and population goals.</p>
+              <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>
+            </section>
+          )}
           <section className="card">
             <h3>{count(routes.legs.length, "trade route")}</h3>
             <p>{routes.issues ? count(routes.issues, "issue") + " to review" :

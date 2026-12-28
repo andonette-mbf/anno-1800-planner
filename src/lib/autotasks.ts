@@ -405,11 +405,11 @@ export function planBuildTasks(
  *  sums themselves change (this build: chains sized by what is eaten) the
  *  tasks already queued would stay wrong for good. Only tasks still carrying
  *  BUILD_TASK_NOTE; nothing is ever added here — that is Catch up's job. */
-export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game): TaskPlan {
+export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game, scope?: BuildNeeds): TaskPlan {
   const plan: TaskPlan = { add: [], retext: [], done: [], drop: [] };
   const mine = (d.quests || []).filter((q) => !q.done && q.note === BUILD_TASK_NOTE);
   if (!mine.length) return plan;
-  const needs = buildNeeds(d, game);
+  const needs = scope ?? buildNeeds(d, game);
   for (const q of mine) {
     const ship = /^(.+?):\s*ship in (.+)$/i.exec(q.t.trim());
     const m = ship ? [ship[0], ship[1], "1", SHIP_IN + ship[2]] : /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());

@@ -25,7 +25,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
@@ -445,6 +445,28 @@ function firstIndexOf(quests: QuestItem[], pred: (q: QuestItem) => boolean): num
   const f = quests.findIndex(pred);
   return f < 0 ? quests.length : f;
 }
+
+// A snapshot can jump many milestones. Price the current gaps once across
+// the whole trade network, without replaying historical unlocks. Keep IDs,
+// waiting tasks and blockers when the same work is still needed.
+function guideImport(d: CompanionData, game: Game, matches: IslandMatch[]) {
+  const all = buildNeeds(d, game);
+  const names = matches.map(m => m.target);
+  // An emptied island also needs its obsolete build tasks withdrawn.
+  const scope = Object.fromEntries(names.map(n => [n, all[n] ?? {}]));
+  const plan = staleBuildTasks(d, game, scope);
+  plan.add = planBuildTasks(d.quests, {}, scope, true, islandIdOf(d)).add;
+  let next = applyTaskPlan(d, plan);
+  for (const name of names) {
+    if (next.islandSetups[name]?.role === "industry") {
+      next = syncLeave(next, game, name, true);
+    } else if (!next.islandSetups[name]?.hidePop) {
+      next = { ...next, quests: syncGrowth(next.quests, next, game, name, true) };
+    }
+  }
+  return next;
+}
+
 
 const qkey = (t: string) => t.trim().toLowerCase();
 
@@ -1466,7 +1488,7 @@ interface CompanionCtx {
   renameSave: (id: string, name: string) => void;
   /** Delete a save and its contents; refuses to remove the last one. */
   deleteSave: (id: string) => void;
-  importIslands: (matches: IslandMatch[], known: Set<string>) => void;
+  importIslands: (matches: IslandMatch[], known: Set<string>, guide?: boolean) => void;
   /** Land a parsed backup (parseSaveExport's output) as a NEW save of its
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
@@ -1974,12 +1996,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       saveId: gs.cur,
       // A snapshot already describes what was built. Bypass update's task
       // generation, including check-ins, while keeping normal persistence.
-      importIslands: (matches, known) => {
+      importIslands: (matches, known, guide) => {
         if (game !== "anno1800" || !matches.length) return;
         updateSaves((g) => {
           if (g.cur !== gs.cur) return g;
           const was = g.data[g.cur] ?? EMPTY_DATA;
           const next = mergeIslands(was, matches, known);
+          if (guide) {
+            const planned = guideImport(next, game, matches);
+            const one = refreshAudit(was, tidyTasks(planned, was));
+            return { ...g, data: { ...g.data, [g.cur]: one } };
+          }
           const gone = new Set(importedTasks(was, matches));
           next.quests = was.quests.filter(q => !gone.has(q));
           for (const q of gone) next.quests = freeBlockedBy(next.quests, q);

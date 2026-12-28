@@ -35,7 +35,8 @@ Object.assign(global, {
 });
 Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true });
 const { AppProviders, useCompanion } = require("./build/lib/store");
-const { SaveDrop } = require("./build/components/SaveDrop");
+const { Overview } = require("./build/components/Overview");
+const { settledLedgers } = require("./build/lib/autotasks");
 const parser = require("./build/lib/a7s");
 await assert.rejects(parser.readA7s(new Blob(["bad"])));
 const put = (key, value) => localStorage.setItem("anno_" + key, JSON.stringify(value));
@@ -58,13 +59,19 @@ put("quests", [
 let tracker;
 function Render() {
   tracker = useCompanion();
-  return React.createElement(SaveDrop);
+  return React.createElement(Overview, {
+    ledgers: settledLedgers(tracker.data, tracker.game),
+    fullLedgers: settledLedgers(tracker.data, tracker.game, true),
+    routes: { legs: [], issues: 0 },
+    go() {},
+    review() {},
+  });
 }
 const root = createRoot(document.querySelector("#root"));
 await act(async () => root.render(React.createElement(AppProviders, null, React.createElement(Render))));
 // A tiny two-island FileDB archive. Include a competing player's island
 // and a blueprint to guard against counting every object on the map.
-function fixture() {
+function fixture(pop = 30) {
   const uint = (n) => {
     const b = Buffer.alloc(4);
     b.writeUInt32LE(n);
@@ -125,7 +132,7 @@ function fixture() {
         fish,
         ["entry", ["guid", 100451]],
         ["entry", ["guid", 1010278], ["StateBits", 1]],
-        ["entry", ["guid", 1010343], ["Residence7", ["ResidentCount", 30]]],
+        ["entry", ["guid", 1010343], ["Residence7", ["ResidentCount", pop]]],
       ),
       area(8),
       area(9, fish),
@@ -150,16 +157,16 @@ function fixture() {
   return new File([header, body, directory], "example.a7s");
 }
 async function drop(file) {
-  const button = document.querySelector("button");
+  const button = document.querySelector('[aria-label="Import Anno 1800 save"] button');
   const ev = new dom.window.Event("drop", { bubbles: true, cancelable: true });
   Object.defineProperty(ev, "dataTransfer", { value: { files: [file] } });
   await act(async () => button.dispatchEvent(ev));
   for (let i = 0; i < 120 && document.body.textContent.includes("Reading save…"); i++)
     await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
 }
-async function apply() {
+async function apply(label = "Update ") {
   const button = Array.from(document.querySelectorAll("button")).find((b) =>
-    b.textContent.startsWith("Update "),
+    b.textContent.startsWith(label),
   );
   assert.ok(button, document.body.textContent.slice(0, 180));
   await act(async () => button.click());
@@ -186,6 +193,40 @@ await drop(fixture());
 await apply();
 assert.deepEqual(tracker.data, d);
 
+// Guided sync uses the live supply picture, including the two paused
+// fisheries. Repeating the same snapshot must keep task IDs and order.
+async function sync(pop) {
+  await drop(fixture(pop));
+  await apply("Sync and plan");
+}
+await sync(80);
+const guided = tracker.data;
+const open = () => tracker.data.quests.filter(q => !q.done).map(q => q.t);
+assert.ok(open().includes("Port: build 1× Fishery"), open().join(" / "));
+assert.ok(open().includes("Port: reach 100 Farmers"));
+assert.ok(open().includes("Empty: reach 50 Farmers"));
+assert.ok(open().includes("Port: visit harbour"));
+assert.ok(open().includes("Away: reach 50 Farmers"));
+await sync(80);
+assert.deepEqual(tracker.data, guided);
+const action = () => document.querySelector('[aria-label="Next step"]');
+assert.match(action().textContent, /Build 1× Fishery/);
+assert.match(action().textContent, /Residents need Fish/);
+const choose = async label => {
+  const button = [...action().querySelectorAll("button")].find(b => b.textContent === label);
+  assert.ok(button, action().textContent);
+  await act(async () => button.click());
+};
+await choose("Something else");
+assert.doesNotMatch(action().textContent, /Build 1× Fishery/);
+assert.deepEqual(tracker.data, guided);
+await act(async () => tracker.setIslandSetup("Empty", { sleep: true }));
+await sync(30);
+assert.ok(!open().includes("Port: build 1× Fishery"));
+assert.ok(open().includes("Port: reach 50 Farmers"));
+assert.ok(!open().some(t => t.startsWith("Empty:")));
+assert.equal(tracker.data.islandSetups.Empty.sleep, true);
+
 if (process.argv[2]) {
   const file = new File([readFileSync(process.argv[2])], "test.a7s");
   const rows = await parser.readA7s(file);
@@ -199,6 +240,17 @@ if (process.argv[2]) {
   await apply();
   for (const row of rows) assert.deepEqual(tracker.data.islandPop[row.name], row.pop);
 }
+// A brand-new playthrough goes from landfall to the first supply gap
+// without any manual quest or calculator input.
+await act(async () => tracker.addSave("Landfall"));
+await act(async () => tracker.addIsland("Home", undefined, "ow"));
+assert.match(action().textContent, /Reach 50 Farmers/);
+await choose("Update residents");
+assert.equal(tracker.data.islandPop.Home.farmers, 50);
+assert.match(action().textContent, /Build 1× Fishery/);
+await choose("Mark as built");
+assert.ok(tracker.data.islandChecks.Home.some(c => c.t === "Fishery" && c.done));
+assert.match(action().textContent, /Reach 100 Farmers/);
 await act(async () => root.unmount());
 dom.window.close();
 console.log("A7S import checks passed");

@@ -53,10 +53,10 @@ export function SaveDrop() {
   const conflict = targets.size !== matches.length;
   const gone = preview ? importedTasks(data, matches).length : 0;
   const residents = matches.reduce((n, m) => n + sum(m.source.pop), 0);
-  function apply() {
+  function apply(guide: boolean) {
     if (!preview || conflict) return;
     setBackup(JSON.stringify(makeSaveExport(game, name, data)));
-    importIslands(matches, preview.known);
+    importIslands(matches, preview.known, guide);
     setStatus(
       "Updated " +
         matches.length +
@@ -65,8 +65,7 @@ export function SaveDrop() {
         " · " +
         residents.toLocaleString() +
         " residents · " +
-        gone +
-        " automatic tasks cleared.",
+        (guide ? "Supply and growth tasks updated." : gone + " automatic tasks cleared."),
     );
     setPreview(undefined);
   }
@@ -188,11 +187,17 @@ export function SaveDrop() {
           {conflict && <p role="alert">Choose a different tracker island for each row.</p>}
           <p>
             This replaces resident totals, mapped building counts and livestock silos, including removals.
-            Blueprints are excluded. It clears {gone} unfinished automatic tasks on these islands. Personal
-            tasks, history, custom entries, ships, routes and other islands stay.
+            Blueprints are excluded. Personal tasks, history, custom entries, ships, routes and other islands stay.
           </p>
-          <Button variant="primary" disabled={conflict} onClick={apply}>
-            Update {matches.length} islands
+          <p>
+            Sync recalculates supply and growth tasks for these islands and keeps your pauses.
+            Updating inventory alone clears {gone} unfinished automatic tasks on these islands.
+          </p>
+          <Button variant="primary" disabled={conflict} onClick={() => apply(true)}>
+            Sync and plan next steps
+          </Button>{" "}
+          <Button variant="outline" disabled={conflict} onClick={() => apply(false)}>
+            Update inventory only
           </Button>
           <Button variant="ghost" onClick={() => setPreview(undefined)}>
             Cancel
