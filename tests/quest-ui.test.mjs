@@ -755,6 +755,14 @@ await act(async () => {
   const row = () => openRows().find(el => el.querySelector(".recordTask"));
   check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
   check("one Brick Factory shows its workforce gap", rowText(row()).includes("Need 25 more Workers"), rowText(row()));
+  const previewButton = () => row().querySelector('[aria-haspopup="dialog"]');
+  const savedBeforePreview = localStorage.getItem("anno_quests");
+  await fire(previewButton(), "click");
+  const previewBox = document.querySelector('[aria-label="Worker housing plan"]');
+  check("the shortage opens a housing preview without recording anything",
+    previewBox?.textContent.includes("Upgrade 3 Farmer houses") && previewBox.textContent.includes("First build 3 Farmer houses") &&
+    localStorage.getItem("anno_quests") === savedBeforePreview, previewBox?.textContent);
+  await fire(previewButton(), "click");
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
   check("a typed task has none", !rowFor("Ditchwater: look at the harbour").querySelector(".qbuilt"));
   await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");

@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { workerHousingPlan } from "@/lib/houseAddition";
+import { Dropdown } from "./ui/Dropdown";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
 import { buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
@@ -8,6 +12,38 @@ import type { Game } from "@/lib/games";
 import { shortRate } from "./trackerShared";
 import { Button } from "./ui/button";
 
+const farmhouses = (n: number) => `${n} Farmer house${n === 1 ? "" : "s"}`;
+
+function WorkerHousing({ island, shortage, detail }: { island: string; shortage: number; detail: string }) {
+  const { data, game } = useCompanion();
+  const members = poolWorkforce(data, island, game)?.members ?? [island];
+  const [selected, select] = useState("");
+  const home = members.includes(selected) ? selected : members.reduce((best, next) =>
+    (data.islandSetups[next]?.houses?.farmers ?? 0) > (data.islandSetups[best]?.houses?.farmers ?? 0) ? next : best, island);
+  const plan = workerHousingPlan(data, home, shortage);
+  return <>
+    <div className="flex items-center justify-between gap-2">
+      <strong>Housing for {shortage} more Workers</strong>
+      {members.length === 1 && <span>{home}</span>}
+    </div>
+    {members.length > 1 && <Dropdown ariaLabel="Upgrade houses on" value={home} onChange={select}
+      options={members.map(name => ({ value: name, label: name }))} />}
+    {plan ? <>
+      {plan.before > 0 && <div>First build {farmhouses(plan.before)} to upgrade.</div>}
+      <div><strong>Upgrade {farmhouses(plan.upgrades)}</strong>
+        <div>+{plan.gain} Workers at {plan.perHouse} per house · {plan.gain - shortage} spare</div>
+      </div>
+      <div>
+        <strong>{plan.missing ? `Need ${plan.missing} more Farmers` : plan.left > plan.farmerJobs ? `${plan.left - plan.farmerJobs} Farmers spare` : "No extra Farmers needed"}</strong>
+        <div>{plan.lost} Farmers move up · {plan.left} left for {plan.farmerJobs} jobs{members.length > 1 ? " across the network" : ""}</div>
+        {plan.replacements > 0 && <div>Build {farmhouses(plan.replacements)} to cover the gap.</div>}
+      </div>
+      {plan.inferred && <small>Existing Farmer houses estimated from population.</small>}
+    </> : <div>Check the island’s house counts to estimate upgrades.</div>}
+    <small className="muted">{detail}</small>
+  </>;
+}
+
 export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
   const { data, game } = useCompanion();
   const w = buildStaffing(data, island, name, n, game);
@@ -16,6 +52,17 @@ export function BuildStaffing({ island, name, n }: { island: string; name: strin
   if (!w && game === "anno1800" && name === "Depot") return <small className="text-xs muted">No workforce required</small>;
   if (!w) return null;
   const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
+  if (w.tier === "workers" && w.extra > 0) return <Popover>
+    <PopoverTrigger asChild>
+      <Button type="button" className="text-xs font-semibold underline underline-offset-4" title={detail}>
+        Need {w.extra} more Workers · Houses ▾
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent aria-label="Worker housing plan" collisionPadding={10}
+      className="flex w-80 max-w-[calc(100vw-20px)] flex-col gap-3 text-sm tabular-nums">
+      <WorkerHousing island={island} shortage={w.extra} detail={detail} />
+    </PopoverContent>
+  </Popover>;
   return <small className={w.extra ? "text-xs font-semibold" : "text-xs muted"} title={detail}>
     {w.extra ? `Need ${w.extra} more ${w.label}` : `${w.jobs} ${w.label} covered`}
   </small>;

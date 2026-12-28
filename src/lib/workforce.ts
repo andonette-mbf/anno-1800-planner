@@ -124,6 +124,6 @@ export function buildStaffing(
   const employed = rows.find(r => r.tier === job.tier)?.need ?? 0;
   const have = pop[job.tier] ?? 0;
   const jobs = job.n * count;
-  return { label: POP[job.tier].lbl, jobs, employed, have, shared: !!pool,
+  return { tier: job.tier, label: POP[job.tier].lbl, jobs, employed, have, shared: !!pool,
     extra: Math.max(0, employed + jobs - have) };
 }

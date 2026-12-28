@@ -284,10 +284,34 @@ await click([...romanAdd.querySelectorAll("button")].find(b=>b.textContent==="Ad
 check("Rome can use a known average when supply is unrecorded",box("Liberti on Roma").value==="35");
 await act(async () => romanRoot.unmount());
 
-const { houseAddition } = await import(path.join(out, "lib/houseAddition.js"));
+const { houseAddition, workerHousingPlan } = await import(path.join(out, "lib/houseAddition.js"));
 const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{farmers:560}},
   islandSetups:{Port:{houses:{farmers:70}}},islandChecks:{Port:[{t:"Fishery",done:true}]}};
 // A partial Fish supply still plans for Market 5 + Fish 3.
+{
+  // 60 houses at 11 Farmers, 31 at 16 Workers. A mill, 2 Fisheries,
+  // 2 Knitters and 43 Sawmills use 590 Farmers. Workers inherit 10,
+  // then get 3 each from Sausages and Bread.
+  const town = { ...testTown, ships:[], islandLinks:[], islandTrade:{}, popCfg:{cons:100,lifestyle:true},
+    islandPop:{Port:{farmers:660,workers:496}}, islandSetups:{Port:{houses:{farmers:60,workers:31}}},
+    islandChecks:{Port:[["Flour Mill",1],["Fishery",2],["Framework Knitters",2],["Sawmill",43],
+      ["Slaughterhouse",1],["Bakery",1]].map(([t,n])=>({t,n,done:true}))} };
+  const before = JSON.stringify(town);
+  const small = workerHousingPlan(town,"Port",74);
+  check("74 Workers take 5 upgrades, leaving 605 Farmers for 590 jobs", small?.upgrades===5 &&
+    small.gain===80 && small.lost===55 && small.left===605 && small.farmerJobs===590 && !small.missing && !small.replacements, JSON.stringify(small));
+  const big = workerHousingPlan(town,"Port",174);
+  check("11 upgrades leave 51 Farmers short, so build 5 houses at 11 each",
+    big?.upgrades===11 && big.missing===51 && big.replacements===5, JSON.stringify(big));
+  const pier={t:"Commuter pier",done:true};
+  const network={...town,islands:["Port","Coast"],islandRegions:{Port:"ow",Coast:"ow"},
+    islandChecks:{Port:[...town.islandChecks.Port,pier],Coast:[pier]},islandPop:{...town.islandPop,Coast:{farmers:60}}};
+  check("commuting Farmers cover the gap", workerHousingPlan(network,"Port",174)?.missing===0);
+  check("housing previews never change the save", before===JSON.stringify(town));
+  const few = workerHousingPlan({...town,islandPop:{Port:{farmers:22,workers:496}},
+    islandSetups:{Port:{houses:{farmers:2,workers:31}}}},"Port",74);
+  check("insufficient houses distinguish new upgrade stock from replacement Farmers", few?.before===3 && few.left===0 && few.missing===590, JSON.stringify(few));
+}
 const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
 check("partial supply keeps planned occupancy, preserving earlier residents", extra.perHouse===8 && extra.residents===800 && extra.total===100);
 check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);
