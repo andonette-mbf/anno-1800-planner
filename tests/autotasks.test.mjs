@@ -374,6 +374,26 @@ await act(async () => api.setIslandPop("Furton", "artisans", 900));
   check("an unfitted island is untouched", !A.buildSteps(api.data, "anno1800").Rumby?.["Sheep Farm"]);
 }
 
+// --- build 216: the same swap typed by hand ----------------------------------
+// Typeby is Furton again, but the specialist is not on the list: the player
+// says "the Fur Dealer takes Wool instead of Cotton Fabric" on the building.
+await act(async () => api.addIsland("Typeby", [], "ow"));
+await act(async () => api.setIslandPop("Typeby", "artisans", 900));
+{
+  const I = await import(path.join(out, "lib/items.js"));
+  const mine = () => open().filter((t) => t.startsWith("Typeby: "));
+  check("before: cotton fabric is a ship-in", mine().includes("Typeby: ship in Cotton Fabric"), mine().join(" / "));
+  const row = I.swapRow("Fur Dealer", "Cotton Fabric", "Wool");
+  await act(async () => api.setIslandItem("Typeby", I.SWAP_SOCKET, row, true));
+  check("a typed swap withdraws the ship-in", !mine().includes("Typeby: ship in Cotton Fabric"), mine().join(" / "));
+  check("…and asks for the wool", mine().some((t) => /build \d+× Sheep Farm/.test(t)), mine().join(" / "));
+  await act(async () => api.setIslandItem("Typeby", I.SWAP_SOCKET, row, false));
+  check("removing it brings the ship-in back", mine().includes("Typeby: ship in Cotton Fabric"), mine().join(" / "));
+  check("the Baker is offered on a Bakery, and nothing unrelated is",
+    I.itemsTouching("anno1800", "Bakery", "ow").some((t) => t.item.n === "Baker" && t.socket.id === "tu") &&
+    !I.itemsTouching("anno1800", "Bakery", "ow").some((t) => t.item.n === "Costume Designer"));
+}
+
 // --- build 186: make it on another island ------------------------------------
 // Homeby (Old World): 200 Farmers in 20 houses eat Fish (200 × 0.0025 = 0.5
 // t/min; a Fishery makes 2) and drink Schnapps (0.6667; a distillery makes 2,

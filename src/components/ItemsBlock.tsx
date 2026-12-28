@@ -14,6 +14,7 @@ import {
   itemIn,
   itemTitle,
   socketsOn,
+  islandSockets,
   suggestItems,
   SOCKET_EMOJI,
   type IslandThing,
@@ -198,7 +199,11 @@ export default function ItemsBlock({
   domId: string;
 }) {
   const { data } = useCompanion();
-  const built = socketsOn(items, game);
+  // Build 216: a socket with something fitted shows even when its building
+  // was never ticked — specialists can now be fitted from a building's popover.
+  const on = new Set(socketsOn(items, game).map((s) => s.id));
+  const built = islandSockets(game).filter(
+    (s) => on.has(s.id) || ((data.islandItems || {})[island]?.[s.id] || []).length > 0);
   const region = (data.islandRegions || {})[island] || "";
   const pop = (data.islandPop || {})[island];
   // Everything built here an item could touch: ticked lines (producers

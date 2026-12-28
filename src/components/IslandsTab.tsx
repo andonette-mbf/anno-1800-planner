@@ -26,6 +26,7 @@ import { LedgerTiles } from "./LedgerTiles";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
+import { BuildingSpecialists } from "./BuildingSpecialists";
 import PatronBlock from "./PatronBlock";
 import { islandPaused, pausePatch } from "@/lib/islandSetup";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
@@ -1197,6 +1198,15 @@ export function IslandsTab({
                           <ProductivityEditor line={c} game={game} region={chipRegion}
                             placed={data.islandItems?.[name] || {}}
                             onChange={mod => setProductivity(name, i, mod)} />
+                        )}
+                        {open && c.done && itemGood(c.t, game) && (
+                          <BuildingSpecialists island={name} building={c.t} game={game}
+                            region={chipRegion} goods={GOOD_NAMES}
+                            onFit={(item, fx) => {
+                              const m = fx.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
+                              if (m && !c.productivity)
+                                setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });
+                            }} />
                         )}
                         {open && silos && (
                           <ModChip

@@ -996,6 +996,11 @@ export function thinRow(r: LedgerRow): boolean {
 export function lineBase(t: string, game: Game = "anno1800"): number {
   return ix(game).variants.get(t.trim().toLowerCase())?.rate || 0;
 }
+/** Build 216: the goods one building of this line eats, by display name. */
+export function lineInputs(t: string, game: Game = "anno1800"): string[] {
+  const I = ix(game);
+  return (I.variants.get(t.trim().toLowerCase())?.inputs || []).map((i) => I.goodName(i.good));
+}
 /** t/min a whole inventory line makes as it stands, fully staffed. */
 export function lineOut(c: CheckItem, game: Game = "anno1800"): number {
   return islandLedger([{ ...c, done: true, off: false }], game).reduce((a, r) => a + r.produced, 0);

@@ -834,6 +834,28 @@ check("the tile says what was typed", /5 t\/min typed/.test(tileOf("Crown Falls"
   tileOf("Crown Falls", "Bakery").getAttribute("aria-label"));
 await act(async () => { const el = control("Tonnes per minute for Bakery"); el.focus(); el.value = ""; el.blur(); });
 check("emptying the t/min box removes the override", !saved()[0].productivity, JSON.stringify(saved()[0]));
+// Build 216: fit a specialist from the building itself — the Baker makes
+// bread from Grain — and type a swap for one the list does not have.
+{
+  const fitted = () => JSON.parse(localStorage.getItem("anno_island_items") || "{}")["Crown Falls"] || {};
+  const typeIn = async (el, value) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  await typeIn(control("Specialist working in Bakery"), "Baker");
+  await fire(control("Fit specialist in Bakery"));
+  check("a specialist fitted on the building lands in the Trade Union", (fitted().tu || []).includes("Baker"), JSON.stringify(fitted()));
+  check("…and shows on the building", !!control("Remove Baker from Bakery"));
+  await fire(control("Remove Baker from Bakery"));
+  check("…and comes out again", !(fitted().tu || []).includes("Baker"), JSON.stringify(fitted()));
+  await typeIn(control("Good Bakery takes instead"), "Grain");
+  await fire(control("Set what Bakery takes instead"));
+  check("a typed swap is stored for the building", (fitted().swaps || []).includes("Bakery|Flour>Grain"), JSON.stringify(fitted()));
+  await fire(control("Remove Grain instead of Flour on Bakery"));
+  check("…and removed", !(fitted().swaps || []).length, JSON.stringify(fitted()));
+}
 await commitNumber(control("Total productivity for Bakery"), 200);
 await commitNumber(control("Buildings covered for Bakery"), 1);
 await shutRow();

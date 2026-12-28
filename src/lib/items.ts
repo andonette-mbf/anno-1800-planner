@@ -447,6 +447,35 @@ export function inputSwaps(game: Game): InputSwap[] {
   return out;
 }
 
+/** Build 216: an input swap typed by hand, for a specialist the pack does not
+ *  list (or lists without saying what it swaps). Rides `islandItems` under a
+ *  pseudo-socket, like deposits: rows "Bakery|Flour>Grain". */
+export const SWAP_SOCKET = "swaps";
+export const swapRow = (building: string, from: string, to: string) => `${building}|${from}>${to}`;
+export function manualSwaps(
+  placed: Record<string, string[]> | undefined
+): { row: string; building: string; from: string; to: string }[] {
+  const out = [];
+  for (const row of placed?.[SWAP_SOCKET] || []) {
+    const m = row.match(/^(.+)\|(.+)>(.+)$/);
+    if (m) out.push({ row, building: m[1], from: m[2], to: m[3] });
+  }
+  return out;
+}
+
+/** Build 216: every item, in any of the island's socket buildings, that names
+ *  this building — the list a building's own popover offers. Best first. */
+export function itemsTouching(
+  game: Game, building: string, region = ""
+): { socket: ItemSocket; item: SocketItem }[] {
+  return islandSockets(game)
+    .flatMap((socket) =>
+      suggestItems(socket, [{ name: building, n: 1, kind: "prod" }], [], Infinity, region, Infinity)
+        .map(({ item }) => ({ socket, item })))
+    .sort((a, b) =>
+      (ITEM_RARITY_ORDER[b.item.r] ?? -1) - (ITEM_RARITY_ORDER[a.item.r] ?? -1) || a.item.n.localeCompare(b.item.n));
+}
+
 /** What the items FITTED on an island (`islandItems[island]`, socket id →
  *  names) swap: building → { input (lower case) → what it eats instead }.
  *  Undefined when nothing fitted swaps anything. Items are pooled per island,
@@ -457,8 +486,13 @@ export function placedSwaps(
   if (!placed) return undefined;
   const ids = new Set(islandSockets(game).map((s) => s.id));
   const names = new Set(Object.entries(placed).flatMap(([id, ns]) => (ids.has(id) ? ns.map(norm) : [])));
-  if (!names.size) return undefined;
   const by = new Map<string, Record<string, string>>();
+  // Build 216: a swap typed by hand comes first — it is what the player saw.
+  for (const m of manualSwaps(placed)) {
+    const map = by.get(stem(m.building)) ?? {};
+    map[m.from.toLowerCase()] ??= m.to;
+    by.set(stem(m.building), map);
+  }
   for (const sw of inputSwaps(game)) {
     if (!names.has(norm(sw.item))) continue;
     for (const b of sw.buildings) {
