@@ -5,7 +5,7 @@
 // blobs round-trip.
 // localStorage keys are identical to the legacy single-file app, so values saved
 // there carry over. When signed in and a DB is configured, state syncs to the
-// server: dirty local edits win (last-writer-wins), otherwise newer server wins.
+// server: merge independent task edits and keep conflicting copies in History.
 import React, {
   createContext,
   useCallback,
@@ -24,6 +24,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
 import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
+import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
 export { GAMES, isGame, type Game } from "./games";
@@ -1299,6 +1300,31 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
   ) as Record<Game, GameSaves>;
 }
 
+// M14 2c. Keep the acknowledged version across offline edits and reloads.
+// The stamp travels with its copy so a missing/failed storage write cannot
+// silently turn a different snapshot into the common ancestor.
+type SyncBase = { updatedAt: number; saves: Record<Game, GameSaves> };
+function rememberBase(updatedAt: number, saves: SyncBase["saves"]) {
+  ls.set("anno_sync_base", JSON.stringify({ updatedAt, saves }));
+  ls.set("anno_sync_ts", String(updatedAt));
+}
+
+function taskMerge(localTs: number, local: SyncBase["saves"], blob: SyncBlob) {
+  const base = safeJSON(ls.get("anno_sync_base")) as SyncBase | null;
+  if (!localTs || base?.updatedAt !== localTs || !base.saves || !blob.saves) return null;
+  const remote = fromBlob(blob, local);
+  const merged = mergeTaskEdits(base.saves, local, remote);
+  if (!merged) return null;
+  for (const { id } of GAMES) {
+    for (const [sid, d] of Object.entries(merged[id].data)) {
+      // A blocker can have finished on the other device while we were
+      // adding the wait. Reuse the normal load and ordering rules.
+      merged[id].data[sid] = tidyTasks({ ...d, quests: healBlockers(d.quests) });
+    }
+  }
+  return { merged, remote };
+}
+
 // ---------- backup (M6) ----------
 
 /** One save as a downloadable file: the wrapper says what it is holding —
@@ -1613,9 +1639,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // Build 196 — sync safety. Three things changed here:
   //  · a push names the server copy it was based on (`base`); the server
   //    refuses it (409) if a newer one exists, and `reconcile` sorts it out;
-  //  · an out-of-date device never replaces a newer copy — its own unsaved
-  //    edits are sent to the server's history ("set aside") and it takes the
-  //    newer one; if they cannot be set aside, nothing moves on either side;
+  //  · M14 2c rebases independent task edits onto the latest save. If
+  //    they conflict, keep the local copy in History before adopting the
+  //    server copy. If History fails, leave both copies alone.
   //  · the app looks again whenever the tab comes back into view.
   const pushSeq = useRef(0);
   const pending = useRef(false);
@@ -1629,18 +1655,21 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     const merged = fromBlob(blob, loadAllGames());
     setAll(merged);
     for (const g of GAMES) saveGame(g.id, merged[g.id]);
-    ls.set("anno_sync_ts", String(updatedAt));
+    rememberBase(updatedAt, merged);
     ls.set("anno_dirty", "");
     setSync("synced");
   }, []);
 
+  // Queue a second edit behind an in-flight PUT so it uses the acknowledged
+  // version of the first edit, even on slow connections.
+  const inFlight = useRef(Promise.resolve());
   const push = useCallback((next: Record<Game, GameSaves>) => {
     if (!canSync.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     const seq = ++pushSeq.current;
     pending.current = true;
-    pushTimer.current = setTimeout(async () => {
-      pushTimer.current = null;
+    const send = async () => {
+      if (seq !== pushSeq.current || !canSync.current) return;
       try {
         setSync("syncing");
         const r = await fetch("/api/state", {
@@ -1653,12 +1682,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         });
         if (r.status === 409) {
           // Someone else saved since this device last looked.
-          if (seq === pushSeq.current) pending.current = false;
-          return void reconcileRef.current(false, true);
+          if (seq !== pushSeq.current) return;
+          pending.current = false;
+          return reconcileRef.current(false, true);
         }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
-        ls.set("anno_sync_ts", String(j.updatedAt));
+        if (seq === pushSeq.current || j.updatedAt > Number(ls.get("anno_sync_ts") || 0))
+          rememberBase(j.updatedAt, next);
         // An edit made while this was in the air has its own push coming.
         if (seq === pushSeq.current) {
           ls.set("anno_dirty", "");
@@ -1666,10 +1697,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           setSync("synced");
         }
       } catch {
-        if (seq === pushSeq.current) pending.current = false;
+        if (seq !== pushSeq.current) return;
+        pending.current = false;
         ls.set("anno_dirty", "1");
         setSync("error");
       }
+    };
+    pushTimer.current = setTimeout(() => {
+      pushTimer.current = null;
+      inFlight.current = inFlight.current.then(send);
     }, 1200);
   }, []);
 
@@ -1680,9 +1716,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     async (pushAnyway: boolean, conflict = false) => {
       try {
         setSync("syncing");
+        const seq = pushSeq.current;
         const r = await fetch("/api/state");
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
+        if (canSync.current && seq !== pushSeq.current) return;
         const localTs = Number(ls.get("anno_sync_ts") || 0);
         const dirty = ls.get("anno_dirty") === "1";
         canSync.current = true;
@@ -1691,6 +1729,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // local edits and adopt the server version instead of retrying forever.
         if (j.data && (j.updatedAt > localTs || (conflict && j.updatedAt !== localTs))) {
           if (dirty) {
+            const match = j.updatedAt > localTs && taskMerge(localTs, local, j.data);
+            if (match) {
+              // Rebase on the exact server copy. Keep the merged work dirty
+              // until its own conditional PUT succeeds, including on reload.
+              setAll(match.merged);
+              for (const g of GAMES) saveGame(g.id, match.merged[g.id]);
+              rememberBase(j.updatedAt, match.remote);
+              push(match.merged);
+              return;
+            }
             const a = await fetch("/api/state/history", {
               method: "POST",
               headers: { "content-type": "application/json" },
@@ -1698,6 +1746,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             });
             // Could not keep this device's edits — so do not discard them.
             if (!a.ok) throw new Error("aside " + a.status);
+            if (seq !== pushSeq.current) return;
           }
           adopt(j.data as SyncBlob, j.updatedAt);
         } else if (pushAnyway || dirty || !j.data) {

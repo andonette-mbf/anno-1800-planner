@@ -752,7 +752,7 @@ is in CLAUDE.md.
 
 ## Next — priorities from the design and data review
 
-1. **M14 sync safety**, then task conflict resolution and database checks.
+1. **M14 sync safety and task merging** are complete locally. Check database parity before 2d.
 2. **M15 usability** and **M16 playthrough overview**.
 3. **M17 game data** and the island and fleet tables in M14 stages 3–4.
 4. **M18 expansion planning** and historical analysis in M14 stage 5.
@@ -813,9 +813,15 @@ is in CLAUDE.md.
       in History before adopting the server copy. Restores require a successful
       undo snapshot. Run `npm run test:sync` and `npm run test:sync-db` (local
       Postgres binaries, disposable cluster). No database migration required.
-    - **2c — two devices, different tasks, no clash.** On a refused write
-      the device merges task by task (by id, against the copy it started
-      from) instead of setting its whole copy aside.
+    - **2c — merge independent task changes (build 220, DONE locally).** After a
+      conflict or offline reconnect, compare each task by permanent id
+      against the last acknowledged save (localStorage `anno_sync_base`).
+      Keep independent edits, additions and deletions, repair order ties
+      and release waits whose blockers finished. Retry against the latest
+      version with the merged copy still marked unsaved. Incompatible edits
+      to one task, cycles, missing baselines or competing inventory changes
+      still go to History. Test with `npm run test:sync`. Saves and task
+      tables still mirror the blob until 2d.
     - **2d — tasks leave the blob.** `/legacy.html` stops sharing tracker
       data here (agreed cost).
   - Before moving authority to each table, check for missing or duplicate

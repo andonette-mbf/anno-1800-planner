@@ -279,6 +279,142 @@ for (const initial of [true, false]) {
 const future = await H.putState(backend, { base: srv.row.updatedAt + 1, data: {} });
 check("a future version cannot overwrite the current save", future.status === 409);
 
+// M14 2c. Start with a clean save, then let another device get its edit
+// in first. The losing device must rebase its edit and upload both.
+srv.row = null;
+srv.versions = [];
+localStorage.clear();
+await mount();
+await act(async () => { api.addQuest("Lighthouse"); api.addQuest("Bakery"); });
+await wait(PUSH);
+const tasks = () => srv.row.data.saves.anno1800.data[""].quests;
+const names = qs => qs.map(q => q.t).join(",");
+const snapshot = clone(srv.row.data.saves);
+await elsewhere(d => { d.quests[0].t = "Harbour"; });
+await act(async () => api.renameQuest(1, "Bread"));
+await wait(PUSH);
+check("409 merges edits to different tasks on screen", names(api.data.quests) === "Harbour,Bread", names(api.data.quests));
+check("merged edits stay dirty before retry", localStorage.getItem("anno_dirty") === "1");
+await elsewhere(d => { d.quests[0].t = "Port"; });
+await wait(PUSH * 2);
+check("a third write during retry also survives", names(tasks()) === "Port,Bread", names(tasks()));
+check("legacy mirror follows merged tasks", names(srv.row.data.quests) === "Port,Bread");
+check("successful merge is synced without an aside", api.sync === "synced" &&
+  localStorage.getItem("anno_dirty") === "" && !kinds().includes("aside"), kinds());
+await unmount();
+
+// Offline edit, including an actual reload before reconnecting.
+const offline = JSON.parse(localStorage.getItem("anno_quests"));
+offline[0].t = "Pier";
+localStorage.setItem("anno_quests", JSON.stringify(offline));
+localStorage.setItem("anno_dirty", "1");
+await elsewhere(d => { d.quests[1].done = true; });
+await mount();
+await wait(PUSH);
+check("reload merges offline rename and remote completion", names(tasks()) === "Pier,Bread" &&
+  tasks()[1].done && api.data.quests[1].done && !kinds().includes("aside"), names(tasks()));
+await elsewhere(d => { d.quests[0].t = "Keep this"; });
+await act(async () => api.renameQuest(0, "Also keep this"));
+await wait(PUSH);
+check("conflicting renames keep the server and set local work aside", tasks()[0].t === "Keep this" &&
+  api.data.quests[0].t === "Keep this" && srv.versions.at(-1)?.kind === "aside" &&
+  srv.versions.at(-1).data.quests[0].t === "Also keep this");
+await unmount();
+
+// A device adds a wait while a second device completes its blocker.
+await mount();
+await act(async () => api.addQuest("Sail"));
+await wait(PUSH);
+await elsewhere(d => { d.quests.find(q => q.t === "Keep this").done = true; });
+await act(async () => api.addQuestBlocker(api.data.quests.findIndex(q => q.t === "Sail"), "Keep this"));
+await wait(PUSH * 2);
+check("a merged wait on a completed task is released", tasks()[0].t === "Sail" &&
+  !tasks()[0].w && !tasks()[0].wb && tasks()[0].wr === "deps", names(tasks()));
+
+// Make the first PUT take longer than a second edit's debounce. The second
+// edit must use the first response's version even when changing the same id.
+const normalFetch = global.fetch;
+let releasePut;
+const gate = new Promise(resolve => { releasePut = resolve; });
+let sent = 0;
+global.fetch = async (url, init) => {
+  if (url === "/api/state" && init?.method === "PUT" && ++sent === 1) await gate;
+  return normalFetch(url, init);
+};
+await act(async () => api.renameQuest(0, "First edit"));
+await wait(PUSH);
+await act(async () => api.renameQuest(0, "Second edit"));
+await wait(PUSH);
+check("successive edits queue behind a slow write", sent === 1);
+await act(async () => releasePut());
+await wait(100);
+check("queued edit uses the acknowledged version", sent === 2 && tasks()[0].t === "Second edit" &&
+  api.sync === "synced" && localStorage.getItem("anno_dirty") === "");
+global.fetch = normalFetch;
+await unmount();
+
+// Two browser profiles start at the same version. Both edits go through the
+// provider. Bring B back online first and check both profiles converge.
+const profile = () => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]));
+function switchProfile(data) {
+  localStorage.clear();
+  for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+}
+const common = profile();
+const asideCount = () => srv.versions.filter(v => v.kind === "aside").length;
+const priorAsides = asideCount();
+global.fetch = async (url, init) => url === "/api/auth"
+  ? reply({ status: 200, json: { auth: false, db: false } }) : normalFetch(url, init);
+await mount();
+await act(async () => api.renameQuest(0, "From A"));
+await unmount();
+const deviceA = profile();
+switchProfile(common);
+await mount();
+await act(async () => api.renameQuest(1, "From B"));
+await unmount();
+global.fetch = normalFetch;
+await mount();
+await wait(PUSH);
+await unmount();
+const deviceB = profile();
+switchProfile(deviceA);
+await mount();
+await wait(PUSH);
+const onA = names(api.data.quests);
+check("two offline devices upload both task edits", onA.startsWith("From A,From B,") &&
+  names(tasks()) === onA && api.sync === "synced", onA);
+await unmount();
+switchProfile(deviceB);
+await mount();
+check("both profiles converge without a History conflict", names(api.data.quests) === onA &&
+  asideCount() === priorAsides && api.sync === "synced", names(api.data.quests));
+await unmount();
+
+const { mergeTasks, mergeTaskEdits } = await import(path.join(out, "taskMerge.js"));
+const [a, b] = snapshot.anno1800.data[""].quests;
+const renamed = { ...b, t: "new" };
+check("delete and unrelated rename both survive", names(mergeTasks([a,b], [b], [a,renamed])) === "new");
+check("delete versus edit conflicts", mergeTasks([b], [], [renamed]) === null);
+check("identical edits agree", names(mergeTasks([b], [renamed], [renamed])) === "new");
+check("missing or duplicate ids decline the merge",
+  mergeTasks([a], [{ ...a, id: undefined }], [a]) === null && mergeTasks([a], [a,a], [a]) === null);
+check("independent waits cannot create a cycle", mergeTasks([a,b],
+  [{ ...a, w: true, wb: [b.id] },b], [a,{ ...b, w: true, wb: [a.id] }]) === null);
+const insert = { ...a, id: "txyz12345", t: "same position" };
+const both = mergeTasks([], [a], [insert]);
+check("concurrent inserts get distinct deterministic positions",
+  both.length === 2 && both[0].p < both[1].p && names(both) === names(mergeTasks([], [insert], [a])));
+const mine = clone(snapshot), theirs = clone(snapshot);
+mine.anno117.data[""].quests = [insert];
+theirs.anno1800.data[""].quests = [renamed];
+const across = mergeTaskEdits(snapshot, mine, theirs);
+check("games merge independently", across.anno117.data[""].quests[0].id === insert.id &&
+  names(across.anno1800.data[""].quests) === "new");
+mine.anno1800.data[""].parkinglot = ["A"];
+theirs.anno1800.data[""].parkinglot = ["B"];
+check("competing non-task changes use History", mergeTaskEdits(snapshot, mine, theirs) === null);
+
 let fail = 0;
 for (const r of results) {
   if (!r.ok) fail++;
