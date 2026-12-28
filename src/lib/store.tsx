@@ -1455,14 +1455,14 @@ interface AuthCtx {
   status: AuthStatus;
   db: boolean;
   login: (password: string) => Promise<boolean>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthCtx>({
   status: "loading",
   db: false,
   login: async () => false,
-  logout: async () => {},
+  logout: async () => false,
 });
 
 export function useAuth() {
@@ -1493,6 +1493,7 @@ interface CompanionCtx {
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
   sync: "local" | "syncing" | "synced" | "error";
+  retrySync: () => void;
   /** Build 196: the copies the server has kept of the whole synced state,
    *  newest first — null when the list could not be fetched. */
   listVersions: () => Promise<SaveVersion[] | null>;
@@ -1796,6 +1797,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   );
   reconcileRef.current = reconcile;
 
+  // The debounce window is part of syncing. Report queued edits after
+  // the state update commits, before the delayed request starts.
+  useEffect(() => {
+    if (pending.current && status === "authed") setSync("syncing");
+  }, [all, status]);
+
   // On sign-in: reconcile local vs server.
   useEffect(() => {
     if (status !== "authed") {
@@ -2093,6 +2100,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (g !== game) setGame(g);
       },
       sync,
+      retrySync: () => {
+        if (status === "authed" && sync === "error" && !pending.current)
+          void reconcile(!canSync.current);
+      },
       listVersions: async () => {
         try {
           const r = await fetch("/api/state/history");
@@ -2881,7 +2892,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           };
         }),
     }),
-    [adopt, data, game, gs, push, setGame, sync, update, updateSaves]
+    [adopt, data, game, gs, push, reconcile, setGame, status, sync, update, updateSaves]
   );
 
   const auth = useMemo<AuthCtx>(
@@ -2904,11 +2915,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       },
       logout: async () => {
         try {
-          await fetch("/api/auth", { method: "DELETE" });
-        } catch {}
+          const r = await fetch("/api/auth", { method: "DELETE" });
+          if (!r.ok) return false;
+        } catch { return false; }
         canSync.current = false;
         setStatus("anon");
         setSync("local");
+        return true;
       },
     }),
     [status, db]

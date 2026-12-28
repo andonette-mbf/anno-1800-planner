@@ -123,6 +123,7 @@ check("…and is no longer marked unsaved", localStorage.getItem("anno_dirty") =
 // --- 2. the copy before a sitting's first change is kept, once -------------
 srv.now += H.SNAP_EVERY_MS + 1;
 await act(async () => api.addIsland("Ditchwater"));
+check("queued edits do not claim to be synced during debounce", api.sync === "syncing");
 await wait(PUSH);
 await act(async () => api.addIsland("Ile Royale"));
 await wait(PUSH);
@@ -417,6 +418,17 @@ check("games merge independently", across.anno117.data[""].quests[0].id === inse
 mine.anno1800.data[""].parkinglot = ["A"];
 theirs.anno1800.data[""].parkinglot = ["B"];
 check("competing non-task changes use History", mergeTaskEdits(snapshot, mine, theirs) === null);
+
+// A failed initial GET leaves canSync false. Retry must still reconcile.
+localStorage.clear();
+global.fetch = async (url, init) => url === "/api/state" ? reply({ status: 503, json: {} }) : normalFetch(url, init);
+await mount();
+check("failed initial connection is visible", api.sync === "error");
+global.fetch = normalFetch;
+await act(async () => api.retrySync());
+await wait(PUSH);
+check("retry reconnects without a page reload", api.sync === "synced" && api.data.islands.join(",") === srvIslands());
+await unmount();
 
 let fail = 0;
 for (const r of results) {

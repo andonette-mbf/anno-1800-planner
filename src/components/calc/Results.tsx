@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 229 · guided save sync</span>
+      <span style={{ opacity: 0.55 }}>build 230 · saves and sync</span>
     </div>
   );
 }

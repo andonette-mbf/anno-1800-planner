@@ -6,7 +6,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
-import { OneMoreThing } from "./OneMoreThing";
+import { OneMoreThing, TaskHeading } from "./OneMoreThing";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -42,7 +42,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
-import { GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, savedLabelOf, useCheckIn } from "./trackerShared";
+import { GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
 import type { Ledgers } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -324,7 +324,6 @@ export function TasksTab({
     data,
     game,
     saveId,
-    sync,
     addQuest,
     toggleQuest,
     setQuestWaiting,
@@ -746,7 +745,6 @@ export function TasksTab({
   };
   const { checkInQueued, addCheckIn } = useCheckIn();
   const [ciIsle, setCiIsle] = useState("");
-  const savedLabel = savedLabelOf(sync);
   const hasImports = islands.some(name => (!effFilter || name === effFilter) &&
     (Object.keys(why[name] || {}).some(b => b.startsWith(SHIP_IN)) ||
       data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
@@ -765,19 +763,11 @@ export function TasksTab({
           to see tasks". The Residents card sits under it. */}
       {(
       <div className="card taskBoard">
-        <div className="hd">
-          <h2>Tasks</h2>
-          <Button variant="outline" onClick={() => {
-            resetList();
-            setIsleFilter(null);
-            setShowList(false);
-          }}>One more thing</Button>
-          <span className="muted text-xs">{savedLabel}</span>
-          {quests.length > 0 && <Button variant="primary" className="ml-auto" aria-expanded={adding}
-            aria-controls="newTask" onClick={() => setAdding(!adding)}>
-            {adding ? "Close form" : "+ Add task"}
-          </Button>}
-        </div>
+        <TaskHeading list change={() => {
+          resetList();
+          setIsleFilter(null);
+          setShowList(false);
+        }} />
         <div className="bd doc">
           <div className="taskJump">
             {visWait.length > 0 && <Button variant="ghost" onClick={() => jump("waitingTasks")}>Waiting ({visWait.length})</Button>}
@@ -786,6 +776,10 @@ export function TasksTab({
             {islands.length > 0 && GROWTH_TIERS.length > 0 &&
               <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
             <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>
+            {quests.length > 0 && <Button variant="primary" className="ml-auto" aria-expanded={adding}
+              aria-controls="newTask" onClick={() => setAdding(!adding)}>
+              {adding ? "Close form" : "+ Add task"}
+            </Button>}
           </div>
           <div id="newTask" hidden={!adding && quests.length > 0}>
           <div className="plrow">

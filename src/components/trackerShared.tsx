@@ -126,7 +126,7 @@ export const GROWTH_TIERS_BY_GAME: Partial<Record<Game, GrowthTier[]>> = {
 
 /** The line under each card's title: where the save is. */
 export const savedLabelOf = (sync: string) =>
-  sync === "synced" ? "synced" : sync === "syncing" ? "syncing…" : "saves automatically";
+  sync === "synced" ? "synced" : sync === "syncing" ? "syncing…" : sync === "error" ? "sync failed" : "saved locally";
 
   // Check-in tasks (build 62) — "I'm leaving this island, remind me to come
   // back". One tap from the island's own block (👁 on its header) or from the

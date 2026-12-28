@@ -6,7 +6,7 @@ import { islandPaused } from "@/lib/islandSetup";
 import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
-import { isShort, shortRate, type Ledgers } from "./trackerShared";
+import { isShort, shortRate, savedLabelOf, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -48,7 +48,7 @@ export function NextAction({ queue, picked, setPicked, note, review }: {
     note(q).replace(/^Tick to update residents\. /, "").replace(/ — tick to clear them\.$/, ".");
   return (
     <>
-      <div aria-live="polite" aria-atomic="true" className="py-7 flex items-center gap-4">
+      <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
         <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
@@ -64,6 +64,20 @@ export function NextAction({ queue, picked, setPicked, note, review }: {
         {island && review && <Button variant="ghost" onClick={() => review(island)}>View island</Button>}
       </div>
     </>
+  );
+}
+
+export function TaskHeading({ list, change }: { list: boolean; change: () => void }) {
+  const { sync } = useCompanion();
+  return (
+    <div className="hd taskHeading">
+      <h2>Tasks</h2>
+      <div className="taskModes" role="group" aria-label="Task view">
+        <Button variant="nav" aria-pressed={!list} onClick={() => list && change()}>One more thing</Button>
+        <Button variant="nav" aria-pressed={list} onClick={() => !list && change()}>All tasks</Button>
+      </div>
+      <span className="muted text-xs">{savedLabelOf(sync)}</span>
+    </div>
   );
 }
 
@@ -91,7 +105,7 @@ export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, wai
 
   function action() {
     if (!queue.length) return (
-      <div className="py-6">
+      <div className="focusContent">
         <h3 className="m-0 text-xl">{shortages.length ? "Check resident supply" : waiting ? "Waiting on other tasks" : "Nothing queued"}</h3>
         {shortages.length > 0 && <p>Review shortages below to see which islands need supplies.</p>}
       </div>
@@ -100,12 +114,9 @@ export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, wai
   }
 
   return (
-    <section className="card mx-auto w-full max-w-2xl box-border" aria-label="One more thing">
-      <div className="hd">
-        <h2>One more thing</h2>
-        <Button variant="outline" onClick={showAll}>All tasks</Button>
-      </div>
-      <div className="px-5 pb-5 sm:px-7">
+    <section className="card focusedTask" aria-label="One more thing">
+      <TaskHeading list={false} change={showAll} />
+      <div className="bd">
         {action()}
         {shortages.length > 0 && (
           <details ref={summary} className="mt-5 border-t border-solid border-x-0 border-b-0 border-(color:--line) pt-4 text-sm">

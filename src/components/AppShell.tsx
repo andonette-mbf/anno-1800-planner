@@ -5,19 +5,12 @@ import { datasetFor } from "@/lib/dataset";
 import { CalcState, defaultStateFor, targets } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { decodeHash, encodeHash } from "@/lib/hash";
-import {
-  DEFAULT_SAVE_NAME,
-  makeSaveExport,
-  parseSaveExport,
-  useAuth,
-  useCompanion,
-} from "@/lib/store";
+import { useCompanion } from "@/lib/store";
 import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd, QuickTimer } from "./QuickAdd";
-import { SaveHistory } from "./SaveHistory";
+import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManager";
 import { TrackerView } from "./TrackerView";
-import { Dropdown } from "./ui/Dropdown";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/Segmented";
 
@@ -62,6 +55,7 @@ function initialStates(): Record<Game, CalcState> {
 export function AppShell() {
   const { game, setGame, saveId } = useCompanion();
   const [view, setView] = useState<View>("overview");
+  const [savePage, setSavePage] = useState<SavePage | null>(null);
   const [quick, setQuick] = useState(false);
   const [states, setStates] = useState<Record<Game, CalcState>>(initialStates);
   const st = states[game];
@@ -211,9 +205,10 @@ export function AppShell() {
           <span className="badge" id="verBadge">
             {datasetFor(st).version}
           </span>
-          <AuthChip />
+          <SyncButton open={() => setSavePage("sync")} />
         </div>
       </header>
+      <SaveManager page={savePage} change={setSavePage} />
       <nav aria-label="Planner" id="appnav">
         <div className="playNav">
           <span className="navGroup">My Playthrough</span>
@@ -235,7 +230,7 @@ export function AppShell() {
       </nav>
       <div className={calculating ? "wrap calculatorWrap" : "wrap playthrough"}>
         <div className="workspaceTools">
-          {calculating ? <ShareButton st={st} /> : <SaveMenu />}
+          {calculating ? <ShareButton st={st} /> : <SaveButton open={() => setSavePage("saves")} />}
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
             aria-controls="quick-tools" onClick={() => setQuick(!quick)}>
             <Fa icon={faPlus} className="mr-1.5" />Quick add
@@ -243,7 +238,7 @@ export function AppShell() {
           <QuickTimer />
         </div>
         <div id="quick-tools" hidden={!quick}>
-          {calculating && <div className="quickSave">Editing playthrough <SaveMenu /></div>}
+          {calculating && <div className="quickSave">Editing playthrough <SaveButton open={() => setSavePage("saves")} /></div>}
           <QuickAdd go={go} />
         </div>
         {calculating && (
@@ -281,155 +276,6 @@ export function AppShell() {
   );
 }
 
-// One save per Anno save game (build 67). Saves belong to the game you're on,
-// so an 1800 playthrough and a 117 one never appear in the same list. The
-// calculator is deliberately outside this: its plans are blueprints you reuse
-// across playthroughs, not part of one.
-function SaveMenu() {
-  const {
-    saves,
-    saveId,
-    setSave,
-    addSave,
-    duplicateSave,
-    renameSave,
-    deleteSave,
-    importSave,
-    data,
-    game,
-  } = useCompanion();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const name = saves.find((s) => s.id === saveId)?.name ?? DEFAULT_SAVE_NAME;
-  const ask = (q: string, fallback: string, run: (v: string) => void) => {
-    const v = window.prompt(q, fallback);
-    if (v !== null && v.trim()) run(v);
-  };
-  // One save = one JSON file (M6). A Blob URL download, so it works offline
-  // and never touches the server.
-  const doExport = () => {
-    const json = JSON.stringify(makeSaveExport(game, name, data), null, 2);
-    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    const slug =
-      name
-        .toLowerCase()
-        .replace(/[^\w]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "save";
-    a.download = `anno-${GAME_CONTENT[game].fileSlug}-${slug}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
-  const onImportFile = async (f: File | null) => {
-    if (!f) return;
-    let parsed = null;
-    try {
-      parsed = parseSaveExport(JSON.parse(await f.text()));
-    } catch {}
-    if (!parsed) {
-      window.alert(
-        "That file isn't a backup made by this app — expected a JSON export from the save menu."
-      );
-      return;
-    }
-    // A 117 blob imported into 1800 would show ids nothing can parse, so a
-    // mismatch imports into ITS game (switching to it) or not at all.
-    if (parsed.game !== game) {
-      const label = GAMES.find((g) => g.id === parsed.game)?.label ?? parsed.game;
-      if (
-        !window.confirm(
-          `This backup is from ${label}. Switch to ${label} and import it there?`
-        )
-      )
-        return;
-    }
-    importSave(parsed);
-  };
-  return (
-    <>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".json,application/json"
-        style={{ display: "none" }}
-        onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          // Cleared before the async read, so picking the same file again
-          // still fires a change event. The File handle stays readable.
-          e.target.value = "";
-          onImportFile(f);
-        }}
-      />
-      <Dropdown
-      className="savemenu"
-      ariaLabel="Active playthrough save"
-      title="One save per Anno save game — each keeps its own quests, islands and inventory. Saves belong to the game above; the calculator is shared."
-      placeholder={`📖 ${name}`}
-      value={saveId}
-      onChange={(v) => {
-        if (v === "__new") ask("Name the new save:", `Save ${saves.length + 1}`, addSave);
-        else if (v === "__dup") ask("Name the copy:", `${name} copy`, duplicateSave);
-        else if (v === "__export") doExport();
-        else if (v === "__import") fileRef.current?.click();
-        else if (v === "__rename")
-          ask("Rename this save:", name, (n) => renameSave(saveId, n));
-        else if (v === "__delete") {
-          // Deleting your only save isn't refused — it clears the tracker for
-          // the next playthrough, which is what "delete" means when there's
-          // one of them.
-          const last = saves.length < 2;
-          if (
-            window.confirm(
-              `Delete “${name}” — its quests, islands and inventory?` +
-                (last ? " You'll be left with an empty tracker." : "") +
-                " This can't be undone."
-            )
-          )
-            deleteSave(saveId);
-        } else if (v !== saveId) {
-          setSave(v);
-          window.scrollTo(0, 0);
-        }
-      }}
-      options={[
-        {
-          group: "Switch to",
-          options: saves.map((s) => ({ value: s.id, label: `📖 ${s.name}` })),
-        },
-        {
-          group: name,
-          options: [
-            { value: "__new", label: "＋ New save…", title: "An empty tracker for a new game" },
-            { value: "__dup", label: "⧉ Duplicate…", title: "Copy this save's quests and islands" },
-            { value: "__rename", label: "✎ Rename…" },
-            {
-              value: "__export",
-              label: "⬇ Export…",
-              title: "Download this save as a JSON backup file",
-            },
-            {
-              value: "__import",
-              label: "⬆ Import…",
-              title: "Load a backup file as a NEW save — never over this one",
-            },
-            {
-              value: "__delete",
-              label: "✕ Delete…",
-              title:
-                saves.length > 1
-                  ? "Removes it and its contents"
-                  : "Clears this save — quests, islands and inventory — ready for a new game",
-            },
-          ],
-        },
-      ]}
-      />
-    </>
-  );
-}
-
 function ShareButton({ st }: { st: CalcState }) {
   const [label, setLabel] = useState("Copy calculator link");
   return (
@@ -449,30 +295,5 @@ function ShareButton({ st }: { st: CalcState }) {
       <Fa icon={faLink} className="mr-1.5" />
       {label}
     </Button>
-  );
-}
-
-function AuthChip() {
-  const { status, login, logout } = useAuth();
-  if (status === "loading" || status === "off") return null;
-  if (status === "anon")
-    return (
-      <Button variant="outline"
-        className="linkbtn"
-        onClick={async () => {
-          const pw = window.prompt("Passphrase to enable sync:");
-          if (pw && !(await login(pw))) window.alert("Wrong passphrase.");
-        }}
-      >
-        ☁️ Sign in to sync
-      </Button>
-    );
-  return (
-    <>
-      <SaveHistory />
-      <Button variant="outline" className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
-        ☁️ Synced ✓
-      </Button>
-    </>
   );
 }

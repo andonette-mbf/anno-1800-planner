@@ -16,7 +16,7 @@ const KIND: Record<string, string> = {
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, {
-    weekday: "short",
+    year: "numeric",
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -34,10 +34,11 @@ interface TableCheck {
 }
 
 export function SaveHistory() {
-  const { listVersions, restoreVersion } = useCompanion();
+  const { listVersions, restoreVersion, sync } = useCompanion();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<SaveVersion[] | null | "loading">("loading");
   const [arm, setArm] = useState<number | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [msg, setMsg] = useState("");
 
   const [tables, setTables] = useState<TableCheck | null | "loading">("loading");
@@ -59,6 +60,8 @@ export function SaveHistory() {
 
   return (
     <>
+      <h3>Save history</h3>
+      <p>Review earlier versions of all synced playthroughs, including changes kept after a sync conflict.</p>
       <Button
         variant="outline"
         className="linkbtn savehist"
@@ -70,23 +73,22 @@ export function SaveHistory() {
         }}
       >
         <Fa icon={faClockRotateLeft} className="mr-1.5" />
-        History
+        View history
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto text-foreground sm:max-w-xl">
+      <Dialog open={open} onOpenChange={v => { if (!restoring) setOpen(v); }}>
+        <DialogContent className="saveManager historyManager" showCloseButton={!restoring}>
           <DialogHeader>
             <DialogTitle className="text-[17px] font-semibold">Save history</DialogTitle>
             <DialogDescription className="text-[13px] text-foreground">
-              Earlier copies of everything you sync — all games and saves together. Restoring one
-              replaces what you have now on every device; what you have now is kept in this list
-              too, so you can go back.
+              A restore replaces all synced playthroughs across every game and device.
+              The previous server version stays in history.
             </DialogDescription>
           </DialogHeader>
-          {msg && <p className="m-0 text-[13px] font-semibold">{msg}</p>}
+          {msg && <p role="status" className="m-0 text-[13px] font-semibold">{msg}</p>}
           {rows === "loading" ? (
             <p className="m-0 text-[13px]">Loading…</p>
           ) : rows === null ? (
-            <p className="m-0 text-[13px]">The history could not be loaded. Try again shortly.</p>
+            <p className="m-0 text-[13px]">Couldn’t load history. <Button variant="outline" onClick={load}>Try again</Button></p>
           ) : rows.length === 0 ? (
             <p className="m-0 text-[13px]">
               Nothing kept yet. A copy is kept the first time you change something in a sitting,
@@ -104,30 +106,35 @@ export function SaveHistory() {
                     <div className="text-[13px]">{v.note}</div>
                     {KIND[v.kind] && <div className="text-[12px] font-semibold">{KIND[v.kind]}</div>}
                   </div>
-                  <Button
-                    variant="outline"
-                    className={arm === v.id ? "border-2! font-semibold!" : ""}
+                  {arm === v.id ? (
+                    <div className="restorePrompt">
+                      <strong>Replace all playthroughs with this version?</strong>
+                      {sync !== "synced" && <p role="alert">Changes on this device may still be unsynced and could be lost.</p>}
+                      <div className="saveActions">
+                        <Button variant="outline" disabled={restoring} onClick={() => setArm(null)}>Cancel</Button>
+                        <Button variant="primary" disabled={restoring || sync === "syncing"} onClick={async () => {
+                          setRestoring(true);
+                          const ok = await restoreVersion(v.id);
+                          setRestoring(false);
+                          setArm(null);
+                          setMsg(ok ? `Restored the copy from ${when(v.at)}.` : "Couldn’t confirm the restore. Check your sync status.");
+                          if (ok) void load();
+                        }}>{restoring ? "Restoring…" : sync === "syncing" ? "Waiting for sync…" : "Restore all saves"}</Button>
+                      </div>
+                    </div>
+                  ) : <Button variant="outline" disabled={restoring}
                     aria-label={`Restore the copy from ${when(v.at)}`}
-                    onClick={async () => {
-                      if (arm !== v.id) return setArm(v.id);
-                      setArm(null);
-                      const ok = await restoreVersion(v.id);
-                      setMsg(ok ? `Restored the copy from ${when(v.at)}.` : "Restore failed — nothing was changed.");
-                      if (ok) void load();
-                    }}
-                  >
-                    {arm === v.id ? "Press again to restore" : "Restore"}
-                  </Button>
+                    onClick={() => { setMsg(""); setArm(v.id); }}>Restore</Button>}
                 </li>
               ))}
             </ul>
           )}
-          <div className="savetables border-t border-(color:--line) pt-3 text-[13px]">
-            <div className="font-semibold">Database tables</div>
+          <details className="savetables" open={tables === null || (!!tables && tables !== "loading" && !tables.ok)}>
+            <summary>Database tables</summary>
             {tables === "loading" ? (
               <p className="m-0">Checking…</p>
             ) : tables === null ? (
-              <p className="m-0">Unable to check storage. Check your sync status before switching devices.</p>
+              <p className="m-0">Unable to check storage. <Button variant="outline" onClick={checkTables}>Check again</Button></p>
             ) : (
               <>
                 <p className="m-0">
@@ -155,7 +162,7 @@ export function SaveHistory() {
                 )}
               </>
             )}
-          </div>
+          </details>
         </DialogContent>
       </Dialog>
     </>
