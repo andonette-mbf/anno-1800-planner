@@ -17,6 +17,7 @@ export const KEEP: Record<string, number> = { auto: 60, aside: 10, restore: 10 }
 export interface StateRow {
   data: unknown;
   updatedAt: number;
+  needsMigration?: boolean;
 }
 export interface VersionMeta {
   id: number;
@@ -27,6 +28,7 @@ export interface VersionMeta {
 export type Snapshot = Omit<VersionMeta, "id"> & { data: unknown };
 export interface StateBackend {
   row(): Promise<StateRow | null>;
+  prepareRestore?(data: unknown): unknown;
   /** Atomically replace only the version read (null means first insert).
    *  Return null on conflict. Only the winning write keeps a snapshot. */
   write(data: unknown, expected: number | null, snapshot?: Snapshot): Promise<number | null>;
@@ -100,7 +102,9 @@ export async function putState(
   if (row && typeof base === "number" && row.updatedAt !== base)
     return { status: 409, json: { error: "stale", updatedAt: row.updatedAt } };
   let version: Snapshot | undefined;
-  if (row) {
+  if (row?.needsMigration) {
+    version = snapshot("migration", row.data, row.updatedAt);
+  } else if (row) {
     // History must never cost a save: if the table is missing (a schema push
     // that failed), carry on and write.
     try {
@@ -125,7 +129,8 @@ export async function restoreVersion(b: StateBackend, id: number): Promise<Reply
   const v = await b.get(id);
   if (!v) return { status: 404, json: { error: "no such version" } };
   const row = await b.row();
-  const result = await replace(b, row, v.data, row ? snapshot("restore", row.data, row.updatedAt) : undefined);
-  if (result.status === 200) result.json.data = v.data;
+  const data = b.prepareRestore ? b.prepareRestore(v.data) : v.data;
+  const result = await replace(b, row, data, row ? snapshot("restore", row.data, row.updatedAt) : undefined);
+  if (result.status === 200) result.json.data = data;
   return result;
 }

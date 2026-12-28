@@ -5,12 +5,9 @@
 // tests/skeleton.test.mjs (an in-memory backend) run the same code. No imports
 // on purpose.
 //
-// The blob is still the home of the data. Every time it is written the
-// skeleton is worked out from it and the tables are brought in line — rows are
-// matched by ID, so an island that changes name or place keeps its row. The
-// check (`compareSkeleton`) reads the tables back and says whether they agree
-// with the blob; that is the "run both side by side" step before any later
-// stage lets a table become the home of something.
+// Stage 2d uses this mapping to turn a complete incoming save into row
+// changes. Only save and island metadata remain mirrors. taskStorage.ts
+// reconstructs the browser and History format from Task and TaskLink.
 
 export interface SaveRow {
   /** "<game>:<save id>" — the first save of a game has the id "". */

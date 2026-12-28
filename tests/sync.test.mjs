@@ -304,13 +304,16 @@ check("successful merge is synced without an aside", api.sync === "synced" &&
 await unmount();
 
 // Offline edit, including an actual reload before reconnecting.
-const offline = JSON.parse(localStorage.getItem("anno_quests"));
+localStorage.setItem("anno_quests", JSON.stringify([{ t: "Legacy page" }]));
+const offline = JSON.parse(localStorage.getItem("tracker_anno_quests"));
 offline[0].t = "Pier";
-localStorage.setItem("anno_quests", JSON.stringify(offline));
+localStorage.setItem("tracker_anno_quests", JSON.stringify(offline));
 localStorage.setItem("anno_dirty", "1");
 await elsewhere(d => { d.quests[1].done = true; });
 await mount();
 await wait(PUSH);
+check("the standalone tracker no longer shares synced task storage",
+  JSON.parse(localStorage.getItem("anno_quests"))[0].t === "Legacy page");
 check("reload merges offline rename and remote completion", names(tasks()) === "Pier,Bread" &&
   tasks()[1].done && api.data.quests[1].done && !kinds().includes("aside"), names(tasks()));
 await elsewhere(d => { d.quests[0].t = "Keep this"; });

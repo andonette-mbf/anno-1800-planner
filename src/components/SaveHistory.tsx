@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 // Build 196: the copies the server keeps of your synced data, with a Restore
 // on each. Signed-in only — without sync there is no server copy to keep.
 const KIND: Record<string, string> = {
+  archive: "Archived playthroughs · restoring replaces all current saves",
+  migration: "Before moving tasks into PostgreSQL",
   aside: "Unsaved changes from a device that was out of date",
   restore: "What a restore replaced",
 };
@@ -22,6 +24,7 @@ const when = (at: number) =>
   });
 
 interface TableCheck {
+  relational: boolean;
   ok: boolean;
   saves: number;
   islands: number;
@@ -37,12 +40,11 @@ export function SaveHistory() {
   const [arm, setArm] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
 
-  // M14 stage 1: the saves and islands tables, checked against the save.
   const [tables, setTables] = useState<TableCheck | null | "loading">("loading");
-  const checkTables = async (copy = false) => {
+  const checkTables = async () => {
     setTables("loading");
     try {
-      const r = await fetch("/api/state/skeleton", { method: copy ? "POST" : "GET" });
+      const r = await fetch("/api/state/skeleton");
       setTables(r.ok ? ((await r.json()) as TableCheck) : null);
     } catch {
       setTables(null);
@@ -120,20 +122,18 @@ export function SaveHistory() {
               ))}
             </ul>
           )}
-          {/* M14 stage 1 — the new tables run beside the save; this says
-              whether they agree with it. */}
           <div className="savetables border-t border-(color:--line) pt-3 text-[13px]">
             <div className="font-semibold">Database tables</div>
             {tables === "loading" ? (
               <p className="m-0">Checking…</p>
             ) : tables === null ? (
-              <p className="m-0">Not set up on this database yet — your save is unaffected.</p>
+              <p className="m-0">Unable to check storage. Check your sync status before switching devices.</p>
             ) : (
               <>
                 <p className="m-0">
                   {tables.saves} save{tables.saves === 1 ? "" : "s"}, {tables.islands} island
                   {tables.islands === 1 ? "" : "s"} and {tables.tasks} task{tables.tasks === 1 ? "" : "s"} —{" "}
-                  {tables.ok ? "in step with your save." : <b>not in step with your save.</b>}
+                  {tables.ok ? (tables.relational ? "tasks stored in PostgreSQL." : "tasks will move on the next sync.") : <b>check failed.</b>}
                 </p>
                 {tables.waiting.length > 0 && (
                   <p className="m-0">
@@ -148,8 +148,8 @@ export function SaveHistory() {
                       ))}
                       {tables.diffs.length > 8 && <li>…and {tables.diffs.length - 8} more</li>}
                     </ul>
-                    <Button variant="outline" className="mt-2" onClick={() => void checkTables(true)}>
-                      Copy the save into the tables
+                    <Button variant="outline" className="mt-2" onClick={() => void checkTables()}>
+                      Check again
                     </Button>
                   </>
                 )}

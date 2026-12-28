@@ -752,7 +752,7 @@ is in CLAUDE.md.
 
 ## Next — priorities from the design and data review
 
-1. **M14 sync safety and task merging** are complete locally. Check database parity before 2d.
+1. **M14 stages 1–2 are complete.** Play-test task storage before migrating island contents.
 2. **M15 usability** and **M16 playthrough overview**.
 3. **M17 game data** and the island and fleet tables in M14 stages 3–4.
 4. **M18 expansion planning** and historical analysis in M14 stage 5.
@@ -761,9 +761,9 @@ is in CLAUDE.md.
 
 - **M14 — the save becomes relational** (asked for 27 Dec 2026: "we could
   store so much in it… get the whole thing SQL driven and relational").
-  The authoritative copy holds every game and save in a single JSON
-  blob (`CompanionState`), plus kept copies of it (`StateVersion`, build
-  196). The aim is tables with permanent ids, the database as the home of
+  Live tasks and blockers are in `Task` and `TaskLink`. The rest of each
+  save lives in `CompanionState`. History (`StateVersion`) keeps complete
+  snapshots, including tasks. The aim is tables with permanent ids, the database as the home of
   the data and the browser as a working copy — so the app still opens
   instantly and survives a dropped connection. Each stage ships alone and
   the blob stays as the fallback until the last one. Per stage: add the
@@ -821,9 +821,19 @@ is in CLAUDE.md.
       version with the merged copy still marked unsaved. Incompatible edits
       to one task, cycles, missing baselines or competing inventory changes
       still go to History. Test with `npm run test:sync`. Saves and task
-      tables still mirror the blob until 2d.
-    - **2d — tasks leave the blob.** `/legacy.html` stops sharing tracker
-      data here (agreed cost).
+      tables remained mirrors until 2d.
+    - **2d — tasks leave the live document (build 221, DONE).** The first
+      accepted sync takes a migration snapshot, stores only non-task data
+      with a `postgres-v1` marker, and writes changed rows and dependencies
+      in the same transaction as the version check. Task-only edits advance
+      the version without replacing the JSON. Reads reconstruct all lists in
+      one consistent database snapshot. History, backup files, the browser
+      cache and the sync API still carry complete copies. The table check is
+      read-only. Signed-in trackers switch away from the standalone page's
+      storage keys. Test migration, failure rollback and restore with
+      `npm run test:sync-db` on disposable local Postgres.
+      **Rollback:** restore a full document from the current rows before
+      serving a pre-221 backend, which cannot read the compact format.
   - Before moving authority to each table, check for missing or duplicate
     IDs, broken links, and drift after concurrent writes, restore and offline
     reconnect. Test export and reimport. Keep offline storage and JSON backups.

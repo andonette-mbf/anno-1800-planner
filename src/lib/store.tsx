@@ -3,8 +3,8 @@
 // now — the retired Playbook/Session fields (openq, focus, shutdown,
 // parkinglot, sessions) are still loaded/saved so old localStorage and sync
 // blobs round-trip.
-// localStorage keys are identical to the legacy single-file app, so values saved
-// there carry over. When signed in and a DB is configured, state syncs to the
+// Original localStorage values carry over. Synced tracker storage separates
+// from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
 import React, {
   createContext,
@@ -79,6 +79,8 @@ const savesKey = (game: Game) => gkey(game, "anno_saves");
 const curSaveKey = (game: Game) => gkey(game, "anno_save");
 function skey(game: Game, base: string, id: string): string {
   const k = gkey(game, base);
+  // Only the original 1800 save ever used the standalone page's keys.
+  if (!id && game === "anno1800" && ls.get("anno_tracker_split") === "1") return "tracker_" + k;
   return id ? `${k}__${id}` : k;
 }
 function newSaveId(): string {
@@ -1725,6 +1727,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const dirty = ls.get("anno_dirty") === "1";
         canSync.current = true;
         const local = loadAllGames();
+        // Copy once before switching keys. An old standalone page must not
+        // overwrite tasks or island data on the next offline reconnect.
+        if (ls.get("anno_tracker_split") !== "1") {
+          ls.set("anno_tracker_split", "1");
+          if (local.anno1800.data[""]) saveLocal(local.anno1800.data[""]);
+        }
         // A rejected base can also be ahead of a restored database. Preserve
         // local edits and adopt the server version instead of retrying forever.
         if (j.data && (j.updatedAt > localTs || (conflict && j.updatedAt !== localTs))) {

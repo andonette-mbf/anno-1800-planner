@@ -9,9 +9,13 @@ type Saves = Record<Game, GameSaves>;
 // Postgres JSON and localStorage can return fields in different orders.
 // Array order matters, object property order does not.
 function canonical(value: unknown): string | undefined {
-  return JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v)
-    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
-    : v);
+  return JSON.stringify(value, (key, v) => {
+    // TaskLink is a set. SQL can return blockers in a different order.
+    if (key === "wb" && Array.isArray(v)) return [...v].sort();
+    return v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
+      : v;
+  });
 }
 const same = (a: unknown, b: unknown) => a === b || canonical(a) === canonical(b);
 

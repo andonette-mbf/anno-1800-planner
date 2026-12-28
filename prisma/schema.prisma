@@ -10,7 +10,7 @@ datasource db {
 }
 
 // Single-row store for the companion (Playbook/Session) state.
-// The app is single-user; one row (id=1) holds the whole synced blob.
+// The app is single-user; one row (id=1) holds non-task data and the sync version.
 model CompanionState {
   id        Int      @id @default(1)
   data      Json
@@ -27,7 +27,7 @@ model Plan {
 
 // M14 stage 1 — the skeleton. One row per save game and per island, each with
 // a permanent id, kept in step with the blob by src/lib/skeleton.ts every time
-// the blob is written. The blob is still the home of the data; these tables
+// the blob is written. The blob still holds island data. These tables
 // are checked against it (GET /api/state/skeleton) until later stages move
 // what hangs off an island across.
 model Save {
@@ -63,7 +63,7 @@ model Island {
 // is the island its key names, else its "Island: …" prefix. `key` is the
 // app's handle on a task it wrote (kind | island id | building; "" = typed).
 // `pos` is a sortable order key (text, stage 2b), so moving one task writes
-// one row. Mirrored from the blob like the two tables above.
+// one row. Task and TaskLink are authoritative from stage 2d.
 model Task {
   id        String    @id
   saveId    String
@@ -99,10 +99,10 @@ model TaskLink {
   @@index([blockerId])
 }
 
-// Earlier copies of CompanionState (build 196). `auto` = what the row held
+// Full portable snapshots including tasks. `auto` = what the row held
 // before a session's first write (at most one per ten minutes), `aside` = a
 // device's unsaved copy that lost to a newer server one, `restore` = what the
-// row held just before a restore. `at` is when that copy was the live one.
+// row held just before a restore. Archive and migration copies are kept separately. `at` is when that copy was the live one.
 model StateVersion {
   id        Int      @id @default(autoincrement())
   data      Json

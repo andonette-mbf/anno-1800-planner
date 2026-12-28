@@ -1,11 +1,11 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
+import { joinTasks, splitTasks, storedInTables, upgradeRestore } from "./taskStorage";
 import { keep, type StateBackend } from "./stateHistory";
-import { mirrorSkeleton, type Changes, type SkeletonBackend, type TaskRow } from "./skeleton";
+import { changesFor, compareSkeleton, type Changes, type SkeletonBackend, type TaskRow } from "./skeleton";
 
-/** skeleton.ts's storage, on the real database (M14 stages 1–2). The changes
- *  go in as ONE batch transaction, in an order the foreign keys allow: remove
- *  from the leaves inward, then add from the roots outward. */
-export function skeletonBackend(db: PrismaClient): SkeletonBackend {
+/** Apply changes inside the same transaction as the version check. */
+export function transactionTables(db: Prisma.TransactionClient): SkeletonBackend {
   const ms = (d: Date | null) => (d ? d.getTime() : 0);
   const date = (n: number) => (n > 0 ? new Date(n) : null);
   const task = ({ timerAt, addedAt, ...rest }: TaskRow) => ({
@@ -46,7 +46,7 @@ export function skeletonBackend(db: PrismaClient): SkeletonBackend {
       const some = <T,>(rows: T[], q: () => unknown) => (rows.length ? [q()] : []);
       // Parents are removed LAST: a row that moved to another save in this
       // same write must already have moved before its old save's cascade runs.
-      await db.$transaction([
+      const queries = [
         ...c.links.del.map((l) => db.taskLink.deleteMany({ where: { taskId: l.taskId, blockerId: l.blockerId } })),
         ...some(c.tasks.del, () => db.task.deleteMany({ where: { id: { in: c.tasks.del } } })),
         ...some(c.islands.del, () => db.island.deleteMany({ where: { id: { in: c.islands.del } } })),
@@ -61,19 +61,30 @@ export function skeletonBackend(db: PrismaClient): SkeletonBackend {
         }),
         ...some(c.saves.del, () => db.save.deleteMany({ where: { id: { in: c.saves.del } } })),
         ...some(c.links.add, () => db.taskLink.createMany({ data: c.links.add, skipDuplicates: true })),
-      ] as never);
+      ];
+      for (const query of queries) await query;
     },
   };
 }
 
-/** Keep the skeleton tables in step with a blob that was just written. Never
- *  costs a save: a missing table (a schema push that has not run) is logged. */
-export async function mirrorQuietly(db: PrismaClient, blob: unknown) {
-  try {
-    await mirrorSkeleton(skeletonBackend(db), blob);
-  } catch (e) {
-    console.error("skeleton mirror skipped:", (e as Error).message);
-  }
+export function skeletonBackend(db: PrismaClient): SkeletonBackend {
+  return {
+    read: () => transactionTables(db).read(),
+    apply: (changes) => db.$transaction(tx => transactionTables(tx).apply(changes)),
+  };
+}
+
+// Read the document, rows and links at one point in time. The old repair
+// endpoint must never copy empty task lists over the authoritative rows.
+export function checkTables(db: PrismaClient) {
+  return db.$transaction(async tx => {
+    const row = await tx.companionState.findUnique({ where: { id: 1 } });
+    const backend = transactionTables(tx);
+    const tables = await backend.read();
+    const relational = storedInTables(row?.data);
+    const full = relational ? joinTasks(row!.data, tables) : row?.data;
+    return { ...await compareSkeleton({ ...backend, read: async () => tables }, full), relational };
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 function historyWriter(db: Prisma.TransactionClient): Pick<StateBackend, "add" | "prune"> {
@@ -105,37 +116,43 @@ export function prismaBackend(db: PrismaClient): StateBackend {
     at: v.at.getTime(),
   });
   return {
+    prepareRestore: upgradeRestore,
     async row() {
-      const r = await db.companionState.findUnique({ where: { id: 1 } });
-      return r ? { data: r.data, updatedAt: r.updatedAt.getTime() } : null;
+      return db.$transaction(async tx => {
+        const r = await tx.companionState.findUnique({ where: { id: 1 } });
+        if (!r) return null;
+        const relational = storedInTables(r.data);
+        const data = relational ? joinTasks(r.data, await transactionTables(tx).read()) : r.data;
+        return { data, updatedAt: r.updatedAt.getTime(), ...(!relational && { needsMigration: true }) };
+      }, { isolationLevel: "RepeatableRead" });
     },
     async write(data, expected, version) {
-      // updatedAt is also the client's version token. Advance even when two
-      // saves land in one millisecond or the server clock moves backwards.
+      const { compact, tables } = splitTasks(data);
       const next = Math.max(Date.now(), (expected ?? 0) + 1);
-      const values = { data: data as object, updatedAt: new Date(next) };
-      const swap = async (tx: Prisma.TransactionClient) => {
+      const updatedAt = new Date(next);
+      const commit = (withHistory: boolean) => db.$transaction(async tx => {
+        const current = expected === null ? null : await tx.companionState.findUnique({ where: { id: 1 } });
+        // A task-only edit advances the version without rewriting other data.
         const result = expected === null
-          ? await tx.companionState.createMany({ data: [{ id: 1, ...values }], skipDuplicates: true })
+          ? await tx.companionState.createMany({ data: [{ id: 1, data: compact, updatedAt }], skipDuplicates: true })
           : await tx.companionState.updateMany({
               where: { id: 1, updatedAt: new Date(expected) },
-              data: values,
+              data: isDeepStrictEqual(current?.data, compact) ? { updatedAt } : { updatedAt, data: compact },
             });
-        return result.count === 1 ? next : null;
-      };
-      if (!version) return swap(db);
+        if (!result.count) return null;
+        const backend = transactionTables(tx);
+        await backend.apply(changesFor(await backend.read(), tables));
+        if (version && withHistory) await keep(historyWriter(tx), version);
+        return next;
+      }, { timeout: 30000 });
       try {
-        return await db.$transaction(async (tx) => {
-          const saved = await swap(tx);
-          if (saved !== null) await keep(historyWriter(tx), version);
-          return saved;
-        });
+        return await commit(true);
       } catch (e) {
-        // Restore requires an undo copy. An automatic backup is best effort.
-        // Retry with the SAME condition, so a concurrent winner is still safe.
-        if (version.kind !== "auto") throw e;
+        // A failed auto snapshot can be skipped. Never skip the version
+        // check, task writes, migration snapshot or restore's undo copy.
+        if (version?.kind !== "auto") throw e;
         console.error("state history transaction failed:", (e as Error).message);
-        return swap(db);
+        return commit(false);
       }
     },
     async latest(kind) {
