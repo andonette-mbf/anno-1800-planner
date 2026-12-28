@@ -5,10 +5,23 @@ import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } fro
 import { growthTitle } from "@/lib/objectives";
 import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
-import { TaskCalculation } from "./TaskCalculation";
+import { BuildStaffing, TaskCalculation } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { isShort, shortRate, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
+
+/** The building a tick on this row records, and how many it asks for — null
+ *  for a typed task, a ship-in, a silo or anything else with no count. */
+export function taskConstruction(q: QuestItem, island: string | null): { island: string; name: string; n: number } | null {
+  if (!island || q.done) return null;
+  if (q.note === BUILD_TASK_NOTE) {
+    const b = taskBuilding(q.t);
+    const n = Number(/build (\d+)× /i.exec(q.t)?.[1]);
+    return b && n && !b.startsWith(SHIP_IN) && !/^silo on /i.test(b) ? { island, name: b, n } : null;
+  }
+  const name = unlockWhy(q) ? /: Build (.+)$/.exec(q.t.trim())?.[1] : undefined;
+  return name ? { island, name, n: 1 } : null;
+}
 
 type Ready = { q: QuestItem; i: number };
 type Steps = ReturnType<typeof buildSteps>;
@@ -39,6 +52,7 @@ export function NextAction({ queue, note, review, complete }: {
   const current = queue[at];
   if (!current) return null;
   const { q, i, island, building, step, shortage } = current;
+  const build = taskConstruction(q, island);
   const ship = building?.startsWith(SHIP_IN);
   const text = growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
   const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
@@ -53,6 +67,7 @@ export function NextAction({ queue, note, review, complete }: {
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          {build && <BuildStaffing {...build} />}
           {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
           {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
         </div>

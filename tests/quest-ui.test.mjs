@@ -754,10 +754,12 @@ await act(async () => {
 {
   const row = () => rowFor("Ditchwater: Build Brick Factory");
   check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
+  check("one Brick Factory shows its workforce gap", rowText(row()).includes("Need 25 more Workers"), rowText(row()));
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
   check("a typed task has none", !rowFor("Ditchwater: look at the harbour").querySelector(".qbuilt"));
   await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");
   check("＋ raises it to two", row().querySelector(".qbuilt").textContent === "2", row().querySelector(".qbuilt").textContent);
+  check("the gap updates with the counter", rowText(row()).includes("Need 50 more Workers"), rowText(row()));
   check("the row and the checkbox reflect the edited quantity", row().querySelector(".taskText").textContent === "Build Brick Factory" &&
     row().querySelector(".recordTask").getAttribute("aria-label").includes("2 × Brick Factory"));
   await fire(row().querySelector("[role=checkbox]"), "click");
@@ -953,6 +955,7 @@ check("50 Farmers explicitly prompts the Fishery even behind a Growth filter",
 await fire(btn(document, "Show tasks"), "click");
 check("show tasks reveals one checkable Fishery before the next milestone",
   !!record("Fishery") && openRows().length === 2 && openRows()[0].contains(record("Fishery")));
+check("the Fishery shows the crew is covered", rowText(openRows()[0]).includes("25 Farmers covered"), rowText(openRows()[0]));
 await fire(record("Fishery"), "click");
 check("recording Fishery clears its prompt and adds exactly one building",
   !btn(document, "Show tasks") && JSON.parse(localStorage.getItem("anno_island_checks")).Andonville
@@ -983,6 +986,7 @@ const shipyard = () => answer("Yes, add Sailing Shipyard on Andonville to Tasks"
 const shipyards = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Sailing Shipyard");
 check("150 Workers offers the shipyard without repeating declined or built choices", !!shipyard() &&
   !answer("No, skip Fire Station on Andonville") && !answer("No, skip Clay Pit on Andonville") && !record("Sailing Shipyard"));
+check("two clay pits leave only 50 Workers for the yard", rowText(shipyard().parentElement).includes("Need 50 more Workers"), rowText(shipyard().parentElement));
 await fire(shipyard(), "click");
 check("Yes adds a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);
 await fire(record("Sailing Shipyard"), "click");

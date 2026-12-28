@@ -6,12 +6,12 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
-import { StaffingCheck, TaskCalculation, taskBalance } from "./TaskCalculation";
+import { BuildStaffing, StaffingCheck, TaskCalculation, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { residentFirst } from "./NextAction";
+import { residentFirst, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -626,19 +626,7 @@ export function TasksTab({
     });
   };
   // An explicit count overrides the suggested quantity for this task only.
-  /** The building a tick on this row records, and how many it asks for — null
-   *  for a typed task, a ship-in, a silo or anything else with no count. */
-  const countable = (q: QuestItem): { island: string; name: string; n: number } | null => {
-    const island = questIsland(q.t, islands);
-    if (!island || q.done) return null;
-    if (q.note === BUILD_TASK_NOTE) {
-      const b = taskBuilding(q.t);
-      const n = Number(/build (\d+)× /i.exec(q.t)?.[1]);
-      return b && n && !b.startsWith(SHIP_IN) && !/^silo on /i.test(b) ? { island, name: b, n } : null;
-    }
-    const name = unlockWhy(q) ? /: Build (.+)$/.exec(q.t.trim())?.[1] : undefined;
-    return name ? { island, name, n: 1 } : null;
-  };
+  const countable = (q: QuestItem) => taskConstruction(q, questIsland(q.t, islands));
   const milestone = useMilestonePrompt();
   const complete = (i: number, q: QuestItem) => {
     milestone.complete(i, builtN[counterKey(q)]);
@@ -800,6 +788,7 @@ export function TasksTab({
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
       <strong>Build {name} on {island}?</strong>
       <span className="muted text-xs">{at}</span>
+      <BuildStaffing island={island} name={name} n={1} />
       <Button variant="outline" aria-label={`Yes, add ${name} on ${island} to Tasks`}
         onClick={() => addQuest(t, note)}>Yes</Button>
       <Button variant="ghost" aria-label={`No, skip ${name} on ${island}`} onClick={() => {
@@ -1230,6 +1219,7 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && <span className="taskIsland">{here}<span className="sr-only">: </span></span>}
                       <span className="taskText">{linkify(text)}</span>
+                      {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         ⚠ Supply {shortage.name}

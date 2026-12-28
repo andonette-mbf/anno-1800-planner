@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 252 · optional building choices</span>
+      <span style={{ opacity: 0.55 }}>build 253 · workforce per build</span>
     </div>
   );
 }

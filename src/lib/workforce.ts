@@ -108,3 +108,22 @@ export function poolWorkforce(
     .map(t => ({ tier: t, lbl: POP[t].lbl, need: need[t], have: have[t] || 0 }));
   return { members, rows, have };
 }
+
+// Price one proposed build against current jobs. Other open tasks haven't
+// hired anyone yet. An existing deficit is still owed after construction.
+export function buildStaffing(
+  d: Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop">,
+  island: string, building: string, count: number, game: Game
+) {
+  const region = d.islandRegions?.[island] || "";
+  const job = buildingWorkforce(building, region, game);
+  if (!job) return null;
+  const pool = poolWorkforce(d, island, game);
+  const pop = pool?.have ?? d.islandPop?.[island] ?? {};
+  const rows = pool?.rows ?? islandWorkforce(d.islandChecks?.[island] || [], pop, region, game);
+  const employed = rows.find(r => r.tier === job.tier)?.need ?? 0;
+  const have = pop[job.tier] ?? 0;
+  const jobs = job.n * count;
+  return { label: POP[job.tier].lbl, jobs, employed, have, shared: !!pool,
+    extra: Math.max(0, employed + jobs - have) };
+}

@@ -282,6 +282,14 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("one pier alone shares nothing", Math.abs(made(lone) - 2) < 1e-9, String(made(lone)));
   {
     const W = await import(path.join(out, "lib/workforce.js"));
+    const forecast = (n, count = 1) => W.buildStaffing(net("Commuter pier", n), "Homeby", "Fishery", count, "anno1800");
+    check("existing commuter deficit plus a Fishery", forecast(35).extra === 60);
+    check("spare commuters cover one Fishery but not two", forecast(100).extra === 0 && forecast(100, 2).extra === 20);
+    const yard = { islands: ["Dock"], islandRegions: { Dock: "ct" }, islandPop: { Dock: { workers: 180 } },
+      islandChecks: { Dock: [{ t: "Sailing Shipyard", done: true }, { t: "Clay Pit", done: true, off: true }] } };
+    check("count the running yard but ignore the paused pit", W.buildStaffing(yard, "Dock", "Sailing Shipyard", 1, "anno1800").extra === 20);
+    check("a tier with no current jobs still supplies residents", W.buildStaffing({...yard, islandChecks:{}}, "Dock", "Sailing Shipyard", 1, "anno1800").extra === 0);
+    check("unknown buildings do not claim a workforce figure", !W.buildStaffing(yard, "Dock", "Unknown", 1, "anno1800"));
     const pool = W.poolWorkforce(net("Commuter pier", 35), "Homeby", "anno1800");
     check("the pool names its islands and adds them up", !!pool && pool.members.join() === "Thinby,Homeby" &&
       pool.rows.find((r) => r.tier === "farmers")?.need === 140 && pool.rows.find((r) => r.tier === "farmers")?.have === 105, JSON.stringify(pool));

@@ -1,4 +1,4 @@
-import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
 import { productionPlan } from "@/lib/productionPlan";
@@ -6,6 +6,16 @@ import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
 import { shortRate } from "./trackerShared";
 import { Button } from "./ui/button";
+
+export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
+  const { data, game } = useCompanion();
+  const w = buildStaffing(data, island, name, n, game);
+  if (!w) return null;
+  const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
+  return <small className={w.extra ? "text-xs font-semibold" : "text-xs muted"} title={detail}>
+    {w.extra ? `Need ${w.extra} more ${w.label}` : `${w.jobs} ${w.label} covered`}
+  </small>;
+}
 
 // Read the same full-staffing scenario as buildSteps, including future homes.
 const cache = new WeakMap<CompanionData, Partial<Record<Game, ReturnType<typeof preparedSlice>>>>();

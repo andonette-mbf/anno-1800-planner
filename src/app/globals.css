@@ -724,7 +724,7 @@ thead th{top:var(--pinned)}
 .taskTypes span{font-size:12px;font-variant-numeric:tabular-nums}
 #questList .checklistRow{border:0;border-top:1px solid #ddd;padding:6px 0;gap:8px}
 #questList .checklistRow .qmain{flex:1 1 0;gap:12px;min-width:0;padding-left:4px}
-.checklistRow .taskSummary{display:flex;flex:1;min-width:0;align-items:center;gap:10px;overflow-wrap:anywhere}
+.checklistRow .taskSummary{display:flex;flex:1;flex-wrap:wrap;min-width:0;align-items:center;gap:3px 10px;overflow-wrap:anywhere}
 .checklistRow .taskIsland{order:2;margin-left:auto;max-width:32%;font-size:13px;color:var(--dim)}
 .taskAddOptions summary{cursor:pointer;font-size:13px;font-weight:500;margin:6px 0}
 .checklistRow .qdep{font-size:12px;color:var(--dim)}
