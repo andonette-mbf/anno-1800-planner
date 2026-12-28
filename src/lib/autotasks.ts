@@ -16,10 +16,11 @@ import { projectGrowth } from "./projection";
 import { islandPaused } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
-import { SILO_ON, constructionSteps, siloRoom } from "./ledger";
+import { SILO_ON, constructionSteps, lineInputs, siloRoom } from "./ledger";
 import { depositRoom } from "./fertility";
+import unlocks from "./unlocks-1800.json";
 import { empirePop } from "./lifestyle";
-import { GROW_NOTE, LEAVE_NOTE, leaveText, missingGrowth, passedUnlocks } from "./progression";
+import { GROW_NOTE, LEAVE_NOTE, chosenBuilding, leaveText, missingGrowth, passedUnlocks } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
@@ -55,6 +56,19 @@ export function buildSteps(d: Slice, game: Game): Record<string, Record<string, 
 }
 const stepsCache = new WeakMap<object, Record<string, Record<string, Record<string, BuildWhy>>>>();
 
+// Only accepted, unbuilt factories participate. Never feed the forecast
+// back into actual inventory, trade, workforce or resident estimates.
+function factories(d: Slice, game: Game) {
+  if (game !== "anno1800") return [];
+  return (d.quests || []).flatMap(q => {
+    const name = !q.done && chosenBuilding(q);
+    if (!name || !lineInputs(name, game).length) return [];
+    const island = taskIsle(d, q);
+    if (!island || d.islandChecks?.[island]?.some(c => c.done && c.t.trim().toLowerCase() === name.toLowerCase())) return [];
+    return [{ island, name, q }];
+  });
+}
+
 // Project the houses needed to cross the gate, with needs unlocked only
 // BEFORE it. The live ledger must never see hypothetical residents.
 export function preparedSlice(d: Slice, game: Game): Slice {
@@ -73,8 +87,15 @@ export function preparedSlice(d: Slice, game: Game): Slice {
     out = { ...future, forecastBand: d.forecastBand, prepareBands: game === "anno117"
       ? { ...out.prepareBands, [name]: goal.band } : undefined };
   }
-  return out;
+  const planned = factories(d, game);
+  if (!planned.length) return out;
+  const islandChecks = { ...out.islandChecks };
+  for (const { island, name } of planned)
+    islandChecks[island] = [...(islandChecks[island] || []), { t: name, done: true }];
+  return { ...out, islandChecks };
 }
+
+const coalUnlock = unlocks.find(r => r[2] === "Coal Mine")!;
 
 function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
@@ -91,13 +112,16 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
     // A skipped good is treated like one bought in: nothing is priced for it
     // or for the chain beneath it. (The ledger itself still shows it short —
     // skipping silences the to-do, it doesn't pretend the island is supplied.)
+    const room = depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []);
+    // Before Coal Mines unlock, use the same kiln fallback as an exhausted deposit.
+    const kilnOnly = game === "anno1800" && (empire[coalUnlock[0]] || 0) < Number(coalUnlock[1]);
     const steps = plan?.steps ?? constructionSteps(ledgers[n] || [], game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]), undefined,
-      depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []), d.islandSetups?.[n]?.importOnly);
+      kilnOnly ? { ...room, "coal mine": 0 } : room, d.islandSetups?.[n]?.importOnly);
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
@@ -218,7 +242,7 @@ function findTask(quests: QuestItem[], isle: string, building: string, key?: str
 /** What to do to the task list. Tasks are named by the task itself (the
  *  object in the list the plan was made from), never by their wording. */
 export interface TaskPlan {
-  add: { t: string; note: string; k?: string }[];
+  add: { t: string; note: string; k?: string; before?: QuestItem }[];
   /** Reword an open task — the count moved. */
   retext: { q: QuestItem; from: string; to: string }[];
   /** Tick these open tasks — the island makes enough now. */
@@ -329,20 +353,29 @@ const makeSig = (d: Slice) =>
   (d.islandLinks || []).filter((l) => l.make).map((l) => `${l.good}|${l.from}|${l.to}`).join(";").toLowerCase();
 
 export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Game): TaskPlan | null {
-  if (!WATCHED.some((k) => prev[k] !== next[k])) return null;
+  const prior = factories(prev, game);
+  const planned = factories(next, game);
+  const fresh = planned.filter(p => !prior.some(b => b.name === p.name && b.island === p.island));
+  const cancelled = prior.some(p => !planned.some(b => b.name === p.name && b.island === p.island)
+    && !next.islandChecks?.[p.island]?.some(c => c.done && c.t === p.name));
+  if (!fresh.length && !cancelled && !WATCHED.some((k) => prev[k] !== next[k])) return null;
   const after = buildNeeds(next, game);
   const before = buildNeeds(prev, game);
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
     JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly]));
-  const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
+  const demandEdit = cancelled || fresh.length > 0 || prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||
     // Build 186: so does "make it on…" — nothing was built or shipped here.
     makeSig(prev) !== makeSig(next) ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit, islandIdOf(next));
+  // Insert new suppliers in chain order immediately before the new factory.
+  // Leave every existing task in the player's order.
+  if (fresh.length) for (const a of plan.add)
+    a.before = fresh.find(p => !p.q.w && p.island === taskIsle(next, a))?.q;
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
     : null;

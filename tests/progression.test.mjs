@@ -207,6 +207,34 @@ check("a paused island is not offered one", !A.catchUpPlan(api.data, "anno1800",
 // --- build 158: ticking a milestone sets the headcount ----------------------
 // Rows: farmers 50 Fishery · 100 … · 150 Fire Station, Pub.
 const tick = (t) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true));
+{
+  await act(async () => api.addIsland("Foundry", [], "ow"));
+  await set("Foundry", "workers", 400);
+  const steel = "Foundry: Build Steelworks";
+  const supplies = () => open().filter(t => /^Foundry: build .* (Iron Mine|Charcoal Kiln|Coal Mine|Furnace)$/.test(t));
+  await accept("Foundry", "Steelworks");
+  check("accepting Steelworks immediately queues iron, charcoal and a furnace before it",
+    ["Iron Mine", "Charcoal Kiln", "Furnace"].every(b =>
+      supplies().includes("Foundry: build 1× " + b) && open().indexOf("Foundry: build 1× " + b) < open().indexOf(steel)),
+    supplies().join(" / "));
+  check("planning leaves the live ledger alone", !A.settledLedgers(api.data, "anno1800").Foundry.some(r => r.name === "Steel Beams"));
+  await act(async () => api.removeQuest(api.data.quests.findIndex(q => q.t === steel)));
+  check("cancelling withdraws unused inputs without marking them built", !supplies().length &&
+    !api.data.quests.some(q => q.done && q.t.startsWith("Foundry: build")));
+  await act(async () => api.addQuest(steel, "300 Workers · Optional building · Steelworks"));
+  check("pre-existing Steelworks choices get their missing suppliers", supplies().length === 3, supplies().join(" / "));
+  await accept("Foundry", "Weapon Factory");
+  check("the weapons and beams share one furnace, kiln and iron mine", supplies().length === 3 &&
+    supplies().every(t => t.includes("1×")), supplies().join(" / "));
+  await tick("Foundry: build 1× Iron Mine");
+  await tick("Foundry: build 1× Charcoal Kiln");
+  await tick("Foundry: build 1× Furnace");
+  check("building suppliers does not build the factory", !supplies().length && has(steel) &&
+    !api.data.islandChecks.Foundry.some(c => c.done && c.t === "Steelworks"));
+  await tick(steel);
+  check("the real factory replaces its forecast without a second chain", !supplies().length &&
+    api.data.islandChecks.Foundry.some(c => c.done && c.t === "Steelworks"));
+}
 await act(async () => api.addIsland("Tickton", [], "ow"));
 await tick("Tickton: reach 50 Farmers");
 check("ticking 'reach 50 Farmers' enters 50 Farmers", api.data.islandPop.Tickton?.farmers === 50, JSON.stringify(api.data.islandPop.Tickton));

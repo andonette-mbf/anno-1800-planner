@@ -116,7 +116,15 @@ const optional = new Set([
   "Limestone Quarry", "Concrete Factory", "Oil Refinery", "Oil Harbour", "Oil Store",
   "Oil Power Plant", "Power Station", "Arctic Gas Mine", "Radio Tower",
 ]);
-const choiceMark = " · Optional building · ";
+const oldChoice = " · Optional building · ";
+const choiceMark = " · Planned building · ";
+// Pre-chain choices get one planning edit. Once converted, deleted supplier
+// tasks stay deleted across reloads like any other automatic task.
+export function upgradeChoice(q: QuestItem): QuestItem {
+  if (q.done || !q.note?.includes(oldChoice)) return q;
+  const next = { ...q, note: q.note.replace(oldChoice, choiceMark) };
+  return chosenBuilding(next) ? next : q;
+}
 export function chosenBuilding(q: QuestItem) {
   const name = q.note?.split(choiceMark)[1];
   return name && q.t.endsWith(": Build " + name) ? name : undefined;
@@ -380,7 +388,7 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
 export function placedTasks(d: CompanionData): QuestItem[] {
   return (d.quests || []).filter(q => {
     const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-    return !q.done && !!name && placed.has(name) && !q.note?.includes(choiceMark) && /^\d+ [^·]+ · /.test(q.note || "");
+    return !q.done && !!name && placed.has(name) && !q.note?.includes(choiceMark) && !q.note?.includes(oldChoice) && /^\d+ [^·]+ · /.test(q.note || "");
   });
 }
 

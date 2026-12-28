@@ -24,7 +24,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, chosenBuilding, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, chosenBuilding, upgradeChoice, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -531,13 +531,14 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
       const island = taskIsle(d, a);
       const i = quests.findIndex(q => !q.done && chosenBuilding(q) === building && taskIsle(d, q) === island);
       if (i >= 0) {
-        quests[i] = { ...quests[i], ...a, k: a.k };
+        quests[i] = { ...quests[i], t: a.t, note: a.note, k: a.k };
         continue;
       }
     }
     // End of the open list, above the waiting block — where addQuest's own
     // entries end up once the list is partitioned.
-    const at = openEnd(quests);
+    const anchor = a.before ? quests.indexOf(a.before) : -1;
+    const at = anchor >= 0 ? anchor : openEnd(quests);
     quests.splice(at, 0, {
       t: a.t,
       done: false,
@@ -2024,6 +2025,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, [all, push]);
+
+  useEffect(() => {
+    if (game !== "anno1800" || !data.quests.some(q => upgradeChoice(q) !== q)) return;
+    update(d => ({ ...d, quests: d.quests.map(upgradeChoice) }), true);
+  }, [data, game, update]);
 
   // Build 175: Trade Union / Town Hall / Arctic Lodge unlock tasks are no
   // longer written; ones an earlier build queued are withdrawn on load.

@@ -20,7 +20,7 @@ export type Slice = Pick<
   | "ships"
   | "islandSetups"
   | "islandTrade"
-> & Partial<Pick<CompanionData, "islandItems">> & {
+> & Partial<Pick<CompanionData, "islandItems" | "quests">> & {
   /** A read-only scenario can change one capital's band without changing its suppliers. */
   prepareBands?: Record<string,number>;
   forecastBand?: { island: string; band: number };
