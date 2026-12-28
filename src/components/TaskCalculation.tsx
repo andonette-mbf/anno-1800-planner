@@ -93,12 +93,28 @@ export function taskBalance(data: CompanionData, game: Game, island: string, roo
 
 const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3));
 
+export function sharedSupply(step: BuildWhy, game: Game) {
+  const split = step.shared;
+  if (!split) return;
+  const label = DATASETS[game].pop[split.tier].lbl;
+  return `${split.homes} for ${label} · ${step.count - split.homes} for ${step.root}`;
+}
+
 export function TaskCalculation({ island, step, review }: {
   island: string; step: BuildWhy; review?: (island: string) => void;
 }) {
   const { data, game } = useCompanion();
   const row = taskBalance(data, game, island, step.root);
   if (!row || row.net >= -1e-9) return null;
+  if (step.shared) {
+    const { tier, residentUse, plannedUse, rate: output } = step.shared;
+    return <details className="my-2 text-sm">
+      <summary className="cursor-pointer font-medium">Why {step.count}?</summary>
+      <div>{DATASETS[game].pop[tier].lbl} · {rate(residentUse)} t/min of {step.good}</div>
+      <div>{step.root} production · {rate(plannedUse)} t/min of {step.good}</div>
+      <strong>{rate(residentUse + plannedUse)} t/min needed ÷ {rate(output)} per building → {step.count} buildings</strong>
+    </details>;
+  }
   const goal = data.islandSetups[island]?.purpose?.output;
   const imports = (row.imp || []).reduce((n, x) => n + x.tpm, row.dockIn || 0);
   const exports = (row.exp || []).reduce((n, x) => n + x.tpm, row.dockOut || 0);

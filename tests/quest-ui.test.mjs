@@ -1054,6 +1054,37 @@ await act(async () => legacyRoot.unmount());
   await act(async () => repairs.unmount());
 }
 
+{
+  const { BUILD_TASK_NOTE: note, buildSteps } = await import(path.join(out,"lib/autotasks.js"));
+  const port = {islands:["Andonville"], islandRegions:{Andonville:"ow"}, islandPop:{Andonville:{workers:1520, artisans:110}},
+    islandSetups:{Andonville:{houses:{workers:76, artisans:5}}}, islandChecks:{}, ships:[], islandTrade:{}, islandLinks:[], quests:[]};
+  const cattle = lifestyle => buildSteps({...port,popCfg:{lifestyle}}, "anno1800").Andonville["Cattle Farm"];
+  const split = cattle(true);
+  check("two Cattle Farms cover Kitchens, two more cover Worker Beef",
+    cattle(false).count === 2 && !cattle(false).shared && split.count === 4 && split.shared?.homes === 2 &&
+    Math.abs(split.shared.residentUse - 0.95) < 1e-8 && split.shared.plannedUse === 1 && split.shared.rate === 0.5, JSON.stringify(split));
+  localStorage.clear();
+  localStorage.setItem("anno_islands",JSON.stringify(port.islands));
+  localStorage.setItem("anno_island_regions",JSON.stringify(port.islandRegions));
+  localStorage.setItem("anno_island_pop",JSON.stringify(port.islandPop));
+  localStorage.setItem("anno_island_setups",JSON.stringify(port.islandSetups));
+  localStorage.setItem("anno_pop_cfg",JSON.stringify({lifestyle:true}));
+  localStorage.setItem("anno_quests",JSON.stringify([
+    {...seed("Andonville: build 4× Cattle Farm"),note,added:20},
+    {...seed("Andonville: build 2× Brewery"),note,added:1},
+    ...Array.from({length:5},(_,i)=>({...seed("Built "+i),note,done:true,added:i+2}))]));
+  const older = createRoot(document.getElementById("root"));
+  await switchSection(older,"tasks");
+  await chooseFocus("Unlocks");
+  check("an overtaken Brewery visibly leads even between fifth turns under Unlocks",
+    rowText(openRows()[0]).includes("Build 2 Breweries") && rowText(openRows()[0]).includes("older request"),rowText(openRows()[0]));
+  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("2 for Workers · 2 for Canned Food")));
+  await fire(openRows()[0].querySelector(".taskLater"),"click");
+  check("moving Brewery later removes its temporary priority", !rowText(openRows()[0]).includes("Breweries") &&
+    openRows().some(el => rowText(el).includes("Build 2 Breweries")));
+  await act(async () => older.unmount());
+}
+
 // Follow a fresh island through the first two milestones with the real checkboxes.
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));

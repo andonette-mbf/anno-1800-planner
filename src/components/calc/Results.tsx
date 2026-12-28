@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 267 · Population risk thresholds</span>
+      <span style={{ opacity: 0.55 }}>build 268 · Older requests and shared supplies</span>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } fro
 import { growthTitle } from "@/lib/objectives";
 import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
-import { BuildStaffing, TaskCalculation } from "./TaskCalculation";
+import { BuildStaffing, TaskCalculation, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { isShort, shortRate, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
@@ -42,11 +42,13 @@ type Steps = ReturnType<typeof buildSteps>;
 // feeding a bread shortage is as urgent as the bakery. Keep queue order
 // within a need band and retain the original index for every action.
 export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game,
-  matches: (task: Ready) => boolean) {
+  matches: (task: Ready) => boolean, allowOverdue = false, deferred?: ReadonlySet<string>) {
   // Count recorded work, so time away and opening the tab don't advance
   // the rotation. Clearing completed tasks also restarts the count.
-  const rotate = game === "anno1800" &&
-    data.quests.filter(q => q.done && (q.note === BUILD_TASK_NOTE || promotionStep(q))).length % 5 === 4;
+  const completed = game === "anno1800" ? data.quests.filter(q =>
+    q.done && (q.note === BUILD_TASK_NOTE || promotionStep(q) || unlockWhy(q))) : [];
+  const rotate = completed.length % 5 === 4;
+  const fourthNewest = completed.map(q => q.added).sort((a,b) => b-a)[3];
   const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers) : undefined;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
@@ -59,14 +61,18 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const rank = risk ? -1 : promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
     return { q, i, island, building, step, shortage, risk, rank, older: false };
   }).sort((a, b) => a.rank - b.rank);
-  if (rotate && !ranked[0]?.risk) {
-    const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) && matches(x));
+  if ((rotate || fourthNewest) && !ranked[0]?.risk) {
+    // The fifth turn alone can pass unnoticed. Once four later jobs have
+    // overtaken a request, keep it visible even between rotation slots.
+    const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) &&
+      (!x.q.id || !deferred?.has(x.q.id)) && (matches(x) || allowOverdue) &&
+      ((rotate && matches(x)) || (x.q.added > 0 && x.q.added < fourthNewest)));
     const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>
       !best || item.q.added < best.q.added ? item : best, undefined);
     if (oldest) {
       // A new supplier may have appeared since the final factory was queued.
-      const first = optional.find(x => x.island === oldest.island && x.step?.root === oldest.step?.root)!;
-      if (ranked.find(matches) !== first) {
+      const first = ranked.find(x => x.island === oldest.island && x.step?.root === oldest.step?.root)!;
+      if (!first.q.id || !deferred?.has(first.q.id)) {
         first.older = true;
         ranked.splice(ranked.indexOf(first), 1);
         ranked.unshift(first);
@@ -94,7 +100,7 @@ export function NextAction({ queue, note, review, complete }: {
   const label = ship ? "Bought from trader" : build && build.n > 1 ? `Record all ${build.n} as built` : building || unlockWhy(q) ? "Mark as built" :
     q.note?.startsWith(GROW_NOTE) ? "Mark milestone reached" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
-  const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
+  const reason = step?.shared ? sharedSupply(step, game) : shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
     note(q).replace(/\. Use Add houses under Residents.*/, ".").replace(/ — tick to clear them\.$/, ".");
   return (
     <>

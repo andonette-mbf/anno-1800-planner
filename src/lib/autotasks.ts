@@ -16,7 +16,7 @@ import { projectGrowth } from "./projection";
 import { islandPaused } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
-import { SILO_ON, constructionSteps, lineInputs, siloRoom } from "./ledger";
+import { SILO_ON, constructionSteps, lineInputs, lineOut, siloRoom } from "./ledger";
 import { depositRoom } from "./fertility";
 import unlocks from "./unlocks-1800.json";
 import { empirePop } from "./lifestyle";
@@ -34,7 +34,9 @@ export type BuildNeeds = Record<string, Record<string, number>>;
 /** What a "build N× X" is FOR (build 163): the good the building makes and
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
-export interface BuildWhy { priority?: number; forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
+export interface BuildWhy {
+  shared?: { tier: string; residentUse: number; plannedUse: number; rate: number; homes: number };
+  priority?: number; forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
   /** ship-in only (build 209): it could be made here, but every deposit is taken */
   full?: boolean;
   /** ship-in only: a specialist that would make the building eat something else */
@@ -147,6 +149,22 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       }
       // A silo is its own line: "build 1× Silo on Pig Farm" (build 176).
       const name = step.silo ? SILO_ON + step.building : step.building;
+      // Only split a whole-building recommendation when its two uses
+      // account for the entire order. Do not assign existing output twice.
+      const row = step.plannedUse && step.good !== rootOf(step.good) && step.forGoods.length === 1 &&
+        !step.silo && (plan?.rows ?? ledgers[n])?.find(r => r.name === step.good);
+      if (row && row.consumers?.length === 1 && Math.abs(row.net + row.consumers[0].tpm) < 1e-9) {
+        const { tier, tpm } = row.consumers[0];
+        const rate = lineOut({t:step.building,done:true}, game);
+        const homes = Math.ceil(tpm / rate - 1e-9);
+        if (rate > 0 && homes > 0 && homes < step.count &&
+            Math.ceil((tpm + step.plannedUse!) / rate - 1e-9) === step.count) {
+          need[name] = {priority:step.priority, forGoods:step.forGoods, count:step.count,
+            good:step.good, root:rootOf(step.good),
+            shared:{tier, residentUse:tpm, plannedUse:step.plannedUse!, rate, homes}};
+          continue;
+        }
+      }
       const had = need[name];
       need[name] = had
         ? { ...had, count: had.count + step.count }

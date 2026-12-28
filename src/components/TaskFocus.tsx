@@ -49,7 +49,14 @@ export function useTaskFocus() {
     return taskCategory(q) === value;
   };
   const island = data.islands.find(name => islandKey(name) === value);
-  return { value, change, groups, matches, island };
+  // Moving an older suggestion down lets four more completions pass.
+  const done = data.quests.filter(q => q.done).length;
+  const [later, setLater] = useState<{key:string; id:string; done:number}[]>([]);
+  const active = later.filter(x => x.key === key && done >= x.done && done < x.done + 4);
+  const deferred = new Set(active.map(x => x.id));
+  const defer = (id: string) => setLater([...active, {key, id, done}]);
+  const allowOverdue = value === "unlock" || value === "growth";
+  return { value, change, groups, matches, island, allowOverdue, deferred, defer };
 }
 
 export type Focus = ReturnType<typeof useTaskFocus>;

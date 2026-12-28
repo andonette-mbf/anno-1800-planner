@@ -1248,6 +1248,8 @@ export function siloRoom(
 }
 
 export interface BuildStep {
+  /** Additional t/min used by planned production, beyond the standing ledger. */
+  plannedUse?: number;
   good: string;
   building?: string;
   /** Build 176: not a new building — `count` silos to bolt onto `building`. */
@@ -1294,6 +1296,7 @@ export function constructionSteps(
   const external = new Set(bought.map(g => g.toLowerCase()));
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
   const steps = new Map<string, BuildStep>();
+  const plannedUse = new Map<string, number>();
   const visiting = new Set<string>();
   function cover(good: string, priority: number, parent?: string) {
     if (external.has(good.toLowerCase()) || visiting.has(good)) return;
@@ -1351,7 +1354,10 @@ export function constructionSteps(
         for (const r of added) {
           const d = r.net < 0 ? r.net * share : r.net;
           balances.set(r.name, (balances.get(r.name) || 0) + d);
-          if (d < 0) cover(r.name, priority, good);
+          if (d < 0) {
+            if (game === "anno1800") plannedUse.set(r.name, (plannedUse.get(r.name) || 0) - d);
+            cover(r.name, priority, good);
+          }
         }
         visiting.delete(good);
       };
@@ -1391,6 +1397,10 @@ export function constructionSteps(
   const rank = (r: LedgerRow) => r.res ? r.cat ?? 4 : 4;
   for (const row of rows.slice().sort((a, b) => rank(a) - rank(b))) {
     if (row.net < -1e-9) cover(row.name, rank(row));
+  }
+  for (const step of steps.values()) {
+    const extra = plannedUse.get(step.good);
+    if (extra) step.plannedUse = extra;
   }
   return [...steps.values()];
 }

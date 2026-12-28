@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
-import { BuildStaffing, StaffingCheck, TaskCalculation, taskBalance } from "./TaskCalculation";
+import { BuildStaffing, StaffingCheck, TaskCalculation, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -582,6 +582,7 @@ export function TasksTab({
     const w = isle && b ? why[isle]?.[b] : undefined;
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     if (!w || !isle) return "";
+    if (w.shared) return w.good + " · " + sharedSupply(w, game);
     const deficit = taskBalance(data, game, isle, w.root);
     const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
     if (!deficit || !isShort(deficit)) return `For ${reason}`;
@@ -782,15 +783,19 @@ export function TasksTab({
     .sort((a, b) => Number(b.island === focus.island) - Number(a.island === focus.island)),
     [data, game, islands, effFilter, focus.island, why]);
   if (!active) return null;
-  const ranked = residentFirst(visible, data, why, allLedgers, game, focus.matches);
+  const ranked = residentFirst(visible, data, why, allLedgers, game, focus.matches, focus.allowOverdue, focus.deferred);
   const byIndex = new Map(ranked.map(x => [x.i, x]));
   // A repair temporarily leads the list. Keep the stored order underneath
   // so the player gets it back as soon as supply recovers.
-  const visOpen = visible.slice().sort((a,b) => Number(!!byIndex.get(b.i)?.risk) - Number(!!byIndex.get(a.i)?.risk));
+  const lifted = ranked.filter(x => x.risk || x.older);
+  const visOpen = [...lifted, ...visible.filter(x => {
+    const row = byIndex.get(x.i)!;
+    return !row.risk && !row.older;
+  })];
   const pinned = ranked.filter(x => x.risk).length;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
+  const suggested = ranked.find(x => x.risk || x.older || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
@@ -1201,7 +1206,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { shortage, risk } = byIndex.get(i)!;
+                const { shortage, risk, step, older } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1234,11 +1239,14 @@ export function TasksTab({
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
-                      {!risk && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
+                      {!risk && step?.shared && <small className="font-semibold text-xs">
+                        {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
+                      </small>}
+                      {!risk && !step?.shared && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         ⚠ Supply {shortage.name}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
-                        <small className="taskPriority" title={suggested.older ? "Every fifth supply or levelling step gives an older want or lifestyle need a turn" : "Recommended from the visible tasks"}>
+                        <small className="taskPriority" title={suggested.older ? "Older requests get a turn every fifth step or after four newer jobs. Move down to defer." : "Recommended from the visible tasks"}>
                           {suggested.older ? "Suggested next · older request" : "Suggested next"}
                         </small>
                       )}
@@ -1251,7 +1259,10 @@ export function TasksTab({
                       title={risk ? "Pinned while residents are at risk. Use Wait for… to block this task." : "Move this task and its dependent steps to the end"}
                       aria-label={`Move ${q.t} to the end`}
                       disabled={!!risk || k === visOpen.length - 1}
-                      onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
+                      onClick={() => {
+                        if (older && q.id) focus.defer(q.id);
+                        moveQuestAfter(i, visOpen[visOpen.length - 1].i);
+                      }}
                     >
                       <Fa icon={faAnglesDown} />
                     </Button>
@@ -1312,10 +1323,10 @@ export function TasksTab({
                   </Button>
                   <Button variant="ghost"
                     className="plx qmove"
-                    title="Move down — do later"
+                    title={older ? "Return to its usual position for four tasks" : "Move down — do later"}
                     aria-label={`Move ${q.t} down`}
                     disabled={k === visOpen.length - 1 || k === pinned - 1}
-                    onClick={() => swapQuests(i, visOpen[k + 1].i, visOpen.map(x => x.i))}
+                    onClick={() => older && q.id ? focus.defer(q.id) : swapQuests(i, visOpen[k + 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowDown} />
                   </Button>
