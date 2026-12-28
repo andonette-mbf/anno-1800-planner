@@ -1,3 +1,4 @@
+import { IslandName } from "./IslandName";
 import { useEffect, useMemo, useState } from "react";
 import { useCompanion, type CheckItem } from "@/lib/store";
 import { buildingsFor } from "./QuickAdd";
@@ -32,7 +33,7 @@ function FarmerHouses({ island }: { island: string }) {
   </span>;
 }
 
-export function TaskBuildings({ preferred }: { preferred?: string }) {
+export function TaskBuildings({ preferred, review }: { preferred?: string; review?: (island: string) => void }) {
   const { data, game, recordBuilt, undoBuild } = useCompanion();
   const [chosen, choose] = useState("");
   const [query, search] = useState("");
@@ -62,7 +63,7 @@ export function TaskBuildings({ preferred }: { preferred?: string }) {
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
   return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
     <strong>Add building on</strong>
-    {data.islands.length === 1 ? <span>{island}</span> :
+    {data.islands.length === 1 ? <IslandName name={island} review={review} /> :
       <Dropdown ariaLabel="Record building on island" value={island} placeholder="Choose island"
         className="max-w-44" options={data.islands.map(name => ({ value:name, label:name }))}
         onChange={name => { choose(name); setLast(undefined); search(""); }} />}

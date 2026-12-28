@@ -10,6 +10,7 @@
  * bought-in marks, and every button is a store call the rows already use.
  */
 
+import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { useCompanion } from "../lib/store";
 import { SHIP_IN, type BuildWhy } from "../lib/autotasks";
@@ -26,7 +27,9 @@ export function ImportsCard({
   why,
   all,
   filter,
+  review,
 }: {
+  review?: (island: string) => void;
   why: Record<string, Record<string, BuildWhy>>;
   /** Every island's settled ledger — says which island has the good spare. */
   all: Record<string, LedgerRow[]>;
@@ -104,7 +107,7 @@ export function ImportsCard({
         <div className="bd flex flex-col gap-3">
           {byIsle.map(({ island, rows }) => (
             <div key={island} className="importsisle">
-              <div className="mb-1 text-[13px] font-bold">{island}</div>
+              <div className="mb-1 text-[13px] font-bold"><IslandName name={island} review={review} /></div>
               {rows.map((r) => (
                 <div key={r.good} className="importsrow flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[180px] flex-1 items-center gap-1.5 font-medium">
@@ -141,7 +144,7 @@ export function ImportsCard({
                 <div key={`m|${l.good}|${l.from}|${l.to}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={l.good} game={game} />
-                    <b>{l.good}</b> for {l.to} — made on {l.from}
+                    <b>{l.good}</b> for <IslandName name={l.to} review={review} /> — made on <IslandName name={l.from} review={review} />
                   </span>
                   {change(l.to, l.good, "Change island…", l.from)}
                   <Button variant="outline" className="whitespace-nowrap" aria-label={`Buy ${l.good} for ${l.to} from a trader instead`}
@@ -158,7 +161,7 @@ export function ImportsCard({
                 <div key={`b|${b.island}|${b.good}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={b.good} game={game} />
-                    <b>{b.good}</b> for {b.island} — bought from a trader
+                    <b>{b.good}</b> for <IslandName name={b.island} review={review} /> — bought from a trader
                   </span>
                   {change(b.island, b.good, "Import from island instead…")}
                   <Button variant="outline" aria-label={`Stop buying ${b.good} for ${b.island}`}

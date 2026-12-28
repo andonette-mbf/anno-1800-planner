@@ -1,5 +1,6 @@
 "use client";
 
+import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
@@ -65,7 +66,7 @@ export function NextAction({ queue, note, review, complete }: {
       <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
         <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
         <div className="min-w-0 [overflow-wrap:anywhere]">
-          {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
+          {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
           {build && <BuildStaffing {...build} />}
           {reason && <div className="text-sm text-muted-foreground">{reason}</div>}

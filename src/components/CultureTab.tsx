@@ -1,5 +1,6 @@
 "use client";
 
+import { IslandName } from "./IslandName";
 import { useMemo, useState } from "react";
 import { buildingProgress, cultureFor, cultureOn, type CultureBuilding } from "@/lib/culture";
 import { useCompanion } from "@/lib/store";
@@ -127,7 +128,7 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
           </div>
           <p className="muted cultureHint">Complete a set in one building to activate its bonus.</p>
           {canUndo && change && <div role="status" className="cultureNotice">
-            <span>{change.on ? "Displayed" : "Removed"} · {change.item} · {change.island} {change.building.label}</span>
+            <span>{change.on ? "Displayed" : "Removed"} · {change.item} · <IslandName name={change.island} review={reviewIsland} /> {change.building.label}</span>
             <Button variant="outline" onClick={() => {
               setIslandCulture(change.island, change.building.id, change.item, !change.on);
               setChange(null);
@@ -138,7 +139,7 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
           {shown.map(g => (
             <section className="cuisle" key={g.island}>
               <div className="cuislehd">
-                <h3>{g.island}</h3>
+                <h3><IslandName name={g.island} review={reviewIsland} /></h3>
                 {reviewIsland && <Button className="underline underline-offset-4"
                   onClick={() => reviewIsland(g.island)}>View island</Button>}
               </div>

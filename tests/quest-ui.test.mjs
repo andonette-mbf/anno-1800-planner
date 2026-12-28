@@ -1020,6 +1020,28 @@ check("Enter adds the batch and updates population and the visible total", homes
   JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.farmers === 225 && rowText(newHomes.parentElement).includes("45"));
 await act(async () => housing.unmount());
 
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow", "Crown Falls": "ct" }));
+localStorage.setItem("anno_isle_shut", JSON.stringify(["Crown Falls"]));
+localStorage.setItem("anno_isle_ledger", JSON.stringify(["Crown Falls"]));
+localStorage.setItem("anno_quests", JSON.stringify([seed("Crown Falls: check the harbour")]));
+const navigation = createRoot(document.getElementById("root"));
+function Navigator() {
+  const [section, go] = React.useState("tasks");
+  return React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section, go });
+}
+let scrolledIsland;
+dom.window.Element.prototype.scrollIntoView = function () { scrolledIsland = this.id; };
+await act(async () => navigation.render(React.createElement(S.AppProviders, null, React.createElement(Navigator))));
+const beforeVisit = localStorage.getItem("anno_quests");
+await fire(rowFor("Crown Falls: check the harbour").querySelector('[aria-label="View island Crown Falls"]'), "click");
+check("clicking the name opens and scrolls to the correct folded island", scrolledIsland === "isle-Crown%20Falls" &&
+  document.getElementById(scrolledIsland)?.querySelector('.isletog[aria-expanded="true"]') &&
+  !JSON.parse(localStorage.getItem("anno_isle_ledger")).includes("Crown Falls"), scrolledIsland);
+check("visiting an island leaves tasks untouched", beforeVisit === localStorage.getItem("anno_quests"));
+await act(async () => navigation.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

@@ -1,4 +1,5 @@
 "use client";
+import { IslandName } from "./IslandName";
 import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
@@ -664,6 +665,10 @@ export function TasksTab({
       </small>
     ) : null;
   };
+  const taskTitle = (text: string) => {
+    const name = questIsland(text, islands);
+    return name ? <><IslandName name={name} review={reviewIsland} />{linkify(text.slice(text.indexOf(":")))}</> : linkify(text);
+  };
   const questBody = (q: QuestItem, includeTitle = true) => {
     const source = q.note === CHECK_IN_NOTE ? "Check-in" :
       { personal: "Personal", supply: "Supply", unlock: "Unlock", growth: "Growth" }[taskCategory(q)];
@@ -674,7 +679,7 @@ export function TasksTab({
       building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
       <span style={{ flex: 1 }}>
-        {includeTitle && <strong className="taskText">{linkify(q.t)}</strong>}
+        {includeTitle && <strong className="taskText">{taskTitle(q.t)}</strong>}
         <small className="qnote">
           <span className="taskOrigin">{source}</span>
           {(note || effect) && <span>{note} {effect}</span>}
@@ -786,7 +791,7 @@ export function TasksTab({
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
-      <strong>Build {name} on {island}?</strong>
+      <strong>Build {name} on <IslandName name={island} review={reviewIsland} />?</strong>
       <span className="muted text-xs">Unlocked at {at}</span>
       <BuildStaffing island={island} name={name} n={1} />
       <Button variant="outline" aria-label={`Yes, add ${name} on ${island} to Tasks`}
@@ -811,7 +816,7 @@ export function TasksTab({
         </div>
         <div className="bd doc">
           <TaskBuildings key={JSON.stringify([game, saveId, effFilter, focus.island])}
-            preferred={effFilter || focus.island} />
+            review={reviewIsland} preferred={effFilter || focus.island} />
           {choices.length > 0 && <section aria-label="Optional buildings">
             {askBuild(choices[0])}
             <span className="muted text-xs">Yes adds a task. Tick it when built.</span>
@@ -1217,7 +1222,7 @@ export function TasksTab({
                         title={record} aria-label={record} onCheckedChange={() => complete(i, q)} />
                     )}
                     <span className="taskSummary">
-                      {here && <span className="taskIsland">{here}<span className="sr-only">: </span></span>}
+                      {here && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText">{linkify(text)}</span>
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
@@ -1560,7 +1565,7 @@ export function TasksTab({
                           aria-label={`Reopen ${q.t}`}
                           onCheckedChange={(v) => toggleQuest(i, v === true)}
                         />
-                        <span style={{ flex: 1 }}>{linkify(q.t)}</span>
+                        <span style={{ flex: 1 }}>{taskTitle(q.t)}</span>
                       </div>
                       <Button variant="ghost" className="plx" aria-label={`Remove ${q.t}`} title="Remove quest" onClick={() => removeQuest(i)}>
                         ✕
@@ -1632,7 +1637,7 @@ export function TasksTab({
           writes its tasks, and the ledger's shortfalls follow — so it is
           editable here, beside the list it feeds, with the next unlock named.
           Same store call as the island card's editor; nothing new is stored. */}
-      <ImportsCard why={why} all={allLedgers} filter={effFilter || null} />
+      <ImportsCard review={reviewIsland} why={why} all={allLedgers} filter={effFilter || null} />
       {GROWTH_TIERS.length > 0 && islands.length > 0 && (
       <details className="card taskExtra" id="taskpop">
         <summary>Residents <span>Updates supply and unlock tasks</span></summary>
@@ -1681,29 +1686,32 @@ export function TasksTab({
             ).length;
             return (
               <div className={"taskpoprow border-t border-(color:--line)" + (open ? " pb-2" : " shut")} key={name}>
-                <Button
-                  className="taskpoptog flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-left hover:bg-(--panel2)"
-                  aria-expanded={open}
-                  title={open ? `Fold ${name}` : `Open ${name} — residents, houses and its switches`}
-                  onClick={() => setPopRowOpen((o) => ({ ...o, [name]: !open }))}
-                >
-                  <Fa icon={open ? faChevronDown : faChevronRight} className="w-3 text-[10px] text-(--dim)" />
-                  <strong className="text-[13px]">{name}</strong>
-                  <span className="muted text-[12px]">
-                    {living.length
-                      ? living.map((t) => `${t.lbl} ${fmt(pops[t.tid], 0)}`).join(" · ")
-                      : "no residents typed yet"}
-                  </span>
-                  <span className="ml-auto flex items-center gap-3 text-[12px]">
-                    {shortN > 0 && (
-                      <strong className="whitespace-nowrap">
-                        <Fa icon={faTriangleExclamation} className="mr-1" />
-                        {shortN} short
-                      </strong>
-                    )}
-                    {paused && <span className="muted whitespace-nowrap">⏸ paused</span>}
-                  </span>
-                </Button>
+                <div className="flex items-center gap-3">
+                  <strong className="text-[13px]"><IslandName name={name} review={reviewIsland} /></strong>
+                  <Button
+                    aria-label={`Toggle residents on ${name}`}
+                    className="taskpoptog flex flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-left hover:bg-(--panel2)"
+                    aria-expanded={open}
+                    title={open ? `Fold ${name}` : `Open ${name} — residents, houses and its switches`}
+                    onClick={() => setPopRowOpen((o) => ({ ...o, [name]: !open }))}
+                  >
+                    <Fa icon={open ? faChevronDown : faChevronRight} className="w-3 text-[10px] text-(--dim)" />
+                    <span className="muted text-[12px]">
+                      {living.length
+                        ? living.map((t) => `${t.lbl} ${fmt(pops[t.tid], 0)}`).join(" · ")
+                        : "no residents typed yet"}
+                    </span>
+                    <span className="ml-auto flex items-center gap-3 text-[12px]">
+                      {shortN > 0 && (
+                        <strong className="whitespace-nowrap">
+                          <Fa icon={faTriangleExclamation} className="mr-1" />
+                          {shortN} short
+                        </strong>
+                      )}
+                      {paused && <span className="muted whitespace-nowrap">⏸ paused</span>}
+                    </span>
+                  </Button>
+                </div>
                 {open && (
                 <>
                 <div className="ipopedit">

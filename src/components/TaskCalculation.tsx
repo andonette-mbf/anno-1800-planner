@@ -1,3 +1,4 @@
+import { IslandName } from "./IslandName";
 import { buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
@@ -94,7 +95,7 @@ export function StaffingCheck({ filter, review }: {
     const missing = rows.filter(w => w.need > w.have);
     if (missing.length) gaps.push(
       <div key={island}>
-        {members.join(" + ")} · {missing.map(w => `${w.need - w.have} ${w.lbl} short`).join(" · ")}
+        {members.map((name, i) => <span key={name}>{i > 0 && " + "}<IslandName name={name} review={review} /></span>)} · {missing.map(w => `${w.need - w.have} ${w.lbl} short`).join(" · ")}
         {review && <Button variant="ghost" onClick={() => review(island)}>Review staffing</Button>}
       </div>
     );
