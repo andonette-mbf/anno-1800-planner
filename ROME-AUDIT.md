@@ -2,7 +2,7 @@
 
 **Use houses to calculate demand.** The planner currently multiplies a per-house rate by headcount. This affects the calculator, island shortages and any tasks derived from them. The versioned 3.0 and 5.1 sources agree on all 191 existing residence rates and service markers. Changing the rates alone will leave the unit error in place.
 
-This is an audit of the community calculator's exported economy data against our shipped packs. The local game archives were unavailable. Treat the proposed base records as candidates until checked against an unmodified install. No planner behaviour or saves changed.
+This is an audit of the community calculator's exported economy data against our shipped packs. The tables below preserve the original community classification. The subsequent Shadow comparison checks those records against the Steam installation. Treat ownership as provisional. No planner behaviour or saves changed.
 
 ## Coverage
 
@@ -80,6 +80,15 @@ Run `python3 scripts/audit-117.py /tmp/rome-audit-output` from the project. Pyth
 | planner-demand.csv, planner-production.csv, occupancy.csv | Comparison with shipped pack and worked examples. |
 | references.csv, unresolved.csv, changes.csv | Cross-record links, missing references and field differences across releases. Localisation comparison covers English names only. |
 
-## Direct game verification still needed
+## Original game files checked on Shadow
 
-Use [Asset Extractor](https://github.com/anno-mods/asset-extractor) on an unmodified installation. Record the build and active expansions. Compare the resolved assets and English text by GUID, starting with unresolved references, ship specialists, unlock conditions, monuments and excluded production effects. Validate house demand, silo cycles and fuel duration in production statistics. Trade, military, construction costs, campaign rewards and decorative content are not comprehensively represented in this export. Keep these gaps open until primary data is available.
+On 28 December 2026 we copied config.rda and zz_patchfiles_302.rda from the Steam installation through Shadow’s direct transfer. The original files and extracts stay outside Git. The local Anno117-original folder in Downloads holds the directories of both archives, SHA256SUMS, assets.xml, properties.xml, templates.xml, texts_english.xml, CSV comparisons and compare.py. The script also reads the two earlier reference and audit folders in Downloads. Patch 302 contained no replacement configuration XML. Earlier patch archives were not copied.
+
+- The assets.xml index has 42,424 distinct GUIDs. All 1,673 audited IDs and all 265 formerly missing references exist. A matching ID establishes identity only. Some entries inherit from other assets, and some are deprecated.
+- All 233 exported production rows match on inputs, outputs, cycle time, maintenance and fuel flag. The 35 rows with omitted cycle time inherit the 30-second FactoryBase default in properties.xml. Fuel product 2085 has ProductionTime 120000 ms. Buff 77960 includes +100 productivity and one extra matching product every three cycles.
+- All 307 exported residence links match the raw rates or service markers and the IsOnlyAvailableThroughBuff flag. Verify the actual triggering effects and demand behaviour in play separately.
+- The original game contains 75 ship allocation records with English names, including eight with DLC03 origin. These are absent from the calculator item export. This count includes special rewards and does not imply all are obtainable in sandbox play.
+- Preserve the Item/Origin field independently of ownership. IDs 160081, 160494, 160528 and 160531 have DLC01 origin and 160525 has DLC02 origin despite empty calculator gates. Two were counted as base candidates and three as review. Check unlock conditions before changing eligibility.
+- Pyramid service effect 155860 and buff 155857 are present. These alone do not establish the new regional belief scaling.
+
+Remaining verification covers inherited effects, actual entitlement checks, monuments and live production statistics. No save was needed.
