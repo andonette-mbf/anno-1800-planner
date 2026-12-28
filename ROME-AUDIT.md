@@ -1,5 +1,7 @@
 # Anno 117 economy audit · 28 December 2026
 
+**Updated findings** — See the [original XML audit](ROME-XML-AUDIT.md) for revised DLC assignments, specialist effects, seasonal calculations and planner comparisons. This first pass preserves the earlier classification.
+
 **Use houses to calculate demand.** The planner currently multiplies a per-house rate by headcount. This affects the calculator, island shortages and any tasks derived from them. The versioned 3.0 and 5.1 sources agree on all 191 existing residence rates and service markers. Changing the rates alone will leave the unit error in place.
 
 This is an audit of the community calculator's exported economy data against our shipped packs. The tables below preserve the original community classification. The subsequent Shadow comparison checks those records against the Steam installation. Treat ownership as provisional. No planner behaviour or saves changed.
