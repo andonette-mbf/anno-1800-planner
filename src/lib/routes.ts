@@ -56,7 +56,8 @@ export type RouteNoteKind =
   /** The timed hulls on this run can't move what it has to move. */
   | "short"
   /** IDEA: these ships' cargo fits in one of them. */
-  | "merge";
+  | "merge"
+  | "swap";
 
 export interface RouteNote {
   kind: RouteNoteKind;
@@ -82,6 +83,8 @@ export interface RouteShipRef {
   /** What it can actually shift, t/min — `holds × slotTons ÷ rt`. Needs both
    *  a known hull and a lap time, so it's absent until the run is timed. */
   moves?: number;
+  /** Ledger demand per lap, only when cargo can be attributed to this ship. */
+  load?: { tons: number; slots: number; percent: number };
   /** Position in the stored `ships` array. */
   idx: number;
 }
@@ -271,6 +274,24 @@ const list = (xs: string[]) =>
     ? xs.join("")
     : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
+// With one slot per good, the shortest time to fill any allocation
+// limits the lap. Only adding a slot to that bottleneck can raise the limit.
+function maxLapSeconds(rates: number[], holds: number, tons: number) {
+  if (!rates.length || holds < rates.length) return 0;
+  const slots = rates.map(() => 1);
+  for (let used = rates.length; used < holds; used++) {
+    const tightest = rates.reduce((best, rate, i) =>
+      rate / slots[i] > rates[best] / slots[best] ? i : best, 0);
+    slots[tightest]++;
+  }
+  return Math.floor(Math.min(...rates.map((rate, i) => slots[i] * tons * 60 / rate)) + EPS);
+}
+
+export function availableCarrier(s: ShipItem) {
+  return !!s.name && (!norm(s.doing) || norm(s.doing) === "idle") &&
+    !s.from && !s.to && !s.cargo?.length && !s.rt && !s.observed && !s.a7sRoute;
+}
+
 /** Every run you have going, with what's wrong with it.
  *
  *  Legs come from two places and are keyed the same way: a ticked link makes a
@@ -284,6 +305,11 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   );
   const gone = new Set((input.gone || []).map(norm));
   const holds = new Map(Object.entries(input.holds || {}).map(([k, v]) => [norm(k), v]));
+  const spare = ships.filter(availableCarrier).flatMap(s => {
+    const size = holds.get(norm(s.type));
+    const cost = upkeeps.get(norm(s.type));
+    return size && cost !== undefined ? [{ ship: s, size, cost }] : [];
+  }).sort((a, b) => a.cost - b.cost || b.size - a.size);
   const held = new Map(islands.map((n) => [norm(n), n]));
   // Prefer the island list's spelling for a name typed three different ways.
   const display = (n: string) => held.get(norm(n)) || n.trim();
@@ -319,7 +345,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
 
   const loose: RouteNote[] = [];
   let traders = 0;
-  let idlers = 0;
+  const idlers = ships.filter(availableCarrier).length;
   ships.forEach((s, idx) => {
     if (!s?.name) return;
     const job = (s.doing || "").trim();
@@ -328,10 +354,6 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const cargo = (s.cargo || []).filter((g) => norm(g));
     const ends = !!(s.from && s.to);
     if (isTrader) traders++;
-    // A hull with nothing to do is one the board can offer to a leg that has
-    // no carrier. "Said nothing" counts: an untagged ship is usually one you
-    // forgot about, which is the same problem.
-    else if (!job || norm(job) === "idle") idlers++;
     if (!ends) {
       // Only a declared trader is missing something by having no route — a
       // frigate is not a broken trade run.
@@ -536,6 +558,34 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
             : "") +
           stake,
       });
+    }
+
+    // A shared good has no recorded split. Never count its full rate on
+    // both ships or infer a replacement for an incomplete manifest.
+    if (slotTons && !untimed.length && !lost.length) {
+      for (const sh of d.ships) {
+        const cargo = goods.filter(g => g.ships.includes(sh.name));
+        if (!cargo.length || cargo.length !== sh.goods.length ||
+            cargo.some(g => g.tpm === undefined || g.ships.length !== 1)) continue;
+        const rates = cargo.map(g => g.tpm!);
+        const tons = rates.reduce((a, rate) => a + rate * sh.rt!, 0);
+        const slots = rates.reduce((a, rate) => a + cargoSlots(rate, sh.rt!, slotTons), 0);
+        sh.load = { tons, slots, percent: 100 * tons / (sh.holds! * slotTons) };
+        if (notes.length || sh.upkeep === undefined || d.ships.length !== 1 ||
+            sh.goods.length !== goods.length || ships[sh.idx].a7sRoute) continue;
+        const alternative = spare.find(c => c.cost < sh.upkeep! && c.size >= slots);
+        if (!alternative) continue;
+        const seconds = maxLapSeconds(rates, alternative.size, slotTons);
+        if (!seconds) continue;
+        const limit = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        notes.push({
+          kind: "swap", idea: true,
+          text: `Time idle ${alternative.ship.name} (${alternative.ship.type}) on this run. ` +
+            `It can replace ${sh.name} if a round trip including loading takes ${limit} or less. ` +
+            `Route upkeep would fall by ${round(sh.upkeep - alternative.cost)} gold/min. ` +
+            `Fleet upkeep only falls if you retire a ship.`,
+        });
+      }
     }
 
     // --- IDEA: one hull could do the lot --------------------------------

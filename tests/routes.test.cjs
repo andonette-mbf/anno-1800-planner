@@ -747,6 +747,30 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   ok("empty — no links and no ships means no board");
 }
 
+// 4 Wood + 2 Wool over 5 min = 30/200 t, but two separate slots.
+// On a Schooner the first slot fills after 50/4 = 12:30, not 100/6.
+{
+  const isles = { A: ["Lumberjack's Hut", "Sheep Farm"], B: ["Sawmill", "Framework Knitters"] };
+  const ship = { name: "Big", type: "Clipper", from: "A", to: "B", cargo: ["Wood", "Wool"], rt: 5 };
+  const idle = { name: "Spare", type: "Schooner", doing: "Idle" };
+  const leg = (current, spare, opts = {}) => board({ isles, ships: [current, spare], ...opts }).legs[0];
+  const run = leg(ship, idle);
+  const load = run.ships[0].load;
+  if (load?.tons !== 30 || load.slots !== 2 || load.percent !== 15) fail("mixed load by weight and slots");
+  const swap = run.notes.find(n => n.kind === "swap");
+  if (!swap?.idea || !/Spare.*12:30.*160 gold/.test(swap.text)) fail("slot-limited replacement time and upkeep");
+  const wood = leg({...ship, cargo: ["Wood"]}, idle);
+  if (!wood.notes.some(n => n.text.includes("25:00"))) fail("both slots can carry wood");
+  for (const unsafe of [{doing: "Patrol"}, {rt: 4}, {from: "B"}, {a7sRoute: "Loop"}, {cargo: ["Fish"]}])
+    if (hasKind(leg(ship, {...idle, ...unsafe}), "swap")) fail("never poach an assigned ship");
+  if (hasKind(leg({...ship, rt: 13}, idle), "swap") ||
+      hasKind(leg(ship, idle, { upkeeps: null }), "swap") ||
+      hasKind(leg({...ship, cargo: ["Wood", "Unknown"]}, idle), "swap") ||
+      leg({...ship, rt: undefined}, idle).ships[0].load ||
+      leg(ship, {...ship, name: "Twin"}).ships.some(s => s.load)) fail("avoid speculative loads and swaps");
+  ok("efficiency — separate slots, spare ships, lap limits and missing data");
+}
+
 // 8 Wood + 2 Wool over 10 minutes is 100 t, but 80 + 20 occupy three slots.
 {
   const { shippingPlan, lapMinutes } = require("./build/shipping.js");

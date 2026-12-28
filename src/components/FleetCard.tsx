@@ -11,6 +11,7 @@ import { Fa, faPlus } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Chip } from "./ui/Chip";
 import { Dropdown } from "./ui/Dropdown";
+import { availableCarrier } from "@/lib/routes";
 import { Suggest } from "./ui/Suggest";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -153,8 +154,7 @@ function AssignCarrier({ leg, onFleet }: { leg: RouteBoard["legs"][number]; onFl
   const [name, setName] = useState("");
   const cargo = leg.goods.filter(g => !g.ships.length).map(g => g.good);
   if (!cargo.length) return null;
-  const free = data.ships.filter(s => (!s.doing || s.doing === "Idle") &&
-    !s.from && !s.to && !s.cargo?.length && !s.rt);
+  const free = data.ships.filter(availableCarrier);
   const selected = free.find(s => s.name === name);
   if (!free.length) return <Button variant="outline" onClick={onFleet}>Manage ships</Button>;
   return (
@@ -314,6 +314,9 @@ export function RouteBoardCard({
                         {!!GAME_CONTENT[game].slotTons && (
                           <LapChip ship={sh} onSave={(rt) => onTime(sh.idx, rt)} />
                         )}
+                        {sh.load && <span className="muted">
+                          Planned load {fmt(sh.load.tons)} t/lap · {fmt(sh.load.percent)}% by weight · {sh.load.slots}/{sh.holds} slots
+                        </span>}
                       </span>
                     ))}
                   </p>
