@@ -10,6 +10,9 @@ import { Button } from "./ui/button";
 export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
   const { data, game } = useCompanion();
   const w = buildStaffing(data, island, name, n, game);
+  // Depot has no jobs in any region (wiki rev 26491). Other missing
+  // workforce figures may simply be unknown.
+  if (!w && game === "anno1800" && name === "Depot") return <small className="text-xs muted">No workforce required</small>;
   if (!w) return null;
   const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
   return <small className={w.extra ? "text-xs font-semibold" : "text-xs muted"} title={detail}>

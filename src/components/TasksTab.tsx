@@ -787,7 +787,7 @@ export function TasksTab({
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
       <strong>Build {name} on {island}?</strong>
-      <span className="muted text-xs">{at}</span>
+      <span className="muted text-xs">Unlocked at {at}</span>
       <BuildStaffing island={island} name={name} n={1} />
       <Button variant="outline" aria-label={`Yes, add ${name} on ${island} to Tasks`}
         onClick={() => addQuest(t, note)}>Yes</Button>
