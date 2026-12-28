@@ -394,6 +394,27 @@ await act(async () => api.setIslandPop("Typeby", "artisans", 900));
     !I.itemsTouching("anno1800", "Bakery", "ow").some((t) => t.item.n === "Costume Designer"));
 }
 
+// --- build 217: the hacienda's Dietary Education policy ----------------------
+// Platby (New World): 1,000 Jornaleros eat Fried Plantains at 1000 × 2/700 =
+// 2.857 t/min — two kitchens (2 t/min each). With the policy they eat 30%
+// less: 2.0, which ONE kitchen covers.
+await act(async () => api.addIsland("Platby", [], "nw"));
+await act(async () => api.setIslandPop("Platby", "jornaleros", 1000));
+{
+  const P = await import(path.join(out, "lib/policies.js"));
+  const mine = () => open().filter((t) => t.startsWith("Platby: "));
+  const used = () => A.settledLedgers(api.data, "anno1800").Platby.find((r) => r.name === "Fried Plantains")?.used;
+  check("without the policy two kitchens are asked for", mine().includes("Platby: build 2× Fried Plantain Kitchen"), mine().join(" / "));
+  check("…for 2.857 t/min", Math.abs(used() - 2000 / 700) < 1e-3, String(used()));
+  const before = api.data.quests.filter((q) => q.done).length;
+  await act(async () => api.setIslandItem("Platby", P.POLICY_SOCKET, "Dietary Education Initiative", true));
+  check("with it residents eat 30% less", Math.abs(used() - 2000 / 700 * 0.7) < 1e-3, String(used()));
+  check("…so one kitchen is enough", mine().includes("Platby: build 1× Fried Plantain Kitchen") && !mine().includes("Platby: build 2× Fried Plantain Kitchen"), mine().join(" / "));
+  check("…and nothing was ticked", api.data.quests.filter((q) => q.done).length === before);
+  check("the policy is offered in the New World only",
+    P.policiesFor("anno1800", "nw").length === 1 && !P.policiesFor("anno1800", "ow").length && !P.policiesFor("anno117", "nw").length);
+}
+
 // --- build 186: make it on another island ------------------------------------
 // Homeby (Old World): 200 Farmers in 20 houses eat Fish (200 × 0.0025 = 0.5
 // t/min; a Fishery makes 2) and drink Schnapps (0.6667; a distillery makes 2,

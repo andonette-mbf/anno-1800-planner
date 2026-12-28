@@ -15,6 +15,7 @@ import { applyContracts, harbour, islandPaused, commutes, pier, running } from "
 import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
+import { policyCut } from "./policies";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { depositRoom } from "./fertility";
 import { empirePop } from "./lifestyle";
@@ -105,6 +106,7 @@ function settle(
           empire, region: regions[n], flatOut, extra: extra[n],
           quarters: d.islandSetups?.[n]?.quarters,
           swap: placedSwaps(game, d.islandItems?.[n]),
+          eatLess: policyCut(game, d.islandItems?.[n]),
           staff: Object.keys(ratio).length
             ? (b) => ratio[buildingWorkforce(b, rkey, game)?.tier || ""] ?? 1
             : undefined,

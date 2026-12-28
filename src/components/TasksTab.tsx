@@ -31,6 +31,7 @@ import {
   faXmark,
 } from "@/lib/fa";
 import { Dropdown } from "./ui/Dropdown";
+import { POLICY_SOCKET, policiesFor } from "@/lib/policies";
 import { Suggest } from "./ui/Suggest";
 import { availableBlockers, blockersOf, DEFAULT_POP_CFG, useAuth, useCompanion, type QuestItem } from "@/lib/store";
 import { Chip } from "./ui/Chip";
@@ -319,6 +320,7 @@ export function TasksTab({
     renameQuest,
     skipQuest,
     makeOn,
+    setIslandItem,
     removeQuestBlocker,
     setQuestTimer,
     clearQuestRang,
@@ -1555,6 +1557,21 @@ export function TasksTab({
                             ]}
                           />
                         )}
+                        {policiesFor(game, data.islandRegions?.[name] || "").map((p) => {
+                          const on = (data.islandItems?.[name]?.[POLICY_SOCKET] || []).includes(p.name);
+                          return (
+                            <Chip
+                              key={p.name}
+                              on={on}
+                              className="taskpoppolicy"
+                              aria-label={`${p.name} on ${name}`}
+                              title={`${p.name}: residents here eat ${Math.round(p.less * 100)}% less ${p.goods.join(", ")}. Press when ${name}'s hacienda runs it.`}
+                              onClick={() => setIslandItem(name, POLICY_SOCKET, p.name, !on)}
+                            >
+                              {p.chip} {on ? "on" : "off"}
+                            </Chip>
+                          );
+                        })}
                       </>
                     ) : null
                   }

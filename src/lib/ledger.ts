@@ -837,6 +837,9 @@ export interface ResidentCtx {
    *  (Costume Designer: the Fur Dealer takes Wool, not Cotton Fabric) —
    *  building → { input, lower case → the good eaten instead }. */
   swap?: (building: string) => Record<string, string> | undefined;
+  /** Build 217: an island policy that cuts what residents eat (the Hacienda's
+   *  Dietary Education) — good, lower case → factor. See policies.ts. */
+  eatLess?: Record<string, number>;
 }
 
 export interface PopSettings {
@@ -933,6 +936,7 @@ export function residentUse(
         if (inQ) add(popTargets(st1, (g, c) => rule.only.includes(g) && include(g, c)), inQ / pop[tid]);
       }
     }
+  if (ctx?.eatLess) for (const nm in out) out[nm] *= ctx.eatLess[nm.toLowerCase()] ?? 1;
   return out;
 }
 
