@@ -1,5 +1,6 @@
 "use client";
 
+import type { Game } from "@/lib/games";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
@@ -39,15 +40,35 @@ type Steps = ReturnType<typeof buildSteps>;
 // Rank the end of the chain, not the factory's own output. A flour mill
 // feeding a bread shortage is as urgent as the bakery. Keep queue order
 // within a need band and retain the original index for every action.
-export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers) {
-  return ready.map(({ q, i }) => {
+export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game,
+  matches: (task: Ready) => boolean) {
+  // Count recorded work, so time away and opening the tab don't advance
+  // the rotation. Clearing completed tasks also restarts the count.
+  const rotate = game === "anno1800" &&
+    data.quests.filter(q => q.done && q.note === BUILD_TASK_NOTE).length % 5 === 4;
+  const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
     const building = q.note === BUILD_TASK_NOTE ? taskBuilding(q.t) : null;
     const step = island && building ? steps[island]?.[building] : undefined;
     const shortage = island && step ? ledgers[island]?.find(r =>
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
-    return { q, i, island, building, step, shortage };
+    return { q, i, island, building, step, shortage, older: false };
   }).sort((a, b) => (a.shortage?.cat ?? (a.shortage ? 4 : 5)) - (b.shortage?.cat ?? (b.shortage ? 4 : 5)));
+  if (rotate) {
+    const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) && matches(x));
+    const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>
+      !best || item.q.added < best.q.added ? item : best, undefined);
+    if (oldest) {
+      // A new supplier may have appeared since the final factory was queued.
+      const first = optional.find(x => x.island === oldest.island && x.step?.root === oldest.step?.root)!;
+      if (ranked.find(matches) !== first) {
+        first.older = true;
+        ranked.splice(ranked.indexOf(first), 1);
+        ranked.unshift(first);
+      }
+    }
+  }
+  return ranked;
 }
 
 export function NextAction({ queue, note, review, complete }: {
@@ -78,6 +99,7 @@ export function NextAction({ queue, note, review, complete }: {
           {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
           {build && <BuildStaffing {...build} />}
+          {current.older && <small>Giving an older supply task a turn</small>}
           {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
           {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
         </div>

@@ -784,7 +784,7 @@ export function TasksTab({
   if (!active) return null;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const ranked = residentFirst(visOpen, data, why, allLedgers);
+  const ranked = residentFirst(visOpen, data, why, allLedgers, game, focus.matches);
   const suggested = ranked.find(x => highlighted.has(x.i));
   // Keep resident supply problems visible when the player focuses on growth.
   const shortages = new Map(ranked.map(x => [x.i, x.shortage]));
@@ -1234,7 +1234,9 @@ export function TasksTab({
                         ⚠ Supply {shortage.name}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
-                        <small className="taskPriority" title="Recommended from the visible tasks">Suggested next</small>
+                        <small className="taskPriority" title={suggested.older ? "Every fifth supply step gives an older want or lifestyle need a turn" : "Recommended from the visible tasks"}>
+                          {suggested.older ? "Suggested next · older request" : "Suggested next"}
+                        </small>
                       )}
                     </span>
                   </div>

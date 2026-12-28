@@ -946,6 +946,24 @@ check("old generated checks disappear while the bakery still blocks growth",
   ["tmanual","tremind","tfinish"].every(id=>migrated.some(q=>q.id===id)), JSON.stringify(migrated));
 await act(async () => legacyRoot.unmount());
 
+// Supply rotation uses recorded completions, never time spent away.
+{
+  const { residentFirst } = await import(path.join(out,"components/NextAction.js"));
+  const { BUILD_TASK_NOTE: note } = await import(path.join(out,"lib/autotasks.js"));
+  const goods = ["Flour", "Schnapps", "Fish"];
+  const quests = goods.map((good,i) => ({ ...seed("Port: build 1× " + good), note, added:i+1 }));
+  const ready = quests.map((q,i) => ({q,i}));
+  const steps = { Port:Object.fromEntries(goods.map(good => [good,{good,root:good}])) };
+  const rows = { Port:goods.map((name,i) => ({name,cat:2-i,res:1,net:-1})) };
+  const rank = (n, matches = () => true) => residentFirst(ready, { islands:["Port"],
+    quests:[...quests,...Array(n).fill({...seed("Built"),note,done:true})] }, steps, rows, "anno1800", matches);
+  check("basics outrank wants then lifestyle without changing player order",
+    rank(3).map(x => x.i).join("") === "210" && ready.map(x => x.i).join("") === "012");
+  check("fifth step offers the oldest optional chain then returns to basics",
+    rank(4)[0].i === 0 && rank(4)[0].older && rank(5)[0].i === 2);
+  check("older suggestions stay inside focus", rank(4, x => x.i !== 0)[0].i === 1);
+}
+
 // Follow a fresh island through the first two milestones with the real checkboxes.
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
@@ -972,6 +990,9 @@ await reach(100);
 check("100 Farmers prompts both production chains without repeating the Fishery",
   !record("Fishery") && ["Potato Farm","Schnapps Distillery","Sheep Farm","Framework Knitters"].every(b =>
     record(b) && $('[role=status]').some(el => rowText(el).includes(b))));
+check("work clothes and their supplier come before Schnapps",
+  openRows().findIndex(el => el.contains(record("Framework Knitters"))) <
+  openRows().findIndex(el => el.contains(record("Potato Farm"))));
 const builtOn = document.querySelector('[aria-label="Record a building"]');
 const pits = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Clay Pit");
 const building = builtOn.querySelector('[aria-label="Add building"]');

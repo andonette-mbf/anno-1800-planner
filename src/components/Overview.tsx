@@ -32,7 +32,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const steps = buildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
   const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
-    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers);
+    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game, focus.matches);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
   const shortages = islands.map(name => ({

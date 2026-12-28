@@ -32,7 +32,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
+import { BUILD_TASK_NOTE, buildSteps, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
@@ -486,7 +486,14 @@ const qkey = (t: string) => t.trim().toLowerCase();
 
 /** Keep new shortages in supplier-first order. Imports and manual catch-up
  *  still append to the open list. Existing rows retain their positions. */
-function applyTaskPlan(d: CompanionData, plan: TaskPlan, newNeedsFirst = false): CompanionData {
+function applyTaskPlan(d: CompanionData, plan: TaskPlan, frontGame?: Game): CompanionData {
+  const steps = frontGame === "anno1800" && plan.add.length ? buildSteps(d, frontGame) : undefined;
+  const priority = (q: Pick<QuestItem, "t" | "k" | "note">) => {
+    if (!steps || q.note !== BUILD_TASK_NOTE) return undefined;
+    const island = taskIsle(d, q);
+    const building = taskBuilding(q.t);
+    return island && building ? steps[island]?.[building]?.priority : undefined;
+  };
   let front = 0;
   let quests = d.quests.slice();
   // The plan names tasks by the task itself. One that an earlier step of this
@@ -534,8 +541,16 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan, newNeedsFirst = false):
         continue;
       }
     }
-    const at = newNeedsFirst ? front++ : openEnd(quests);
-    quests.splice(at, 0, {
+    // Insert only new work. Preserve player order, including the order of
+    // existing chains, and keep new suppliers ahead of their factories.
+    const rank = priority(a);
+    if (rank === 1 || rank === 2) {
+      for (let j = front; j < quests.length; j++) {
+        const q = quests[j];
+        if (!q.done && !q.w && (priority(q) ?? Infinity) < rank) front = j + 1;
+      }
+    }
+    quests.splice(frontGame ? front++ : openEnd(quests), 0, {
       t: a.t,
       done: false,
       added: Date.now(),
@@ -690,7 +705,7 @@ function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): C
       }
     }
   }
-  let result = plan ? applyTaskPlan(next, plan, true) : next;
+  let result = plan ? applyTaskPlan(next, plan, game) : next;
   for (const island of next.islands) {
     const setup = next.islandSetups?.[island];
     const was = prev.islandSetups?.[island]?.purpose;

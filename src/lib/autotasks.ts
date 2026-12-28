@@ -34,7 +34,7 @@ export type BuildNeeds = Record<string, Record<string, number>>;
 /** What a "build N× X" is FOR (build 163): the good the building makes and
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
-export interface BuildWhy { forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
+export interface BuildWhy { priority?: number; forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
   /** ship-in only (build 209): it could be made here, but every deposit is taken */
   full?: boolean;
   /** ship-in only: a specialist that would make the building eat something else */
@@ -139,7 +139,7 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       if (!step.building) {
         if (step.importTpm >= 0.005)
           need[SHIP_IN + step.good] = {
-            forGoods: step.forGoods, count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
+            priority: step.priority, forGoods: step.forGoods, count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
             alt: swapOptions(game, step.good, around, d.islandItems?.[n])[0],
             ...(step.full ? { full: true } : {}),
           };
@@ -150,7 +150,7 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       const had = need[name];
       need[name] = had
         ? { ...had, count: had.count + step.count }
-        : { forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
+        : { priority: step.priority, forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
     }
     if (Object.keys(need).length) out[n] = need;
   }

@@ -671,6 +671,14 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   check("pigs carry sausages and the whole soap chain behind unrelated knitters",
     build("Framework Knitters") < build("Pig Farm") && build("Pig Farm") < build("Slaughterhouse") &&
     build("Pig Farm") < build("Rendering Works") && build("Rendering Works") < build("Soap Factory"), openFor("Lye").join(", "));
+  await act(async () => api.addIsland("Priority", [], "ow"));
+  await set("Priority", "farmers", 50);
+  await set("Priority", "farmers", 100);
+  const priority = openFor("Priority");
+  const place = name => priority.findIndex(t => t.endsWith(name));
+  check("new Schnapps waits behind the earlier Fishery and new clothing chain",
+    place("Fishery") >= 0 && place("Fishery") < place("Potato Farm") &&
+    place("Framework Knitters") < place("Potato Farm"), priority.join(", "));
   await act(async () => api.addIsland("Brew", [], "ow"));
   for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2]])
     await act(async () => api.recordBuilt("Brew", name, n));
