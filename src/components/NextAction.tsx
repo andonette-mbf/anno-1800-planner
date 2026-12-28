@@ -1,0 +1,68 @@
+"use client";
+
+import { useState } from "react";
+import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
+import { growthTitle } from "@/lib/objectives";
+import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
+import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
+import { TaskCalculation } from "./TaskCalculation";
+import { GoodIcon } from "./GoodIcon";
+import { isShort, shortRate, type Ledgers } from "./trackerShared";
+import { Button } from "./ui/button";
+
+type Ready = { q: QuestItem; i: number };
+type Steps = ReturnType<typeof buildSteps>;
+
+// Rank the end of the chain, not the factory's own output. A flour mill
+// feeding a bread shortage is as urgent as the bakery. Keep queue order
+// within a need band and retain the original index for every action.
+export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers) {
+  return ready.map(({ q, i }) => {
+    const island = taskIsle(data, q);
+    const building = q.note === BUILD_TASK_NOTE ? taskBuilding(q.t) : null;
+    const step = island && building ? steps[island]?.[building] : undefined;
+    const shortage = island && step ? ledgers[island]?.find(r =>
+      r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
+    return { q, i, island, building, step, shortage };
+  }).sort((a, b) => (a.shortage?.cat ?? (a.shortage ? 4 : 5)) - (b.shortage?.cat ?? (b.shortage ? 4 : 5)));
+}
+
+export function NextAction({ queue, note, review }: {
+  queue: ReturnType<typeof residentFirst>;
+  note: (q: QuestItem) => string;
+  review?: (name: string) => void;
+}) {
+  const { game, toggleQuest } = useCompanion();
+  const [picked, setPicked] = useState<string>();
+  const at = picked ? Math.max(0, queue.findIndex(x => x.q.id === picked)) : 0;
+  const current = queue[at];
+  if (!current) return null;
+  const { q, i, island, building, step, shortage } = current;
+  const ship = building?.startsWith(SHIP_IN);
+  const text = growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
+  const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
+    q.note?.startsWith(GROW_NOTE) ? "Update residents" :
+    q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
+  const reason = shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :
+    note(q).replace(/^Tick to update residents\. /, "").replace(/ — tick to clear them\.$/, ".");
+  return (
+    <>
+      <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
+        <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
+          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
+          {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" onClick={() => { setPicked(undefined); toggleQuest(i, true); }}>{label}</Button>
+        {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>
+          Something else
+        </Button>}
+        {island && review && <Button variant="ghost" onClick={() => review(island)}>View island</Button>}
+      </div>
+    </>
+  );
+}

@@ -11,11 +11,13 @@ import type { LedgerRow } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
-import { NextAction, residentFirst } from "./OneMoreThing";
+import { NextAction, residentFirst } from "./NextAction";
+import { TaskFocus, type Focus } from "./TaskFocus";
 import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
 import { Button } from "./ui/button";
 
-export function Overview({ ledgers, fullLedgers, routes, go, review }: {
+export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
+  focus: Focus;
   review: (island: string) => void;
   fullLedgers: Record<string, LedgerRow[]>;
   ledgers: Record<string, LedgerRow[]>;
@@ -25,12 +27,12 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
   const { game, data, saveId } = useCompanion();
   const [showCoverage, setShowCoverage] = useState(false);
   const coverage = showCoverage && supplyCoverage(data, game);
-  const [picked, setPicked] = useState<string>();
   const { islands, quests } = data;
   const steps = buildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
   const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers);
+  const matching = tasks.filter(focus.matches);
   const shortages = islands.map(name => ({
     name,
     goods: (ledgers[name] || []).filter(isShort),
@@ -46,14 +48,15 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
       <h2>Playthrough overview</h2>
       {game === "anno1800" && <SaveDrop key={saveId} />}
       <ItemGroup className="card divide-y divide-neutral-300">
-        {!!tasks.length && (
+        {(!!tasks.length || !!focus.value) && (
           <Item className="supplySummary flex-col items-stretch gap-3" aria-label="Next step">
             <div className="overviewHeading">
               <h3>Next step</h3>
               <Button variant="outline" onClick={() => go("tasks")}>Open tasks ({tasks.length})</Button>
             </div>
-            <NextAction queue={tasks} picked={picked} setPicked={setPicked}
-              note={q => q.note || ""} review={review} />
+            <TaskFocus focus={focus} count={matching.length} />
+            {matching.length ? <NextAction key={JSON.stringify([game, saveId, focus.value])} queue={matching}
+              note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}
         {!islands.length && (

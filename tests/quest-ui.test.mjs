@@ -106,19 +106,29 @@ const openWaiting = async () => {
   const toggle = document.querySelector('#waitingTasks button[aria-expanded="false"]');
   if (toggle) await fire(toggle, "click");
 };
-const focus = () => document.querySelector('section[aria-label="One more thing"]');
-const allTasks = () => fire(document.querySelector(".taskModes button:last-child"), "click");
-const oneThing = () => fire(btn(document.querySelector(".taskBoard"), "One more thing"), "click");
-check("Tasks opens on the checklist", !!document.querySelector(".taskBoard") && openRows().length > 0);
-await oneThing();
-check("One more thing shows just one task", !!focus() && !openRows().length &&
-  focus().querySelector("h3").textContent === "Build a brickworks" && !document.querySelector("#taskpop"));
+const chooseFocus = async label => {
+  await fire(document.querySelector('[aria-label="Task focus"]'), "click");
+  await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === label), "click");
+};
+const highlighted = () => openRows().filter(el => el.dataset.focused === "true");
+const overview = () => document.querySelector('[aria-label="Next step"]');
+const switchSection = async (root, section) => act(async () => {
+  root.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section, go: () => {} })));
+});
 const originalOrder = localStorage.getItem("anno_quests");
-await fire(btn(focus(), "Something else"), "click");
-check("something else previews without changing the queue", focus().querySelector("h3").textContent ===
-  "Raise the basilica" && originalOrder === localStorage.getItem("anno_quests"));
-await allTasks();
-
+await chooseFocus("Personal");
+check("highlights every personal task", highlighted().length === 3);
+await chooseFocus("Growth");
+check("no matches keeps all tasks in order without a stray recommendation",
+  !highlighted().length && !document.querySelector(".taskPriority") && openRows().length === 3);
+await switchSection(r, "overview");
+check("overview explains an empty focus", overview().textContent.includes("No ready tasks"));
+await chooseFocus("No focus");
+await fire(btn(overview(), "Something else"), "click");
+check("previewing another task preserves order", overview().textContent.includes("Raise the basilica") &&
+  originalOrder === localStorage.getItem("anno_quests"));
+await switchSection(r, "tasks");
 // --- the list starts as the player left it -------------------------------
 check("three open tasks, in order", openRows().length === 3, String(openRows().length));
 check("nothing parked yet", $(".waitblk").length === 0);
@@ -366,7 +376,6 @@ await act(async () => {
     )
   );
 });
-await allTasks();
 check(
   "a timer that rang while you were away frees its task, at the top",
   $(".waitblk").length === 0 && rowText(openRows()[0]).startsWith("Ship guns to Manola"),
@@ -407,7 +416,6 @@ await act(async () => {
     )
   );
 });
-await allTasks();
 await openWaiting();
 check(
   "it starts out parked, counting down",
@@ -595,7 +603,6 @@ await act(async () => {
     )
   );
 });
-await allTasks();
 const draft = () => document.querySelector('#newTask input[aria-label="New task"]');
 const addTask = async (text) => {
   const el = draft();
@@ -743,7 +750,6 @@ await act(async () => {
     )
   );
 });
-await allTasks();
 {
   const row = () => rowFor("Ditchwater: Build Brick Factory");
   check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
@@ -773,7 +779,6 @@ await act(async () => {
   r6.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
 });
-await allTasks();
 {
   const pick = label => fire($(".taskTypes button").find(el => rowText(el).startsWith(label)), "click");
   const searchTasks = async value => {
@@ -788,13 +793,16 @@ await allTasks();
     $(".recommendations li").some(li => rowText(li).includes("Brighton: build 1× Fishery")));
   await fire($(".catchup")[0], "click");
   const order = stored().join("|");
-  await oneThing();
-  check("actual resident shortages come before an earlier personal task", !focus().querySelector("h3").textContent.includes("frigate")
-    && focus().textContent.includes("Residents need") && !focus().querySelector("details").open);
-  await fire(focus().querySelector('[aria-label="Show task for Fish on Brighton"]'), "click");
-  check("selecting a shortage shows its action and rate",
-    focus().querySelector("h3").textContent.includes("Fishery") && focus().textContent.includes("1.25 t/min"));
-  await allTasks();
+  await chooseFocus("Supply");
+  check("supply highlights five steps without moving the personal task",
+    highlighted().length === 5 && rowText(openRows()[0]).includes("frigate") && !openRows()[0].dataset.focused);
+  await chooseFocus("Personal");
+  check("personal focus changes the suggestion", highlighted().length === 1 && !!openRows()[0].querySelector(".taskPriority"));
+  await chooseFocus("Old World");
+  check("region includes tagged personal and supply tasks", highlighted().length === openRows().length);
+  await chooseFocus("Brighton");
+  check("island matches the same tasks without reordering", highlighted().length === openRows().length && order === stored().join("|"));
+  await chooseFocus("No focus");
   check("the recommended step is marked without changing the manual order",
     !!rowFor(fish)?.querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
   await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
@@ -828,8 +836,9 @@ await allTasks();
   check("clearing recommendations keeps personal tasks and completed history",
     openRows().length === 1 && has("Brighton: buy a frigate") && doneCount() === 1);
 }
-await oneThing();
-await fire(btn(focus(), "Done"), "click");
+await switchSection(r6, "overview");
+await fire(btn(overview(), "Done"), "click");
+await switchSection(r6, "tasks");
 check("focus completes the displayed personal task", doneCount() === 2 &&
   JSON.parse(localStorage.getItem("anno_quests")).some(q => q.t === "Brighton: buy a frigate" && q.done));
 await act(async () => r6.unmount());
@@ -846,15 +855,15 @@ await act(async () => {
   r7.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
 });
-await allTasks();
 await fire($(".catchup")[0], "click");
-await oneThing();
-await fire(focus().querySelector('[aria-label="Show task for Fish on Brighton"]'), "click");
-await fire(btn(focus(), "Mark as built"), "click");
-check("one thing records the supply step and advances without ticking the personal task",
+await chooseFocus("Supply");
+await switchSection(r7, "overview");
+check("overview shares supply focus and prioritises shortages", overview().textContent.includes("Fishery") &&
+  overview().textContent.includes("Residents need Fish") && overview().textContent.includes("1.25 t/min"));
+await fire(btn(overview(), "Mark as built"), "click");
+check("overview records the supply step and advances without ticking the personal task",
   JSON.parse(localStorage.getItem("anno_island_checks")).Brighton.some(c => c.t === "Fishery" && c.done) &&
-  !focus().querySelector('[aria-label="Show task for Fish on Brighton"]') &&
-  !focus().querySelector("h3").textContent.includes("Fishery") &&
+  !overview().textContent.includes("Fishery") &&
   JSON.parse(localStorage.getItem("anno_quests")).some(q => q.t === "Take a walk" && !q.done));
 await act(async () => r7.unmount());
 
@@ -866,7 +875,6 @@ await act(async () => {
   r8.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
 });
-await allTasks();
 await fire(btn(document, "Chain tasks"), "click");
 for (const name of sequence) {
   await fire(document.querySelector('[aria-label="Next task in chain"]'), "click");
@@ -887,7 +895,6 @@ await act(async () => {
   mill.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
 });
-await allTasks();
 if ($(".catchup")[0]) await fire($(".catchup")[0], "click");
 for(let i=0;i<60;i++){
   let task=openRows()[0];if(!task)break;

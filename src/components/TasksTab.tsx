@@ -11,7 +11,8 @@ import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { OneMoreThing, TaskHeading, residentFirst } from "./OneMoreThing";
+import { residentFirst } from "./NextAction";
+import { TaskFocus, type Focus } from "./TaskFocus";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -47,7 +48,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
-import { GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
+import { savedLabelOf, GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
 import type { Ledgers } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -337,11 +338,13 @@ function countdown(ms: number) {
  *  Kept mounted while another tab shows (`active` false draws nothing), so
  *  drafts, the island filter and open rows survive a tab change. */
 export function TasksTab({
+  focus,
   active,
   allLedgers,
   onFilter,
   reviewIsland,
 }: {
+  focus: Focus;
   reviewIsland?: (name: string) => void;
   active: boolean;
   /** Every island's settled ledger, worked out once in TrackerView. */
@@ -354,6 +357,7 @@ export function TasksTab({
     data,
     game,
     saveId,
+    sync,
     addQuest,
     toggleQuest,
     setQuestWaiting,
@@ -385,9 +389,6 @@ export function TasksTab({
   const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
-  const [focusDraft, setFocusDraft] = useState("");
-  const [focusId, setFocusId] = useState<string>();
-  const [showList, setShowList] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<TaskFilter>("all");
@@ -487,13 +488,10 @@ export function TasksTab({
   }, [armAuto]);
   useEffect(() => {
     resetList();
-    setShowList(true);
     setFiltersOpen(false);
     setShowWait(false);
     setShowDone(false);
     setAdding(false);
-    setFocusDraft("");
-    setFocusId(undefined);
     setMoreTask(null);
     setIsleFilter(null);
     setArmAuto(false);
@@ -783,16 +781,9 @@ export function TasksTab({
       data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
   useEffect(() => onFilter(effFilter), [effFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!active) return null;
-  if (!showList) return (
-    <OneMoreThing key={JSON.stringify([game, saveId])} ready={ready} steps={why}
-      ledgers={allLedgers} note={rowNote} review={reviewIsland} waiting={visWait.length}
-      draft={focusDraft} setDraft={setFocusDraft} picked={focusId} setPicked={setFocusId}
-      showAll={() => setShowList(true)} />
-  );
-
-  // Keep manual order intact. Identify the same recommendation as the focus view.
-  const ranked = residentFirst(ready, data, why, allLedgers);
-  const suggested = (focusId && ranked.find(({ q }) => q.id === focusId)) || ranked[0];
+  const matches = visOpen.filter(focus.matches);
+  const highlighted = new Set(matches.map(x => x.i));
+  const suggested = residentFirst(matches, data, why, allLedgers)[0];
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const filterCount = Number(!!effFilter) + Number(kind !== "all");
   return (
@@ -801,11 +792,11 @@ export function TasksTab({
           to see tasks". The Residents card sits under it. */}
       {(
       <div className="card taskBoard">
-        <TaskHeading list change={() => {
-          resetList();
-          setIsleFilter(null);
-          setShowList(false);
-        }} />
+        <div className="hd taskHeading">
+          <h2>Tasks</h2>
+          <TaskFocus focus={focus} count={matches.length} />
+          <span className="muted text-xs">{savedLabelOf(sync)}</span>
+        </div>
         <div className="bd doc">
           {(showFilters || quests.length > 0) && (
             <div className="taskFilters">
@@ -1189,7 +1180,7 @@ export function TasksTab({
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
                 return (
                 <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
-                <Item className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
+                <Item data-focused={focus.value && highlighted.has(i) ? "true" : undefined} className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
                   <div className="qmain">
                     {shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
@@ -1203,7 +1194,7 @@ export function TasksTab({
                       <span className="taskText">{linkify(text)}</span>
                       {dependencyCount(q)}
                       {suggested?.i === i && ready.length > 1 && (
-                        <small className="taskPriority" title="Shown in One more thing">Suggested next</small>
+                        <small className="taskPriority" title="Recommended from the visible tasks">Suggested next</small>
                       )}
                     </span>
                   </div>

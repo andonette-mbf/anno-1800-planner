@@ -997,21 +997,12 @@ thead th{top:var(--pinned)}
     html body[data-scroll-locked]{margin-right:0!important;--removed-body-scroll-bar-size:0px!important}
   }
 }
-.card .taskHeading{justify-content:flex-start;gap:18px;flex-wrap:nowrap;padding:9px 15px}
+.card .taskHeading{justify-content:flex-start;gap:18px;flex-wrap:wrap;padding:9px 15px}
 .taskHeading>span{margin-left:auto}
-.taskModes{display:grid;grid-template-columns:116px 74px;gap:4px}
-.taskModes button[aria-pressed=true]{border-bottom-color:var(--ink);color:var(--ink)}
-.focusedTask .focusContent.flex{min-height:115px;padding:12px 0 20px}
-.focusedTask .focusContent:not(.flex){padding:18px 0 6px}
-.focusedTask form input{min-width:0;flex:1}
-.focusedTask .bd{padding-top:4px}
+#questList .checklistRow[data-focused=true]{background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 3px 0 var(--gold);padding-left:10px}
 @media(max-width:540px){
   .card .taskHeading{gap:6px;padding:8px 10px;justify-content:space-between}
   .taskHeading>span{display:none}
-  .taskModes button{font-size:12px}
-  .taskModes{grid-template-columns:106px 63px}
-  .focusedTask .focusContent.flex{min-height:142px}
-  .focusedTask .focusContent h3{font-size:20px}
 }
 
 /* Save management */

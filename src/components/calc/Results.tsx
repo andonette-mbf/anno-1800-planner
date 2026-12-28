@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 244 · save comparison minimums</span>
+      <span style={{ opacity: 0.55 }}>build 245 · task focus</span>
     </div>
   );
 }

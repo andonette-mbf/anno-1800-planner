@@ -9,6 +9,7 @@ import { ShipsView } from "./ShipsView";
 import { DECOMMISSIONED, DESTROYED, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
 import { savedLabelOf } from "./trackerShared";
+import { useTaskFocus } from "./TaskFocus";
 import { Overview } from "./Overview";
 import { TasksTab } from "./TasksTab";
 import { IslandsTab } from "./IslandsTab";
@@ -29,6 +30,7 @@ export function TrackerView({
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
   const { data, game, sync, saveId } = useCompanion();
+  const focus = useTaskFocus();
   const islands = data.islands || [];
   // The island the Tasks list is filtered to — reported up by TasksTab so the
   // Islands tab can narrow its suggested trades to it.
@@ -81,10 +83,10 @@ export function TrackerView({
   return (
     <div className="docwrap">
       {section === "overview" && go && (
-        <Overview ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
+        <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
           review={reviewIsland} />
       )}
-      <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} reviewIsland={go && reviewIsland} />
+      <TasksTab focus={focus} active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} reviewIsland={go && reviewIsland} />
       <IslandsTab
         active={section === "islands"}
         calcState={calcState}
