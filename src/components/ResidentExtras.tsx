@@ -20,7 +20,7 @@ import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, pooled, built, onUse }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, onUse }: {
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
@@ -38,8 +38,9 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   controls?: ReactNode;
   /** Build 177: workers the island's running buildings need, per tier. */
   work?: WorkRow[];
-  /** A Commuter Pier is running here: workforce is shared with other islands. */
-  pooled?: boolean;
+  /** Build 215: the OTHER islands this one commutes with — `work` is then the
+   *  whole network added up. Empty or absent = this island alone. */
+  shared?: string[];
   /** Build 197: the island's ticked, running inventory lines by name — the
    *  estimate reads services (School, University…) off it. */
   built?: string[];
@@ -236,10 +237,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           className="taskpopwork text-[12px] mt-1.5 mb-0"
           title="Workers your running buildings need, beside who lives here (one resident is one worker). Items and tractor barns that change workforce are not counted."
         >
-          Workforce:{" "}
+          {shared?.length ? `Workforce, shared with ${shared.join(", ")}: ` : "Workforce: "}
           {work.map((w, i) => {
-            const over = w.need > w.have && !pooled;
-            const body = `${w.lbl} ${fmt(w.need, 0)} needed / ${fmt(w.have, 0)} here`;
+            const over = w.need > w.have;
+            const body = `${w.lbl} ${fmt(w.need, 0)} needed / ${fmt(w.have, 0)} ${shared?.length ? "in all" : "here"}`;
             return (
               <span key={w.tier} className={over ? "" : "muted"}>
                 {i > 0 && " · "}
@@ -247,9 +248,6 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
               </span>
             );
           })}
-          {pooled && work.some((w) => w.need > w.have) && (
-            <span className="muted"> — workforce is shared with your other commuting islands</span>
-          )}
         </p>
       )}
       {short.length > 0 && (

@@ -6,7 +6,7 @@ import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
-import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
+import { buildingWorkforce, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { POP } from "@/lib/data";
 import { commutes, pier, running } from "@/lib/islandSetup";
 import { madeFor } from "@/lib/autotasks";
@@ -45,23 +45,23 @@ export function BuildList({ island, game, region, rows, all }: {
   // the other way out of an import.
   const around = [...items.map(c => c.t), ...steps.flatMap(s => s.building ? [s.building] : [])];
   // Build 177: spare workers per tier, so a chip can say when its building
-  // would need more people than live here. Not on a Commuter Pier island.
+  // would need more people than live here. Build 215: on a commuting island
+  // "here" is the whole network, added up.
   const regionKey = data.islandRegions?.[island] || "";
-  const pooled = commutes(items);
+  const pool = poolWorkforce(data, island, game);
+  const work = pool ? pool.rows : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game);
   const spare: Record<string, number> = {};
-  for (const w of islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game))
-    spare[w.tier] = w.have - w.need;
+  for (const w of work) spare[w.tier] = w.have - w.need;
   const staff = (building: string | undefined, count: number, silo?: boolean) => {
     const w = building && !silo ? buildingWorkforce(building, regionKey, game) : null;
     if (!w) return null;
-    const have = spare[w.tier] ?? (data.islandPop?.[island]?.[w.tier] || 0);
+    const have = spare[w.tier] ?? (pool ? pool.have[w.tier] || 0 : data.islandPop?.[island]?.[w.tier] || 0);
     const need = w.n * count;
-    return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: !pooled && need > have, have: Math.max(0, have) };
+    return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: need > have, have: Math.max(0, have) };
   };
   // Build 180: short of workers — every building of that tier runs slow, and
   // the cure is houses, not more buildings to staff.
-  const understaffed = pooled ? [] : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game)
-    .filter(w => w.have > 0 && w.need > w.have);
+  const understaffed = work.filter(w => w.have > 0 && w.need > w.have);
   // Build 193: picking "import X…" took the chip off this list and left
   // nothing to see. Every good that arrives from another island now has a
   // line here saying where from, how much, and whether it is enough.
@@ -220,7 +220,7 @@ export function BuildList({ island, game, region, rows, all }: {
           const per = DATASETS[game].pop[w.tier]?.housed || 0;
           return (
             <div className="buildstaff text-xs" key={w.tier}>
-              ⚠ {lack} {w.lbl} short — your {w.lbl.replace(/s$/, "")}-staffed buildings run at about{" "}
+              ⚠ {lack} {w.lbl} short{pool ? ` across ${pool.members.length} commuting islands` : ""} — your {w.lbl.replace(/s$/, "")}-staffed buildings run at about{" "}
               {Math.round((w.have / w.need) * 100)}%.{" "}
               {per ? `Build ${Math.ceil(lack / per)} more ${w.lbl.replace(/s$/, "")} house${Math.ceil(lack / per) > 1 ? "s" : ""} and fill them` : "Build houses"}{" "}
               <span className="font-normal text-muted-foreground">before more buildings.</span>

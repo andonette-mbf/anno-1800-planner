@@ -8,13 +8,13 @@
 // a note on a build chip that would push a tier over. It never moves the
 // "reach N Farmers" milestone (that is the game's unlock number) and writes
 // no tasks. Not modelled: items that change workforce, the Tractor Barn's
-// −50%, and commuter piers — an island with a running pier shares its
-// workforce with others, so a shortfall there is reported as a note, not ⚠.
+// −50%. Commuting islands (build 215) are added up: see `poolWorkforce`.
 // One resident is one worker. A building with no row takes no part.
 import pack from "./workforce-1800.json";
 import { POP } from "./data";
 import type { Game } from "./games";
-import type { CheckItem } from "./store";
+import { commutes } from "./islandSetup";
+import type { CheckItem, CompanionData } from "./store";
 
 type Row = [string, string, string, number, number];
 const ROWS = (pack as unknown as { rows: Row[] }).rows;
@@ -42,14 +42,15 @@ export function buildingWorkforce(building: string, region: string, game: Game):
  *  tier → 0–1, only for tiers that are SHORT. The game slows every building
  *  of a tier that lacks workers, so the ledger does too. Left alone (no
  *  entry) when: nobody of that tier is recorded here — a production island
- *  whose residents you never typed is not "0% staffed" — or a Commuter Pier
- *  runs here, since workforce is then shared with other islands. */
+ *  whose residents you never typed is not "0% staffed". `pool` (build 215)
+ *  is the island's commuting network added up: when given, the network's
+ *  totals decide, so an island with no housing is staffed by its neighbours
+ *  and one whose network is short runs slow like the rest of it. */
 export function staffing(
-  items: CheckItem[], pop: Record<string, number>, region: string, game: Game, pooled: boolean
+  items: CheckItem[], pop: Record<string, number>, region: string, game: Game, pool?: WorkRow[] | null
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  if (pooled) return out;
-  for (const w of islandWorkforce(items, pop, region, game))
+  for (const w of pool || islandWorkforce(items, pop, region, game))
     if (w.have > 0 && w.need > w.have) out[w.tier] = w.have / w.need;
   return out;
 }
@@ -70,4 +71,40 @@ export function islandWorkforce(
   return Object.keys(POP)
     .filter(t => need[t] > 0)
     .map(t => ({ tier: t, lbl: POP[t].lbl, need: need[t], have: pop[t] || 0 }));
+}
+
+export interface WorkPool {
+  /** Every island in the network, this one included, in list order. */
+  members: string[];
+  /** Per tier: workers all their running buildings need, beside everyone who
+   *  lives on them. Only tiers some building needs. */
+  rows: WorkRow[];
+  /** Tier → everyone of that tier living anywhere in the network. */
+  have: Record<string, number>;
+}
+
+/** Build 215: the commuting network `island` belongs to, added up — every
+ *  island with the SAME region tag that runs a Commuter Pier (Old World, and
+ *  Cape Trelawney as its own network) or a Commuter Station (New World).
+ *  Null when the island does not commute or is the only one that does: one
+ *  pier shares nothing. Untagged islands are never pooled. */
+export function poolWorkforce(
+  d: Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop">, island: string, game: Game
+): WorkPool | null {
+  const region = d.islandRegions?.[island] || "";
+  if (!region || !commutes(d.islandChecks?.[island] || [])) return null;
+  const members = (d.islands || []).filter(
+    n => (d.islandRegions?.[n] || "") === region && commutes(d.islandChecks?.[n] || []));
+  if (members.length < 2) return null;
+  const need: Record<string, number> = {};
+  const have: Record<string, number> = {};
+  for (const n of members) {
+    for (const w of islandWorkforce(d.islandChecks?.[n] || [], {}, region, game))
+      need[w.tier] = (need[w.tier] || 0) + w.need;
+    for (const [t, c] of Object.entries(d.islandPop?.[n] || {})) if (c > 0) have[t] = (have[t] || 0) + c;
+  }
+  const rows = Object.keys(POP)
+    .filter(t => need[t] > 0)
+    .map(t => ({ tier: t, lbl: POP[t].lbl, need: need[t], have: have[t] || 0 }));
+  return { members, rows, have };
 }

@@ -12,7 +12,7 @@
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
 import { applyContracts, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
-import { buildingWorkforce, staffing } from "./workforce";
+import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
 import { SILO_ON, applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
@@ -92,7 +92,7 @@ function settle(
         ...flows.filter((f) => f.from.toLowerCase() === n.toLowerCase() && !madeAway.has(`${f.good}|${f.from}`.toLowerCase())).map((f) => f.good.toLowerCase()),
         ...(d.islandSetups?.[n]?.deals || []).filter((x) => x.active).map((x) => x.give.toLowerCase()),
       ]);
-      const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, commutes(items));
+      const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, poolWorkforce(d, n, game)?.rows);
       ledgers[n] = islandLedger(
         items,
         game,

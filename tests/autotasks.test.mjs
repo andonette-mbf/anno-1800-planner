@@ -258,11 +258,34 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("…the fully-staffed picture is still 4", Math.abs(made(half, true) - 4) < 1e-9, String(made(half, true)));
   check("enough workers: full output", Math.abs(made({ ...base, islandPop: { Thinby: { farmers: 140 } } }) - 4) < 1e-9);
   check("no residents typed is not 'nobody works here'", Math.abs(made({ ...base, islandPop: {} }) - 4) < 1e-9);
-  const pier = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter pier", done: true }] } };
-  check("a Commuter Pier shares workforce — no slowdown", Math.abs(made(pier) - 4) < 1e-9, String(made(pier)));
+  // Build 215: commuting islands are ADDED UP. Thinby (70 Farmers, needs 140)
+  // and Homeby (houses only) share one pool when both have a pier and the
+  // same region tag.
+  const net = (link, homeFarmers, homeRegion = "ow", homeLink = link) => ({
+    ...half,
+    islands: ["Thinby", "Homeby"],
+    islandRegions: { Thinby: "ow", Homeby: homeRegion },
+    islandPop: { Thinby: { farmers: 70 }, Homeby: { farmers: homeFarmers } },
+    islandChecks: {
+      Thinby: [...base.islandChecks.Thinby, { t: link, done: true }],
+      Homeby: homeLink ? [{ t: homeLink, done: true }] : [],
+    },
+  });
+  check("two piers, 70 + 70 Farmers for 140 jobs: full output", Math.abs(made(net("Commuter pier", 70)) - 4) < 1e-9, String(made(net("Commuter pier", 70))));
+  // 70 + 35 = 105 for 140 jobs: 75%, so 3 t/min.
+  check("a network that is short runs slow together", Math.abs(made(net("Commuter pier", 35)) - 3) < 1e-9, String(made(net("Commuter pier", 35))));
+  check("the other island has no pier: nothing is shared", Math.abs(made(net("Commuter pier", 70, "ow", "")) - 2) < 1e-9);
+  check("another region's pier is another network", Math.abs(made(net("Commuter pier", 70, "ct")) - 2) < 1e-9);
   // Build 212: the New World's Commuter Station (on an Airship Platform) does the same.
-  const stn = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter station", done: true }] } };
-  check("a Commuter Station shares workforce too", Math.abs(made(stn) - 4) < 1e-9, String(made(stn)));
+  check("a Commuter Station shares workforce too", Math.abs(made(net("Commuter station", 70)) - 4) < 1e-9);
+  const lone = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter pier", done: true }] } };
+  check("one pier alone shares nothing", Math.abs(made(lone) - 2) < 1e-9, String(made(lone)));
+  {
+    const W = await import(path.join(out, "lib/workforce.js"));
+    const pool = W.poolWorkforce(net("Commuter pier", 35), "Homeby", "anno1800");
+    check("the pool names its islands and adds them up", !!pool && pool.members.join() === "Thinby,Homeby" &&
+      pool.rows.find((r) => r.tier === "farmers")?.need === 140 && pool.rows.find((r) => r.tier === "farmers")?.have === 105, JSON.stringify(pool));
+  }
   check("being short of workers asks for no extra distillery", !Object.keys(A.buildNeeds(half, "anno1800").Thinby || {}).includes("Schnapps Distillery"), JSON.stringify(A.buildNeeds(half, "anno1800")));
 }
 

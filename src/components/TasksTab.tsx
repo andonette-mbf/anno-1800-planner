@@ -9,7 +9,7 @@ import { ResidentExtras } from "./ResidentExtras";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, commutes, pier, running } from "@/lib/islandSetup";
-import { islandWorkforce } from "@/lib/workforce";
+import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { GoodIcon } from "./GoodIcon";
 import {
   Fa,
@@ -1515,8 +1515,8 @@ export function TasksTab({
                   cfg={data.popCfg || DEFAULT_POP_CFG}
                   setPopCfg={setPopCfg}
                   rows={allLedgers[name] || []}
-                  work={islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
-                  pooled={commutes(data.islandChecks?.[name] || [])}
+                  work={poolWorkforce(data, name, game)?.rows || islandWorkforce(data.islandChecks?.[name] || [], pops, data.islandRegions?.[name] || "", game)}
+                  shared={poolWorkforce(data, name, game)?.members.filter((n) => n !== name)}
                   built={(data.islandChecks?.[name] || []).filter((c) => c.done && !c.off).map((c) => c.t)}
                   onUse={(tid, n) => setIslandPop(name, tid, n)}
                   controls={
