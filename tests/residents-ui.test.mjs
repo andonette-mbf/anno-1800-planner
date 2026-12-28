@@ -159,6 +159,13 @@ const openForecast = async () => {
     panel.open = true;
     panel.dispatchEvent(new dom.window.Event("toggle"));
   });
+  const optional = [...panel.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent.includes("Optional population"));
+  check("objectives appear without population entry", panel.textContent.includes("What needs attention now") &&
+    !panel.querySelector('input[aria-label^="Target "]'));
+  await act(async () => {
+    optional.open = true;
+    optional.dispatchEvent(new dom.window.Event("toggle"));
+  });
   return panel;
 };
 const panel = await openForecast();
@@ -191,7 +198,15 @@ const { lookAhead, nextForecast } = await import(path.join(out, "lib/lookAhead.j
 const { parseSetups } = await import(path.join(out, "lib/islandSetup.js"));
 const scenario = { islands:["Cape","Coffee"], islandRegions:{Cape:"ct",Coffee:"nw"}, islandSetups:{}, islandChecks:{},
   islandPop:{}, islandLinks:[{good:"Coffee",from:"Coffee",to:"Cape",make:true}], popCfg:{band:0,cons:100,lifestyle:false} };
+const { objectives, currentWork, supplyCoverage } = await import(path.join(out, "lib/objectives.js"));
 const snapshot = JSON.stringify(scenario);
+const coverage = supplyCoverage({...scenario,islandChecks:{Cape:[{t:"Fishery",done:true}]},islandTrade:{Cape:["Soap"]}},"anno1800");
+check("production and purchases count once across the empire", !coverage.missing.some(([name]) => ["Fish","Soap"].includes(name)) &&
+  coverage.missing.some(([name,sources]) => name==="Coffee" && sources.has("New World · Coffee Roaster")));
+const production = objectives(scenario,"anno1800","Cape");
+check("first goal names Fish, and Soap and Steelworks share one worker gate",
+  production[0].title.startsWith("Unlock Fish") && production.some(o=>o.title.includes("Steelworks") && o.title.includes("Soap") && o.targets.workers === 300));
+check("a reached service can be caught up after an import", currentWork({...scenario,islandPop:{Cape:{farmers:150}}},"anno1800","Cape").services.includes("Pub"));
 const capital = lookAhead(scenario,"anno1800","Cape",{investors:100000});
 check("100k investors need 2000 standard houses and 188.24 coffee/min from the supplier",
   capital.housing[0].count===2000 && capital.shipments.some(s => s.from==="Coffee" && Math.abs(s.extra-188.24)<1e-6) &&
@@ -204,6 +219,12 @@ const capped = {...scenario,islandSetups:{Cape:{purpose:{through:"artisans/canne
 check("later tiers and later Artisan needs respect the stop", !lookAhead(capped,"anno1800","Cape",{artisans:250,investors:5000}));
 check("paused island gets no automatic preview", !nextForecast({...scenario,islandSetups:{Cape:{sleep:true}}},"anno1800","Cape"));
 const rome = {...scenario,islandRegions:{Cape:"la",Coffee:"al"},islandLinks:[],islandPop:{Cape:{patricians:1000},Coffee:{nobles:300}}};
+check("Rome respects regional producers", supplyCoverage(rome,"anno117").missing.some(([name,sources]) =>
+  name==="Flour" && sources.has("Latium · Grain Mill") && sources.has("Albion · Donkey Mill")));
+const startRome = objectives({...rome,islandPop:{}},"anno117","Cape")[0];
+check("Rome starts with one supplied house, including goods with no influx", startRome.targets.liberti === 5 && startRome.names.includes("Tunics"));
+check("settled Rome previews next supply band without a population goal", objectives(rome,"anno117","Cape")[0].id === "band-1");
+check("a capped island stops after cans", !objectives(capped,"anno1800","Cape").some(o=>o.targets.engineers || o.targets.artisans>1));
 const high = lookAhead(rome,"anno117","Cape",{patricians:100000},100,3);
 const low = lookAhead(rome,"anno117","Cape",{patricians:100000},100,0);
 check("117 luxury yields 34 per house in Latium and adds goods only in the capital",

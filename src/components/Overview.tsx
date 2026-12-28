@@ -1,3 +1,4 @@
+import { objectives, supplyCoverage } from "@/lib/objectives";
 import { useState } from "react";
 import { SaveDrop } from "./SaveDrop";
 import { buildSteps } from "@/lib/autotasks";
@@ -22,6 +23,8 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
   go: (view: "calc" | "islands" | "tasks" | "ships") => void;
 }) {
   const { game, data, saveId } = useCompanion();
+  const [showCoverage, setShowCoverage] = useState(false);
+  const coverage = showCoverage && supplyCoverage(data, game);
   const [picked, setPicked] = useState<string>();
   const { islands, quests } = data;
   const steps = buildSteps(data, game);
@@ -94,12 +97,32 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
             ))}
           </Item>
         )}
+        {!!islands.length && DATASETS[game].hasCalc && <Item className="supplySummary flex-col items-stretch gap-3">
+          <h3>What’s left to explore</h3>
+          {islands.map(name => {
+            const next = objectives(data, game, name)[0];
+            return next && <div key={name}>
+              <Button variant="ghost" onClick={() => review(name)}>{name} · {next.title}</Button>
+            </div>;
+          })}
+          <details onToggle={e => setShowCoverage(e.currentTarget.open)}>
+            <summary className="cursor-pointer">Goods without a recorded source</summary>
+            {coverage && <>
+              <p>{coverage.total - coverage.missing.length} of {coverage.total} producible goods have a source somewhere in your empire.
+                Includes purchases and production at full staffing. Check shortages above for quantities.</p>
+              <p>These are possibilities across the game, including later unlocks. They don’t add tasks.</p>
+              {coverage.missing.map(([name, sources]) => <div key={name}>
+                <b>{name}</b> · {[...sources].join(" or ")}
+              </div>)}
+            </>}
+          </details>
+        </Item>}
         {!fresh && <>
           {!tasks.length && (
             <Item>
               <ItemContent className="basis-64">
                 <h3>No ready tasks</h3>
-                <p>Review paused islands, waiting tasks and population goals.</p>
+                <p>Review paused islands, waiting tasks and upcoming unlocks.</p>
               </ItemContent>
               <ItemActions>
                 <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>

@@ -4,6 +4,7 @@ import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
+import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
@@ -1181,7 +1182,7 @@ export function TasksTab({
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // The live count sits between the step buttons. Keep the original
                 // task text for matching, links, timers and dependencies.
-                const text = build ? title.replace(/^build \d+× /i, "Build ") : title;
+                const text = build ? title.replace(/^build \d+× /i, "Build ") : growthTitle(q, title);
                 const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Update residents for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
@@ -1793,10 +1794,10 @@ export function TasksTab({
                   </p>
                 ) : next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
-                    Next unlock at <strong>{fmt(next.at, 0)} {nextLbl}</strong>
+                    <strong>{next.names.join(", ")}</strong> · needs {fmt(next.at, 0)} {nextLbl}
                     {(pops[next.tier] || 0) > 0 &&
                       ` (${fmt(next.at - (pops[next.tier] || 0), 0)} to go)`}
-                    : {next.names.join(", ")}
+
                   </p>
                 )}
                 </>

@@ -170,6 +170,13 @@ function steps(d: CompanionData, island: string, tier: string) {
   return [...map.values()].filter(s => !g?.skip?.includes(tier + "-" + s.at)).sort((a,b) => a.at - b.at);
 }
 
+/** Services already unlocked, including milestones passed before a save import. */
+export function unlockedServices(d: CompanionData, island: string) {
+  return track(d, island).flatMap(tier => steps(d, island, tier)
+    .filter(s => s.at <= peak(d, island, tier))
+    .flatMap(s => s.names.filter(name => services.has(name))));
+}
+
 export function populationGoal(d: CompanionData, island: string) {
   const line = track(d, island);
   if (!line.length) return null;

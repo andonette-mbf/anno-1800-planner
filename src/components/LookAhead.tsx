@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS, DEFAULT_BAND } from "@/lib/dataset";
-import { forecastTiers, lookAhead, nextForecast } from "@/lib/lookAhead";
+import { currentWork, objectives } from "@/lib/objectives";
+import { islandPaused } from "@/lib/islandSetup";
+import { forecastTiers, lookAhead } from "@/lib/lookAhead";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
 import { Dropdown } from "./ui/Dropdown";
@@ -16,25 +18,72 @@ export function LookAhead({ island }: { island: string }) {
   const [open, setOpen] = useState(false);
   const tiers = forecastTiers(data, game, island);
   if (!tiers.length) return null;
-  const saved = data.islandSetups[island]?.capitalGoal;
-  const now = data.islandPop[island] || {};
-  const next = nextForecast(data, game, island);
-  const extra = tiers.reduce((n,t) =>
-    n + Math.max(0, (saved?.[t.id] || 0) - (now[t.id] || 0)), 0);
+  const paused = islandPaused(data.islandSetups[island]);
+  const next = objectives(data, game, island)[0];
+  const work = !paused && currentWork(data, game, island);
+  const first = work && (work.staff.length ? "Staff existing buildings" :
+    work.gaps.length ? "Supply " + work.gaps[0].name :
+    work.steps.length ? "Prepare " + work.steps[0][1].root :
+    work.services.length ? "Check " + work.services[0] : undefined);
   return <details className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary><strong>Look ahead</strong><span>{saved
-      ? extra ? `Capital · ${fmt(total(now),0)} → ${fmt(total(now)+extra,0)} residents` : "Review capital targets"
-      : next ? `Preview ${fmt(next.at,0)} ${DATASETS[game].pop[next.tier].lbl}` : "Plan your capital"}</span></summary>
-    {open && <Forecast island={island} />}
+    <summary><strong>Look ahead</strong><span>{paused ? "Paused" : first || next?.title || "Review supply"}</span></summary>
+    {open && !paused && <Roadmap island={island} />}
+    {open && paused && <p>Resume the island to see the next steps.</p>}
   </details>;
+}
+
+function Roadmap({ island }: { island: string }) {
+  const { game, data, addIslandCheck, toggleIslandCheck } = useCompanion();
+  const [selected, select] = useState("");
+  const options = objectives(data, game, island);
+  const goal = options.find(o => o.id === selected) ?? options[0];
+  const { gaps, staff, steps, services } = currentWork(data, game, island);
+  const [custom, setCustom] = useState(false);
+  const saved = data.islandSetups[island]?.capitalGoal;
+  const forecast = goal && lookAhead(data, game, island, goal.targets, 100, goal.band);
+  return <section>
+    <strong>What needs attention now</strong>
+    {staff.map(w => <div key={w.tier}>Staff existing buildings · {w.need - w.have} more {w.lbl}</div>)}
+    {gaps.length > 0 && <p>Short after trade · {gaps.map(r => r.name + " " + rate(-r.net) + " t/min").join(" · ")}</p>}
+    {steps.length > 0 && <details open={steps.length <= 5}>
+      <summary>Supply plan · {steps.length} steps</summary>
+      {steps.map(([name,s]) => <div key={name}>{s.tpm ? name + " · " + rate(s.tpm) + " t/min" :
+        s.count + " × " + name} · for {s.root}</div>)}
+    </details>}
+    {services.length > 0 && <details open={services.length <= 4}>
+      <summary>Check unlocked buildings and services · {services.length}</summary>
+      <p>Missing from the running inventory. Record what you’ve already built. Coverage still depends on placement.</p>
+      <div className="portRow">{services.map(name => {
+        const items = data.islandChecks[island] || [];
+        const at = items.findIndex(c => c.t.toLowerCase() === name.toLowerCase());
+        return items[at]?.off ? <span key={name}>{name} · paused</span> :
+          <Button key={name} variant="outline" onClick={() => at < 0
+            ? addIslandCheck(island,name) : toggleIslandCheck(island,at,true)}>Record {name}</Button>;
+      })}</div>
+    </details>}
+    {!gaps.length && !staff.length && !steps.length && <p>No outstanding production shortages on the ledger.</p>}
+    {goal ? <>
+      <h4>{goal === options[0] ? "Next" : "Preview"} · {goal.title}</h4>
+      <p>{goal.reason}</p>
+      {goal.names[0] !== goal.title && <p>{goal.names.join(" · ")}</p>}
+      {options.length > 1 && <div className="portRow">
+        <Dropdown ariaLabel={`Preview unlock or supply on ${island}`} value={goal.id}
+          options={options.map(o => ({ value: o.id, label: o.title }))} onChange={select} />
+        {goal !== options[0] && <Button variant="ghost" onClick={() => select("")}>Back to next</Button>}
+      </div>}
+      {goal !== options[0] && <p>Previewing this step on its own. Other resident tiers stay as recorded.</p>}
+      {forecast && <Report forecast={forecast} band={goal.band} />}
+    </> : <p>No further milestones in the current plan.</p>}
+    <details onToggle={e => setCustom(e.currentTarget.open)}>
+      <summary>Optional population scenario{saved ? " · saved" : ""}</summary>
+      {custom && <Forecast island={island} />}
+    </details>
+  </section>;
 }
 
 function Forecast({ island }: { island: string }) {
   const { data, game, setIslandSetup } = useCompanion();
   const saved = data.islandSetups[island]?.capitalGoal;
-  const next = nextForecast(data, game, island);
-  const [preview, setPreview] = useState(!saved);
-  const milestone = preview ? next : undefined;
   const [draft, setDraft] = useState<Record<string,number>>(saved || {});
   const [percent, setPercent] = useState(100);
   const liveBand = data.popCfg?.band ?? DEFAULT_BAND;
@@ -46,8 +95,8 @@ function Forecast({ island }: { island: string }) {
     (!Number.isSafeInteger(draft[t.id]) || draft[t.id] < 0 || draft[t.id] > Math.min(t.max,10000000)));
   const targets = Object.fromEntries(tiers.filter(t => draft[t.id] > 0).map(t => [t.id, draft[t.id]]));
   const forecast = useMemo(() => invalid ? undefined : lookAhead(data, game, island,
-    milestone ? { [milestone.tier]: milestone.at } : draft, percent, band),
-    [data, game, island, draft, percent, band, invalid, milestone?.tier, milestone?.at]);
+    draft, percent, band),
+    [data, game, island, draft, percent, band, invalid]);
   const changed = band !== savedBand || JSON.stringify(saved || {}) !== JSON.stringify(targets);
   const ds = DATASETS[game];
   const growth = forecast?.housing.reduce((sum,h) => sum + h.target - h.now, 0) || 0;
@@ -63,7 +112,7 @@ function Forecast({ island }: { island: string }) {
             const copy = { ...draft };
             if (e.target.value) copy[t.id] = e.target.valueAsNumber;
             else delete copy[t.id];
-            setPreview(false); setDraft(copy);
+            setDraft(copy);
           }} />
       </Label>)}
     </div>
@@ -78,24 +127,30 @@ function Forecast({ island }: { island: string }) {
     <div className="portRow mt-2">
       <Button variant="primary" disabled={!changed || invalid || !Object.keys(targets).length}
         onClick={() => setIslandSetup(island, { capitalGoal: targets, capitalBand: game === "anno117" ? band : undefined })}>Save capital targets</Button>
-      {saved && changed && <Button variant="outline" onClick={() => { setPreview(false); setDraft(saved); setBand(savedBand); }}>Restore saved targets</Button>}
+      {saved && changed && <Button variant="outline" onClick={() => { setDraft(saved); setBand(savedBand); }}>Restore saved targets</Button>}
       {saved && <Button variant="ghost" onClick={() => {
-        setIslandSetup(island, { capitalGoal: undefined }); setPreview(true); setDraft({}); setPercent(100); setBand(liveBand);
+        setIslandSetup(island, { capitalGoal: undefined }); setDraft({}); setPercent(100); setBand(liveBand);
       }}>Clear targets</Button>}
-      {next && <Button variant="outline" onClick={() => { setPreview(!preview); setPercent(100); }}>
-        {milestone ? "Show capital targets" : `Preview next · ${fmt(next.at,0)} ${ds.pop[next.tier].lbl}`}
-      </Button>}
     </div>
     {saved && !changed && <p role="status">Capital targets saved for {island}.</p>}
     {forecast && <>
-      {milestone && <p>Next milestone · {fmt(milestone.at,0)} {ds.pop[milestone.tier].lbl}</p>}
+
       <div className="portRow mt-3">
         <strong>{fmt(total(now),0)} → {fmt(total(now)+growth,0)} residents</strong>
         <Dropdown ariaLabel={`Growth stage on ${island}`} value={String(percent)}
           options={[10,25,50,75,100].map(n => ({ value: String(n), label: n === 100 ? "Full target" : n + "% of remaining growth" }))}
           onChange={v => setPercent(Number(v))} />
       </div>
-      {milestone && percent === 100 && <p>{milestone.names.join(" · ")}</p>}
+      <Report forecast={forecast} band={band} />
+    </>}
+    {!forecast && !invalid && Object.keys(targets).length > 0 && <p>No further growth required for these targets.</p>}
+  </section>;
+}
+
+function Report({ forecast, band }: { forecast: NonNullable<ReturnType<typeof lookAhead>>; band: number }) {
+  const { game } = useCompanion();
+  const ds = DATASETS[game];
+  return <>
       <p>{game === "anno117"
         ? `Assumes full supply through the ${ds.catLabels[band][0]} band, excluding wonders.`
         : "Estimates use regular residences with available basic needs supplied. Existing quarters count separately. Lifestyle bonuses and skyscraper capacity are excluded."}</p>
@@ -132,7 +187,5 @@ function Forecast({ island }: { island: string }) {
         {forecast.demand.map(r => <div key={r.good}>{r.good} · +{rate(r.extra)} t/min · {r.traded ? "Bought in" :
           r.short > 1e-9 ? rate(r.short) + " t/min short" : "Covered"}</div>)}
       </details>}
-    </>}
-    {!forecast && !invalid && Object.keys(targets).length > 0 && <p>No further growth required for these targets.</p>}
-  </section>;
+  </>;
 }

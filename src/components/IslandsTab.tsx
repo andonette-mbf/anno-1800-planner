@@ -6,6 +6,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { empirePop } from "@/lib/lifestyle";
+import { growthTitle } from "@/lib/objectives";
 import { tierLine, GROW_NOTE } from "@/lib/progression";
 import {
   buildingOptionsFor,
@@ -1064,7 +1065,7 @@ export function IslandsTab({
                   {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
                   {!shut && firstGoal && (
                     <div className="my-2 text-sm">
-                      <b>{firstGoal.t}</b> · {firstGoal.note}
+                      <b>{growthTitle(firstGoal, firstGoal.t.slice(name.length + 2))}</b>
                       {go && <Button variant="outline" className="ml-2" onClick={() => go("tasks")}>Open tasks</Button>}
                     </div>
                   )}

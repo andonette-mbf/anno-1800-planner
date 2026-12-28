@@ -3,6 +3,7 @@
 import React, { useRef } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { islandPaused } from "@/lib/islandSetup";
+import { growthTitle } from "@/lib/objectives";
 import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
@@ -40,7 +41,7 @@ export function NextAction({ queue, picked, setPicked, note, review }: {
   if (!current) return null;
   const { q, i, island, building, step, shortage } = current;
   const ship = building?.startsWith(SHIP_IN);
-  const text = island ? q.t.replace(/^[^:]+:\s*/, "") : q.t;
+  const text = growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
   const label = ship ? "Bought from trader" : building || unlockWhy(q) ? "Mark as built" :
     q.note?.startsWith(GROW_NOTE) ? "Update residents" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
