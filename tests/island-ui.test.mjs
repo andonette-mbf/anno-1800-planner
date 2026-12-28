@@ -118,7 +118,8 @@ check(
 );
 await fire(document.querySelector(".ddbtn.open"));
 
-// --- both start open, as they always were --------------------------------
+check("a multi-island save starts with summaries", $(".isleblk.shut").length === 2);
+await fire(document.querySelector(".foldall"));
 check("two island blocks", blocks().length === 2, String(blocks().length));
 check("Crown Falls lists its buildings", bodyOf("Crown Falls") === 2, String(bodyOf("Crown Falls")));
 check("its ledger is on screen", !!blockFor("Crown Falls").querySelector(".iledger"));
@@ -151,11 +152,15 @@ check(
   blockFor("Crown Falls").querySelector(".iledger")?.textContent
 );
 check(
-  "✕ and 👁 wait for the island to be opened; ⏸ Pause stays",
+  "management actions stay behind the island menu",
   !blockFor("Crown Falls").querySelector(".qeye") &&
     ![...blockFor("Crown Falls").querySelectorAll("button")].some((b) => b.textContent.trim() === "✕") &&
-    !!blockFor("Crown Falls").querySelector(".qsleep")
+    !!blockFor("Crown Falls").querySelector(".islandMore")
 );
+await fire(blockFor("Crown Falls").querySelector(".islandMore"));
+check("the menu offers pause and check-in without unfolding the island",
+  !!blockFor("Crown Falls").querySelector(".qsleep") && !!blockFor("Crown Falls").querySelector(".qeye") && !bodyOf("Crown Falls"));
+await fire(blockFor("Crown Falls").querySelector(".islandMore"));
 check(
   "the other island is untouched",
   bodyOf("Ditchwater") === 2 && !blocks()[1].classList.contains("shut"),
@@ -215,6 +220,7 @@ check(
 check("Crown Falls has no zoo, so no link row", !culink("Crown Falls"));
 
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
+await fire(blockFor("Ditchwater").querySelector(".islandMore"));
 check(
   "folded up, the header still says what's in the zoo",
   blockFor("Ditchwater").querySelector(".isleculture")?.textContent.includes("2/133"),
@@ -394,9 +400,10 @@ check(
   localStorage.getItem("anno_island_items") + " / " + gapNames().length
 );
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
+await fire(blockFor("Ditchwater").querySelector(".islandMore"));
 check(
-  "a folded island's header carries its 🌱 count",
-  /🌱 1\/14/.test(blockFor("Ditchwater").textContent),
+  "a folded island menu carries its resources count",
+  /Resources 1\/14/.test(blockFor("Ditchwater").textContent),
   blockFor("Ditchwater").textContent.slice(0, 80)
 );
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
@@ -450,7 +457,7 @@ check(
 check(
   "…but the head keeps a row count and the short count",
   /Ledger · \d+ rows/.test(ledgTog("Crown Falls").textContent) &&
-    /⚠ \d+ short/.test(ledgOf("Crown Falls").textContent),
+    /\d+ short/.test(ledgOf("Crown Falls").textContent),
   ledgOf("Crown Falls").textContent
 );
 check(
@@ -903,6 +910,7 @@ check("recording the factory does not ask for the same farms twice", !toBuild("P
 // remains the default until each island gets its own priorities.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 // (Build 165: lifestyle needs unlock off the SAVE's headcount — Workers' Rum
 // at 500 Artisans, Beef at 1 — so a third island supplies the Artisans.)
@@ -953,6 +961,7 @@ check("legacy disabled wants stay off without changing lifestyle", !showsGood(cr
 // Each harbour settles its own exchanges, even on an empty industry island.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify([crown, "Foundry", "Farm", "Old", "Manola"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({
   [crown]: "ct", Foundry: "ct", Farm: "ct", Old: "ow", Manola: "nw",
@@ -1027,6 +1036,7 @@ check("＋ on an unbuilt tile ticks it built, one of them", plusSaved()[1].done 
 // plainly when the source has nothing spare.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow", Ditchwater: "ow" }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { farmers: 200 } }));
@@ -1051,6 +1061,7 @@ check("✕ on the line unlinks it", !incs().some(t => t.startsWith("Schnapps")) 
 // unpopulated island. Verifying a zero must never create a building.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify(["Cape", "Manola"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Cape: "ct", Manola: "nw" }));
 localStorage.setItem("anno_island_checks", JSON.stringify({ Cape: [
@@ -1066,6 +1077,7 @@ const auditClick = label => fire(auditControl(label));
 const verified = name => auditControl("Verify " + name)?.getAttribute("aria-checked") === "true";
 const recorded = name => auditControl("Recorded " + name)?.textContent;
 const capeLines = () => JSON.parse(localStorage.getItem("anno_island_checks")).Cape;
+await auditClick("Manage Cape");
 await auditClick("Audit Cape");
 check("Cape uses Old World options and keeps custom entries",
   recorded("Fishery") === "0" && !recorded("Hacienda Potato Farm") && recorded("My warehouse") === "1");
@@ -1078,6 +1090,7 @@ check("verification including zero leaves inventory untouched",
   verified("Fishery") && verified("Bakery") && JSON.stringify(capeLines()) === beforeAudit);
 await act(async () => app.unmount());
 app = await mount();
+await auditClick("Manage Cape");
 await auditClick("Audit Cape");
 check("checks and date survive reload", verified("Fishery") && verified("Bakery") &&
   document.querySelector('[role="dialog"] time')?.dateTime.startsWith(new Date().toISOString().slice(0,10)));
@@ -1108,6 +1121,7 @@ check("reset clears only audit progress", !verified("Fishery") && !document.quer
   JSON.stringify(capeLines()) === beforeReset);
 await auditClick("Verify Fishery");
 await fire(document.querySelector('[data-slot="dialog-close"]'));
+await auditClick("Manage Manola");
 await auditClick("Audit Manola");
 check("a second island has its own region and progress", recorded("Hacienda Potato Farm") === "0" &&
   !document.querySelector('[role="dialog"] time') && !recorded("Bakery"));

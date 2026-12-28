@@ -657,7 +657,7 @@ export function TasksTab({
         <Button variant="step" aria-label={`One fewer ${c.name} built`} disabled={n <= 1} onClick={() => set(n - 1)}>
           <Fa icon={faMinus} />
         </Button>
-        <span>×{n}</span>
+        <span>{n}</span>
         <Button variant="step" aria-label={`One more ${c.name} built`} onClick={() => set(n + 1)}>
           <Fa icon={faPlus} />
         </Button>
@@ -1178,8 +1178,9 @@ export function TasksTab({
                 const build = countable(q);
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
-                const text = build && quantity && quantity !== build.n
-                  ? `Build ${quantity}× ${build.name}` : title;
+                // The live count sits between the step buttons. Keep the original
+                // task text for matching, links, timers and dependencies.
+                const text = build ? title.replace(/^build \d+× /i, "Build ") : title;
                 const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Update residents for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
@@ -1203,20 +1204,30 @@ export function TasksTab({
                       )}
                     </span>
                   </div>
-                  <ItemActions>
-                  {q.wr && (
-                    <Chip
-                      className="schip qrang"
-                      title={
-                        q.wr === "deps"
-                          ? "The last task it was waiting on got ticked off while you were playing, so it came back up here — press to clear the mark"
-                          : "Its timer ran out while you were playing, so it came back up here — press to clear the mark"
-                      }
-                      onClick={() => clearQuestRang(i)}
+                  <ItemActions className="taskShortcuts">
+                    {builtCounter(q)}
+                    <Button variant="ghost"
+                      className="plx qmove taskLater"
+                      title="Move this task and its dependent steps to the end"
+                      aria-label={`Move ${q.t} to the end`}
+                      disabled={k === visOpen.length - 1}
+                      onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                     >
-                      {q.wr === "deps" ? "unblocked" : "time's up"}
-                    </Chip>
-                  )}
+                      <Fa icon={faAnglesDown} />
+                    </Button>
+                    {q.wr && (
+                      <Chip
+                        className="schip qrang"
+                        title={
+                          q.wr === "deps"
+                            ? "The last task it was waiting on got ticked off while you were playing, so it came back up here — press to clear the mark"
+                            : "Its timer ran out while you were playing, so it came back up here — press to clear the mark"
+                        }
+                        onClick={() => clearQuestRang(i)}
+                      >
+                        {q.wr === "deps" ? "unblocked" : "time's up"}
+                      </Chip>
+                    )}
                     <CollapsibleTrigger asChild>
                       <Button variant="ghost" className="qmore" aria-label={`More for ${q.t}`}
                         title={expanded ? "Close details" : "Task details and actions"}>
@@ -1227,7 +1238,6 @@ export function TasksTab({
                   <CollapsibleContent className="taskDetail">
                     {questBody(q, false)}
                     <div className="qacts flex flex-wrap items-center">
-                      {build && <span className="buildQuantity">Built {builtCounter(q)}</span>}
                   <Dropdown
                     className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
                     ariaLabel={`Park ${q.t}`}
@@ -1264,15 +1274,6 @@ export function TasksTab({
                     onClick={() => swapQuests(i, visOpen[k + 1].i)}
                   >
                     <Fa icon={faArrowDown} />
-                  </Button>
-                  <Button variant="ghost"
-                    className="plx qmove taskLater"
-                    title="Move this task and its dependent steps to the end"
-                    aria-label={`Move ${q.t} to the end`}
-                    disabled={k === visOpen.length - 1}
-                    onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
-                  >
-                    <Fa icon={faAnglesDown} />
                   </Button>
                   </span>
                   {/* Build 186: make it on another island — the task, and all

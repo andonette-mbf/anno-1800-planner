@@ -545,22 +545,6 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .portDeal span{margin-left:auto;color:var(--teal)}
 @media(max-width:760px){.portForm{grid-template-columns:minmax(0,1fr) 70px}.portBalances{grid-template-columns:1fr 1fr}:is(.portPlan,.purposePlan) summary span{display:block}}
 
-/* Build 188: a folded island is ONE line — name, headcount, what is short,
-   built count, pause. The header's children join the block's own row. */
-.isleblk.shut{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
-.isleblk.shut .islehd{display:contents}
-.isleblk.shut .islehd h4{flex:0 0 auto;order:0}
-.isleblk.shut .isletog{width:auto}
-.isleblk.shut .ipop{order:1;margin:0}
-.isleblk.shut .iledger{order:2;flex:1 1 160px;min-width:0;margin:0;border:0;padding:0}
-.isleblk.shut .iledger .iledgrow{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.isleblk.shut .iledgtog{display:none}
-.isleblk.shut .iledger.shut .iledghead .isleshort{margin-left:0;font-size:12px}
-.isleblk.shut .islehd>:not(h4){order:3}
-.isleblk.shut .islehd h4+*{margin-left:auto}
-.isleblk.shut .iledghead{text-transform:none;letter-spacing:0}
-
-
 /* Workspace navigation stays aligned when the calculator needs a wider canvas. */
 /* Shared header and scroll offsets for every workspace. */
 :root{--workspace:1160px;--mast:56px;--nav:48px;--pinned:calc(var(--mast) + var(--nav))}
@@ -614,12 +598,37 @@ thead th{top:var(--pinned)}
 /* Island management and production */
 .islandManager .islandCreate{flex-wrap:wrap;gap:8px}
 .islandCreate input{flex:1 1 160px;min-width:95px}
-.islandManager .isleblk{padding:18px;margin:12px 0 0;scroll-margin-top:calc(var(--pinned) + 12px)}
-.islandManager .islehd h4{margin:0;font-size:19px;flex:0 1 auto;overflow-wrap:anywhere}
-.islandRegion{margin-right:auto;color:var(--dim);font-size:13px}
-.manageIsland summary{cursor:pointer;font-size:13px;padding:6px 0}
-.manageIsland[open]{flex-basis:100%}
-.managementControls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel2);border-radius:var(--rs);padding:10px}
+.islandManager .isleblk{display:block;border:0;border-top:1px solid #ddd;padding:10px 0;margin:0;min-width:0;scroll-margin-top:calc(var(--pinned) + 12px)}
+.islandManager .islehd h4{margin:0;font-size:17px;flex:0 1 auto;overflow-wrap:anywhere}
+.islandRegion,.islandCount,.islandTotals{color:var(--dim);font-size:13px}
+.islandTotals{margin-right:auto}
+.islandActions{margin-bottom:12px}
+.manageIsland{display:contents}
+.islandMore{margin-left:auto;width:36px;height:36px;justify-content:center}
+.managementControls:not([hidden]){flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel2);padding:10px;min-width:0}
+.islandManager .isleblk.shut{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:8px 0}
+.isleblk.shut .islehd{display:contents}
+@media(min-width:681px){
+  .islandManager .isleblk.shut{display:grid;grid-template-columns:minmax(95px,1.2fr) minmax(70px,1fr) 76px 108px minmax(112px,2fr) 36px;gap:8px}
+  .isleblk.shut .islehd h4,.isleblk.shut .islandRegion{overflow-wrap:anywhere}
+  .isleblk.shut .islandRegion{grid-column:2;grid-row:1}
+  .isleblk.shut .islandCount{grid-column:3}
+  .isleblk.shut .ipop{grid-column:4;grid-row:1}
+  .isleblk.shut .productionLedger{grid-column:5;grid-row:1}
+  .isleblk.shut .islandMore{grid-column:6;grid-row:1}
+  .isleblk.shut .managementControls{grid-column:1/-1}
+}
+.isleblk.shut .islehd small{grid-column:1;grid-row:2}
+.isleblk.shut .ipop{margin:0;order:1}
+.isleblk.shut .productionLedger{order:2;min-width:0;flex:1 1 160px}
+.isleblk.shut .iledghead{display:block;text-transform:none;letter-spacing:0;padding:0}
+.isleblk.shut .iledgtog{display:none}
+.isleblk.shut .islandMore{order:3}
+.isleblk.shut .managementControls{order:4}
+.islandManager .isleshort button{font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.islandManager .isleshort button:hover{text-decoration:underline}
+.islandManager .isleblk.shut .isleshort{margin:0;white-space:normal}
+.islandManager .inventoryTools .linkbtn[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 .managementControls .planlink{max-width:100%}
 .isleblk:not(.shut) .ipoptgl,.isleblk .isletuck{font-size:14px;font-weight:600;padding:9px 0;white-space:normal}
 .islandHousing{grid-column:1/-1;border-top:1px solid #ccc;padding-top:8px}
@@ -628,7 +637,6 @@ thead th{top:var(--pinned)}
 .inventoryTools .plrow input{min-width:0}
 .islandManager .productionLedger{margin:10px 0;border-bottom:1px solid #ddd;padding-bottom:14px}
 .islandManager .productionLedger.shut{padding-bottom:4px}
-.islandManager .isleblk.shut{padding:10px}
 .islandManager .isleblk.shut .productionLedger{border:0;padding:0;margin:0}
 .islandManager .isleblk.shut .islehd h4{font-size:15px}
 .islandManager .isleblk:not(.shut) .isleshort{white-space:normal}
@@ -653,18 +661,32 @@ thead th{top:var(--pinned)}
 .stepOptions{margin-left:3px}
 @media(max-width:680px){
   .islandManager .bd.doc{padding:10px}
-  .islandManager .isleblk{padding:10px}
+  .islandManager .isleblk.shut{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px}
+  .isleblk.shut .islehd h4{max-width:100%;grid-column:1;grid-row:1}
+  .isleblk.shut .islandRegion{grid-column:2;grid-row:1}
+  .isleblk.shut .islandMore{grid-column:3;grid-row:1}
+  .isleblk.shut .managementControls,.isleblk.shut .productionLedger{grid-column:1/-1}
+  .isleblk.shut .ipop{grid-column:1;grid-row:2}
+  .isleblk.shut .islandCount{grid-column:2;grid-row:2}
+  .isleblk.shut .islehd small{grid-column:1/-1;grid-row:auto}
+  .islandTotals{flex-basis:100%}
+  .islandActions .ddbtn{flex:1 0 100%}
+  .islandActions>button{padding-inline:7px;flex:auto;min-height:36px}
   .islandManager .islehd h4{font-size:17px}
   .supplyChain{grid-template-columns:1fr;gap:7px}
   .missingGood{display:flex;flex-wrap:wrap;gap:6px}
   .missingGood span{margin-left:auto}
   .chainActions{gap:5px}
-  .islandCreate input{flex-basis:130px}
+  .islandManager .islandCreate{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .islandCreate .qisle,.islandCreate .portPlan{grid-column:1/-1;width:100%;max-width:none;margin:0}
+  .islandCreate input{grid-column:1;grid-row:2;width:100%}
+  .islandCreate>.linkbtn{grid-column:2;grid-row:2}
   .productionLedger .iledgrow>span{white-space:normal}
 }
 
 .islandActions,.islandLinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .islandActions .ddbtn{width:auto;max-width:100%}
+.islandActions .foldall{min-width:70px}
 .islandActions>button,.islandLinks>button{font-size:12px}
 .islandLinks{margin-top:4px}
 .islandLinks button{padding:3px 6px;text-decoration:underline;text-underline-offset:3px}
@@ -710,7 +732,11 @@ thead th{top:var(--pinned)}
 .taskDetail{flex:0 0 100%;min-width:0;background:var(--panel2);padding:10px 14px;overflow-wrap:anywhere}
 .taskDetail .qacts,.taskDetail .taskOptions{gap:8px;margin-top:10px}
 .taskDetail .taskOptions{border-top:1px solid #ddd;padding-top:8px}
-.buildQuantity,.reorderTask{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.taskShortcuts .taskLater{justify-content:center;min-width:32px;height:36px;font-size:14px}
+.taskShortcuts .qbuilt button{min-width:28px;min-height:30px}
+.taskShortcuts .qbuilt{font-variant-numeric:tabular-nums}
+.taskShortcuts .qbuilt>span{min-width:2ch;text-align:center}
+.reorderTask{display:inline-flex;align-items:center;gap:6px;font-size:13px}
 .taskBoard .recommendations{margin:12px 0 0}
 #questList .qmain{align-items:center}
 #questList .taskText{font-size:14px;font-weight:600;line-height:1.4}
@@ -735,6 +761,12 @@ thead th{top:var(--pinned)}
   .checklistRow .taskIsland{margin:0;max-width:100%;font-size:12px}
   .checklistRow .taskPriority{order:3}
   .taskDetail{padding:10px}
+  .taskShortcuts{gap:2px;flex-wrap:wrap;justify-content:flex-end;max-width:max(150px,52%)}
+  .taskShortcuts .qrang{order:4}
+  .checklistRow .qmore{width:30px}
+  #questList .taskShortcuts .qbuilt{gap:3px}
+  #questList .checklistRow .qmain{gap:7px;padding-left:0}
+  .checklistRow .sourceChoice{max-width:70px;white-space:normal}
   .taskTypes{gap:0 6px;justify-content:space-between}
   .taskTypes button{font-size:12px;gap:4px;padding-inline:2px}
   #questList .questrow.waiting .qmain{flex-basis:100%;flex-wrap:wrap;gap:6px}

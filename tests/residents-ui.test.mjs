@@ -122,14 +122,18 @@ await type(box(`Farmers houses on ${ISLE}`), "100");
 await type(box(`Workers houses on ${ISLE}`), "75");
 check("the card says who the houses eat for", /100 houses eat as 1000 Farmers\./.test(text(".taskpophouses")), text(".taskpophouses"));
 check("Fish is now short by 0.25", /Fish -0\.25/.test(text(".taskpopshort")), text(".taskpopshort"));
-check("…and the to-do list asks for a Fishery", /Freddiesburg: build 1× Fishery/.test(text("#questList")), text("#questList").slice(0, 300));
+const fishTask = () => [...document.querySelectorAll("#questList .checklistRow")].find(row =>
+  row.querySelector(".taskText")?.textContent === "Build Fishery" &&
+  row.querySelector(".taskIsland")?.textContent.startsWith(ISLE));
+check("…and the to-do list asks for one Fishery", fishTask()?.querySelector(".qbuilt")?.textContent === "1",
+  text("#questList").slice(0, 300));
 check("the count is saved with the island",
   JSON.stringify(JSON.parse(localStorage.getItem("anno_island_setups") || "{}")[ISLE]?.houses) ===
     JSON.stringify({ farmers: 100, workers: 75 }), localStorage.getItem("anno_island_setups"));
 // Clearing the boxes goes back to the headcount — and withdraws the task.
 await type(box(`Farmers houses on ${ISLE}`), "");
 await type(box(`Workers houses on ${ISLE}`), "");
-check("clearing the houses withdraws the Fishery task", !/build 1× Fishery/.test(text("#questList")));
+check("clearing the houses withdraws the Fishery task", !fishTask());
 
 // Build 197 — the headcount worked out from the houses and what is supplied.
 // The maths is pinned by hand in tests/headcount.test.cjs; here: the line

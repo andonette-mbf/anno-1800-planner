@@ -454,7 +454,7 @@ check(
 // say what it's stuck on. The ⏳ menu answers it where the task already is.
 {
   const r = rowFor("Sail to La Isla");
-  check("a checklist row exposes only completion and details", r.querySelectorAll("button:not(.qrang)").length === 2 &&
+  check("the closed task row offers completion, move to end and details", r.querySelectorAll("button:not(.qrang)").length === 3 && !!r.querySelector(".taskLater") &&
     r.querySelector("[role=checkbox]") && r.querySelector(".qmore") && !r.querySelector(".qpark"));
 }
 await more("Sail to La Isla");
@@ -693,7 +693,6 @@ check(
 );
 // Deferring leaves the task actionable, with no timer or wait flag.
 const firstTask = "Ditchwater: Scout the north";
-await more(firstTask);
 await fire(rowFor(firstTask).querySelector(".taskLater"), "click");
 check("move to end keeps it open, last and saved", rowText(openRows().at(-1)).startsWith(firstTask) &&
   JSON.parse(localStorage.getItem("anno_quests")).filter(q => !q.done && !q.w).at(-1).t === firstTask);
@@ -746,15 +745,13 @@ await act(async () => {
 });
 await allTasks();
 {
-  const row = () => rowFor("Ditchwater: Build Brick Factory") ?? rowFor("Ditchwater: Build 2× Brick Factory");
-  check("a build can be checked without opening the counter", !!row()?.querySelector(".recordTask") && !row().querySelector(".qbuilt"));
-  await more("Ditchwater: Build Brick Factory");
+  const row = () => rowFor("Ditchwater: Build Brick Factory");
+  check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
   check("a typed task has none", !rowFor("Ditchwater: look at the harbour").querySelector(".qbuilt"));
   await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");
-  check("＋ raises it to two", row().querySelector(".qbuilt").textContent.includes("×2"), row().querySelector(".qbuilt").textContent);
-  await fire(row().querySelector(".qmore"), "click");
-  check("closing the counter keeps the edited quantity visible", row().querySelector(".taskText").textContent === "Build 2× Brick Factory" &&
+  check("＋ raises it to two", row().querySelector(".qbuilt").textContent === "2", row().querySelector(".qbuilt").textContent);
+  check("the row and the checkbox reflect the edited quantity", row().querySelector(".taskText").textContent === "Build Brick Factory" &&
     row().querySelector(".recordTask").getAttribute("aria-label").includes("2 × Brick Factory"));
   await fire(row().querySelector("[role=checkbox]"), "click");
   const lines = JSON.parse(localStorage.getItem("anno_island_checks") || "{}").Ditchwater || [];
@@ -786,9 +783,9 @@ await allTasks();
       input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
   };
-  const fish = "Brighton: build 1× Fishery";
+  const fish = "Brighton: Build Fishery";
   check("preview names missing tasks without adding them", !has(fish) &&
-    $(".recommendations li").some(li => rowText(li).includes(fish)));
+    $(".recommendations li").some(li => rowText(li).includes("Brighton: build 1× Fishery")));
   await fire($(".catchup")[0], "click");
   const order = stored().join("|");
   await oneThing();
@@ -809,7 +806,7 @@ await allTasks();
     openRows().length === 5 && rowText(rowFor(fish)).includes("1.25 t/min short"));
   await searchTasks("clothes");
   check("search finds both steps by the good they supply", openRows().length === 2 &&
-    has("Brighton: build 1× Sheep Farm") && has("Brighton: build 1× Framework Knitters"));
+    has("Brighton: Build Sheep Farm") && has("Brighton: Build Framework Knitters"));
   check("filtering never writes a new order", order === stored().join("|"));
   await searchTasks("fish");
   await more(fish);
