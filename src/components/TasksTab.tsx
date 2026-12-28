@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { buildTitle, residentFirst, taskConstruction } from "./NextAction";
+import { BrickRequirement, bricksFirst, buildTitle, residentFirst, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -791,10 +791,10 @@ export function TasksTab({
   // A repair temporarily leads the list. Keep the stored order underneath
   // so the player gets it back as soon as supply recovers.
   const lifted = ranked.filter(x => x.risk || x.older);
-  const visOpen = [...lifted, ...visible.filter(x => {
+  const visOpen = bricksFirst([...lifted, ...visible.filter(x => {
     const row = byIndex.get(x.i)!;
     return !row.risk && !row.older;
-  })];
+  })], data, allLedgers, game);
   const pinned = ranked.filter(x => x.risk).length;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
@@ -1239,6 +1239,7 @@ export function TasksTab({
                           ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
                           : `Tick to record all ${quantity}`}</small>
                       )}
+                      {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}

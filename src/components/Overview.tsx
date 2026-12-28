@@ -59,7 +59,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
             </div>
             {milestone.prompt(tasks, () => go("tasks"))}
             <TaskFocus focus={focus} count={matching.length} />
-            {queue.length ? <NextAction key={JSON.stringify([game, saveId, focus.value, (queue[0].risk || queue[0].older) && queue[0].q.t])} queue={queue} complete={milestone.complete}
+            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, (queue[0].risk || queue[0].older) && queue[0].q.t])} queue={queue} complete={milestone.complete}
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}

@@ -238,6 +238,15 @@ const catchup = document.querySelector(".catchup");
 if (catchup) await click(catchup);
 const slaughter = document.querySelector('[aria-label="Record 1 × Slaughterhouse built on Andonville"]');
 check("the slaughterhouse is a checkable supply task", !!slaughter);
+const brickPlan = [...document.querySelectorAll("button")].find(b => b.textContent === "Plan Brick Factory");
+check("a fresh Worker settlement can plan bricks from the Slaughterhouse",
+  !!brickPlan && slaughter?.closest(".questrow").textContent.includes("5 Bricks"));
+if (brickPlan) await click(brickPlan);
+const builds = [...document.querySelectorAll(".recordTask")].map(b => b.getAttribute("aria-label"));
+const position = name => builds.findIndex(label => label.includes(name));
+check("clay and brick production precede the Slaughterhouse",
+  position("Clay Pit") >= 0 && position("Clay Pit") < position("Brick Factory") &&
+  position("Brick Factory") < position("Slaughterhouse"), builds.join(" / "));
 if (slaughter) await click(slaughter);
 check("ticking Slaughterhouse sets 130 Workers and keeps outstanding needs visible",
   box("Workers on Andonville").value==="130" && !document.querySelector(".taskpopuse") &&

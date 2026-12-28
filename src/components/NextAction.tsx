@@ -6,7 +6,7 @@ import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
+import { buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
 import { BuildStaffing, TaskCalculation, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
@@ -38,6 +38,57 @@ export function buildTitle(name: string, n: number, silos = 0): string {
 
 type Ready = { q: QuestItem; i: number };
 type Steps = ReturnType<typeof buildSteps>;
+
+// One-off construction cost, never a per-minute input. A supply route
+// or a factory cannot tell us how many bricks are in the warehouse.
+function brickSource(data: CompanionData, island: string, rows: Ledgers[string]) {
+  const bricks = rows?.find(r => r.name === "Bricks");
+  return bricks?.produced || bricks?.traded || data.islandTrade?.[island]?.includes("Bricks");
+}
+
+export function BrickRequirement({ island, name, n, rows }: {
+  island: string; name: string; n: number; rows: Ledgers[string];
+}) {
+  const { data, game, addQuest } = useCompanion();
+  if (game !== "anno1800" || name !== "Slaughterhouse") return null;
+  const supplied = brickSource(data, island, rows);
+  const imports = data.islandSetups?.[island]?.importOnly?.includes("Bricks");
+  const factory = !supplied && !imports && !data.islandChecks?.[island]?.some(c => c.done && c.t === "Brick Factory")
+    && buildingChoices(data, game, island).find(c => c.name === "Brick Factory");
+  return <small className="text-xs font-semibold">
+    Check for {5 * n} Bricks before building.
+    {!supplied && (imports ? " Import Bricks first." : " Make them from Clay or import them.")}
+    {factory && <Button variant="outline" className="ml-2" onClick={() => addQuest(factory.t, factory.note)}>
+      Plan Brick Factory
+    </Button>}
+  </small>;
+}
+
+// Apply after ranking as well as in the manually ordered checklist.
+// Preserve task indices, filters and island boundaries.
+export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, ledgers: Ledgers, game: Game) {
+  if (game !== "anno1800") return list;
+  const ordered = list.slice();
+  for (const task of list) {
+    if (task.q.note !== BUILD_TASK_NOTE || taskBuilding(task.q.t) !== "Slaughterhouse") continue;
+    const island = taskIsle(data, task.q);
+    if (!island || brickSource(data, island, ledgers[island])) continue;
+    let before = task;
+    for (const name of ["Brick Factory", "Clay Pit"]) {
+      const supplier = ordered.find(({q}) => taskIsle(data, q) === island &&
+        (taskConstruction(q, island)?.name === name ||
+          (q.note === BUILD_TASK_NOTE && taskBuilding(q.t) === SHIP_IN + (name === "Clay Pit" ? "Clay" : "Bricks"))));
+      if (!supplier) break;
+      if (ordered.indexOf(supplier) > ordered.indexOf(before)) {
+        ordered.splice(ordered.indexOf(supplier), 1);
+        ordered.splice(ordered.indexOf(before), 0, supplier);
+      }
+      if (supplier.q.t.endsWith("ship in Bricks")) break;
+      before = supplier;
+    }
+  }
+  return ordered;
+}
 
 // Rank the end of the chain, not the factory's own output. A flour mill
 // feeding a bread shortage is as urgent as the bakery. Keep queue order
@@ -80,11 +131,12 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       }
     }
   }
-  return ranked;
+  return bricksFirst(ranked, data, ledgers, game);
 }
 
-export function NextAction({ queue, note, review, complete }: {
+export function NextAction({ queue, ledgers, note, review, complete }: {
   complete: (index: number) => void;
+  ledgers: Ledgers;
   queue: ReturnType<typeof residentFirst>;
   note: (q: QuestItem) => string;
   review?: (name: string) => void;
@@ -110,6 +162,7 @@ export function NextAction({ queue, note, review, complete }: {
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
           {build && <BuildStaffing {...build} />}
           {current.risk && <strong>Population at risk · {current.risk}</strong>}
           {current.older && <small>Giving an older supply task a turn</small>}
