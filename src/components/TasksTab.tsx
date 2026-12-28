@@ -5,7 +5,7 @@ import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { StaffingCheck, TaskCalculation, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
@@ -783,6 +783,11 @@ export function TasksTab({
     (Object.keys(why[name] || {}).some(b => b.startsWith(SHIP_IN)) ||
       data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
   useEffect(() => onFilter(effFilter), [effFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choices = useMemo(() => islands
+    .filter(n => !effFilter || n === effFilter)
+    .flatMap(n => buildingChoices(data, game, n).filter(c => !why[n]?.[c.name]))
+    .sort((a, b) => Number(b.island === focus.island) - Number(a.island === focus.island)),
+    [data, game, islands, effFilter, focus.island, why]);
   if (!active) return null;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
@@ -791,6 +796,18 @@ export function TasksTab({
   // Keep resident supply problems visible when the player focuses on growth.
   const shortages = new Map(ranked.map(x => [x.i, x.shortage]));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
+  const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
+    <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
+      <strong>Build {name} on {island}?</strong>
+      <span className="muted text-xs">{at}</span>
+      <Button variant="outline" aria-label={`Yes, add ${name} on ${island} to Tasks`}
+        onClick={() => addQuest(t, note)}>Yes</Button>
+      <Button variant="ghost" aria-label={`No, skip ${name} on ${island}`} onClick={() => {
+        const growth = data.islandSetups?.[island]?.growth;
+        setIslandSetup(island, { growth: { ...growth, off: [...(growth?.off || []), name] } });
+      }}>No</Button>
+    </div>
+  );
   const filterCount = Number(!!effFilter) + Number(kind !== "all");
   return (
     <>
@@ -806,6 +823,14 @@ export function TasksTab({
         <div className="bd doc">
           <TaskBuildings key={JSON.stringify([game, saveId, effFilter, focus.island])}
             preferred={effFilter || focus.island} />
+          {choices.length > 0 && <section aria-label="Optional buildings">
+            {askBuild(choices[0])}
+            <span className="muted text-xs">Yes adds a task. Tick it when built.</span>
+            {choices.length > 1 && <details>
+              <summary>More optional buildings ({choices.length - 1})</summary>
+              {choices.slice(1).map(askBuild)}
+            </details>}
+          </section>}
           {milestone.prompt(ready, i => {
             resetList();
             jump("ready-task-" + i);

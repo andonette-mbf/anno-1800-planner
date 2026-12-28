@@ -46,6 +46,8 @@ check(
 const row = (tier, name) => TABLE.find((r) => r[0] === tier && r[2] === name);
 check("Pub unlocks at 150 Farmers", row("farmers", "Pub")?.[1] === 150);
 check("Fire Station unlocks at 150 Farmers", row("farmers", "Fire Station")?.[1] === 150);
+check("Sailing Shipyard opens at 150 Workers or 100 Jornaleros",
+  row("workers", "Sailing Shipyard")?.[1] === 150 && row("jornaleros", "Sailing Shipyard")?.[1] === 100);
 check("Church unlocks at 150 Workers", row("workers", "Church")?.[1] === 150);
 check("Police Station unlocks at 500 Workers", row("workers", "Police Station")?.[1] === 500);
 
@@ -76,7 +78,12 @@ check("…with what it brings", goal.upcoming[0].names.includes("Pub") && goal.u
 // 150 Farmers: Fire Station and Pub (table rows above).
 await set("Ditchwater", "farmers", 150);
 check("150 Farmers queues the Pub", has("Ditchwater: Build Pub"), open().join(" / "));
-check("150 Farmers queues the Fire Station", has("Ditchwater: Build Fire Station"), open().join(" / "));
+const options = isle => P.buildingChoices(api.data, "anno1800", isle);
+const accept = async (isle, name) => {
+  const choice = options(isle).find(c => c.name === name);
+  if (choice) await act(async () => api.addQuest(choice.t, choice.note));
+};
+check("150 Farmers offers the Fire Station", !has("Ditchwater: Build Fire Station") && options("Ditchwater").some(c => c.name === "Fire Station"), open().join(" / "));
 check(
   "the task says which milestone it came from",
   api.data.quests.find((q) => q.t === "Ditchwater: Build Pub")?.note?.startsWith("150 Farmers"),
@@ -96,8 +103,9 @@ check("a milestone fires once", count() === c0 - 1 && !has("Ditchwater: Build Pu
 // Workers: Trade Union at 1, Church at 150, Police Station at 500. One jump
 // from 0 to 500 collects every milestone on the way.
 await set("Ditchwater", "workers", 500);
-for (const b of ["Church", "Police Station"])
-  check(`a jump to 500 Workers queues the ${b}`, has(`Ditchwater: Build ${b}`), open().join(" / "));
+check("police and shipyard are choices, not orders", ["Police Station", "Sailing Shipyard"].every(name =>
+  options("Ditchwater").some(c => c.name === name) && !has("Ditchwater: Build " + name)));
+check("a jump to 500 Workers queues the Church", has("Ditchwater: Build Church"), open().join(" / "));
 // Build 175: where a Trade Union goes depends on what you are boosting — it is
 // named in the milestone, never queued as a task.
 check("…but never the Trade Union — where it goes is your call", !has("Ditchwater: Build Trade Union"), open().join(" / "));
@@ -343,7 +351,9 @@ check("resuming does not create a follow-up either", !has(CI("Quarry")), openFor
 await act(async () => api.addIsland("Brickby", [], "ow"));
 for (const t of ["Brickby: reach 50 Farmers", "Brickby: reach 100 Farmers", "Brickby: reach 150 Farmers", "Brickby: reach 1 Workers"]) await tick(t);
 const forB = () => open().filter((t) => t.startsWith("Brickby: ")).map((t) => t.slice(9));
-check("the first Worker asks for a Brick Factory — nobody eats bricks, so the ledger never would", forB().includes("Build Brick Factory"), forB().join(" / "));
+check("bricks wait for Yes", !forB().includes("Build Brick Factory"));
+await accept("Brickby", "Brick Factory");
+check("the first Worker can request a Brick Factory", forB().includes("Build Brick Factory"), forB().join(" / "));
 {
   const w = A.buildSteps(api.data, "anno1800").Brickby || {};
   check("a Pig Farm task knows it is for Sausages", w["Pig Farm"]?.root === "Sausages" && w["Pig Farm"]?.good === "Pigs", JSON.stringify(w["Pig Farm"]));
@@ -515,10 +525,16 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const forK = () => open().filter((t) => t.startsWith("Kilnby: ")).map((t) => t.slice(8));
   const built = (name) => (api.data.islandChecks.Kilnby || []).filter((c) => c.done && c.t === name).reduce((n, c) => n + (c.n || 1), 0);
   const tickN = (t, n) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true, n));
+  await accept("Kilnby", "Trade Union");
+  await act(async () => api.recordBuilt("Kilnby", "Trade Union", 1));
+  check("quick recording completes an accepted choice", api.data.quests.some(q => q.t === "Kilnby: Build Trade Union" && q.done));
+  await accept("Kilnby", "Clay Pit");
+  await accept("Kilnby", "Brick Factory");
   await tickN("Kilnby: Build Brick Factory", 2);
   check("an unlock task ticked with a count of 2 records two", built("Brick Factory") === 2, String(built("Brick Factory")));
   check("…and the task is done", !forK().includes("Build Brick Factory"));
   check("…so the ledger asks for the clay they need", forK().some((t) => /^build \d+× Clay Pit$/.test(t)), forK().join(" / "));
+  check("the previously chosen Clay Pit is only listed once", forK().filter(t => t.endsWith("Clay Pit")).length === 1);
   // A plain tick records one — and nothing if the building already stands.
   const svc = forK().find((t) => /^Build /.test(t));
   await tick("Kilnby: " + svc);

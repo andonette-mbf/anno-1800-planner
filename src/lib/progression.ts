@@ -87,7 +87,7 @@ export function aboveCap(d: CompanionData, island: string, q: { t: string; note?
 export function unlockWhy(q: { t: string; note?: string }): string | null {
   const at = /^(\d+ [^·]+?) · /.exec(q.note || "")?.[1];
   const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-  if (!at || !name || !(services.has(name) || materials.has(name))) return null;
+  if (!at || !name || !(services.has(name) || optional.has(name))) return null;
   const why = WHY.find(([names]) => names.includes(name))?.[1];
   return `${why ? why + " " : ""}Unlocked at ${at}.`;
 }
@@ -101,17 +101,26 @@ export function openEnd(quests: QuestItem[]): number {
   const f = quests.findIndex(q => q.w || q.done);
   return f < 0 ? quests.length : f;
 }
-// Build 163: the four building materials. Nobody EATS bricks, so the ledger
-// never finds them short and never asks — yet they are what the next tier of
-// houses is made of. Their final building is queued at its unlock like a
-// service; once it is recorded, the ledger asks for its inputs (Clay Pit)
-// by itself. Not every construction good — sails and weapons are a choice.
-const materials = new Set(["Brick Factory", "Steelworks", "Window Makers", "Concrete Factory"]);
-// Build 175: item buildings are not a one-off "build it" job — where a Trade
-// Union or Town Hall goes, and how many, depends on what you are boosting and
-// which specialists you hold. Asked for: they stay named in the milestone's
-// note ("what this opens") but never become a task.
+// Resident services stay automatic. Production for resident needs comes
+// from the ledger. Offer infrastructure and industry separately, once per island.
 const placed = new Set(["Trade Union", "Town Hall", "Arctic Lodge"]);
+const optional = new Set([
+  ...placed, "Fire Station", "Police Station", "Hospital", "Ranger Station",
+  "Fire Department", "Police Headquarters", "City Hospital", "Zoo", "Museum",
+  "Grand Stadium", "World's Fair", "Public Mooring", "Depot", "Harbourmaster's Office",
+  "Sailing Shipyard", "Steam Shipyard", "Quay", "Pier", "Repair Crane", "Sailmakers",
+  "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty", "Weapon Factory",
+  "Heavy Weapons Factory", "Saltpetre Works", "Dynamite Factory", "Motor Assembly Line",
+  "Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House", "Steelworks",
+  "Charcoal Kiln", "Coal Mine", "Furnace", "Sand Mine", "Glassmakers", "Window Makers",
+  "Limestone Quarry", "Concrete Factory", "Oil Refinery", "Oil Harbour", "Oil Store",
+  "Oil Power Plant", "Power Station", "Arctic Gas Mine", "Radio Tower",
+]);
+const choiceMark = " · Optional building · ";
+export function chosenBuilding(q: QuestItem) {
+  const name = q.note?.split(choiceMark)[1];
+  return name && q.t.endsWith(": Build " + name) ? name : undefined;
+}
 type Step = { at: number; names: string[]; actions: string[] };
 /** The tiers this island's region can house, lowest first — what the cap
  *  picker offers. */
@@ -153,7 +162,7 @@ function steps(d: CompanionData, island: string, tier: string) {
   for (const [id, at, name] of buildings as [string, number, string, number][]) {
     if (id !== tier || g?.off?.includes(name)) continue;
     // Not built here yet, so the to-do is to build it (build 153 wording).
-    let action = (services.has(name) || materials.has(name)) && !placed.has(name) && !done(name) ? "Build " + name : undefined;
+    let action = services.has(name) && !optional.has(name) && !done(name) ? "Build " + name : undefined;
     if (name === "Docklands" && !setup?.full && !done(harbour)) action = "Plan Docklands harbour";
     if (name === "Commuter Pier" && !done(pier)) action = "Plan Commuter Pier connections";
     add(at, name, action);
@@ -168,6 +177,33 @@ function steps(d: CompanionData, island: string, tier: string) {
   if (limit?.tier === tier) add(limit.at, limit.good);
   if (g?.target?.[tier]) add(g.target[tier], "Personal target");
   return [...map.values()].filter(s => !g?.skip?.includes(tier + "-" + s.at)).sort((a,b) => a.at - b.at);
+}
+
+/** Derive unanswered questions from peaks so existing saves catch up too. */
+export function buildingChoices(d: CompanionData, game: Game, island: string) {
+  const setup = d.islandSetups?.[island];
+  if (!GAME_CONTENT[game].populationGoals || islandPaused(setup)) return [];
+  const taken = new Set(d.quests.map(q => q.t.trim().toLowerCase()));
+  const built = new Set(d.islandChecks?.[island]?.filter(c => c.done).map(c => c.t.trim().toLowerCase()));
+  const line = track(d, island);
+  const tiers = line === home ? [...line, "tourists", "scholars"] : [...line];
+  const choices = [];
+  for (const tier of tiers.reverse()) {
+    const reached = peak(d, island, tier);
+    if (!reached || !POP[tier]) continue;
+    for (const s of steps(d, island, tier).reverse()) {
+      if (s.at > reached) continue;
+      for (const name of s.names) {
+        if (!optional.has(name) || built.has(name.toLowerCase()) || (setup?.purpose && !services.has(name))) continue;
+        const t = island + ": Build " + name;
+        if (taken.has(t.toLowerCase())) continue;
+        taken.add(t.toLowerCase());
+        const at = s.at + " " + POP[tier].lbl;
+        choices.push({ island, name, at, t, note: at + choiceMark + name });
+      }
+    }
+  }
+  return choices;
 }
 
 /** Services already unlocked, including milestones passed before a save import. */
@@ -344,7 +380,7 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
 export function placedTasks(d: CompanionData): QuestItem[] {
   return (d.quests || []).filter(q => {
     const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-    return !q.done && !!name && placed.has(name) && /^\d+ [^·]+ · /.test(q.note || "");
+    return !q.done && !!name && placed.has(name) && !q.note?.includes(choiceMark) && /^\d+ [^·]+ · /.test(q.note || "");
   });
 }
 

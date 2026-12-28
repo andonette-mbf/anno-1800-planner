@@ -24,7 +24,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { advancePopulation, chosenBuilding, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
 import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
@@ -524,6 +524,17 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
   }
   for (const a of plan.add) {
     if (quests.some((x) => !x.done && ((!!a.k && x.k === a.k) || qkey(x.t) === qkey(a.t)))) continue;
+    // A building chosen before its inputs were needed now has a quantity.
+    // Keep the original position, task id and any waiting relationships.
+    const building = a.note === BUILD_TASK_NOTE && taskBuilding(a.t);
+    if (building) {
+      const island = taskIsle(d, a);
+      const i = quests.findIndex(q => !q.done && chosenBuilding(q) === building && taskIsle(d, q) === island);
+      if (i >= 0) {
+        quests[i] = { ...quests[i], ...a, k: a.k };
+        continue;
+      }
+    }
     // End of the open list, above the waiting block — where addQuest's own
     // entries end up once the list is partitioned.
     const at = openEnd(quests);
@@ -668,7 +679,20 @@ function fieldOrder(quests: QuestItem[]): QuestItem[] {
 
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
   if (prev === next) return next;
-  const plan = buildTaskPlan(prev, next, game);
+  let plan = buildTaskPlan(prev, next, game);
+  if (next.islandChecks !== prev.islandChecks) {
+    for (const q of next.quests) {
+      const name = !q.done && chosenBuilding(q);
+      if (!name) continue;
+      const island = taskIsle(next, q);
+      if (!island || next.islandChecks[island] === prev.islandChecks[island]) continue;
+      const built = (c: { t: string; done: boolean }) => c.done && qkey(c.t) === qkey(name);
+      if (next.islandChecks[island]?.some(built) && !prev.islandChecks[island]?.some(built)) {
+        plan ??= { add: [], retext: [], done: [], drop: [] };
+        plan.done.push(q);
+      }
+    }
+  }
   let result = plan ? applyTaskPlan(next, plan) : next;
   for (const island of next.islands) {
     const setup = next.islandSetups?.[island];

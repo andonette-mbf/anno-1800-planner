@@ -148,6 +148,8 @@ const ANNO1800: GameContent = {
     { t: "Fire Station", regions: ["ow", "nw"] },
     { t: "Police Station", regions: ["ow", "nw"] },
     { t: "Hospital", regions: ["ow", "nw"] },
+    { t: "Sailing Shipyard", regions: ["ow", "nw"] },
+    { t: "Steam Shipyard", regions: ["ow"] },
     { t: "Oil Power Plant", regions: ["ow"] },
     { t: "Fuel Station", regions: ["ow"] },
     { t: "Oil harbour", regions: ["ow", "nw"] },

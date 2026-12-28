@@ -975,6 +975,20 @@ check("building search recognises claypit without spaces", (await suggested(buil
 await typeBuilding(building, "claypit");
 await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
 check("Enter records one more Clay Pit", pits()[0].n === 2);
+await reach(150);
+const answer = label => document.querySelector('[aria-label="' + label + '"]');
+await fire(answer("No, skip Fire Station on Andonville"), "click");
+for (const n of [1,150]) await fire(answer("Mark milestone reached for Andonville: reach " + n + " Workers"), "click");
+const shipyard = () => answer("Yes, add Sailing Shipyard on Andonville to Tasks");
+const shipyards = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Sailing Shipyard");
+check("150 Workers offers the shipyard without repeating declined or built choices", !!shipyard() &&
+  !answer("No, skip Fire Station on Andonville") && !answer("No, skip Clay Pit on Andonville") && !record("Sailing Shipyard"));
+await fire(shipyard(), "click");
+check("Yes adds a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);
+await fire(record("Sailing Shipyard"), "click");
+check("ticking records the shipyard once", !shipyard() && !record("Sailing Shipyard") && shipyards().length === 1);
+await fire(btn(document, "Restore Fire Station on Andonville"), "click");
+check("a declined choice can be restored", !!answer("No, skip Fire Station on Andonville"));
 await act(async () => starter.unmount());
 
 let bad = 0;

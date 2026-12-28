@@ -14,6 +14,8 @@
   ["obreros",1,"Brick Factory",25190],
   ["workers",1,"Pig Farm",25781],
   ["workers",1,"Slaughterhouse",25782],
+  ["workers",150,"Sailing Shipyard",27270],
+  ["jornaleros",100,"Sailing Shipyard",27270],
   ["workers",150,"Sailmakers",25787],
   ["jornaleros",100,"Sailmakers",25787],
   ["workers",150,"Grain Farm",30260],
