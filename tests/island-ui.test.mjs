@@ -883,6 +883,17 @@ app = await mount();
 const toBuild = building => [...blockFor("Crown Falls").querySelectorAll(".buildtile [role=checkbox]")]
   .find(el => el.getAttribute("aria-label").endsWith("× " + building));
 check("pig farms appear before recording a slaughterhouse", !!toBuild("Pig Farm") && !!toBuild("Slaughterhouse"));
+const chainFor = good => [...blockFor("Crown Falls").querySelectorAll(".supplyChain")]
+  .find(el => el.querySelector("strong")?.textContent === good);
+check("the Sausages shortage pairs its rate with both steps",
+  /t\/min short.*Pig Farm.*Slaughterhouse/.test(chainFor("Sausages")?.textContent));
+await fire(btnIn(blockFor("Crown Falls"), "Compact list"));
+check("compact view keeps the build actions", !chainFor("Sausages") && !!toBuild("Pig Farm"));
+await fire(btnIn(blockFor("Crown Falls"), "Group by good"));
+await tick(toBuild("Pig Farm"));
+await fire(blockFor("Crown Falls").querySelector(".buildReceipt button"));
+check("undo restores the farm shortage and removes the newly added inventory line",
+  !!toBuild("Pig Farm") && !tileOf("Crown Falls", "Pig Farm"));
 await tick(toBuild("Pig Farm"));
 check("recording farms leaves the slaughterhouse outstanding", !toBuild("Pig Farm") && !!toBuild("Slaughterhouse"));
 await tick(toBuild("Slaughterhouse"));

@@ -1490,6 +1490,7 @@ interface CompanionCtx {
   bumpIslandCheck: (island: string, i: number, delta: 1 | -1) => void;
   setProductivity: (island: string, i: number, mod?: Productivity) => void;
   recordBuilt: (island: string, building: string, count: number) => void;
+  undoBuild: (island: string, after: CheckItem[], before: CheckItem[]) => void;
   setIslandSilo: (island: string, i: number, count: number) => void;
   setIslandElec: (island: string, i: number, count: number) => void;
   /** Pause (or resume) a built line (build 129) — off means the ledger skips it. */
@@ -2481,6 +2482,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
             i === j ? { ...c, productivity } : c) },
         })),
+      // Only reverse the most recent checklist edit. A later inventory edit
+      // or incoming save replaces the array, invalidating the undo.
+      undoBuild: (island, after, before) =>
+        update(d => d.islandChecks[island] !== after ? d : {
+          ...d, islandChecks: { ...d.islandChecks, [island]: before },
+        }),
       // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
       recordBuilt: (island, building, count) =>
         update(d => recordConstruction(d, island, building, count)),

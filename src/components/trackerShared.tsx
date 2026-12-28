@@ -1,16 +1,21 @@
 "use client";
 import React, { useMemo } from "react";
-import { GOODS, POP, TIER_ORDER } from "@/lib/data";
+import { fmt, GOODS, POP, TIER_ORDER } from "@/lib/data";
 import { POP_117, TIER_ORDER_117, houseCapacity117, popSources117, type PopSource117 } from "@/lib/data117";
 import { cultureAt, type CultureAt } from "@/lib/culture";
 import { DATASETS } from "@/lib/dataset";
 import { type Game } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
 import { CHECK_IN, checkInText } from "@/lib/progression";
-import { itemGood, suggestTrades } from "@/lib/ledger";
+import { itemGood, suggestTrades, type LedgerRow } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
 import { GoodIcon } from "./GoodIcon";
 import { useCompanion } from "@/lib/store";
+
+// Buying from a trader covers a negative local balance. A missing local
+// recipe, on the other hand, still needs a source.
+export const isShort = (row: LedgerRow) => row.net < -1e-9 && !row.traded;
+export const shortRate = (row: LedgerRow) => -row.net < 0.005 ? "<0.01" : fmt(-row.net);
 
 // Growth goals, generated from the calculator's own POP data: each resident
 // tier's need-unlock thresholds are the real "you can grow when…" milestones

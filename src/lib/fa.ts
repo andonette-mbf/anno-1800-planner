@@ -28,6 +28,6 @@ export const Fa = memo(function Fa({ icon, className }: { icon: IconDefinition; 
 
 export {
   faAnglesDown, faArrowDown, faArrowLeft, faArrowUp, faArrowUpRightFromSquare, faEllipsis, faForwardStep, faXmark,
-  faCalculator, faCoins, faChevronDown, faClockRotateLeft, faChevronRight, faEye, faLandmark, faLink, faListCheck, faMinus, faPlus,
+  faHouse, faCalculator, faCoins, faChevronDown, faClockRotateLeft, faChevronRight, faEye, faLandmark, faLink, faListCheck, faMinus, faPlus,
   faRotate, faShip, faTriangleExclamation, faUmbrellaBeach, faUsers,
 } from "@fortawesome/free-solid-svg-icons";

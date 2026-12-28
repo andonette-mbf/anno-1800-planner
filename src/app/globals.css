@@ -583,7 +583,15 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .workspaceTools{padding:14px 0}
 .workspaceTools .savemenu,.quickSave .savemenu{margin-left:0}
 .quickSave{font-size:13px;margin-bottom:8px}
-.playNav{gap:clamp(8px,3vw,32px);border-bottom:1px solid var(--line);margin-bottom:22px}
+#appnav{position:sticky;top:0;z-index:35;background:var(--panel);border-bottom:1px solid #ccc}
+.playNav{max-width:1072px;margin:auto;padding:0 16px;gap:clamp(10px,2vw,28px);flex-wrap:nowrap}
+.playNav button{min-height:48px;white-space:nowrap}
+.playNav .calculatorNav{margin-left:auto}
+.navGroup{font-size:12px;font-weight:600;color:var(--dim);border-right:1px solid #ccc;padding-right:20px}
+main :is(button,input,summary,[id],.iledghead){scroll-margin-top:68px}
+.stack{top:60px}
+thead th{top:48px}
+@media(max-width:900px){.navGroup{display:none}}
 .workspaceTools~.sub.lead{margin:0 0 16px}
 .overview{overflow-wrap:anywhere}
 .overview h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:8px 0 20px}
@@ -602,13 +610,77 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
   .topbar .badge{display:none}
 }
 @media(max-width:760px){
-  .workspaceSwitch{order:5;flex-basis:100%}
-  .workspaceSwitch button{flex:1}
   .overviewGrid{grid-template-columns:1fr}
   .workspaceTools{gap:6px;padding:10px 0}
   .workspaceTools>button{font-size:12px;padding:7px 8px}
   .workspaceTools .savemenu{max-width:34vw}
-  .playNav{justify-content:space-between;gap:2px;margin-bottom:14px}
-  .playNav button{font-size:12px;padding-inline:2px;min-height:42px}
+  .playNav{justify-content:space-between;gap:0;padding:0 5px}
+  .playNav button{flex-direction:column;gap:4px;font-size:clamp(10px,2.85vw,12px);padding:7px 1px;min-height:52px;flex:1 1 auto}
+  .playNav button svg{font-size:15px}
+  .tradePrefix{display:none}
   #view-calc{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Island management and production */
+.islandManager .islandCreate{flex-wrap:wrap;gap:8px}
+.islandCreate input{flex:1 1 160px;min-width:95px}
+.islandManager .isleblk{padding:18px;margin:12px 0 0;scroll-margin-top:66px}
+.islandManager .islehd h4{margin:0;font-size:19px;flex:0 1 auto;overflow-wrap:anywhere}
+.islandRegion{margin-right:auto;color:var(--dim);font-size:13px}
+.manageIsland summary{cursor:pointer;font-size:13px;padding:6px 0}
+.manageIsland[open]{flex-basis:100%}
+.managementControls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel2);border-radius:var(--rs);padding:10px}
+.managementControls .planlink{max-width:100%}
+.isleblk:not(.shut) .ipoptgl,.isleblk .isletuck{font-size:14px;font-weight:600;padding:9px 0;white-space:normal}
+.islandHousing{grid-column:1/-1;border-top:1px solid #ccc;padding-top:8px}
+.islandHousing .ipopedit{padding:0}
+.inventoryName{max-width:115px;font-size:12px;overflow-wrap:anywhere}
+.inventoryTools .plrow input{min-width:0}
+.islandManager .productionLedger{margin:10px 0;border-bottom:1px solid #ddd;padding-bottom:14px}
+.islandManager .productionLedger.shut{padding-bottom:4px}
+.islandManager .isleblk.shut{padding:10px}
+.islandManager .isleblk.shut .productionLedger{border:0;padding:0;margin:0}
+.islandManager .isleblk.shut .islehd h4{font-size:15px}
+.islandManager .isleblk:not(.shut) .isleshort{white-space:normal}
+.balanceStatus{text-transform:none;letter-spacing:0;font-weight:600}
+.buildList{margin:0 0 12px}
+.buildList header{justify-content:flex-start;gap:12px}
+.buildList header button{margin-left:auto;padding:5px 9px;font-size:12px}
+.buildHint{font-size:12px;font-weight:400;color:var(--dim)}
+.buildReceipt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:#eef6ed;font-size:13px}
+.byGood .buildgrp{gap:0}
+.byGood .buildgrp>span{font-size:12px;font-weight:600;padding:6px 0}
+.supplyChain{display:grid;grid-template-columns:minmax(180px,24%) 1fr;align-items:center;gap:10px;width:100%;border-top:1px solid #dedede;padding:9px 0}
+.missingGood{display:grid;grid-template-columns:26px 1fr;align-items:center;font-size:13px}
+.missingGood img{grid-row:1/3}
+.missingGood strong,.missingGood span{grid-column:2}
+.missingGood span{font-size:12px;font-weight:500;color:#913b20}
+.chainActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.byGood .buildtile{border-style:solid;padding:0;gap:0;max-width:100%}
+.byGood .buildmore{padding:8px;min-height:38px;text-align:left}
+.byGood .recordStep{display:inline-flex;align-items:center;cursor:pointer;padding:8px;gap:5px;font-size:12px;border-right:1px solid #ddd;white-space:nowrap}
+.byGood .recordStep:hover,.byGood .buildmore:hover{background:#eee}
+.stepOptions{margin-left:3px}
+@media(max-width:680px){
+  .islandManager .bd.doc{padding:10px}
+  .islandManager .isleblk{padding:10px}
+  .islandManager .islehd h4{font-size:17px}
+  .supplyChain{grid-template-columns:1fr;gap:7px}
+  .missingGood{display:flex;flex-wrap:wrap;gap:6px}
+  .missingGood span{margin-left:auto}
+  .chainActions{gap:5px}
+  .islandCreate input{flex-basis:130px}
+  .productionLedger .iledgrow>span{white-space:normal}
+}
+
+.islandActions,.islandLinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.islandActions .ddbtn{width:auto;max-width:100%}
+.islandActions>button,.islandLinks>button{font-size:12px}
+.islandLinks{margin-top:4px}
+.islandLinks button{padding:3px 6px;text-decoration:underline;text-underline-offset:3px}
+.isleblk:not(.shut) .ipop{display:inline-block;max-width:100%}
+.isleblk:not(.shut) .ipop:has(.ipopedit){display:block}
+@media(min-width:800px){
+  .isleblk:not(.shut) .islandLinks{float:right;margin-top:14px}
+  .isleblk:not(.shut) .productionLedger{clear:both}
 }

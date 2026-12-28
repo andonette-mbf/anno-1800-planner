@@ -1,5 +1,7 @@
-import { buildSteps, SHIP_IN } from "@/lib/autotasks";
-import { fmt } from "@/lib/data";
+import { buildSteps } from "@/lib/autotasks";
+import { isShort, shortRate } from "./trackerShared";
+import { supplySteps } from "./BuildList";
+import { GAME_CONTENT } from "@/lib/games";
 import { DATASETS } from "@/lib/dataset";
 import { islandPaused } from "@/lib/islandSetup";
 import type { LedgerRow } from "@/lib/ledger";
@@ -8,7 +10,9 @@ import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
 import { Button } from "./ui/button";
 
-export function Overview({ ledgers, routes, go }: {
+export function Overview({ ledgers, fullLedgers, routes, go, review }: {
+  review: (island: string) => void;
+  fullLedgers: Record<string, LedgerRow[]>;
   ledgers: Record<string, LedgerRow[]>;
   routes: RouteBoard;
   go: (view: "calc" | "islands" | "tasks" | "ships") => void;
@@ -21,9 +25,10 @@ export function Overview({ ledgers, routes, go }: {
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q));
   const shortages = islands.map(name => ({
     name,
-    goods: (ledgers[name] || []).filter(row => row.net < -1e-9),
-    buildings: Object.entries(steps[name] ?? {}).reduce((sum, [building, step]) =>
-      building.startsWith(SHIP_IN) ? sum : sum + step.count, 0),
+    goods: (ledgers[name] || []).filter(isShort),
+    buildings: supplySteps(data, game, name,
+      GAME_CONTENT[game].regionNum[data.islandRegions?.[name] || ""] || 0,
+      fullLedgers[name] || []).reduce((total, step) => total + (step.silo ? 0 : step.count), 0),
   })).filter(row => row.goods.length).sort((a, b) => b.goods.length - a.goods.length);
   const count = (n: number, unit: string) => n + " " + unit + (n === 1 ? "" : "s");
   const fresh = !islands.length && !quests.length && !data.ships.length;
@@ -57,9 +62,10 @@ export function Overview({ ledgers, routes, go }: {
               : `No shortages recorded across ${count(islands.length, "island")}. Check residents and buildings in Islands.`}</p>
             {shortages.map(({ name, goods, buildings }) => (
               <div key={name} className="supplyRow">
-                <strong>{name}{paused(name) && " · Tasks paused"}</strong>
+                <Button className="font-bold underline underline-offset-4" aria-label={`Review shortages on ${name}`}
+                  onClick={() => review(name)}>{name}{paused(name) && " · Tasks paused"}</Button>
                 <span>{count(goods.length, "good")} short{buildings > 0 && ` · ${count(buildings, "building")} suggested`}</span>
-                <div>{goods.map(r => <span key={r.name}>{r.name} <b>−{fmt(-r.net)} t/min</b></span>)}</div>
+                <div>{goods.map(r => <span key={r.name}>{r.name} <b>{shortRate(r)} t/min short</b></span>)}</div>
               </div>
             ))}
           </section>

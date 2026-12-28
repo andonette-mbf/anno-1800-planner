@@ -1,28 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DATASETS } from "@/lib/dataset";
-import { fmt } from "@/lib/data";
+import { fmt, POP } from "@/lib/data";
 import type { Game } from "@/lib/games";
 import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce, poolWorkforce } from "@/lib/workforce";
-import { POP } from "@/lib/data";
-import { commutes, pier, running } from "@/lib/islandSetup";
 import { madeFor } from "@/lib/autotasks";
-import { useCompanion } from "@/lib/store";
+import { isShort, shortRate } from "./trackerShared";
+import { useCompanion, type CheckItem, type CompanionData } from "@/lib/store";
 import { Fa, faArrowLeft, faXmark } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
+import { Label } from "./ui/label";
 import { Checkbox } from "./ui/checkbox";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
-/** "What to build" under an island's ledger. Build 174: a row per building
- *  made the opened island long, so each is now a small dashed chip —
- *  ☐ 2× Fishery — wrapping on a line per priority group. The tick box on the
- *  chip records the building in ONE press (the thing you do most); pressing
- *  the name opens a popover with what it is for, +1, and "import instead". */
+// The overview and island page use identical construction advice, including
+// islands without residents and inputs the player skipped in the task list.
+export function supplySteps(data: CompanionData, game: Game, island: string, region: number, rows: LedgerRow[]) {
+  const items = data.islandChecks?.[island] || [];
+  // Build 176: once silos are unlocked, one on a farm you already have is
+  // offered before another farm.
+  return constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
+    siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
+    placedSwaps(game, data.islandItems?.[island]), undefined,
+    depositRoom(game, data.islandItems?.[island], items));
+}
+
+/** The compact checklist and the grouped view share the same controls. */
 export function BuildList({ island, game, region, rows, all }: {
   island: string;
   game: Game;
@@ -32,15 +40,19 @@ export function BuildList({ island, game, region, rows, all }: {
    *  the good spare (build 195). */
   all?: Record<string, LedgerRow[]>;
 }) {
-  const { data, recordBuilt, addIslandLink, removeIslandLink, setIslandOff, setIslandSilo } = useCompanion();
+  const { data, undoBuild, recordBuilt, addIslandLink, removeIslandLink, setIslandOff, setIslandSilo } = useCompanion();
   const [open, setOpen] = useState<string | null>(null);
   const items = data.islandChecks?.[island] || [];
-  // Build 176: once silos are unlocked, one on a farm you already have is
-  // offered before another farm.
-  const steps = constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
-    siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
-    placedSwaps(game, data.islandItems?.[island]), undefined,
-    depositRoom(game, data.islandItems?.[island], items));
+  const [compact, setCompact] = useState(false);
+  const [last, setLast] = useState<{ text: string; before: CheckItem[]; after?: CheckItem[] } | null>(null);
+  useEffect(() => {
+    if (!last) return;
+    if (!last.after) setLast({ ...last, after: items });
+    else if (last.after !== items) setLast(null);
+  }, [items, last]);
+  const actual = all?.[island] ?? rows;
+  const deficits = new Map(actual.filter(isShort).map(row => [row.name, row]));
+  const steps = supplySteps(data, game, island, region, rows);
   // Build 183: a specialist that makes a building here eat something else is
   // the other way out of an import.
   const around = [...items.map(c => c.t), ...steps.flatMap(s => s.building ? [s.building] : [])];
@@ -69,7 +81,7 @@ export function BuildList({ island, game, region, rows, all }: {
   // the map — no warning to give, so no line.
   const incoming = rows.flatMap(r => (r.imp || []).map(i => ({ r, i })))
     .filter(({ r, i }) => !(r.traded && i.tpm <= 1e-9));
-  if (!steps.length && !understaffed.length && !incoming.length) return null;
+  if (!steps.length && !understaffed.length && !incoming.length && !last) return null;
   const total = steps.reduce((sum, s) => sum + (s.silo ? 0 : s.count), 0);
   const titles = DATASETS[game].needsModel === "thresholds"
     ? ["Basic needs", "Happiness & luxury", "Lifestyle needs"] : [];
@@ -79,6 +91,26 @@ export function BuildList({ island, game, region, rows, all }: {
     const group = groups.get(title) ?? [];
     group.push(step);
     groups.set(title, group);
+  }
+  // Follow the first consumer of a shared input so it appears only once.
+  // Keep an existing deficit on its own line even when a chain also uses it.
+  function chains(group: typeof steps) {
+    const result = new Map<string, typeof steps>();
+    const byGood = new Map(group.map(step => [step.good, step]));
+    for (const step of group) {
+      let root = step;
+      const seen = new Set<string>();
+      while (!seen.has(root.good) && !deficits.has(root.good)) {
+        seen.add(root.good);
+        const parent = byGood.get(root.forGoods[0]);
+        if (!parent) break;
+        root = parent;
+      }
+      const chain = result.get(root.good) ?? [];
+      chain.push(step);
+      result.set(root.good, chain);
+    }
+    return [...result];
   }
   const renderStep = ({ good, building, count, forGoods, importTpm, silo, full }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
@@ -108,6 +140,8 @@ export function BuildList({ island, game, region, rows, all }: {
     const isOpen = open === id;
     // A silo goes onto farms already listed: the first lines with room.
     const record = (n: number) => {
+      setLast({ text: `Recorded ${n} × ${what} on ${island}`, before: items });
+      setOpen(null);
       if (!silo) return recordBuilt(island, building!, built + n);
       let left = n;
       items.forEach((c, i) => {
@@ -126,9 +160,12 @@ export function BuildList({ island, game, region, rows, all }: {
         }
       >
         {can && (
-          <Checkbox checked={false} aria-label={`Build ${count} × ${what}`}
-            title={`Built — record ${count} × ${what} on ${island}`}
-            onCheckedChange={() => record(count)} />
+          <Label className="recordStep">
+            <Checkbox checked={false} aria-label={`Build ${count} × ${what}`}
+              title={`Built — record ${count} × ${what} on ${island}`}
+              onCheckedChange={() => record(count)} />
+            {!compact && <span>Built</span>}
+          </Label>
         )}
         <Popover
           open={isOpen}
@@ -144,6 +181,7 @@ export function BuildList({ island, game, region, rows, all }: {
             >
               <GoodIcon name={good} game={game} />
               {text}
+              {!compact && <span className="stepOptions">▾</span>}
               {crew?.over && <span className="font-normal" title={`${crew.text} — ${crew.have} spare`}>👥</span>}
             </Button>
           </PopoverTrigger>
@@ -209,10 +247,23 @@ export function BuildList({ island, game, region, rows, all }: {
     );
   };
   return (
-    <section className="iledgfix buildList" aria-label="Production checklist">
+    <section className={"iledgfix buildList" + (compact ? "" : " byGood")} aria-label="Production checklist">
+      {last && last.after === items && (
+        <div className="buildReceipt" role="status">
+          {last.text}
+          <Button variant="outline" onClick={() => {
+            undoBuild(island, items, last.before);
+            setLast(null);
+          }}>Undo</Button>
+        </div>
+      )}
+      {(steps.length > 0 || understaffed.length > 0 || incoming.length > 0) && <>
       <header>
         <strong>{!steps.length && !understaffed.length ? "Shipped in" : total || !steps.length ? "What to build" : "Supplies needed"}</strong>
         {total > 0 && <span>{total} building{total === 1 ? "" : "s"} left</span>}
+        {steps.length > 0 && <Button variant="outline" onClick={() => setCompact(!compact)}>
+          {compact ? "Group by good" : "Compact list"}
+        </Button>}
       </header>
       <div className="flex flex-col gap-1.5 px-3 py-2">
         {understaffed.map(w => {
@@ -227,14 +278,29 @@ export function BuildList({ island, game, region, rows, all }: {
             </div>
           );
         })}
+        {!!steps.length && !compact && (
+          <div className="buildHint">Tick Built to update inventory and tasks. Select a building for quantities or imports.</div>
+        )}
         {[...groups].map(([title, group]) => (
           <div className="buildgrp flex flex-wrap items-center gap-1.5" key={title}>
             {title && (
               <span className="text-[11px] font-normal text-muted-foreground">
-                {title} · {group.length}
+                {title}
               </span>
             )}
-            {group.map(renderStep)}
+            {compact ? group.map(renderStep) : chains(group).map(([good, chain]) => {
+              const row = deficits.get(good);
+              return (
+                <div className="supplyChain" key={good}>
+                  <div className="missingGood">
+                    <GoodIcon game={game} name={good} size={22} />
+                    <strong>{good}</strong>
+                    {row && <span>{shortRate(row)} t/min short</span>}
+                  </div>
+                  <div className="chainActions">{chain.map(renderStep)}</div>
+                </div>
+              );
+            })}
           </div>
         ))}
         {incoming.length > 0 && (
@@ -278,6 +344,7 @@ export function BuildList({ island, game, region, rows, all }: {
           </div>
         )}
       </div>
+      </>}
     </section>
   );
 }

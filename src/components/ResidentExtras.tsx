@@ -20,7 +20,8 @@ import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, onUse }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, onUse, housingOnly }: {
+  housingOnly?: boolean;
   game: Game;
   island: string;
   tiers: { tid: string; lbl: string }[];
@@ -193,6 +194,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </span>
         </p>
       )}
+      {!housingOnly && <>
       <div className="chips taskpopctl mt-1.5 items-center">
         {controls}
         <Chip
@@ -269,6 +271,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             .join(" · ")}
         </p>
       )}
+      </>}
     </div>
   );
 }

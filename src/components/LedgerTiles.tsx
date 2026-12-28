@@ -3,6 +3,7 @@ import { fmt } from "@/lib/data";
 import type { Game } from "@/lib/games";
 import { thinRow, type LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
+import { isShort } from "./trackerShared";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -43,7 +44,7 @@ export function LedgerTiles({ island: name, game, rows }: {
         const exportable = islands.filter(
           (o) => o !== name && !r.exp?.some((d) => d.to.toLowerCase() === o.toLowerCase())
         );
-        const short = r.net < -1e-9 && !r.traded;
+        const short = isShort(r);
         const thin = thinRow(r);
         const moves = !!(r.imp?.length || r.exp?.length || r.dockIn || r.dockOut);
         const label =
@@ -82,8 +83,9 @@ export function LedgerTiles({ island: name, game, rows }: {
                 ) : (
                   <span className="max-w-28 text-[11px]">{r.name}</span>
                 )}
+                {short && hasGoodIcon(r.name, game) && <span className="text-xs">{r.name}</span>}
                 <span className={"text-[11px] whitespace-nowrap" + (short ? " font-bold" : "")}>
-                  {signed(r.net)}
+                  {short && r.net > -0.005 ? "<0.01 short" : signed(r.net)}
                   {marks && <span className="ml-0.5 text-[9px]">{marks}</span>}
                 </span>
               </Button>

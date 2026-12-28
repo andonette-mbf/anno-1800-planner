@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cultureFor } from "@/lib/culture";
 import { datasetFor } from "@/lib/dataset";
 import { CalcState, defaultStateFor } from "@/lib/engine";
@@ -22,18 +22,18 @@ import { Button } from "./ui/button";
 import { Segmented } from "./ui/Segmented";
 
 import {
-  Fa, faLink, faPlus,
+  Fa, faLink, faPlus, faHouse, faShip, faListCheck, faLandmark, faCalculator, faUmbrellaBeach,
 } from "@/lib/fa";
 
 export type TrackerSection = "overview" | "islands" | "tasks" | "ships" | "culture";
 type View = "calc" | TrackerSection;
 const VIEW_KEY = "anno_view";
-const SECTIONS: [TrackerSection, string][] = [
-  ["overview", "Overview"],
-  ["islands", "Islands"],
-  ["tasks", "Tasks"],
-  ["ships", "Trade & Ships"],
-  ["culture", "Culture"],
+const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
+  ["overview", "Overview", faHouse],
+  ["islands", "Islands", faUmbrellaBeach],
+  ["tasks", "Tasks", faListCheck],
+  ["ships", "Trade & Ships", faShip],
+  ["culture", "Culture", faLandmark],
 ];
 
 // Stored ids from tabs that no longer exist fall through to the default view.
@@ -54,7 +54,7 @@ function initialStates(): Record<Game, CalcState> {
 }
 
 export function AppShell() {
-  const { game, setGame } = useCompanion();
+  const { game, setGame, saveId } = useCompanion();
   const [view, setView] = useState<View>("overview");
   const [quick, setQuick] = useState(false);
   const [states, setStates] = useState<Record<Game, CalcState>>(initialStates);
@@ -88,13 +88,44 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const go = useCallback((v: View) => {
-    window.scrollTo(0, 0);
+  // A saved position belongs to this game and playthrough only. The
+  // calculator is independent of saves. Re-selecting a view goes to its top.
+  const positions = useRef(new Map<string, number>());
+  const pendingScroll = useRef<number | null>(null);
+  const navigate = useCallback((v: View, back = false, reset = false) => {
+    const key = (id: View) => JSON.stringify([game, id === "calc" ? null : saveId, id]);
+    if (v === view) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    positions.current.set(key(view), window.scrollY);
+    pendingScroll.current = reset ? 0 : positions.current.get(key(v)) ?? 0;
+    if (!back) {
+      try { history.pushState({ plannerView: v }, "", location.href); } catch {}
+    }
     setView(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {}
-  }, []);
+    try { localStorage.setItem(VIEW_KEY, v); } catch {}
+  }, [game, saveId, view]);
+  const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
+  useLayoutEffect(() => {
+    if (pendingScroll.current !== null) {
+      window.scrollTo(0, pendingScroll.current);
+      pendingScroll.current = null;
+    }
+  }, [view]);
+  useEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    const restore = (event: PopStateEvent) => {
+      const v = normalizeView(event.state?.plannerView);
+      if (v) navigate(v, true);
+    };
+    window.addEventListener("popstate", restore);
+    return () => {
+      history.scrollRestoration = previous;
+      window.removeEventListener("popstate", restore);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -102,7 +133,7 @@ export function AppShell() {
     const hash = h === encodeHash(initialStates()[game]) ? "" : "#" + h;
     try {
       history.replaceState(
-        { ...history.state, trackerHash: view === "calc" ? null : hash },
+        { ...history.state, plannerView: view, trackerHash: view === "calc" ? null : hash },
         "", location.pathname + location.search + hash
       );
     } catch {
@@ -174,22 +205,28 @@ export function AppShell() {
           <span className="badge" id="verBadge">
             {datasetFor(st).version}
           </span>
-          {hasCalc && (
-            <Segmented
-              aria-label="Workspace"
-              className="workspaceSwitch"
-              variant="bar"
-              value={calculating ? "calc" : "overview"}
-              options={[
-                { value: "overview", label: "My Playthrough" },
-                { value: "calc", label: "Calculator" },
-              ]}
-              onPick={go}
-            />
-          )}
           <AuthChip />
         </div>
       </header>
+      <nav aria-label="Planner" id="appnav">
+        <div className="playNav">
+          <span className="navGroup">My Playthrough</span>
+          {SECTIONS.filter(([id]) => id !== "culture" || hasCulture).map(([id, title, icon]) => (
+            <Button key={id} variant="nav" aria-current={shown === id ? "page" : undefined}
+              title={shown === id ? "Back to top" : title}
+              onClick={() => navigate(id)}>
+              <Fa icon={icon} />
+              {id === "ships" ? <span><span className="tradePrefix">Trade &amp; </span>Ships</span> : title}
+            </Button>
+          ))}
+          {hasCalc && (
+            <Button variant="nav" className="calculatorNav" aria-current={calculating ? "page" : undefined}
+              onClick={() => navigate("calc")}>
+              <Fa icon={faCalculator} />Calculator
+            </Button>
+          )}
+        </div>
+      </nav>
       <div className={calculating ? "wrap" : "wrap playthrough"}>
         <div className="workspaceTools">
           {calculating ? <ShareButton st={st} /> : <SaveMenu />}
@@ -203,14 +240,6 @@ export function AppShell() {
           {calculating && <div className="quickSave">Editing playthrough <SaveMenu /></div>}
           <QuickAdd go={go} />
         </div>
-        {!calculating && (
-          <nav aria-label="My Playthrough" id="appnav" className="playNav">
-            {SECTIONS.filter(([id]) => id !== "culture" || hasCulture).map(([id, title]) => (
-              <Button key={id} variant="nav" aria-current={shown === id ? "page" : undefined}
-                onClick={() => go(id)}>{title}</Button>
-            ))}
-          </nav>
-        )}
         {calculating && (
           <div className="sub lead">
             Plan production without changing your islands. {C.lead}

@@ -22,6 +22,7 @@ import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { BuildList } from "./BuildList";
+import { ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { ProductivityEditor } from "./ProductivityEditor";
@@ -44,6 +45,7 @@ import { Label } from "./ui/label";
 import {
   GROWTH_TIERS_BY_GAME,
   iconGoodName,
+  isShort,
   savedLabelOf,
   useCheckIn,
   useCultureByIsle,
@@ -64,7 +66,7 @@ const ISLE_LEDG_KEY = (g: Game) => gameKey(g, "anno_isle_ledger");
 /** A handle on an island block, so the collections roll-up can scroll to one.
  *  Islands are identified by name everywhere else too, so this follows a rename
  *  for free. */
-const isleDomId = (name: string) => "isle-" + name.replace(/\W+/g, "-").toLowerCase();
+const isleDomId = (name: string) => "isle-" + encodeURIComponent(name);
 // A per-line bolt-on counter (silo module, electricity): how many of the
 // line's n buildings have it. One building = a tap toggle, several = −/＋ over
 // the count, because a line is often part-fitted (3 of 5 farms silo'd).
@@ -248,7 +250,9 @@ function ResidentsBlock({
   region,
   quarters,
   brief,
+  housing,
 }: {
+  housing: React.ReactNode;
   /** Build 188: on a folded island — just the headcount, no tier list. */
   brief?: boolean;
   empire?: Record<string, number>;
@@ -294,7 +298,7 @@ function ResidentsBlock({
       >
         {open ? "▾" : "▸"} 👥{" "}
         {total > 0
-          ? `${fmt(total, 0)} — ${tierLine}`
+          ? `${fmt(total, 0)} residents · ${tierLine}`
           : "Residents…"}
       </Button>
       {open && (
@@ -318,11 +322,13 @@ function ResidentsBlock({
               />
             </Label>
           ))}
+          {housing}
           {DATASETS[game].needsModel === "thresholds" && (
             <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
               empire={empire} region={region} quarters={quarters} />
           )}
           <span className="ipopcfg">
+            <strong>All islands</strong>
             {DATASETS[game].needsModel === "bands" && (
               bandLabels(DATASETS[game]).map((label, i) => (
                 <Chip
@@ -344,7 +350,7 @@ function ResidentsBlock({
               className="ipopcons"
               title="Consumption rate — item buffs lower it. One setting for every island, like the calculator's."
             >
-              Consumption (all islands)
+              Consumption
               <Input
                 type="number"
                 min={50}
@@ -376,6 +382,8 @@ export function IslandsTab({
   active,
   calcState,
   go,
+  focusIsland,
+  onFocused,
   taskFilter,
   allLedgers,
   fullLedgers,
@@ -386,6 +394,8 @@ export function IslandsTab({
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
   /** The island the Tasks list is filtered to, if any. */
+  focusIsland?: string | null;
+  onFocused?: () => void;
   taskFilter: string | null;
   allLedgers: Ledgers;
   fullLedgers: Ledgers;
@@ -396,6 +406,7 @@ export function IslandsTab({
     data,
     game,
     sync,
+    saveId,
     addIsland,
     removeIsland,
     addIslandCheck,
@@ -439,6 +450,7 @@ export function IslandsTab({
   const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
+  const [adding, setAdding] = useState(false);
   const [isleDraft, setIsleDraft] = useState("");
   const [isleRegion, setIsleRegion] = useState(ISLAND_STARTERS[0].key);
   // Switching game switches the region vocabulary — "ow" is meaningless in
@@ -451,8 +463,10 @@ export function IslandsTab({
   // not a settle-up checklist, so nothing is seeded.
   const addIslandTagged = () => {
     if (!isleDraft.trim()) return;
+    openIsle(isleDraft.trim());
     addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion);
     setIsleDraft("");
+    setAdding(false);
   };
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
   // Hide the ledger's dimmed end-product rows. UI-only preference, per
@@ -523,7 +537,7 @@ export function IslandsTab({
   // How many islands are missing something. The per-island block works this out
   // again for its own header; doing it here too keeps the tally at the top of
   // the card honest when every island is folded away.
-  const islesShort = islands.filter((n) => (allLedgers[n] || []).some((r) => r.fix)).length;
+  const islesShort = islands.filter(n => (allLedgers[n] || []).some(isShort)).length;
   // 🌱 (build 122) — per region, the fertilities and deposits no island you
   // hold there has. Cape Trelawney folds into the Old World (same list, and
   // the two trade freely). Silent for a region until something is ticked.
@@ -633,6 +647,16 @@ export function IslandsTab({
       } catch {}
       return next;
     });
+  const reviewIsland = (name: string) => {
+    openIsle(name);
+    if (ledgShut[name]) toggleLedg(name);
+  };
+  useEffect(() => {
+    if (!active || !focusIsland) return;
+    setPopOpen(prev => ({ ...prev, [focusIsland]: false }));
+    reviewIsland(focusIsland);
+    onFocused?.();
+  }, [active, focusIsland]);
   // What each island's zoo / museum / botanical garden holds (build 91). The
   // panel itself is inside the island fold and then inside the building fold,
   // so the answer to "what's on what island" needed to live outside both.
@@ -643,9 +667,9 @@ export function IslandsTab({
   return (
     <>
       {(
-      <div className="card">
+      <div className="card islandManager">
         <div className="hd">
-          <h2>🏝 Island Inventory</h2>
+          <h2>Islands</h2>
           <span className="muted text-[12px]!">{savedLabel}</span>
         </div>
         <div className="bd doc">
@@ -654,7 +678,7 @@ export function IslandsTab({
               <span>
                 {islands.length} island{islands.length > 1 ? "s" : ""}
               </span>
-              {islesShort > 0 && <span className="isleshort">⚠ {islesShort} short</span>}
+              {islesShort > 0 && <span className="isleshort">{islesShort} with shortages</span>}
             </p>
           )}
           {/* The zoo/museum/garden roll-up that used to sit here moved with
@@ -741,30 +765,24 @@ export function IslandsTab({
             ))}
           </details>
           )}
-          <div className="plrow">
-            <Dropdown
-              className="qisle"
-              ariaLabel="Region of the new island"
-              title="Where the new island is — sets which buildings the item box suggests. The island starts blank."
-              value={isleRegion}
-              onChange={setIsleRegion}
-              options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
-            />
-            <Input
-              placeholder="Add island… (Enter to add)"
-              value={isleDraft}
-              onChange={(e) => setIsleDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  addIslandTagged();
-                }
-              }}
-            />
-            <Button variant="outline" className="linkbtn" onClick={addIslandTagged}>
-              <Fa icon={faPlus} className="mr-1.5" />Add
-            </Button>
+          <div className="islandActions">
+          {islands.length > 1 && (
+            <Dropdown ariaLabel="Jump to island" placeholder="Jump to island…" value=""
+              onChange={reviewIsland}
+              options={islands.map(value => {
+                const n = (allLedgers[value] || []).filter(isShort).length;
+                return { value, label: value + (n ? ` · ${n} short` : "") };
+              })} />
+          )}
+            {islands.length > 0 && (
+              <Button variant="outline" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                {adding ? "Cancel" : "+ Add island"}
+              </Button>
+            )}
+            {islands.length > 0 && <>
             <Button variant="outline"
               className={"linkbtn" + (sortAZ ? " on" : "")}
+              aria-label="Sort building inventory A to Z"
               title="Show every island's items A→Z. Display only — the order you added them in is kept underneath."
               onClick={toggleSort}
             >
@@ -784,6 +802,33 @@ export function IslandsTab({
                 {islands.every((n) => isleShut[n]) ? "▾ Open all" : "▸ Fold all"}
               </Button>
             )}
+            </>}
+          </div>
+          <div hidden={!!islands.length && !adding}>
+          <div className="plrow islandCreate">
+            <Dropdown
+              className="qisle"
+              ariaLabel="Region of the new island"
+              title="Where the new island is — sets which buildings the item box suggests. The island starts blank."
+              value={isleRegion}
+              onChange={setIsleRegion}
+              options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
+            />
+            <Input
+              aria-label="New island name"
+              placeholder="Add island… (Enter to add)"
+              value={isleDraft}
+              onChange={(e) => setIsleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  addIslandTagged();
+                }
+              }}
+            />
+            <Button variant="primary" className="linkbtn" onClick={addIslandTagged}>
+              <Fa icon={faPlus} className="mr-1.5" />Add
+            </Button>
+          </div>
           </div>
           {islands.length ? (
             islands.map((name, idx) => {
@@ -809,7 +854,8 @@ export function IslandsTab({
               // folded head whatever the ledger's own fold says; 👁 and ✕ wait
               // for the island to be opened.
               const lfold = lshut || shut;
-              const shortN = ledger.filter((r) => r.fix).length;
+              const shortages = ledger.filter(isShort);
+              const shortN = shortages.length;
               const cul = cultureByIsle.get(name) || [];
               // 🌱 count for the folded header — only once something's ticked.
               const fertList = regionFertility(game, region);
@@ -838,7 +884,7 @@ export function IslandsTab({
                         title={shut ? `Open ${name}` : `Fold ${name} away`}
                         onClick={() => toggleIsle(name)}
                       >
-                        {shut ? "▸" : "▾"} 🏝 {name}
+                        {shut ? "▸" : "▾"} {name}
                       </Button>
                     </h4>
                     {shut ? (
@@ -846,18 +892,7 @@ export function IslandsTab({
                         {have}/{items.length}
                       </span>
                     ) : (
-                      <Button
-                        className="isletuck"
-                        aria-expanded={!tuck}
-                        title={
-                          tuck
-                            ? "Show the checklist"
-                            : "Tuck the checklist away — the ledger stays"
-                        }
-                        onClick={() => toggleTuck(name)}
-                      >
-                        {tuck ? "▸" : "▾"} {have}/{items.length}
-                      </Button>
+                      <span className="islandRegion">{REGION_LABELS[region] || "Region unset"}</span>
                     )}
                     {/* The ledger now shows even folded (build 99), carrying
                         its own ⚠ line — no separate short badge needed. */}
@@ -899,82 +934,6 @@ export function IslandsTab({
                         )}
                       </span>
                     )}
-                    {!shut && (
-                      <>
-                    <Dropdown
-                      className="planlink"
-                      ariaLabel={`Region of ${name}`}
-                      title="Which world this island is in — building suggestions only offer that world's buildings. Amend any time; you can still type any name."
-                      value={region}
-                      onChange={(v) => setIslandRegion(name, v || null)}
-                      options={[
-                        { value: "", label: "🌍 region…" },
-                        ...Object.entries(REGION_LABELS).map(([k, l]) => ({
-                          value: k,
-                          label: l as string,
-                        })),
-                      ]}
-                    />
-                    {plan ? (
-                      <Chip
-                        lit className="schip"
-                        title={`Linked plan “${plan.name}” — built vs planned below. Press to unlink.`}
-                        onClick={() => {
-                          if (window.confirm(`Unlink plan “${plan.name}” from ${name}?`))
-                            setIslandPlan(name, null);
-                        }}
-                      >
-                        🎯 {plan.name}
-                      </Chip>
-                    ) : (
-                      <Dropdown
-                        className="planlink"
-                        ariaLabel={`Link a calculator plan to ${name}`}
-                        placeholder="🎯 Link plan…"
-                        title="Link a calculator plan — the island block then shows built vs planned"
-                        value=""
-                        onChange={(v) => {
-                          if (v === "__cur") {
-                            const nm = window.prompt(
-                              "Name this snapshot of the calculator:",
-                              "Calc snapshot"
-                            );
-                            if (nm !== null)
-                              setIslandPlan(name, {
-                                name: nm.trim() || "Calc snapshot",
-                                st: calcState,
-                              });
-                          } else if (v) {
-                            const p = savedPlans.find((x) => x.id === v);
-                            if (p)
-                              setIslandPlan(name, {
-                                name: p.name,
-                                st: { ...DEFAULT_STATE, ...p.data },
-                              });
-                          }
-                        }}
-                        options={[
-                          { value: "__cur", label: "Current calculator setup" },
-                          ...savedPlans.map((p) => ({ value: p.id, label: `💾 ${p.name}` })),
-                        ]}
-                      />
-                    )}
-                      </>
-                    )}
-                    {!shut && (
-                    <Button variant="ghost"
-                      className={"plx qmove qeye" + (checkInQueued(name) ? " on" : "")}
-                      title={
-                        checkInQueued(name)
-                          ? `${name} is already on the quest list to check back in`
-                          : `Leaving ${name}? Add a task to come back and look it over`
-                      }
-                      disabled={checkInQueued(name)}
-                      onClick={() => addCheckIn(name)}
-                    >
-                      👁
-                    </Button>
-                    )}
                     {/* ⏸ (build 168): the island's one pause — the same switch as
                         on the Tasks page's 👥 Residents row. It replaced 💤
                         sleep (build 161) and ⏸ pause growth (build 165). */}
@@ -991,30 +950,232 @@ export function IslandsTab({
                         setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))
                       }
                     >
-                      {islandPaused(data.islandSetups?.[name]) ? "⏸ Paused" : "⏸ Pause"}
+                      {islandPaused(data.islandSetups?.[name]) ? "Resume tasks" : "Pause tasks"}
                     </Chip>
                     {!shut && (
-                    <Button variant="ghost"
-                      className="plx"
-                      title="Remove island and its checklist"
-                      onClick={() => {
-                        if (window.confirm(`Remove ${name} and its checklist?`))
-                          removeIsland(name);
-                      }}
-                    >
-                      ✕
-                    </Button>
+                      <details className="manageIsland">
+                        <summary>Manage island</summary>
+                        <div className="managementControls">
+                          <Dropdown
+                            className="planlink"
+                            ariaLabel={`Region of ${name}`}
+                            title="Which world this island is in — building suggestions only offer that world's buildings. Amend any time; you can still type any name."
+                            value={region}
+                            onChange={(v) => setIslandRegion(name, v || null)}
+                            options={[
+                              { value: "", label: "🌍 region…" },
+                              ...Object.entries(REGION_LABELS).map(([k, l]) => ({
+                                value: k,
+                                label: l as string,
+                              })),
+                            ]}
+                          />
+                          {plan ? (
+                            <Chip
+                              lit className="schip"
+                              title={`Linked plan “${plan.name}” — built vs planned below. Press to unlink.`}
+                              onClick={() => {
+                                if (window.confirm(`Unlink plan “${plan.name}” from ${name}?`))
+                                  setIslandPlan(name, null);
+                              }}
+                            >
+                              🎯 {plan.name}
+                            </Chip>
+                          ) : (
+                            <Dropdown
+                              className="planlink"
+                              ariaLabel={`Link a calculator plan to ${name}`}
+                              placeholder="Attach plan copy…"
+                              title="Link a calculator plan — the island block then shows built vs planned"
+                              value=""
+                              onChange={(v) => {
+                                if (v === "__cur") {
+                                  const nm = window.prompt(
+                                    "Name this snapshot of the calculator:",
+                                    "Calc snapshot"
+                                  );
+                                  if (nm !== null)
+                                    setIslandPlan(name, {
+                                      name: nm.trim() || "Calc snapshot",
+                                      st: calcState,
+                                    });
+                                } else if (v) {
+                                  const p = savedPlans.find((x) => x.id === v);
+                                  if (p)
+                                    setIslandPlan(name, {
+                                      name: p.name,
+                                      st: { ...DEFAULT_STATE, ...p.data },
+                                    });
+                                }
+                              }}
+                              options={[
+                                { value: "__cur", label: "Current calculator setup" },
+                                ...savedPlans.map((p) => ({ value: p.id, label: `💾 ${p.name}` })),
+                              ]}
+                            />
+                          )}
+                          <Button variant="ghost"
+                            className={"qeye" + (checkInQueued(name) ? " on" : "")}
+                            title={
+                              checkInQueued(name)
+                                ? `${name} is already on the quest list to check back in`
+                                : `Leaving ${name}? Add a task to come back and look it over`
+                            }
+                            disabled={checkInQueued(name)}
+                            onClick={() => addCheckIn(name)}
+                          >
+                            Check back later
+                          </Button>
+                          <Button variant="ghost"
+                            className="text-xs underline"
+                            title="Remove island and its checklist"
+                            onClick={() => {
+                              if (window.confirm(`Remove ${name} and its checklist?`))
+                                removeIsland(name);
+                            }}
+                          >
+                            Remove island
+                          </Button>
+                        </div>
+                      </details>
                     )}
                   </div>
+                  {/* 👥 residents stay OUTSIDE the fold like the ledger they
+                      feed (M8) — a folded island still says who lives there. */}
+                  <ResidentsBlock
+                    island={name}
+                    tiers={popTiers}
+                    pop={pops}
+                    cfg={data.popCfg || DEFAULT_POP_CFG}
+                    game={game}
+                    housing={DATASETS[game].needsModel === "thresholds" && (
+                      <div className="islandHousing">
+                        <ResidentExtras housingOnly game={game} island={name} tiers={popTiers} pop={pops}
+                          houses={data.islandSetups?.[name]?.houses || {}}
+                          setHouses={houses => setIslandSetup(name, { houses })}
+                          quarters={data.islandSetups?.[name]?.quarters || {}}
+                          setQuarters={quarters => setIslandSetup(name, { quarters })}
+                          cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={ledger}
+                          built={items.filter(c => c.done && !c.off).map(c => c.t)}
+                          onUse={(tid, n) => setIslandPop(name, tid, n)} />
+                      </div>
+                    )}
+                    brief={shut}
+                    open={!shut && !!popOpen[name]}
+                    onToggle={() => {
+                      // Folded, the headcount opens the island on its editor.
+                      if (shut) {
+                        toggleIsle(name);
+                        setPopOpen((s) => ({ ...s, [name]: true }));
+                      } else setPopOpen((s) => ({ ...s, [name]: !s[name] }));
+                    }}
+                    setIslandPop={setIslandPop}
+                    setPopCfg={setPopCfg}
+                    empire={empirePop(data.islandPop)}
+                    region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
+                    quarters={data.islandSetups?.[name]?.quarters}
+                  />
+                  {!shut && ledger.length > 0 && (
+                    <div className="islandLinks">
+                      <Button variant="ghost" onClick={e => {
+                        if (tuck) toggleTuck(name);
+                        e.currentTarget.closest(".isleblk")?.querySelector(".isletuck")?.scrollIntoView({ block: "start" });
+                      }}>Building inventory ↓</Button>
+                      <Button variant="ghost" onClick={e => {
+                        const block = e.currentTarget.closest(".isleblk");
+                        if (lshut) toggleLedg(name);
+                        setTimeout(() => block?.querySelector(".iledghead")?.scrollIntoView({ block: "start" }), 0);
+                      }}>Ledger ↓</Button>
+                    </div>
+                  )}
+                  {/* The ledger stays OUTSIDE the fold — a collapsed island is
+                      exactly its header plus this production list (build 99). */}
+                  {ledger.length > 0 && (
+                    <div
+                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
+                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
+                    >
+                      {!lfold && (
+                        <BuildList key={JSON.stringify([game, saveId, name])} island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
+                      )}
+                      <div className="iledgrow iledghead">
+                        <span>
+                          <Button
+                            className="iledgtog"
+                            aria-expanded={!lfold}
+                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
+                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
+                          >
+                            {lfold ? "▸" : "▾"} Ledger
+                            {lfold
+                              ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
+                              : " · t/min"}
+                          </Button>
+                          {!lfold && <span className="balanceStatus">{shortN ? `${shortN} ${shortN === 1 ? "good" : "goods"} short` : "No shortages"}</span>}
+                          {lfold && shortN > 0 && (
+                            <span
+                              className="isleshort"
+                              title="Open the ledger for what to build"
+                            >
+                              ⚠ {shortN} short: {shortages.map((r) => r.name).join(", ")}
+                            </span>
+                          )}
+                          {/* A SHORT final never hides — count only the healthy ones. */}
+                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
+                              onClick={toggleFin}
+                            >
+                              {hideFin
+                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
+                                : "hide finals"}
+                            </Button>
+                          )}
+                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
+                              onClick={toggleZero}
+                            >
+                              {hideZero
+                                ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
+                                : "hide 0s"}
+                            </Button>
+                          )}
+                        </span>
+                      </div>
+                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
+                      {!lfold && (
+                        <LedgerTiles
+                          island={name}
+                          game={game}
+                          rows={ledger.slice().sort((a, b) => Number(isShort(b)) - Number(isShort(a)))
+                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
+                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
+                        />
+                      )}
+                    </div>
+                  )}
                   {!shut && (
                     <>
-                  {GAME_CONTENT[game].portRegions?.includes(region) && (
-                    <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />
-                  )}
+                      <Button
+                        className="isletuck"
+                        aria-expanded={!tuck}
+                        title={
+                          tuck
+                            ? "Show the checklist"
+                            : "Tuck the checklist away — the ledger stays"
+                        }
+                        onClick={() => toggleTuck(name)}
+                      >
+                        {tuck ? "▸" : "▾"} Building inventory {items.length > 0 && `· ${have}/${items.length} entries built`}
+                      </Button>
                   <div className="inventoryTools">
                   {!tuck && (
                   <div className="plrow">
                     <Suggest
+                      aria-label={`Building or good on ${name}`}
                       // The good rides as the hint, so the list also matches
                       // what a building MAKES — typing "Sausages" offers the
                       // Slaughterhouse. Picking still inserts the building,
@@ -1033,6 +1194,11 @@ export function IslandsTab({
                         }
                       }}
                     />
+                    <Button variant="outline" disabled={!itemDrafts[name]?.trim()}
+                      onClick={() => {
+                        addIslandCheck(name, itemDrafts[name]);
+                        setItemDrafts(s => ({ ...s, [name]: "" }));
+                      }}>Add</Button>
                   </div>
                   )}
                   {!tuck && chips.length > 0 && (
@@ -1149,6 +1315,7 @@ export function IslandsTab({
                             ) : (
                               <span className="max-w-28 text-[11px]">{c.t}</span>
                             )}
+                            {hasGoodIcon(pic, game) && <span className="inventoryName">{c.t}</span>}
                             {under && <span className="text-[11px] font-bold whitespace-nowrap">{under}</span>}
                           </Button>
                         </PopoverTrigger>
@@ -1322,96 +1489,8 @@ export function IslandsTab({
                   )}
                     </>
                   )}
-                  {/* 👥 residents stay OUTSIDE the fold like the ledger they
-                      feed (M8) — a folded island still says who lives there. */}
-                  <ResidentsBlock
-                    island={name}
-                    tiers={popTiers}
-                    pop={pops}
-                    cfg={data.popCfg || DEFAULT_POP_CFG}
-                    game={game}
-                    brief={shut}
-                    open={!shut && !!popOpen[name]}
-                    onToggle={() => {
-                      // Folded, the headcount opens the island on its editor.
-                      if (shut) {
-                        toggleIsle(name);
-                        setPopOpen((s) => ({ ...s, [name]: true }));
-                      } else setPopOpen((s) => ({ ...s, [name]: !s[name] }));
-                    }}
-                    setIslandPop={setIslandPop}
-                    setPopCfg={setPopCfg}
-                    empire={empirePop(data.islandPop)}
-                    region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
-                    quarters={data.islandSetups?.[name]?.quarters}
-                  />
-                  {/* The ledger stays OUTSIDE the fold — a collapsed island is
-                      exactly its header plus this production list (build 99). */}
-                  {ledger.length > 0 && (
-                    <div
-                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
-                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
-                    >
-                      <div className="iledgrow iledghead">
-                        <span>
-                          <Button
-                            className="iledgtog"
-                            aria-expanded={!lfold}
-                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
-                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
-                          >
-                            {lfold ? "▸" : "▾"} Ledger
-                            {lfold
-                              ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
-                              : " · t/min"}
-                          </Button>
-                          {lfold && shortN > 0 && (
-                            <span
-                              className="isleshort"
-                              title="Open the ledger for what to build"
-                            >
-                              ⚠ {shortN} short: {ledger.filter((r) => r.fix).map((r) => r.name).join(", ")}
-                            </span>
-                          )}
-                          {/* A SHORT final never hides — count only the healthy ones. */}
-                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
-                            <Button
-                              className="iledgtgl"
-                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
-                              onClick={toggleFin}
-                            >
-                              {hideFin
-                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
-                                : "hide finals"}
-                            </Button>
-                          )}
-                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
-                            <Button
-                              className="iledgtgl"
-                              title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
-                              onClick={toggleZero}
-                            >
-                              {hideZero
-                                ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
-                                : "hide 0s"}
-                            </Button>
-                          )}
-                        </span>
-                      </div>
-                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
-                      {!lfold && (
-                        <LedgerTiles
-                          island={name}
-                          game={game}
-                          rows={ledger
-                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
-                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
-                        />
-                      )}
-                      {!lfold && (
-                        <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
-                      )}
-                    </div>
+                  {!shut && GAME_CONTENT[game].portRegions?.includes(region) && (
+                    <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />
                   )}
                   {!shut && (
                     <>
@@ -1542,8 +1621,7 @@ export function IslandsTab({
             })
           ) : (
             <div className="empty">
-              No islands yet — add your first above. The quest tracker&apos;s 🏝 dropdown shares
-              this list.
+              Choose a region and name your first island. Then enter residents or record buildings to see supply and demand.
             </div>
           )}
         </div>

@@ -78,18 +78,22 @@ export function TrackerView({
   });
   // Which ship the board asked the manifest to open, by stored position. Reset
   // once the manifest has taken it, so tapping the same hull twice works.
+  const [focusIsland, setFocusIsland] = useState<string | null>(null);
   const [focusShip, setFocusShip] = useState<number | null>(null);
   const savedLabel = savedLabelOf(sync);
   return (
     <div className="docwrap">
       {section === "overview" && go && (
-        <Overview ledgers={allLedgers} routes={routes} go={go} />
+        <Overview ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
+          review={name => { setFocusIsland(name); go("islands"); }} />
       )}
       <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} />
       <IslandsTab
         active={section === "islands"}
         calcState={calcState}
         go={go}
+        focusIsland={focusIsland}
+        onFocused={() => setFocusIsland(null)}
         taskFilter={taskFilter}
         allLedgers={allLedgers}
         fullLedgers={fullLedgers}
