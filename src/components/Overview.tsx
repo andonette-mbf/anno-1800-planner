@@ -8,6 +8,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
+import { residentFirst } from "./OneMoreThing";
 import { Button } from "./ui/button";
 
 export function Overview({ ledgers, fullLedgers, routes, go, review }: {
@@ -21,8 +22,8 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
   const { islands, quests } = data;
   const steps = buildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
-  const tasks = quests.filter(q => !q.done && !q.w &&
-    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q));
+  const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
+    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers);
   const shortages = islands.map(name => ({
     name,
     goods: (ledgers[name] || []).filter(isShort),
@@ -73,7 +74,7 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
         {!fresh && <>
           <section className="card">
             <h3>{count(tasks.length, "task")} to do</h3>
-            {tasks.length ? <ul>{tasks.slice(0, 3).map((q, i) => <li key={i}>{q.t}</li>)}</ul>
+            {tasks.length ? <ul>{tasks.slice(0, 3).map(({ q, i }) => <li key={q.id ?? i}>{q.t}</li>)}</ul>
               : <p>Track quests, reminders and population goals.</p>}
             <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>
           </section>

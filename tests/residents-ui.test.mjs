@@ -64,6 +64,8 @@ const type = async (el, v) => {
 };
 const box = (label) => document.querySelector(`#taskpop input[aria-label="${label}"]`);
 
+await click([...document.querySelectorAll("button")].find(b => b.textContent === "All tasks"));
+
 // --- thin: covered, but under a tenth to spare ----------------------------
 check("Schnapps is flagged thin at 5% spare", /Schnapps \+0\.31 \(5% spare\)/.test(text(".taskpopthin")), text(".taskpopthin"));
 check("Fish, at 40% spare, is not", !/Fish/.test(text(".taskpopthin")));

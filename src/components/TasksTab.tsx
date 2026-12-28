@@ -6,6 +6,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
+import { OneMoreThing } from "./OneMoreThing";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -355,6 +356,9 @@ export function TasksTab({
   const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
+  const [focusDraft, setFocusDraft] = useState("");
+  const [focusId, setFocusId] = useState<string>();
+  const [showList, setShowList] = useState(false);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<TaskFilter>("all");
   const [query, setQuery] = useState("");
@@ -453,6 +457,9 @@ export function TasksTab({
   }, [armAuto]);
   useEffect(() => {
     resetList();
+    setShowList(false);
+    setFocusDraft("");
+    setFocusId(undefined);
     setMoreTask(null);
     setIsleFilter(null);
     setArmAuto(false);
@@ -745,6 +752,12 @@ export function TasksTab({
       data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
   useEffect(() => onFilter(effFilter), [effFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!active) return null;
+  if (!showList) return (
+    <OneMoreThing key={JSON.stringify([game, saveId])} ready={ready} steps={why}
+      ledgers={allLedgers} note={rowNote} review={reviewIsland} waiting={visWait.length}
+      draft={focusDraft} setDraft={setFocusDraft} picked={focusId} setPicked={setFocusId}
+      showAll={() => setShowList(true)} />
+  );
 
   return (
     <>
@@ -754,6 +767,11 @@ export function TasksTab({
       <div className="card taskBoard">
         <div className="hd">
           <h2>Tasks</h2>
+          <Button variant="outline" onClick={() => {
+            resetList();
+            setIsleFilter(null);
+            setShowList(false);
+          }}>One more thing</Button>
           <span className="muted text-xs">{savedLabel}</span>
           {quests.length > 0 && <Button variant="primary" className="ml-auto" aria-expanded={adding}
             aria-controls="newTask" onClick={() => setAdding(!adding)}>

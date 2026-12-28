@@ -101,6 +101,17 @@ const more = async (t) => {
   if (b && b.getAttribute("aria-expanded") !== "true") await fire(b, "click");
 };
 
+const focus = () => document.querySelector('section[aria-label="One more thing"]');
+const allTasks = () => fire(btn(focus(), "All tasks"), "click");
+const oneThing = () => fire(btn(document.querySelector(".taskBoard"), "One more thing"), "click");
+check("opens on just one task", !!focus() && !openRows().length &&
+  focus().querySelector("h3").textContent === "Build a brickworks" && !document.querySelector("#taskpop"));
+const originalOrder = localStorage.getItem("anno_quests");
+await fire(btn(focus(), "Something else"), "click");
+check("something else previews without changing the queue", focus().querySelector("h3").textContent ===
+  "Raise the basilica" && originalOrder === localStorage.getItem("anno_quests"));
+await allTasks();
+
 // --- the list starts as the player left it -------------------------------
 check("three open tasks, in order", openRows().length === 3, String(openRows().length));
 check("nothing parked yet", $(".waitblk").length === 0);
@@ -346,6 +357,7 @@ await act(async () => {
     )
   );
 });
+await allTasks();
 check(
   "a timer that rang while you were away frees its task, at the top",
   $(".waitblk").length === 0 && rowText(openRows()[0]).startsWith("Ship guns to Manola"),
@@ -386,6 +398,7 @@ await act(async () => {
     )
   );
 });
+await allTasks();
 check(
   "it starts out parked, counting down",
   waitRows().length === 1 && !!waitRows()[0].querySelector(".qtimer"),
@@ -572,6 +585,7 @@ await act(async () => {
     )
   );
 });
+await allTasks();
 const draft = () => document.querySelector('input[placeholder^="Quest or goal"]');
 const addTask = async (text) => {
   const el = draft();
@@ -718,6 +732,7 @@ await act(async () => {
     )
   );
 });
+await allTasks();
 {
   const row = () => rowFor("Ditchwater: Build Brick Factory");
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
@@ -744,6 +759,7 @@ await act(async () => {
   r6.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
 });
+await allTasks();
 {
   const pick = label => fire($(".taskTypes button").find(el => rowText(el).startsWith(label)), "click");
   const searchTasks = async value => {
@@ -758,6 +774,13 @@ await act(async () => {
     $(".recommendations li").some(li => rowText(li).includes(fish)));
   await fire($(".catchup")[0], "click");
   const order = stored().join("|");
+  await oneThing();
+  check("actual resident shortages come before an earlier personal task", !focus().querySelector("h3").textContent.includes("frigate")
+    && focus().textContent.includes("Residents need") && !focus().querySelector("details").open);
+  await fire(focus().querySelector('[aria-label="Show task for Fish on Brighton"]'), "click");
+  check("selecting a shortage shows its action and rate",
+    focus().querySelector("h3").textContent.includes("Fishery") && focus().textContent.includes("1.25 t/min"));
+  await allTasks();
   await pick("Personal");
   check("personal filter keeps the typed task", openRows().length === 1 && has("Brighton: buy a frigate"));
   await pick("Supply");
@@ -784,7 +807,35 @@ await act(async () => {
   check("clearing recommendations keeps personal tasks and completed history",
     openRows().length === 1 && has("Brighton: buy a frigate") && doneCount() === 1);
 }
+await oneThing();
+await fire(btn(focus(), "Done"), "click");
+check("focus completes the displayed personal task", doneCount() === 2 &&
+  JSON.parse(localStorage.getItem("anno_quests")).some(q => q.t === "Brighton: buy a frigate" && q.done));
 await act(async () => r6.unmount());
+
+// One click records the correct building even when a personal task was
+// stored first. Covered resident goods must then leave the shortage list.
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Brighton"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Brighton: "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Brighton: { farmers: 500 } }));
+localStorage.setItem("anno_quests", JSON.stringify([seed("Take a walk")]));
+const r7 = createRoot(document.getElementById("root"));
+await act(async () => {
+  r7.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
+});
+await allTasks();
+await fire($(".catchup")[0], "click");
+await oneThing();
+await fire(focus().querySelector('[aria-label="Show task for Fish on Brighton"]'), "click");
+await fire(btn(focus(), "Mark as built"), "click");
+check("one thing records the supply step and advances without ticking the personal task",
+  JSON.parse(localStorage.getItem("anno_island_checks")).Brighton.some(c => c.t === "Fishery" && c.done) &&
+  !focus().querySelector('[aria-label="Show task for Fish on Brighton"]') &&
+  !focus().querySelector("h3").textContent.includes("Fishery") &&
+  JSON.parse(localStorage.getItem("anno_quests")).some(q => q.t === "Take a walk" && !q.done));
+await act(async () => r7.unmount());
 
 let bad = 0;
 for (const x of results) {
