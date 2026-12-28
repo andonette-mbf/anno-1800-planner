@@ -989,6 +989,44 @@ await act(async () => legacyRoot.unmount());
     [school,artisan,grow("100 Artisans"),grow("250 Artisans")]) === beer);
 }
 
+{
+  const { BUILD_TASK_NOTE: note } = await import(path.join(out,"lib/autotasks.js"));
+  const { populationRisks } = await import(path.join(out,"lib/taskPriority.js"));
+  const { islandLedger } = await import(path.join(out,"lib/ledger.js"));
+  const d = { islandChecks:{ Port:[{t:"Bakery",done:true},{t:"Flour Mill",done:true}] } };
+  const live = islandLedger(d.islandChecks.Port,"anno1800",1,{workers:300});
+  const risk = populationRisks(d, {}, {Port:live});
+  check("missing grain for a running Bakery risks Bread even with enough oven capacity",
+    risk("Port","Grain") === "Bread" && !risk("Port","Beer") && !risk("Port","Fish"));
+  const residents = (tier, name, cat) => ({name,cat,net:-1,res:2,produced:1,consumers:[{tier,tpm:2}]});
+  const needs = populationRisks(d, {}, {Port:[
+    residents("farmers","Soap",2), residents("workers","Beer",1), residents("farmers","Schnapps",1),
+    {...residents("farmers","Flour",2),traded:true}]});
+  check("supplied lifestyle Soap protects Farmers, happiness and covered imports do not",
+    needs("Port","Soap") === "Soap" && !needs("Port","Beer") && !needs("Port","Schnapps") && !needs("Port","Flour"));
+
+  localStorage.clear();
+  localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+  localStorage.setItem("anno_island_regions", JSON.stringify({Andonville:"ow"}));
+  localStorage.setItem("anno_island_pop", JSON.stringify({Andonville:{farmers:900}}));
+  localStorage.setItem("anno_island_checks", JSON.stringify({Andonville:[{t:"Fishery",done:true}]}));
+  localStorage.setItem("anno_quests", JSON.stringify([seed("Plan the zoo"),
+    {...seed("Andonville: build 1× Fishery"),note},
+    ...Array.from({length:4},(_,i) => ({...seed("Past " + i),note,done:true}))]));
+  const repairs = createRoot(document.getElementById("root"));
+  await switchSection(repairs,"tasks");
+  await chooseFocus("Personal");
+  check("an established Fish shortage leads even under personal focus",
+    rowText(openRows()[0]).includes("Population at risk · Fish") && !!openRows()[0].querySelector(".taskPriority"),
+    rowText(openRows()[0]));
+  await switchSection(repairs,"overview");
+  check("Overview recommends the same urgent repair", overview().textContent.includes("Population at risk · Fish"));
+  await fire(btn(overview(), "Mark as built"), "click");
+  check("restoring supply returns to the selected focus", overview().textContent.includes("Plan the zoo") &&
+    !overview().textContent.includes("Population at risk"));
+  await act(async () => repairs.unmount());
+}
+
 // Follow a fresh island through the first two milestones with the real checkboxes.
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));

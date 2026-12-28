@@ -1,6 +1,6 @@
 "use client";
 
-import { promotionStep, readyPromotion } from "@/lib/taskPriority";
+import { populationRisks, promotionStep, readyPromotion } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
@@ -47,6 +47,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   // the rotation. Clearing completed tasks also restarts the count.
   const rotate = game === "anno1800" &&
     data.quests.filter(q => q.done && (q.note === BUILD_TASK_NOTE || promotionStep(q))).length % 5 === 4;
+  const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers) : undefined;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
     const building = q.note === BUILD_TASK_NOTE ? taskBuilding(q.t) : null;
@@ -54,10 +55,11 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const shortage = island && step ? ledgers[island]?.find(r =>
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
     const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
-    const rank = promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
-    return { q, i, island, building, step, shortage, rank, older: false };
+    const risk = island && step ? riskFor?.(island, step.good) : undefined;
+    const rank = risk ? -1 : promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
+    return { q, i, island, building, step, shortage, risk, rank, older: false };
   }).sort((a, b) => a.rank - b.rank);
-  if (rotate) {
+  if (rotate && !ranked[0]?.risk) {
     const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) && matches(x));
     const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>
       !best || item.q.added < best.q.added ? item : best, undefined);
@@ -102,6 +104,7 @@ export function NextAction({ queue, note, review, complete }: {
           {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
           {build && <BuildStaffing {...build} />}
+          {current.risk && <strong>Population at risk · {current.risk}</strong>}
           {current.older && <small>Giving an older supply task a turn</small>}
           {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
           {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}

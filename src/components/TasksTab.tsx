@@ -611,7 +611,7 @@ export function TasksTab({
   // Keep the stored indices while filtering so reordering or completing a
   // filtered result always changes the task the player sees.
   const needle = query.trim().toLowerCase();
-  const visOpen = ready.filter(({ q }) =>
+  const visible = ready.filter(({ q }) =>
     (kind === "all" || taskCategory(q) === kind) &&
     (!needle || `${q.t} ${rowNote(q)}`.toLowerCase().includes(needle)));
   const jump = (id: string) => {
@@ -782,12 +782,15 @@ export function TasksTab({
     .sort((a, b) => Number(b.island === focus.island) - Number(a.island === focus.island)),
     [data, game, islands, effFilter, focus.island, why]);
   if (!active) return null;
+  const ranked = residentFirst(visible, data, why, allLedgers, game, focus.matches);
+  const byIndex = new Map(ranked.map(x => [x.i, x]));
+  // A repair temporarily leads the list. Keep the stored order underneath
+  // so the player gets it back as soon as supply recovers.
+  const visOpen = visible.slice().sort((a,b) => Number(!!byIndex.get(b.i)?.risk) - Number(!!byIndex.get(a.i)?.risk));
+  const pinned = ranked.filter(x => x.risk).length;
   const matches = visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const ranked = residentFirst(visOpen, data, why, allLedgers, game, focus.matches);
-  const suggested = ranked.find(x => highlighted.has(x.i));
-  // Keep resident supply problems visible when the player focuses on growth.
-  const shortages = new Map(ranked.map(x => [x.i, x.shortage]));
+  const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
@@ -1198,7 +1201,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const shortage = shortages.get(i);
+                const { shortage, risk } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1230,7 +1233,8 @@ export function TasksTab({
                       )}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
-                      {shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
+                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
+                      {!risk && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         ⚠ Supply {shortage.name}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
@@ -1244,9 +1248,9 @@ export function TasksTab({
                     {builtCounter(q)}
                     <Button variant="ghost"
                       className="plx qmove taskLater"
-                      title="Move this task and its dependent steps to the end"
+                      title={risk ? "Pinned while residents are at risk. Use Wait for… to block this task." : "Move this task and its dependent steps to the end"}
                       aria-label={`Move ${q.t} to the end`}
-                      disabled={k === visOpen.length - 1}
+                      disabled={!!risk || k === visOpen.length - 1}
                       onClick={() => moveQuestAfter(i, visOpen[visOpen.length - 1].i)}
                     >
                       <Fa icon={faAnglesDown} />
@@ -1301,7 +1305,7 @@ export function TasksTab({
                     className="plx qmove"
                     title="Move up — do sooner"
                     aria-label={`Move ${q.t} up`}
-                    disabled={k === 0}
+                    disabled={k === 0 || k === pinned}
                     onClick={() => swapQuests(i, visOpen[k - 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowUp} />
@@ -1310,7 +1314,7 @@ export function TasksTab({
                     className="plx qmove"
                     title="Move down — do later"
                     aria-label={`Move ${q.t} down`}
-                    disabled={k === visOpen.length - 1}
+                    disabled={k === visOpen.length - 1 || k === pinned - 1}
                     onClick={() => swapQuests(i, visOpen[k + 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowDown} />

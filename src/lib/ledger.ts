@@ -520,6 +520,8 @@ export function itemGood(itemName: string, game: Game = "anno1800"): string | nu
 }
 
 export interface LedgerRow {
+  /** Actual production inputs after specialist substitutions, including silo feed. */
+  inputs?: string[];
   dockIn?: number;
   dockOut?: number;
   name: string; // good display name (regions merged: Wood is Wood)
@@ -1050,6 +1052,7 @@ export function islandLedger(
   const finals = new Set<string>();
   // Build 181: what each line CAN make and what a ton of it eats. How hard it
   // actually runs is settled below, once everything wanted is known.
+  const inputs = new Map<string, Set<string>>();
   const lines: { g: string; out: number; inputs: { nm: string; q: number }[] }[] = [];
   const note = (goodId: string, name: string) => {
     if (I.finalGood(goodId)) finals.add(name);
@@ -1104,6 +1107,12 @@ export function islandLedger(
       const nm = I.goodName(feedGood);
       used[nm] = (used[nm] || 0) + sc * I.siloFeedRate;
       note(feedGood, nm);
+    }
+    if (game === "anno1800" && out > 0 && (line.inputs.length || sc)) {
+      const names = inputs.get(gname) ?? new Set<string>();
+      for (const input of line.inputs) names.add(input.nm);
+      if (sc && feedGood) names.add(I.goodName(feedGood));
+      inputs.set(gname, names);
     }
     // Fuel (117's Coal) is burnt per minute of RUN time, not per ton made, so
     // it scales with the building count and NOT with the silo/power multipliers
@@ -1160,6 +1169,7 @@ export function islandLedger(
       const p = produced[name] || 0;
       const u = used[name] || 0;
       const row: LedgerRow = { name, produced: p, used: u, net: p - u };
+      if (inputs.has(name)) row.inputs = [...inputs.get(name)!];
       if (resUse[name]) row.res = resUse[name];
       if (consumers[name]) row.consumers = consumers[name];
       if (finals.has(name)) row.final = true;

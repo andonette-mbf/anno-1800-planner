@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 264 · Road to Engineers</span>
+      <span style={{ opacity: 0.55 }}>build 265 · Protect existing residents</span>
     </div>
   );
 }

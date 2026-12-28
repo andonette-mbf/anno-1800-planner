@@ -30,6 +30,15 @@ const PACKS: Partial<Record<Game, Row[]>> = {
   anno1800: (influx1800 as { rows: unknown[] }).rows as Row[],
 };
 
+// Only a good that adds residents to a consuming tier can cost a house
+// occupants. Happiness goods never qualify, even when they are short.
+export function addsResidents(row: LedgerRow) {
+  return !!row.res && PACKS.anno1800!.some(([tier, name, , n, good]) =>
+    good && n > 0 && name === row.name && (row.consumers
+      ? row.consumers.some(c => c.tier === tier && c.tpm > 0)
+      : row.cat === 0 || row.cat === 2));
+}
+
 export interface PopEstimate {
   /** Residents, rounded. */
   est: number;
