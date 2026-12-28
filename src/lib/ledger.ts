@@ -1125,34 +1125,35 @@ export function islandLedger(
     finals.add(nm);
   }
   for (const nm in ctx?.extra || {}) used[nm] = (used[nm] || 0) + ctx!.extra![nm];
-  // Build 181 — a building eats for what is WANTED from it, not for its top
-  // speed. In the game a brewery whose beer nobody drinks fills the warehouse
-  // and stops, so over time it uses hops for the beer that is drunk and no
-  // more. `produced` stays what the buildings CAN make (so the net is the
-  // spare capacity and trade still sees a surplus); only what they eat is
-  // scaled. Flat out, as before, for a good nothing on the island uses
-  // (stock, building material, an island with no residents typed) and for one
-  // that is shipped away. Settled by repetition: each pass prices the inputs
-  // on the last pass's pace, and a chain is only a few buildings deep.
-  const fixed = { ...used };
-  const wantedBy = new Set(Object.keys(fixed).filter((k) => fixed[k] > 1e-9));
-  for (const l of lines) for (const i of l.inputs) wantedBy.add(i.nm);
-  const pace: Record<string, number> = {};
-  let want: Record<string, number> = {};
-  for (let pass = 0; pass < 40; pass++) {
-    want = { ...fixed };
-    for (const l of lines)
-      for (const i of l.inputs) want[i.nm] = (want[i.nm] || 0) + l.out * (pace[l.g] ?? 1) * i.q;
-    let moved = false;
-    for (const g in produced) {
-      const p = !wantedBy.has(g) || ctx?.flatOut?.has(g.toLowerCase()) || produced[g] <= 1e-9
-        ? 1 : Math.min(1, (want[g] || 0) / produced[g]);
-      if (Math.abs(p - (pace[g] ?? 1)) > 1e-9) moved = true;
-      pace[g] = p;
+  if (GAME_CONTENT[game].fullProductionInputs) {
+    // Low demand for the output never releases ingredients. Two running
+    // Bakeries reserve two tonnes of Flour before Farmers take their share.
+    // Each line already accounts for pauses, productivity, power and staff.
+    for (const line of lines) for (const input of line.inputs)
+      used[input.nm] = (used[input.nm] || 0) + line.out * input.q;
+  } else {
+    // Demand-paced games propagate consumption back through the chain.
+    // Stock and exported goods still run at capacity.
+    const fixed = { ...used };
+    const wantedBy = new Set(Object.keys(fixed).filter((k) => fixed[k] > 1e-9));
+    for (const l of lines) for (const i of l.inputs) wantedBy.add(i.nm);
+    const pace: Record<string, number> = {};
+    let want: Record<string, number> = {};
+    for (let pass = 0; pass < 40; pass++) {
+      want = { ...fixed };
+      for (const l of lines)
+        for (const i of l.inputs) want[i.nm] = (want[i.nm] || 0) + l.out * (pace[l.g] ?? 1) * i.q;
+      let moved = false;
+      for (const g in produced) {
+        const p = !wantedBy.has(g) || ctx?.flatOut?.has(g.toLowerCase()) || produced[g] <= 1e-9
+          ? 1 : Math.min(1, (want[g] || 0) / produced[g]);
+        if (Math.abs(p - (pace[g] ?? 1)) > 1e-9) moved = true;
+        pace[g] = p;
+      }
+      if (!moved) break;
     }
-    if (!moved) break;
+    for (const k in want) used[k] = want[k];
   }
-  for (const k in want) used[k] = want[k];
   return [...new Set([...Object.keys(produced), ...Object.keys(used)])]
     .sort()
     .map((name) => {
@@ -1297,14 +1298,12 @@ export function constructionSteps(
       }
       return;
     } else {
-      // Build 181: the new buildings only have to make the missing amount, so
-      // that is all their inputs are priced for — one brewery for 0.45 t of
-      // beer wants 0.45 t of hops, not a brewery's full 1 t.
+      // A proposed building must reserve the same inputs as a recorded one.
       const raise = (building: string, n: number, want: number) => {
         const added = alone([{ t: building, n, done: true }]);
         visiting.add(good);
         const made = added.find((r) => r.name === good)?.net || 0;
-        const share = made > 1e-9 ? Math.min(1, want / made) : 1;
+        const share = !GAME_CONTENT[game].fullProductionInputs && made > 1e-9 ? Math.min(1, want / made) : 1;
         for (const r of added) {
           const d = r.net < 0 ? r.net * share : r.net;
           balances.set(r.name, (balances.get(r.name) || 0) + d);

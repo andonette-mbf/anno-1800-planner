@@ -727,22 +727,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const shared = chain([{ name: "Pigs", net: -1 }]);
   if (shared.length !== 2 || shared[0].count !== 2) fail("merge current and future pig use");
   const bread = L.constructionSteps([{ name: "Bread", net: -0.1 }], "anno1800", OW);
-  // Build 181: the mill only has to grind for the missing 0.1 t of bread, so
-  // it wants 0.1 t of grain — one farm, not the two a mill at full tilt eats.
-  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 1)
-    fail("a mill grinding 0.1 t needs one grain farm");
-  // …and a whole chain's worth still asks for the whole chain: 2 t of bread
-  // is 2 bakeries, 1 mill (2 t/min) and 2 grain farms (1 t/min each).
+  // A whole mill always consumes two tonnes of Grain per minute.
+  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 2)
+    fail("even a small Bread deficit requires a fully supplied mill");
   const loaf = L.constructionSteps([{ name: "Bread", net: -2 }], "anno1800", OW);
   if (loaf.map(s => s.count).join() !== "2,1,2") fail("full demand prices the full chain: " + loaf.map(s => s.count).join());
-  // The ledger itself: a brewery whose beer is only part drunk eats hops for
-  // what is drunk. 29 Worker houses drink 29/65 = 0.446 t/min; the brewery
-  // could make 1. Hops used = 0.446, not 1 — and with nobody recorded the
-  // brewery is taken to run flat out, as before.
+  // Andonville: 51 Farmer houses consume 510 × .0024 Flour on top of
+  // the 2 t/min reserved by two Bakeries, even with little demand for Bread.
+  const flour = (lifestyle, off = false) => L.islandLedger([
+    { t: "Bakery", n: 2, done: true, off }, { t: "Flour Mill", done: true }
+  ], "anno1800", OW, { farmers: 561, workers: 496 }, { cons: 100, lifestyle }, undefined,
+    { farmers: 51, workers: 31 }, { empire: { workers: 496 } }).find(r => r.name === "Flour");
+  if (Math.abs(flour(true).net + 1.224) > 1e-9 || Math.abs(flour(false).net) > 1e-9 ||
+      Math.abs(flour(true, true).used - 1.224) > 1e-9) fail("Flour for Farmers and running Bakeries: " + JSON.stringify(flour(true)));
   const pub = [{ t: "Brewery", done: true }, { t: "Hop Farm", done: true }, { t: "Malthouse", done: true }];
   const drunk = L.islandLedger(pub, "anno1800", OW, { workers: 580 }, { cons: 100 }, undefined, { workers: 29 });
   const hops = (rows) => rows.find(r => r.name === "Hops");
-  if (Math.abs(hops(drunk).used - 29 / 65) > 1e-3) fail("hops follow the beer drunk: " + hops(drunk).used);
+  if (Math.abs(hops(drunk).used - 1) > 1e-9) fail("hops follow brewery capacity: " + hops(drunk).used);
   if (Math.abs(drunk.find(r => r.name === "Beer").produced - 1) > 1e-9) fail("the brewery's capacity is still shown");
   if (Math.abs(hops(L.islandLedger(pub, "anno1800", OW)).used - 1) > 1e-9) fail("no residents typed: flat out");
   // Shipped away = flat out: the whole surplus leaves, so the brewery runs.

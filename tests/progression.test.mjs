@@ -691,7 +691,7 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const lookup = text => api.data.quests.find(q=>!q.done && q.t===text);
   const tick = text => act(async () => api.toggleQuest(api.data.quests.indexOf(lookup(text)),true));
   const blocked = (name,parent) => !!lookup(name)?.wb?.includes(lookup(parent)?.id);
-  const grain = "Fields: build 1× Grain Farm", ship = "Fields: verify Grain delivery to Miller";
+  const grain = "Fields: build 2× Grain Farm", ship = "Fields: verify Grain delivery to Miller";
   const mill = "Miller: build 1× Flour Mill", bakery = "Miller: build 1× Bakery";
   const send = "Miller: verify Bread delivery to Harbour", end = "Harbour: reach 300 Workers";
   const running = unlockChain({...api.data,islandChecks:{...api.data.islandChecks,Miller:[{t:"Bakery",done:true}]}}, "anno1800","Harbour");

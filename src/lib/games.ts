@@ -85,6 +85,8 @@ export interface GameContent {
   shipTypes: string[];
   /** Region tags supporting commuter and Docklands planning. */
   populationGoals?: boolean;
+  /** Reserve recipe inputs for every running or proposed building at its adjusted rate. */
+  fullProductionInputs?: boolean;
   portRegions?: string[];
   /** Cargo slots per ship type, for the route board's hold check (build 133).
    *  One slot holds up to 50 t of ONE good, so a route carrying N different
@@ -117,6 +119,7 @@ export interface GameContent {
 
 const ANNO1800: GameContent = {
   populationGoals: true,
+  fullProductionInputs: true,
   portRegions: ["ow", "ct"],
   logo: "A",
   lead: "",

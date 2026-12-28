@@ -908,9 +908,9 @@ for(let i=0;i<60;i++){
 }
 const pop = JSON.parse(localStorage.getItem("anno_island_pop")).Mill;
 const jobs = JSON.parse(localStorage.getItem("anno_island_checks")).Mill;
-check("finishing the 6 t/min steel checklist fills known jobs without extra clothing factories",
-  !openRows().length && pop.farmers === 510 && pop.workers === 790 &&
-  jobs.find(c => c.t === "Framework Knitters")?.n === 2 &&
+check("finishing the 6 t/min steel checklist fills all jobs at full production",
+  !openRows().length && pop.farmers === 660 && pop.workers === 830 &&
+  jobs.find(c => c.t === "Framework Knitters")?.n === 3 &&
   document.querySelector("#questList")?.textContent.includes("All recorded jobs are staffed"), JSON.stringify(pop));
 await act(async () => mill.unmount());
 

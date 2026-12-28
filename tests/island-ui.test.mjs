@@ -867,12 +867,12 @@ await commitNumber(control("Total productivity for Bakery"), 200);
 await commitNumber(control("Buildings covered for Bakery"), 1);
 await shutRow();
 check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
-// Build 181: the one mill makes 2 and the residents' bread only wants 0.91 of
-// flour, so the mill is NOT short any more — the grain it and the brewery
-// chain would eat is. Tick that.
-check("a mill that covers what is eaten is not asked for again", !control("Build 1 × Flour Mill"));
-await tick(control("Build 2 × Grain Farm"));
-check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 2 && !control("Build 2 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
+// Two Bakeries, one at 200%, need 3 Flour/min. One mill makes 2.
+// Both mills and the Malthouse reserve 2 Grain/min each.
+check("the boosted bakery needs a second mill", !!control("Build 1 × Flour Mill"));
+await tick(control("Build 6 × Grain Farm"));
+check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 6 &&
+  !control("Build 6 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
 
 const { planCheck } = await import(path.join(out, "lib/plancheck.js"));
 const breadPlan = { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } };
@@ -1163,10 +1163,10 @@ await fire(steel.querySelector('[aria-label="Production goal"]'));
 await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Steel"));
 const rate = steel.querySelector('[aria-label="Export tonnes per minute"]');
 await setValue(rate, "6");
-check("steel includes new housing beyond recorded houses", steel.textContent.includes("790 needed") &&
-  steel.textContent.includes("570 needed"), steel.textContent);
+check("steel includes new housing beyond recorded houses", steel.textContent.includes("830 needed") &&
+  steel.textContent.includes("660 needed"), steel.textContent);
 await setValue(rate, "4");
-check("less steel needs fewer people", steel.textContent.includes("490 needed") && steel.textContent.includes("370 needed"), steel.textContent);
+check("less steel needs fewer people", steel.textContent.includes("630 needed") && steel.textContent.includes("530 needed"), steel.textContent);
 await act(async () => app.unmount());
 
 let bad = 0;

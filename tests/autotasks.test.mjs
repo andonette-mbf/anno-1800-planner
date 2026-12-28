@@ -216,12 +216,8 @@ await complete("Crown Falls: build 2× Fishery");
 check("a handwritten build task never mutates inventory", builtFish() === 1 + additional);
 
 // --- build 176: a silo before another farm -----------------------------------
-// Siloton: 1 Pig Farm (1 t/min) + 2 Slaughterhouses, and 1,500 Workers — past
-// the 300 that unlock silos (wiki "Silo" rev 30209). With no house counts
-// they eat as 1500 / 20 = 75 houses: Sausages 75 / 50 = 1.5 t/min, so the
-// slaughterhouses want 1.5 Pigs (build 181: what is eaten, not their full 2).
-// Pigs are short — the first answer is a silo on the farm, not a second
-// farm; ticking it fits the silo and never adds a building.
+// Siloton: two Slaughterhouses use 2 Pigs/min. One Soap Factory
+// needs two Rendering Works using another 2 Pigs/min in total.
 await act(async () => api.addIsland("Siloton", [], "ow"));
 await act(async () => api.addIslandCheck("Siloton", "Pig Farm", 1));
 await act(async () => api.setIslandPop("Siloton", "workers", 1500));
@@ -229,10 +225,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
 {
   const mine = () => open().filter((t) => t.startsWith("Siloton: build "));
   check("short of pigs with a bare farm: the task is a silo", mine().includes("Siloton: build 1× Silo on Pig Farm"), mine().join(" / "));
-  // They also want Soap: 75 / 120 = 0.625 t/min, which is 0.625 Tallow and
-  // so 0.625 more Pigs. 2.125 wanted against 1 made — the silo gives 1, and
-  // the last 0.125 is ONE new farm where it would have been two.
-  check("…and the silo saves one farm: 1 more, not 2", mine().includes("Siloton: build 1× Pig Farm"), mine().join(" / "));
+  // One farm with a silo supplies 2 of the 4 Pigs per minute.
+  check("the silo saves one farm: 2 more instead of 3", mine().includes("Siloton: build 2× Pig Farm"), mine().join(" / "));
   const lines = api.data.islandChecks.Siloton.length;
   await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Siloton: build 1× Silo on Pig Farm" && !q.done), true));
   const farm = api.data.islandChecks.Siloton.find((c) => c.t === "Pig Farm");
@@ -297,13 +291,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("being short of workers asks for no extra distillery", !Object.keys(A.buildNeeds(half, "anno1800").Thinby || {}).includes("Schnapps Distillery"), JSON.stringify(A.buildNeeds(half, "anno1800")));
 }
 
-// --- build 181: sized by what is eaten; old tasks corrected -------------------
-// Hopton: 580 Workers in 29 houses drink 29 / 65 = 0.446 t/min of Beer and
-// nothing is built. One Brewery covers it, running at 45%: it wants 0.446 Hops
-// (one Hop Farm makes 0.667) and 0.446 Malt (one Malthouse), which wants
-// 0.446 Grain (one Grain Farm). The old rule priced the brewery flat out —
-// 2 Hop Farms. A task queued under the old rule is reworded, one for a
-// building no longer asked for is taken back, a typed task is left alone.
+// Each proposed Brewery uses 1 Hops/min, so two farms at 2/3 are
+// needed. The Malthouse and Flour Mill each reserve 2 Grain/min.
 {
   const d = {
     islands: ["Hopton"], islandRegions: { Hopton: "ow" }, islandLinks: [], ships: [], islandTrade: {},
@@ -311,17 +300,17 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
     islandSetups: { Hopton: { houses: { workers: 29 } } },
     popCfg: { cons: 100, lifestyle: false, band: 2 },
     quests: [
-      { t: "Hopton: build 2× Hop Farm", done: false, note: A.BUILD_TASK_NOTE },
+      { t: "Hopton: build 1× Hop Farm", done: false, note: A.BUILD_TASK_NOTE },
       { t: "Hopton: build 9× Coffee Roaster", done: false, note: A.BUILD_TASK_NOTE },
       { t: "Hopton: build 5× Hop Farm for fun", done: false },
       { t: "Hopton: build 1× Brewery", done: false, note: A.BUILD_TASK_NOTE },
     ],
   };
   const need = A.buildNeeds(d, "anno1800").Hopton;
-  check("beer for 29 houses: 1 Brewery, 1 Hop Farm, 1 Malthouse, 1 Grain Farm",
-    need.Brewery === 1 && need["Hop Farm"] === 1 && need.Malthouse === 1 && need["Grain Farm"] === 1, JSON.stringify(need));
+  check("beer for 29 houses: 1 Brewery, 2 Hop Farms, 1 Malthouse and 4 Grain Farms including Flour",
+    need.Brewery === 1 && need["Hop Farm"] === 2 && need.Malthouse === 1 && need["Grain Farm"] === 4, JSON.stringify(need));
   const plan = A.staleBuildTasks(d, "anno1800");
-  check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 1× Hop Farm", JSON.stringify(plan));
+  check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 2× Hop Farm", JSON.stringify(plan));
   check("a task nothing asks for is taken back", plan.drop.map((x) => x.t).join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));
   check("…and nothing is ever added", plan.add.length === 0 && plan.done.length === 0);
 }
