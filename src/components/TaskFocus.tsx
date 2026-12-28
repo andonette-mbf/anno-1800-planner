@@ -48,7 +48,8 @@ export function useTaskFocus() {
     }
     return taskCategory(q) === value;
   };
-  return { value, change, groups, matches };
+  const island = data.islands.find(name => islandKey(name) === value);
+  return { value, change, groups, matches, island };
 }
 
 export type Focus = ReturnType<typeof useTaskFocus>;

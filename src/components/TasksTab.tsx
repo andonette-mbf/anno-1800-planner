@@ -13,6 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collap
 import { Item, ItemActions, ItemGroup } from "./ui/item";
 import { residentFirst } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
+import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
@@ -803,6 +804,8 @@ export function TasksTab({
           <span className="muted text-xs">{savedLabelOf(sync)}</span>
         </div>
         <div className="bd doc">
+          <TaskBuildings key={JSON.stringify([game, saveId, effFilter, focus.island])}
+            preferred={effFilter || focus.island} />
           {milestone.prompt(ready, i => {
             resetList();
             jump("ready-task-" + i);

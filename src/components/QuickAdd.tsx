@@ -186,7 +186,7 @@ export function QuickTimer() {
 
 /** Everything an island of this region might hold: the ledger's production
  *  buildings plus the public ones, which make nothing and so aren't in it. */
-function buildingsFor(game: Game, region: string): string[] {
+export function buildingsFor(game: Game, region: string): string[] {
   const C = GAME_CONTENT[game];
   const inRegion = (s: { regions?: string[] }) =>
     !s.regions || !region || s.regions.includes(region);
