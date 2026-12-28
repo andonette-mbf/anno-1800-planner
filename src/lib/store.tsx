@@ -9,7 +9,7 @@
 import { autoPopulation } from "./autoPopulation";
 import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
-import { chainTasks, deferChain } from "./taskChains";
+import { chainTasks, deferChain, moveRecipe, recipeGroup, recipeWaits } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
 import type { Snapshot } from "./a7s";
@@ -1605,7 +1605,7 @@ interface CompanionCtx {
   /** Build 163: "not doing this on that island" — removes an automatic task
    *  and stops it (and, for a build task, its whole chain) being asked again. */
   skipQuest: (i: number) => void;
-  swapQuests: (i: number, j: number) => void;
+  swapQuests: (i: number, j: number, visible?: number[]) => void;
   chainUnlock: (island: string) => void;
   chainQuests: (ids: string[]) => void;
   moveQuestAfter: (from: number, to: number) => void;
@@ -2023,6 +2023,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, [all, push]);
 
   useEffect(() => {
+    if (recipeWaits(data, game) === data.quests) return;
+    update(d => ({ ...d, quests: recipeWaits(d, game) }), true);
+  }, [data, game, update]);
+
+  useEffect(() => {
     if (game !== "anno1800" || !data.quests.some(q => upgradeChoice(q) !== q)) return;
     update(d => ({ ...d, quests: d.quests.map(upgradeChoice) }), true);
   }, [data, game, update]);
@@ -2298,6 +2303,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setQuestWaiting: (i, w) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length || d.quests[i].done) return d;
+          const blockers = d.quests[i].wb;
+          if (!w && blockers?.length) {
+            const members = recipeGroup(d, game, i);
+            const ready: QuestItem[] = [], rest: QuestItem[] = [];
+            d.quests.forEach((q, j) => {
+              if (j === i || (members.has(j) && q.w && !q.wn && !q.wt && !q.wq?.length &&
+                  q.wb?.length && q.wb.every(id => blockers.includes(id)))) {
+                const next = clearWait(q, "deps");
+                delete next.wr;
+                ready.push(next);
+              } else rest.push(q);
+            });
+            return { ...d, quests: [...ready, ...rest] };
+          }
           const quests = d.quests.slice();
           const [q] = quests.splice(i, 1);
           const next = { ...q };
@@ -2413,8 +2432,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // `blocker` is the blocking task's id.
           const on = blockersOf(cur);
           if (!on.includes(blocker)) return d;
-          const quests = d.quests.slice();
-          quests[i] = withBlockers(cur, on.filter((b) => b !== blocker), pendingBlockers(cur));
+          const group = recipeGroup(d, game, i);
+          const quests = d.quests.map((q, j) => group.has(j) && q.wb?.includes(blocker)
+            ? withBlockers(q, q.wb.filter(b => b !== blocker), pendingBlockers(q)) : q);
           return { ...d, quests };
         }),
       // Waiting on time itself (build 68) — a ship crossing, a build finishing.
@@ -2477,10 +2497,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             islandSetups: { ...d.islandSetups, [sk.island]: { ...s, growth: { ...s?.growth, off } } },
           };
         }),
-      swapQuests: (i, j) =>
+      swapQuests: (i, j, visible) =>
         update((d) => {
           if (i < 0 || j < 0 || i >= d.quests.length || j >= d.quests.length || i === j)
             return d;
+          const batch = moveRecipe(d, game, i, j, visible ?? d.quests.flatMap((q, k) => q.done || q.w ? [] : [k]));
+          if (batch) return { ...d, quests: batch };
           const quests = d.quests.slice();
           [quests[i], quests[j]] = [quests[j], quests[i]];
           return { ...d, quests };

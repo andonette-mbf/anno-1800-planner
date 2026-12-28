@@ -671,6 +671,32 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   check("pigs carry sausages and the whole soap chain behind unrelated knitters",
     build("Framework Knitters") < build("Pig Farm") && build("Pig Farm") < build("Slaughterhouse") &&
     build("Pig Farm") < build("Rendering Works") && build("Rendering Works") < build("Soap Factory"), openFor("Lye").join(", "));
+  await act(async () => api.addIsland("Brew", [], "ow"));
+  for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2]])
+    await act(async () => api.recordBuilt("Brew", name, n));
+  await set("Brew", "workers", 550);
+  const brew = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Brew:") && q.t.endsWith(name));
+  const beer = ["Hop Farm","Grain Farm","Malthouse","Brewery"];
+  const held = () => beer.every(name => api.data.quests[brew(name)]?.wb?.includes(task(3).id));
+  await act(async () => api.addQuestBlocker(brew("Hop Farm"), names[3]));
+  check("parking hops behind steel parks both beer branches", held(), openFor("Brew").join(", "));
+  await act(async () => api.setQuestWaiting(brew("Malthouse"), false));
+  check("resuming brings the batch back", beer.every(name => !api.data.quests[brew(name)]?.w));
+  await act(async () => api.chainQuests([task(3).id,api.data.quests[brew("Brewery")].id]));
+  check("chaining the brewery includes its farms", held());
+  await act(async () => api.toggleQuest(index(3),true));
+  check("the blocker releases suppliers first", beer.every(name => !api.data.quests[brew(name)].w) &&
+    brew("Grain Farm") < brew("Malthouse") && brew("Malthouse") < brew("Brewery") && brew("Hop Farm") < brew("Brewery"));
+  const nextJob = api.data.quests[4];
+  await act(async () => api.swapQuests(brew("Hop Farm"), brew("Grain Farm")));
+  check("one down arrow moves the complete recipe past one job",
+    api.data.quests[0].id === nextJob.id && beer.every(name => brew(name) > 0 && brew(name) <= 4));
+  await act(async () => api.addIsland("Shared", [], "ow"));
+  await set("Shared", "workers", 550);
+  const shared = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Shared:") && q.t.endsWith(name));
+  await act(async () => api.addQuestBlocker(shared("Brewery"), names[2]));
+  check("grain for bread stays available", api.data.quests[shared("Malthouse")]?.w &&
+    api.data.quests[shared("Grain Farm")]?.w !== true && shared("Grain Farm") >= 0);
   const cycle = [{t:"a",id:"a",wb:["b"]},{t:"b",id:"b",wb:["a"]},{t:"c",id:"c"}];
   check("cyclic legacy links move once", deferChain({...api.data,quests:cycle},"anno1800",0,2).map(q=>q.id).join("")==="cab");
   const strategy = docklandsPlan([

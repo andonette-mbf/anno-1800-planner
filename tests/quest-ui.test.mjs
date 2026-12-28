@@ -760,7 +760,7 @@ await act(async () => {
   await fire(previewButton(), "click");
   const previewBox = document.querySelector('[aria-label="Worker housing plan"]');
   check("the shortage opens a housing preview without recording anything",
-    previewBox?.textContent.includes("Upgrade 3 Farmer houses") && previewBox.textContent.includes("First build 3 Farmer houses") &&
+    previewBox?.textContent.includes("Add at least 3 Worker houses") && previewBox.textContent.includes("First add 3 Farmer houses") && previewBox.querySelector("input").value === "3" &&
     localStorage.getItem("anno_quests") === savedBeforePreview, previewBox?.textContent);
   await fire(previewButton(), "click");
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
@@ -1013,6 +1013,9 @@ localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
 localStorage.setItem("anno_island_setups", JSON.stringify({ Andonville: { houses: { farmers: 36, workers: 10 } } }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ Andonville: { farmers: 180, workers: 100 } }));
+localStorage.setItem("anno_quests", JSON.stringify([
+  { ...seed("Andonville: Build Furnace"), note: "1 Workers · Furnace" },
+]));
 const housing = createRoot(document.getElementById("root"));
 await switchSection(housing, "tasks");
 const homes = () => JSON.parse(localStorage.getItem("anno_island_setups")).Andonville.houses;
@@ -1026,6 +1029,17 @@ await typeBuilding(newHomes, "8");
 await act(async () => newHomes.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
 check("Enter adds the batch and updates population and the visible total", homes().farmers === 45 && newHomes.value === "1" &&
   JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.farmers === 225 && rowText(newHomes.parentElement).includes("45"));
+const furnace = () => openRows().find(el => rowText(el).includes("Furnace"));
+await fire(furnace().querySelector('[aria-label="One more Furnace built"]'), "click");
+await fire(furnace().querySelector('[aria-haspopup="dialog"]'), "click");
+const workerQty = answer("Worker houses to add on Andonville");
+const upgrade = [...answer("Worker housing plan").querySelectorAll("button")].find(el => el.textContent === "Upgrade Farmer houses");
+await typeBuilding(workerQty, "1.5");
+check("partial upgrades are blocked", upgrade.disabled);
+await typeBuilding(workerQty, "3");
+await fire(upgrade, "click");
+check("recording the edited quantity converts exactly three houses and closes the box",
+  homes().farmers === 42 && homes().workers === 13 && !answer("Worker housing plan"), JSON.stringify(homes()));
 await act(async () => housing.unmount());
 
 // The 61st farmhouse pushes Schnapps over 2 t/min. Existing tasks stay

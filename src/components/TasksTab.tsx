@@ -249,7 +249,7 @@ function TaskChain({ ready }: { ready: { q: QuestItem }[] }) {
       <PopoverTrigger asChild><Button variant="outline">Chain tasks</Button></PopoverTrigger>
       <PopoverContent className="dependencyMenu" aria-label="Chain tasks">
         <strong>Choose tasks in order</strong>
-        <p>Each step waits for the one before it. Moving the first to the end moves the chain with it.</p>
+        <p>Each step waits for the one before it. Dedicated suppliers move with their production chain.</p>
         <ol>{selected.map(id => <li key={id}>{options.find(o => o.value === id)?.label}</li>)}</ol>
         {selected.length < options.length && <Dropdown ariaLabel="Next task in chain" value=""
           placeholder={selected.length ? "Then…" : "First…"} onChange={id => select([...selected, id])}
@@ -290,7 +290,7 @@ function TaskDependency({ index, task }: { index: number; task: QuestItem }) {
       </PopoverTrigger>
       <PopoverContent className="dependencyMenu" aria-label={`Prerequisites for ${task.t}`}>
         <strong>What needs doing first?</strong>
-        <p>Choose a task or create one. This task returns to the top when all its prerequisites are done.</p>
+        <p>Choose a task or create one. Dedicated suppliers wait too. Shared supplies stay available.</p>
         <Input aria-label="Find or create a prerequisite" placeholder="Search or type a new task…"
           value={query} onChange={e => setQuery(e.target.value)} />
         <div className="dependencyOptions">
@@ -1300,7 +1300,7 @@ export function TasksTab({
                     title="Move up — do sooner"
                     aria-label={`Move ${q.t} up`}
                     disabled={k === 0}
-                    onClick={() => swapQuests(i, visOpen[k - 1].i)}
+                    onClick={() => swapQuests(i, visOpen[k - 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowUp} />
                   </Button>
@@ -1309,7 +1309,7 @@ export function TasksTab({
                     title="Move down — do later"
                     aria-label={`Move ${q.t} down`}
                     disabled={k === visOpen.length - 1}
-                    onClick={() => swapQuests(i, visOpen[k + 1].i)}
+                    onClick={() => swapQuests(i, visOpen[k + 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowDown} />
                   </Button>

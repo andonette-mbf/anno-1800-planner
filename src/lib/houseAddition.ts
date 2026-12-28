@@ -132,7 +132,7 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
 
 // Preview an ordinary Worker upgrade without changing the island or its tasks.
 // The shortage is already net of spare Workers across the commuter network.
-export function workerHousingPlan(d: CompanionData, island: string, shortage: number) {
+export function workerHousingPlan(d: CompanionData, island: string, shortage: number, quantity = 0) {
   const game = "anno1800";
   const source = upgradeSource(d, game, island, "workers");
   if (!source || source.tier !== "farmers" || shortage <= 0) return;
@@ -162,7 +162,8 @@ export function workerHousingPlan(d: CompanionData, island: string, shortage: nu
     upgrades--;
     batch = smaller;
   }
-  const converted = Math.min(source.available, upgrades);
+  const selected = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 1000000 ? quantity : upgrades;
+  const converted = Math.min(source.available, selected);
   const remaining = source.available
     ? Math.round(source.residents * (source.available - converted) / source.available) : 0;
   const lost = source.residents - remaining;
@@ -170,6 +171,6 @@ export function workerHousingPlan(d: CompanionData, island: string, shortage: nu
   const missing = Math.max(0, farmerJobs - left);
   const newFarm = missing && houseAddition(d, game, island, "farmers", 1);
   return { upgrades, gain: batch.increase, perHouse: batch.perHouse, lost, left, farmerJobs, missing,
-    inferred: source.inferred, before: upgrades - converted,
+    inferred: source.inferred, before: selected - converted,
     replacements: newFarm && newFarm.increase > 0 ? Math.ceil(missing / newFarm.increase) : 0 };
 }
