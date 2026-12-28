@@ -91,7 +91,7 @@ function LapChip({
         on={ship.moves !== undefined} className="schip laptime"
         title={
           ship.moves !== undefined
-            ? `${ship.name} laps this run in ${fmt(ship.rt!)} min, so it shifts ${fmt(
+            ? `${ship.name} has a ${fmt(ship.rt!)} min lap and a full-hold capacity of ${fmt(
                 ship.moves
               )} t/min. Press to change it.`
             : ship.holds === undefined
@@ -101,11 +101,11 @@ function LapChip({
               : `How long ${ship.name} takes to get there, unload and come back. Watch one lap — near enough will do.`
         }
         onClick={() => {
-          setV(ship.rt ? String(ship.rt) : "");
+          setV(ship.rt ? fmt(ship.rt, 3) : "");
           setOpen(true);
         }}
       >
-        {ship.moves !== undefined ? `⏱ ${fmt(ship.moves)} t/min` : "⏱ time a lap"}
+        {ship.rt ? `⏱ ${ship.measured ? "≈ " : ""}${fmt(ship.rt)} min${ship.moves !== undefined ? " · max " + fmt(ship.moves) + " t/min" : ""}` : "⏱ time a lap"}
       </Chip>
     );
   return (
@@ -128,7 +128,7 @@ function LapChip({
       <Button disabled={val === null} title="Save this lap time" onClick={save}>
         ✓
       </Button>
-      {ship.rt !== undefined && (
+      {ship.rt !== undefined && !ship.measured && (
         <Button
           title="Forget it — the route has changed"
           onClick={() => {

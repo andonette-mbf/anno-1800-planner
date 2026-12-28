@@ -180,13 +180,16 @@ function number(data: Uint8Array, p: number, n: number) {
   return value;
 }
 
-export type SaveShip = { region: string; id: string; name: string; type: string; items: string[] };
+export type SaveShip = { guid: number; region: string; id: string; name: string; type: string; items: string[] };
 export type SaveStop = { area: number; load: string[]; unload: string[] };
-export type SaveRoute = { name: string; ships: string[]; charter: boolean; stops: SaveStop[] };
+export type SaveRoute = { id?: number; name: string; ships: string[]; charter: boolean; stops: SaveStop[] };
 export type Snapshot = {
   islands: SaveIsland[];
   ships: SaveShip[];
   routes: SaveRoute[];
+  visits: Map<number, Visit[]>;
+  seed?: number;
+  tick?: number;
   ports: Record<number, string>;
   hasRoutes: boolean;
   roster?: Set<string>;
@@ -201,8 +204,59 @@ function shipId(data: Uint8Array, p: number, n: number) {
   return new DataView(data.buffer, data.byteOffset + p, n).getBigUint64(0, true).toString();
 }
 
+// FileDB stores completed exchanges under each port, grouped by route.
+// TraderShip is an asset GUID (hull class), not the persistent fleet ID.
+export type Visit = {
+  area: number;
+  hull: number;
+  time: number;
+  delivered: Record<string, number>;
+};
+
+function historyReader(data: Uint8Array, snapshot: Snapshot) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let route = -1, trader = -1, product = 0, tons = 0, finalized = false;
+  let visit: Visit | undefined;
+  return (area: number, path: string[], tag: string, p: number, n: number) => {
+    const depth = path.length;
+    if (depth === 7 && tag === "entry") {
+      visit = { area, hull: 0, time: 0, delivered: {} };
+      route = trader = -1;
+      finalized = false;
+    }
+    if (!visit) return;
+    if (depth === 8) {
+      if (tag === "ExecutionTime" && n === 8) visit.time = Number(view.getBigUint64(p, true));
+      if (tag === "TraderShip" && n) visit.hull = number(data, p, n);
+      if (tag === "RouteID" && n) route = number(data, p, n);
+      if (tag === "Finalized" && n) finalized = !!number(data, p, n);
+      if (!tag) {
+        if (finalized && trader === 0 && route >= 0 && visit.hull && Number.isSafeInteger(visit.time) && visit.time > 0) {
+          const visits = snapshot.visits.get(route) ?? [];
+          visits.push(visit);
+          snapshot.visits.set(route, visits);
+        }
+        visit = undefined;
+        return;
+      }
+    }
+    if (depth === 9 && path[8] === "Trader" && tag === "id" && n) trader = number(data, p, n);
+    if (path[8] !== "TradedGoods") return;
+    if (depth === 9 && tag === "entry") product = tons = 0;
+    if (depth !== 10) return;
+    if (tag === "GoodGuid" && n) product = number(data, p, n);
+    if (tag === "GoodAmount" && n === 4) tons = view.getInt32(p, true);
+    // Negative amounts leave the island. Only positive receipts count.
+    if (!tag && product && tons > 0) {
+      const good = products[product] || "Product #" + product;
+      visit.delivered[good] = (visit.delivered[good] || 0) + tons;
+    }
+  };
+}
+
 function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
   const islands: SaveIsland[] = [];
+  const history = historyReader(data, snapshot);
   const areas = new Map<number, SaveIsland>();
   const inventories = new Set<SaveIsland>();
   let area: SaveIsland | undefined;
@@ -222,6 +276,10 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     if (path[0] !== "GameSessionManager") return;
     const parent = path[depth - 1];
     if (path[1] === "AreaInfo") {
+      if (path[3] === "PassiveTrade" && path[4] === "History" && path[5] === "TradeRouteEntries") {
+        history(id, path, tag, p, n);
+        return;
+      }
       if (depth === 2 && tag === "key") {
         id = number(data, p, n);
         owner = -1;
@@ -290,7 +348,7 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     if (tag) return;
     if (meta && participant === 0 && (hulls[guid] || vehicle)) {
       const type = hulls[guid] || "Ship #" + guid;
-      snapshot.ships.push({ region, id: meta, type, name: vehicle || type + " " + meta, items: [...new Set(items)] });
+      snapshot.ships.push({ guid, region, id: meta, type, name: vehicle || type + " " + meta, items: [...new Set(items)] });
       return;
     }
     if (blueprint) return;
@@ -312,12 +370,15 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
 export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
   const data = await payload(file);
   const sessions: { region: string; bytes: Uint8Array }[] = [];
-  const snapshot: Snapshot = { islands: [], ships: [], routes: [], ports: {}, hasRoutes: false };
+  const snapshot: Snapshot = { islands: [], ships: [], routes: [], visits: new Map(), ports: {}, hasRoutes: false };
   let session = 0;
   let route: SaveRoute | undefined, stop: SaveStop | undefined;
   let owner = -1, product = 0, loading = true, amount = 0;
   walk(data, (path, tag, p, n) => {
     if (path[0] !== "MetaGameManager") return;
+    if (path.length === 1 && tag === "GameCount" && n === 4) snapshot.tick = number(data, p, n);
+    if (path[1] === "GameSessions" && path[4] === "MapGeneratorSettings" && tag === "RandomSeed" && n === 4)
+      snapshot.seed ??= number(data, p, n);
     if (path[1] === "MetaGameObjectManager" && path[2] === "MetaObjectMap" &&
         path.length === 4 && tag === "ID" && n === 8) {
       (snapshot.roster ??= new Set()).add(shipId(data, p, n));
@@ -332,6 +393,7 @@ export async function readA7sSnapshot(file: Blob): Promise<Snapshot> {
       }
       if (!route) return;
       if (depth === 4) {
+        if (tag === "ID" && n) route.id = number(data, p, n);
         if (tag === "Name") route.name = text(data, p, n);
         if (tag === "Ships") {
           check(n % 8 === 0 && n <= 8192);

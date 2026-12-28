@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
 import type { Snapshot } from "./a7s";
 import { importedTasks, mergeIslands, type IslandMatch } from "./a7sMerge";
@@ -220,6 +221,7 @@ export interface QuestItem {
 export interface ShipItem {
   a7sId?: string;
   a7sRoute?: string;
+  observed?: TradeSample;
   name: string;
   type?: string;
   doing?: string;
@@ -234,14 +236,7 @@ export interface ShipItem {
   // Distinct from cargo: cargo is the hold, these are the crew slots. NOT
   // comma-split like cargo, because item names legitimately contain commas.
   items?: string[];
-  // How long one lap of its route takes, in MINUTES (build 135) — load, sail,
-  // unload, sail back. The one number in the whole app that no data source
-  // has: it depends on the distance between two islands on your map and on
-  // this hull's speed, so it can only be watched once in game and typed in.
-  // Kept on the SHIP rather than on the leg for both those reasons — a Clipper
-  // and a Cargo Ship do not lap the same run in the same time — and because
-  // riding the fleet's own storage buys sync, saves, backup and island renames
-  // with no store changes at all. Absent = never timed.
+  // A hand-timed lap in minutes overrides the latest observed average.
   rt?: number;
 }
 
@@ -250,7 +245,7 @@ export interface ShipItem {
  *  the good as exported, the destination stops alarming on its deficit.
  *  `good` is the ledger row's display name; islands are their given names. */
 export interface TradeLink {
-  a7sVia?: { carrier: string; title: string };
+  a7sVia?: { carrier: string; title: string; observed?: TradeSample };
   good: string;
   from: string;
   to: string;
@@ -267,7 +262,7 @@ function parseLinks(raw: unknown): TradeLink[] {
   const seen = new Set<string>();
   const out: TradeLink[] = [];
   for (const x of raw) {
-    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown } };
+    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown; observed?: unknown } };
     const good = String(o?.good ?? "").trim();
     const from = String(o?.from ?? "").trim();
     const to = String(o?.to ?? "").trim();
@@ -276,6 +271,7 @@ function parseLinks(raw: unknown): TradeLink[] {
     if (seen.has(key)) continue;
     seen.add(key);
     const cap = Number(o?.tpm);
+    const observed = parseTradeSample(o?.a7sVia?.observed);
     out.push({
       good,
       from,
@@ -283,7 +279,7 @@ function parseLinks(raw: unknown): TradeLink[] {
       // A junk cap (negative, NaN, from an old blob) parses as uncapped.
       ...(o?.tpm != null && Number.isFinite(cap) && cap >= 0 ? { tpm: cap } : {}),
       ...(typeof o?.a7sVia?.carrier === "string" && typeof o.a7sVia.title === "string"
-        ? { a7sVia: { carrier: o.a7sVia.carrier, title: o.a7sVia.title } } : {}),
+        ? { a7sVia: { carrier: o.a7sVia.carrier, title: o.a7sVia.title, ...(observed ? { observed } : {}) } } : {}),
       ...(o?.make === true ? { make: true } : {}),
     });
   }
@@ -353,6 +349,7 @@ function parseShips(raw: unknown): ShipItem[] {
         rt?: unknown;
         a7sId?: unknown;
         a7sRoute?: unknown;
+        observed?: unknown;
       };
       const name = String(o?.name ?? "").trim();
       const type = String(o?.type ?? "").trim();
@@ -366,6 +363,7 @@ function parseShips(raw: unknown): ShipItem[] {
       const items = parseBlockers(o?.items);
       // A lap time is minutes and must be a real positive number — anything
       // else (a blank box, a stray string, an infinity) is "never timed".
+      const observed = parseTradeSample(o?.observed);
       const rtRaw = Number(o?.rt);
       const rt = Number.isFinite(rtRaw) && rtRaw > 0 ? rtRaw : 0;
       return {
@@ -378,6 +376,7 @@ function parseShips(raw: unknown): ShipItem[] {
         ...(cargo.length ? { cargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
+        ...(observed ? { observed } : {}),
         ...(typeof o?.a7sId === "string" && /^\d{1,20}$/.test(o.a7sId) ? { a7sId: o.a7sId } : {}),
         ...(typeof o?.a7sRoute === "string" && o.a7sRoute ? { a7sRoute: o.a7sRoute } : {}),
       };
@@ -2793,7 +2792,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             else delete next[key];
           }
           // A manually edited route supersedes the last imported itinerary.
-          if (["doing", "from", "to", "cargo"].some(k => k in patch)) delete next.a7sRoute;
+          if (["doing", "from", "to", "cargo"].some(k => k in patch)) {
+            delete next.a7sRoute;
+            delete next.observed;
+          }
           // Cargo is a list, so it takes the same trim-and-dedupe as loading.
           if ("cargo" in patch) {
             const c = parseCargo(patch.cargo);

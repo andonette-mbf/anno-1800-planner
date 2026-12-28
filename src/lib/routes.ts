@@ -28,6 +28,7 @@
 
 import type { LedgerRow, TradeFlow } from "./ledger";
 import { cargoSlots } from "./shipping";
+import { lapEstimate } from "./tradeHistory";
 import type { ShipItem } from "./store";
 
 const norm = (s: string | undefined) => (s || "").trim().toLowerCase();
@@ -75,6 +76,7 @@ export interface RouteShipRef {
   holds?: number;
   /** Minutes for one lap of the run, as timed in game (build 135). */
   rt?: number;
+  measured?: boolean;
   /** Gold a minute it costs to keep, when the game knows the hull (build 136). */
   upkeep?: number;
   /** What it can actually shift, t/min — `holds × slotTons ÷ rt`. Needs both
@@ -345,7 +347,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // from/to are filled in, so this ship IS a run whatever its job says.
     const d = leg(s.from!, s.to!);
     const hold = holds.get(norm(s.type));
-    const rt = Number(s.rt) > 0 ? Number(s.rt) : undefined;
+    const rt = Number(s.rt) > 0 ? Number(s.rt) : lapEstimate(s.observed)?.mean;
     // What a lap is worth: a full hold, delivered once per lap. Needs the hull
     // size, the game's tons-per-slot and a lap time — any one missing and the
     // run simply isn't sized rather than being sized on a guess.
@@ -357,6 +359,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       goods: cargo,
       ...(hold === undefined ? {} : { holds: hold }),
       ...(rt === undefined ? {} : { rt }),
+      ...(!s.rt && rt ? { measured: true } : {}),
       ...(moves === undefined ? {} : { moves }),
       ...(upkeeps.has(norm(s.type)) ? { upkeep: upkeeps.get(norm(s.type)) } : {}),
       idx,

@@ -6,6 +6,7 @@ import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { FleetCard, RouteBoardCard } from "./FleetCard";
+import { TradeReadings } from "./TradeReadings";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
 
@@ -35,7 +36,9 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
   return (
     <details className="card mb-3 p-4 text-sm [overflow-wrap:anywhere]">
       <summary className="cursor-pointer font-semibold">Routes from the last save ({runs.size})</summary>
-      <p>Stops are in sailing order. Only deliveries between your islands affect the supply calculations.</p>
+      <p>Recent averages use up to five intervals between completed trades at the same port.
+        Empty stops can go unrecorded. Timings include delays, and the longer average keeps up to 20 intervals.
+        Delivery rates show what arrived at your islands. The ledger still plans from supply and demand.</p>
       {Array.from(runs, ([title, row]) => (
         <div key={title} className="mb-3">
           <b>{title}</b>
@@ -44,6 +47,16 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
             {!row.ships.length && (data.islandLinks.some(l => l.a7sVia?.title === title && l.a7sVia.carrier === "Charter") ? "Charter" : "In transit")}
             <span>{Array.from(row.cargo).join(", ")}</span>
           </div>
+          {row.ships.map(i => {
+            const { name, rt, observed } = data.ships[i];
+            if (observed?.shared && row.ships.find(j => data.ships[j].observed?.signature === observed.signature) !== i)
+              return null;
+            return <div key={i}>
+              {row.ships.length > 1 && <b>{observed?.shared ? data.ships[i].type : name}</b>}
+              <TradeReadings sample={observed} manual={rt} />
+            </div>;
+          })}
+          {!row.ships.length && <TradeReadings sample={data.islandLinks.find(l => l.a7sVia?.title === title)?.a7sVia?.observed} />}
         </div>
       ))}
     </details>

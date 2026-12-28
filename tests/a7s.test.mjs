@@ -116,9 +116,19 @@ function fixture(pop = 30, fleet = false, renamed = false) {
     "AreaManager_" + id,
     ["AreaObjectManager", ["GameObject", ["objects", ...objs]]],
   ];
+  const visit = (minutes, tons, finalized = 1, route = 1, hull = 100441) => [
+    "entry", ["Trader", ["id", 0]], ["RouteID", route], ["TraderShip", hull],
+    ["ExecutionTime", Buffer.concat([uint(minutes * 60000), uint(0)])], ["Finalized", finalized],
+    ["TradedGoods", ["entry", ["GoodGuid", route === 3 ? 1010205 : 1010207], ["GoodAmount", tons >>> 0]]],
+  ];
   const info = (name, owner) => [
     "entry",
     ["CityName", Buffer.from(name, "utf16le")],
+    ...(fleet && name === "Empty" ? [["PassiveTrade", ["History", ["TradeRouteEntries",
+      ["key", 1], ["entry", visit(12, 30), visit(2, 100), visit(6, 20), visit(13, 40, 0),
+        visit(15, 50, 1, 1, 100438)],
+      ["key", 3], ["entry", visit(1, 20, 1, 3, 100660), visit(8, 10, 1, 3, 100660)],
+    ]]]] : []),
     ["Owner", ["id", owner]],
   ];
   const fish = ["entry", ["guid", 1010278]];
@@ -130,7 +140,7 @@ function fixture(pop = 30, fleet = false, renamed = false) {
     ["MetaPersistent", ["MetaID", id(n)]], socket(191991)];
   const station = (area, product, load) => ["entry", ["AreaID", area], ["GoodInfos",
     ["entry", ["ProductGUID", product], ["Amount", 50], ...(load ? [] : [["IsLoading", 0]])]]];
-  const route = (n, owner, charter, product) => ["entry", ["Owner", ["id", owner]], ["Type", ["id", charter]],
+  const route = (n, owner, charter, product) => ["entry", ["ID", n], ["Owner", ["id", owner]], ["Type", ["id", charter]],
     ["Ships", id(n)], ["Name", Buffer.from("Shuttle", "utf16le")],
     ["Stations", station(7, product, true), station(8, product, false), station(9, product, false)]];
   const session = db([
@@ -152,10 +162,10 @@ function fixture(pop = 30, fleet = false, renamed = false) {
     ["AreaInfo", ["key", 7], info("PORT", 0), ["key", 8], info("Empty", 0), ["key", 9], info("NPC", 22)],
   ]);
   const data = db([
-    "MetaGameManager",
+    "MetaGameManager", ["GameCount", 10000],
     ...(fleet ? [["SessionTradeRouteManager", ["RouteMap", route(1, 0, 0, 1010207),
       route(2, 8, 0, 1010214), route(3, 0, 1, 1010205)]]] : []),
-    ["GameSessions", ["key", 180023], ["entry", ["SessionData", ["BinaryData", session]]]],
+    ["GameSessions", ["key", 180023], ["entry", ["SessionDesc", ["MapGeneratorSettings", ["RandomSeed", 15]]], ["SessionData", ["BinaryData", session]]]],
   ]);
   const body = Buffer.concat([deflateSync(data), deflateSync(Buffer.alloc(0)), uint(data.length)]);
   const header = Buffer.alloc(792),
@@ -260,6 +270,17 @@ const { routeBoard } = require("./build/lib/routes");
 const board = routeBoard({ links: first.islandLinks, ships: first.ships, islands: first.islands,
   ledgers: settledLedgers(first, "anno1800"), tradeJob: "Trade route" });
 assert.equal(board.legs.length, 1);
+const { lapEstimate, deliveries, measureTrade } = require("./build/lib/tradeHistory");
+const sample = first.ships[0].observed;
+assert.equal(board.legs[0].ships[0].rt, 5);
+assert.equal(board.legs[0].ships[0].measured, true);
+assert.equal(lapEstimate(sample).min, 4);
+assert.equal(lapEstimate(sample).max, 6);
+assert.equal(lapEstimate(first.islandLinks[0].a7sVia.observed).mean, 7);
+assert.deepEqual(deliveries(sample), [{ port: "Empty", good: "Windows", tons: 50, minutes: 10 }]);
+const { renderToStaticMarkup } = require("react-dom/server");
+const { TradeReadings } = require("./build/components/TradeReadings");
+assert.match(renderToStaticMarkup(React.createElement(TradeReadings, { sample })), /5 t\/min delivered/);
 assert.ok(!board.legs[0].notes.some(n => n.kind === "no-ship"));
 assert.deepEqual(board.legs[0].goods.find(g => g.good === "Bricks").ships, ["Charter"]);
 assert.deepEqual(first.islandItems.Empty.tu, ["Baker"]);
@@ -271,6 +292,26 @@ assert.deepEqual(restored.islandItems, first.islandItems);
 // two rows, and a new island match applies to both directions.
 const { mergeFleet } = require("./build/lib/a7sFleet");
 const loop = await parser.readA7sSnapshot(fixture(30, true));
+assert.equal(loop.seed, 15);
+assert.equal(loop.tick, 10000);
+const names = loop.islands.map(source => ({ source, target: source.name }));
+const newer = { ...loop, tick: 12000, visits: new Map([[1, [12, 20].map(m => ({
+  time: m * 60000, hull: 100441, area: 8, delivered: { Windows: 30 },
+}))]]) };
+const learn = (snapshot, prev) => measureTrade(snapshot, names, snapshot.routes[0], loop.ships[0].id, prev);
+const learned = learn(newer, sample);
+assert.equal(lapEstimate(learned).total, 3);
+assert.equal(lapEstimate(learned).mean, 6);
+assert.equal(deliveries(learned)[0].tons, 80);
+assert.deepEqual(learn(newer, learned), learned);
+assert.deepEqual(learn(loop, learned), sample);
+assert.equal(lapEstimate(learn({ ...newer, seed: 17 }, sample)).total, 1);
+const twins = { ...loop, ships: [...loop.ships, { ...loop.ships[0], id: "twin" }],
+  routes: [{ ...loop.routes[0], ships: [loop.ships[0].id, "twin"] }] };
+const combined = learn(twins);
+assert.equal(combined.shared, true);
+assert.equal(lapEstimate(combined), undefined);
+assert.deepEqual(deliveries(combined), deliveries(sample));
 loop.routes[0].stops[1].load.push("Fish");
 loop.routes[0].stops[0].unload.push("Fish");
 const matched = loop.islands.map((source, i) => ({ source, target: i ? "Bay" : "Port" }));
@@ -313,6 +354,8 @@ if (process.argv[2]) {
   const actual = tracker.data;
   console.log(actual.ships.length, "ships", snapshot.routes.length, "routes", actual.islandLinks.length, "links");
   assert.equal(actual.ships.length, snapshot.ships.length);
+  console.log(actual.ships.filter(s => lapEstimate(s.observed)).length, "owned ships timed",
+    actual.islandLinks.filter(l => lapEstimate(l.a7sVia?.observed)).length, "timed links");
   await drop(file);
   await apply("Sync and plan");
   assert.deepEqual(tracker.data, actual);

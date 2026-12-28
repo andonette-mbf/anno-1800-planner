@@ -1,3 +1,4 @@
+import { measureTrade } from "./tradeHistory";
 import { GAME_CONTENT } from "./games";
 import type { SaveRoute, Snapshot } from "./a7s";
 import type { IslandMatch } from "./a7sMerge";
@@ -67,6 +68,9 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
       const i = ships.indexOf(hull);
       assigned.add(hull.a7sId!);
       const ship = { ...hull, a7sRoute: title, doing: first ? "Trade route" : "External trade" };
+      const sample = measureTrade(snapshot, matches, route, hull.a7sId, hull.observed);
+      if (sample) ship.observed = sample;
+      else delete ship.observed;
       if (ship.from !== first?.from || ship.to !== first?.to) delete ship.rt;
       delete ship.from;
       delete ship.to;
@@ -78,13 +82,15 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
       } else if (cargo.length) ship.cargo = cargo;
       ships[i] = ship;
     }
+    const prior = first && old.get(key(first))?.a7sVia?.observed;
+    const observed = !carriers.length ? measureTrade(snapshot, matches, route, undefined, prior) : undefined;
     for (const leg of legs) {
       if (carriers.length && leg.from === first.from && leg.to === first.to) continue;
       const k = key(leg);
       if (seen.has(k)) continue;
       seen.add(k);
       const via = route.charter ? "Charter" : carriers.map(s => s.name).join(", ") || "In transit";
-      links.push({ ...old.get(k), ...leg, a7sVia: { carrier: via, title } });
+      links.push({ ...old.get(k), ...leg, a7sVia: { carrier: via, title, ...(observed ? { observed } : {}) } });
     }
   }
   const fleet = ships.flatMap(s => {
@@ -95,6 +101,7 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
     if (!s.a7sRoute && s.doing !== "Trade route") return [s];
     const ship = { ...s };
     delete ship.a7sRoute;
+    delete ship.observed;
     delete ship.doing;
     delete ship.from;
     delete ship.to;

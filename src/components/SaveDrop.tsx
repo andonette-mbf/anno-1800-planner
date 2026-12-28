@@ -6,6 +6,7 @@ import { GAME_CONTENT } from "@/lib/games";
 import { auditInventory, auditKey } from "@/lib/islandAudit";
 import { importedTasks, matchIslands, type IslandMatch } from "@/lib/a7sMerge";
 import type { Snapshot } from "@/lib/a7s";
+import { lapEstimate } from "@/lib/tradeHistory";
 import { itinerary, mergeFleet } from "@/lib/a7sFleet";
 import { Button } from "./ui/button";
 import Dropdown from "./ui/Dropdown";
@@ -61,9 +62,12 @@ export function SaveDrop() {
   const equipped = matches.reduce((n, m) => n + Object.values(m.source.items).flat().length, 0)
     + (snapshot?.ships ?? []).reduce((n, s) => n + s.items.length, 0);
   const count = (n: number, label: string) => n + " " + label + (n === 1 ? "" : "s");
-  const summary = snapshot && [count(snapshot.ships.length, "ship"), count(routes.length, "staffed route"),
-    count(equipped, "equipped item")].join(" · ");
   const projected = snapshot && !conflict ? mergeFleet(data, matches, snapshot) : undefined;
+  const timed = projected && routes.filter(r => r.charter
+    ? projected.islandLinks.some(l => l.a7sVia?.title === itinerary(snapshot!, matches, r).title && lapEstimate(l.a7sVia.observed))
+    : projected.ships.some(s => s.a7sId && r.ships.includes(s.a7sId) && lapEstimate(s.observed))).length;
+  const summary = snapshot && [count(snapshot.ships.length, "ship"), count(routes.length, "staffed route"),
+    count(equipped, "equipped item"), `${timed ?? 0} with lap estimates`].join(" · ");
   const removed = projected && data.ships.filter(s => s.a7sId && !projected.ships.some(next => next.a7sId === s.a7sId));
   function apply(guide: boolean) {
     if (!preview || conflict) return;
