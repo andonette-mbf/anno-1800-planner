@@ -31,6 +31,7 @@ dom.window.fetch = () => Promise.reject(new Error("no server"));
 global.fetch = dom.window.fetch;
 
 const ISLE = "Freddiesburg";
+localStorage.setItem("anno_island_regions", JSON.stringify({ [ISLE]: "ow" }));
 localStorage.setItem("anno_islands", JSON.stringify([ISLE]));
 localStorage.setItem("anno_island_checks", JSON.stringify({
   [ISLE]: [{ t: "Fishery", n: 3, done: true }, { t: "Schnapps Distillery", n: 3, done: true }],
@@ -152,7 +153,66 @@ const after = estLine();
 check("…and the offer goes once they agree", !after || !new RegExp(`About ${about} `).test(after.textContent), after?.textContent);
 await type(box(`Farmers houses on ${ISLE}`), "");
 
+const openForecast = async () => {
+  const panel = [...document.querySelectorAll("#taskpop details")].find(d => d.querySelector("summary")?.textContent.includes("Look ahead"));
+  await act(async () => {
+    panel.open = true;
+    panel.dispatchEvent(new dom.window.Event("toggle"));
+  });
+  return panel;
+};
+const panel = await openForecast();
+const liveSnapshot = () => ["anno_island_pop","anno_island_checks","anno_quests"].map(k => localStorage.getItem(k)).join("|");
+const original = liveSnapshot();
+await type(box(`Target Investors on ${ISLE}`), "100000");
+check("a large capital preview includes imports", panel.textContent.includes("Ship in Coffee"));
+await click([...panel.querySelectorAll("button")].find(b => b.textContent === "Save capital targets"));
+check("saving targets leaves live population, inventory and tasks untouched", original === liveSnapshot() &&
+  JSON.stringify(JSON.parse(localStorage.getItem("anno_island_setups"))[ISLE].capitalGoal) === JSON.stringify({investors:100000}));
 await act(async () => r.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_game", "anno117");
+localStorage.setItem("anno117_islands", JSON.stringify(["Roma"]));
+localStorage.setItem("anno117_island_regions", JSON.stringify({Roma:"la"}));
+const romanRoot = createRoot(document.getElementById("root"));
+await act(async () => {
+  romanRoot.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: {...E.DEFAULT_STATE,game:"anno117"}, section: "tasks" })));
+});
+await click([...document.querySelectorAll("button")].find(b => b.textContent === "All tasks"));
+const romanPanel = await openForecast();
+await type(box("Target Patricians on Roma"), "100000");
+check("Latium displays the Rome forecast with the selected supply band",
+  romanPanel.textContent.includes("refined") && romanPanel.textContent.includes("100000"));
+await act(async () => romanRoot.unmount());
+
+const { lookAhead, nextForecast } = await import(path.join(out, "lib/lookAhead.js"));
+const { parseSetups } = await import(path.join(out, "lib/islandSetup.js"));
+const scenario = { islands:["Cape","Coffee"], islandRegions:{Cape:"ct",Coffee:"nw"}, islandSetups:{}, islandChecks:{},
+  islandPop:{}, islandLinks:[{good:"Coffee",from:"Coffee",to:"Cape",make:true}], popCfg:{band:0,cons:100,lifestyle:false} };
+const snapshot = JSON.stringify(scenario);
+const capital = lookAhead(scenario,"anno1800","Cape",{investors:100000});
+check("100k investors need 2000 standard houses and 188.24 coffee/min from the supplier",
+  capital.housing[0].count===2000 && capital.shipments.some(s => s.from==="Coffee" && Math.abs(s.extra-188.24)<1e-6) &&
+  capital.changes.find(c=>c.name==="Coffee").additions.some(a=>a.building==="Coffee Roaster" && a.extra===95));
+check("supplier workforce is forecast", capital.labour.some(w=>w.members.includes("Coffee") && w.tier==="obreros" && w.jobs===14250));
+check("forecast is pure", JSON.stringify(scenario)===snapshot);
+const first = lookAhead(scenario,"anno1800","Cape",{farmers:50});
+check("first 50 Farmers rely on Market before Fish unlocks", first.housing[0].count===10 && first.demand[0].good==="Fish");
+const capped = {...scenario,islandSetups:{Cape:{purpose:{through:"artisans/canned_food"}}}};
+check("later tiers and later Artisan needs respect the stop", !lookAhead(capped,"anno1800","Cape",{artisans:250,investors:5000}));
+check("paused island gets no automatic preview", !nextForecast({...scenario,islandSetups:{Cape:{sleep:true}}},"anno1800","Cape"));
+const rome = {...scenario,islandRegions:{Cape:"la",Coffee:"al"},islandLinks:[],islandPop:{Cape:{patricians:1000},Coffee:{nobles:300}}};
+const high = lookAhead(rome,"anno117","Cape",{patricians:100000},100,3);
+const low = lookAhead(rome,"anno117","Cape",{patricians:100000},100,0);
+check("117 luxury yields 34 per house in Latium and adds goods only in the capital",
+  high.housing[0].count===2942 && high.demand.length>low.demand.length && high.changes.every(c=>c.name==="Cape") && !high.labour.length);
+const stage = lookAhead(rome,"anno117","Coffee",{nobles:10300},25,3);
+check("Albion stage is 25% of remaining growth", stage.housing[0].target===2800 && stage.housing[0].per===19);
+check("invalid targets are discarded", JSON.stringify(parseSetups({x:{capitalGoal:{patricians:100000,a:-1,b:1.5},capitalBand:3}}).x) ===
+  JSON.stringify({capitalGoal:{patricians:100000},capitalBand:3}));
+
 // Build 177 — workforce. Rows are the wiki's building infoboxes
 // (src/lib/workforce-1800.json): Fishery 25, Sheep Farm 10, Framework Knitters
 // 50, Potato Farm 20, Schnapps Distillery 50, Pig Farm 30 Farmers;

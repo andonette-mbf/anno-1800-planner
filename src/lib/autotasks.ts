@@ -286,7 +286,7 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game, 
 
 /** The slices a shortfall can depend on. Compared by reference, so the
  *  commonest edits — typing a task, ticking one — cost nothing here. */
-const WATCHED: (keyof Slice)[] = [
+const WATCHED: (keyof Slice & keyof CompanionData)[] = [
   "islands",
   "islandChecks",
   "islandRegions",

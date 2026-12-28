@@ -5,6 +5,7 @@ import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
@@ -1691,6 +1692,7 @@ export function TasksTab({
                     </Label>
                   ))}
                 </div>
+                <LookAhead key={JSON.stringify([game, saveId, name])} island={name} />
                 {/* Build 164: houses, the lifestyle switch, and what is
                     short or only just covered — all where the number is typed.
                     Build 167: ONE row of controls per island — ⏸ pause, the

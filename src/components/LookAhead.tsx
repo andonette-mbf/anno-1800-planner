@@ -1,0 +1,138 @@
+import { useMemo, useState } from "react";
+import { fmt } from "@/lib/data";
+import { DATASETS, DEFAULT_BAND } from "@/lib/dataset";
+import { forecastTiers, lookAhead, nextForecast } from "@/lib/lookAhead";
+import { useCompanion } from "@/lib/store";
+import { Button } from "./ui/button";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+
+const rate = (n: number) => n > 0 && n < 0.005 ? "<0.01" : fmt(n);
+const total = (pop: Record<string, number> = {}) => Object.values(pop).reduce((a,b) => a + b, 0);
+
+export function LookAhead({ island }: { island: string }) {
+  const { data, game } = useCompanion();
+  const [open, setOpen] = useState(false);
+  const tiers = forecastTiers(data, game, island);
+  if (!tiers.length) return null;
+  const saved = data.islandSetups[island]?.capitalGoal;
+  const now = data.islandPop[island] || {};
+  const next = nextForecast(data, game, island);
+  const extra = tiers.reduce((n,t) =>
+    n + Math.max(0, (saved?.[t.id] || 0) - (now[t.id] || 0)), 0);
+  return <details className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary><strong>Look ahead</strong><span>{saved
+      ? extra ? `Capital · ${fmt(total(now),0)} → ${fmt(total(now)+extra,0)} residents` : "Review capital targets"
+      : next ? `Preview ${fmt(next.at,0)} ${DATASETS[game].pop[next.tier].lbl}` : "Plan your capital"}</span></summary>
+    {open && <Forecast island={island} />}
+  </details>;
+}
+
+function Forecast({ island }: { island: string }) {
+  const { data, game, setIslandSetup } = useCompanion();
+  const saved = data.islandSetups[island]?.capitalGoal;
+  const next = nextForecast(data, game, island);
+  const [preview, setPreview] = useState(!saved);
+  const milestone = preview ? next : undefined;
+  const [draft, setDraft] = useState<Record<string,number>>(saved || {});
+  const [percent, setPercent] = useState(100);
+  const liveBand = data.popCfg?.band ?? DEFAULT_BAND;
+  const savedBand = data.islandSetups[island]?.capitalBand ?? liveBand;
+  const [band, setBand] = useState(savedBand);
+  const tiers = forecastTiers(data, game, island);
+  const now = data.islandPop[island] || {};
+  const invalid = tiers.some(t => draft[t.id] != null &&
+    (!Number.isSafeInteger(draft[t.id]) || draft[t.id] < 0 || draft[t.id] > Math.min(t.max,10000000)));
+  const targets = Object.fromEntries(tiers.filter(t => draft[t.id] > 0).map(t => [t.id, draft[t.id]]));
+  const forecast = useMemo(() => invalid ? undefined : lookAhead(data, game, island,
+    milestone ? { [milestone.tier]: milestone.at } : draft, percent, band),
+    [data, game, island, draft, percent, band, invalid, milestone?.tier, milestone?.at]);
+  const changed = band !== savedBand || JSON.stringify(saved || {}) !== JSON.stringify(targets);
+  const ds = DATASETS[game];
+  const growth = forecast?.housing.reduce((sum,h) => sum + h.target - h.now, 0) || 0;
+  return <section>
+    <strong>Capital targets</strong>
+    <p>Enter the population you want in each tier. Blank or lower targets keep today’s numbers. Saving a forecast leaves residents, buildings and tasks unchanged.</p>
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      {tiers.map(t => <Label key={t.id}>{t.label} · {fmt(now[t.id] || 0,0)} now
+        {Number.isFinite(t.max) && ` · limit ${t.max}`}
+        <Input type="number" min={0} max={Math.min(10000000,t.max)} step={1} className="min-w-0 w-full"
+          aria-label={`Target ${t.label} on ${island}`} placeholder="Keep current" value={draft[t.id] ?? ""}
+          onChange={e => {
+            const copy = { ...draft };
+            if (e.target.value) copy[t.id] = e.target.valueAsNumber;
+            else delete copy[t.id];
+            setPreview(false); setDraft(copy);
+          }} />
+      </Label>)}
+    </div>
+    {game === "anno117" && <div className="portRow mt-2">
+      Supply through
+      <Dropdown ariaLabel={`Forecast supply on ${island}`} value={String(band)}
+        options={Object.entries(ds.catLabels).map(([value, labels]) => ({ value, label: labels[0] }))}
+        onChange={value => setBand(Number(value))} />
+      <span>Live supply · {ds.catLabels[liveBand][0]}</span>
+    </div>}
+    {invalid && <p role="alert">Use whole numbers within the island limit, up to 10 million per tier.</p>}
+    <div className="portRow mt-2">
+      <Button variant="primary" disabled={!changed || invalid || !Object.keys(targets).length}
+        onClick={() => setIslandSetup(island, { capitalGoal: targets, capitalBand: game === "anno117" ? band : undefined })}>Save capital targets</Button>
+      {saved && changed && <Button variant="outline" onClick={() => { setPreview(false); setDraft(saved); setBand(savedBand); }}>Restore saved targets</Button>}
+      {saved && <Button variant="ghost" onClick={() => {
+        setIslandSetup(island, { capitalGoal: undefined }); setPreview(true); setDraft({}); setPercent(100); setBand(liveBand);
+      }}>Clear targets</Button>}
+      {next && <Button variant="outline" onClick={() => { setPreview(!preview); setPercent(100); }}>
+        {milestone ? "Show capital targets" : `Preview next · ${fmt(next.at,0)} ${ds.pop[next.tier].lbl}`}
+      </Button>}
+    </div>
+    {saved && !changed && <p role="status">Capital targets saved for {island}.</p>}
+    {forecast && <>
+      {milestone && <p>Next milestone · {fmt(milestone.at,0)} {ds.pop[milestone.tier].lbl}</p>}
+      <div className="portRow mt-3">
+        <strong>{fmt(total(now),0)} → {fmt(total(now)+growth,0)} residents</strong>
+        <Dropdown ariaLabel={`Growth stage on ${island}`} value={String(percent)}
+          options={[10,25,50,75,100].map(n => ({ value: String(n), label: n === 100 ? "Full target" : n + "% of remaining growth" }))}
+          onChange={v => setPercent(Number(v))} />
+      </div>
+      {milestone && percent === 100 && <p>{milestone.names.join(" · ")}</p>}
+      <p>{game === "anno117"
+        ? `Assumes full supply through the ${ds.catLabels[band][0]} band, excluding wonders.`
+        : "Estimates use regular residences with available basic needs supplied. Existing quarters count separately. Lifestyle bonuses and skyscraper capacity are excluded."}</p>
+      {forecast.housing.map(h => <div key={h.id}>
+        <b>{h.label}</b> · {fmt(h.now,0)} → {fmt(h.target,0)} · {h.per
+          ? `${fmt(h.count,0)} houses at ${h.per} per house` : "Check housing capacity"}
+        {h.recorded && h.count > h.recorded ? ` (+${fmt(h.count-h.recorded,0)})` : ""}
+        {!!h.services.length && <div>Check access to {h.services.join(", ")}</div>}
+      </div>)}
+      <h4>Additional production and imports</h4>
+      <p>Beyond today’s build list, after trade. Existing buildings are priced at full staffing.</p>
+      {forecast.changes.length === 0 && <p>No additional builds or imports suggested at this stage.</p>}
+      {forecast.changes.map(c => <details key={c.name} open={c.additions.length <= 8} className="mb-2">
+        <summary><b>{c.name}</b> · {fmt(c.additions.reduce((n,a) => n + (a.imported ? 0 : a.extra),0),0)} builds · {c.additions.filter(a => a.imported).length} imports</summary>
+        {c.additions.map(a => <div key={a.building}>{a.imported
+          ? `${a.building} · +${rate(a.extra)} t/min` : `+${fmt(a.extra,0)} × ${a.building}`}</div>)}
+      </details>)}
+      {!!forecast.shipments.length && <details open={forecast.shipments.length <= 5}>
+        <summary>Extra deliveries on existing links · {forecast.shipments.length}</summary>
+        {forecast.shipments.map(r => <div key={JSON.stringify([r.from,r.good])}>{r.good} from {r.from} · +{rate(r.extra)} t/min</div>)}
+        <p>Check ship capacity against these planned deliveries.</p>
+      </details>}
+      {!!forecast.labour.length && <>
+        <h4>Workforce for additional buildings</h4>
+        {forecast.labour.map(w => <div key={JSON.stringify([w.members,w.tier])}>
+          {w.members.join(" + ")} · {fmt(w.jobs,0)} {ds.pop[w.tier].lbl}
+          {w.jobs > w.available && <b> · {fmt(w.jobs-Math.max(0,w.available),0)} extra workers needed</b>}
+        </div>)}
+        <p>Uses spare workforce after current jobs. Allow separately for buildings already on your list and any new workers’ own needs.</p>
+      </>}
+      {!!forecast.demand.length && <details>
+        <summary>Resident demand · {forecast.demand.length} goods</summary>
+        <p>Extra consumption and total shortfall before adding the suggested buildings.</p>
+        {forecast.demand.map(r => <div key={r.good}>{r.good} · +{rate(r.extra)} t/min · {r.traded ? "Bought in" :
+          r.short > 1e-9 ? rate(r.short) + " t/min short" : "Covered"}</div>)}
+      </details>}
+    </>}
+    {!forecast && !invalid && Object.keys(targets).length > 0 && <p>No further growth required for these targets.</p>}
+  </section>;
+}

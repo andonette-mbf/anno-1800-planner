@@ -34,6 +34,9 @@ export interface Growth {
 }
 export type IslandPurpose = { output?: { good: string; tpm: number }; through?: string };
 export interface IslandSetup {
+  /** Long-term population targets. Never used as live headcounts. */
+  capitalBand?: number;
+  capitalGoal?: Record<string, number>;
   purpose?: IslandPurpose;
   importOnly?: string[];
   /** M14 stage 1: the island's permanent id — the key of its database row.
@@ -116,6 +119,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
     const quarters = Object.fromEntries(Object.entries(s.quarters || {}).filter(([tier, n]) =>
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n)));
+    const capitalGoal = Object.fromEntries(Object.entries(s.capitalGoal || {}).filter(([tier, n]) =>
+      /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n) && n <= 10000000));
     const purpose: IslandPurpose = {};
     const output = s.purpose?.output;
     if (typeof output?.good === "string" && output.good.trim() && positive(output.tpm))
@@ -123,6 +128,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
     const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
     result[name] = {
+      ...(Object.keys(capitalGoal).length && { capitalGoal }),
+      ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),
       ...(importOnly.length && { importOnly }),
       ...(Object.keys(purpose).length && { purpose }),
       ...(Object.keys(houses).length && { houses }),

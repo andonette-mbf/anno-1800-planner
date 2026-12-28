@@ -20,7 +20,10 @@ export type Slice = Pick<
   | "ships"
   | "islandSetups"
   | "islandTrade"
-> & Partial<Pick<CompanionData, "islandItems">>;
+> & Partial<Pick<CompanionData, "islandItems">> & {
+  /** A read-only scenario can change one capital's band without changing its suppliers. */
+  forecastBand?: { island: string; band: number };
+};
 
 /** Every island's ledger AFTER trade — the one settled picture the island
  *  cards, the route board and these tasks all read. Trade moves goods between
@@ -87,7 +90,7 @@ function settle(
         game,
         regions[n],
         (d.islandPop || {})[n],
-        d.popCfg,
+        d.forecastBand?.island === n ? { ...d.popCfg, band: d.forecastBand.band } : d.popCfg,
         d.popCfg?.supply?.[n],
         d.islandSetups?.[n]?.houses,
         {

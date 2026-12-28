@@ -25,6 +25,7 @@ import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurp
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
+import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -1060,6 +1061,7 @@ export function IslandsTab({
                       feed (M8) — a folded island still says who lives there. */}
                   {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
                     <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
+                  {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
                   {!shut && firstGoal && (
                     <div className="my-2 text-sm">
                       <b>{firstGoal.t}</b> · {firstGoal.note}
