@@ -1,0 +1,87 @@
+import { useMemo, useState } from "react";
+import { fmt } from "@/lib/data";
+import { houseAddition } from "@/lib/houseAddition";
+import { useCompanion } from "@/lib/store";
+import { Button } from "./ui/button";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+
+type Props = { island: string; tiers: { tid: string; lbl: string }[] };
+
+export function AddHouses({ island, tiers }: Props) {
+  const { data, game, saveId } = useCompanion();
+  const [open, setOpen] = useState(false);
+  const setup = data.islandSetups[island];
+  const pop = data.islandPop[island] || {};
+  if (!tiers.length || (game !== "anno1800" && game !== "anno117")) return null;
+  const estimates = tiers.filter(t => pop[t.tid] && setup?.estimatedPop?.[t.tid] === pop[t.tid]);
+  return <>
+    <details className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary><strong>Add houses</strong><span>Estimate residents as they move in</span></summary>
+      {open && <AdditionForm key={JSON.stringify([game,saveId,island])} island={island} tiers={tiers} />}
+    </details>
+    {!!estimates.length && <p className="muted text-xs">Estimated after move-in · {estimates.map(t =>
+      `${fmt(pop[t.tid],0)} ${t.lbl}${setup.houses?.[t.tid] ? " · " + setup.houses[t.tid] + " ordinary houses" : ""}`).join(" · ")}. Edit the resident count to replace an estimate.</p>}
+  </>;
+}
+
+function AdditionForm({ island, tiers }: Props) {
+  const { data, game, addHouses } = useCompanion();
+  const setup = data.islandSetups[island];
+  const pop = data.islandPop[island] || {};
+  const [selected, select] = useState("");
+  const [amount, setAmount] = useState("");
+  const [base, setBase] = useState("");
+  const [average, setAverage] = useState("");
+  const tier = tiers.find(t => t.tid === selected) || tiers.find(t => pop[t.tid]) || tiers[0];
+  const id = tier.tid;
+  const known = setup?.houses?.[id];
+  const mixed = !!setup?.quarters?.[id];
+  const starting = base !== "" ? +base : undefined;
+  const override = average !== "" ? +average : undefined;
+  const preview = useMemo(() => houseAddition(data,game,island,id,+amount,starting,override),
+    [data,game,island,id,amount,starting,override]);
+  const needsBase = mixed && !known && starting == null;
+  const ready = preview && preview.increase > 0 && !needsBase;
+  const apply = () => {
+    if (!ready) return;
+    addHouses(island,id,+amount,starting,override);
+    setAmount(""); setBase(""); setAverage("");
+  };
+  return <section>
+    <div className="portRow">
+      <Dropdown ariaLabel={`Residence tier on ${island}`} value={id}
+        options={tiers.map(t => ({ value:t.tid,label:t.lbl }))}
+        onChange={v => { select(v); setBase(""); setAverage(""); }} />
+      <Label>New houses
+        <Input className="w-24" type="number" min={1} step={1} placeholder="+10"
+          aria-label={`New houses on ${island}`} value={amount} onChange={e => setAmount(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
+      </Label>
+      {(mixed || !!pop[id]) && (!known || game === "anno117") && <Label>Existing houses
+        <Input className="w-24" type="number" min={0} step={1}
+          aria-label={`Existing houses on ${island}`} value={base} onChange={e=>setBase(e.target.value)}
+          placeholder={known ? String(known) : preview?.inferred && !mixed ? "≈ " + preview.previous : "Total"} />
+      </Label>}
+      <Label>Residents per house
+        <Input className="w-24" type="number" min={0} step="any" value={average}
+          aria-label={`Average per house on ${island}`} onChange={e=>setAverage(e.target.value)}
+          placeholder={preview ? "≈ " + fmt(preview.perHouse,2) : "Auto"} />
+      </Label>
+      <Button variant="primary" disabled={!ready} onClick={apply}>Add houses</Button>
+    </div>
+    {mixed && <p>Enter ordinary houses only. Hacienda quarters stay separate.{needsBase && " Enter the existing ordinary house count, even if zero."}</p>}
+    {amount && !preview && <p role="alert">Use whole house counts, with at least one new house. Leave the average blank or use a positive number.</p>}
+    {ready && <p aria-live="polite">
+      {preview.inferred ? "Estimated starting count · " : ""}{preview.previous} → {preview.total} houses · {fmt(preview.perHouse,2)} per new house.
+      {" "}<strong>About +{preview.increase} {tier.lbl} · {preview.residents} total</strong>
+    </p>}
+    {preview && override === undefined && <>
+      {!!preview.assumed.length && <p>Assumes access to {preview.assumed.join(", ")}.</p>}
+      {!!preview.missing.length && <p>Limited or unrecorded supply · {preview.missing.join(", ")}.</p>}
+      {!preview.increase && <p>Enter an average if you expect more residents than the recorded supply supports.</p>}
+    </>}
+    <p>Leave the average blank to use recorded supply. Adding houses updates residents and tasks now.</p>
+  </section>;
+}

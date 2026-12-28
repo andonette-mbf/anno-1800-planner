@@ -11,9 +11,10 @@ import type { ReactNode } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
+import { AddHouses } from "./AddHouses";
 import { estimatePop } from "@/lib/headcount";
 import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
-import type { PopCfg } from "@/lib/store";
+import { useCompanion, type PopCfg } from "@/lib/store";
 import type { WorkRow } from "@/lib/workforce";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
@@ -48,6 +49,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   /** Write an estimate into the headcount box. */
   onUse?: (tid: string, n: number) => void;
 }) {
+  const estimated = useCompanion().data.islandSetups[island]?.estimatedPop;
   const lived =
     DATASETS[game].needsModel === "thresholds"
       ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0 || quarters[t.tid] > 0)
@@ -59,7 +61,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const next = DATASETS[game].needsModel === "thresholds" && built ? tiers[top + 1] : undefined;
   const boxes = next ? [...lived, next] : lived;
   if (!boxes.length)
-    return controls ? <div className="chips taskpopctl mt-1.5 items-center">{controls}</div> : null;
+    return <><AddHouses island={island} tiers={tiers} />
+      {controls && <div className="chips taskpopctl mt-1.5 items-center">{controls}</div>}</>;
   const full = (tid: string) => DATASETS[game].pop[tid]?.housed || 0;
   const hac = (tid: string) => (setQuarters ? QUARTERS[game]?.[tid] : undefined);
   const names = (ids: string[]) => ids.map((g) => DATASETS[game].goods[g]?.name || g).join(" and ");
@@ -123,13 +126,14 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Label>
         ))}
       </div>
+      <AddHouses island={island} tiers={tiers} />
       {/* Build 197: the headcount, worked out from the houses and what the
           island actually supplies. Offered, never written unasked — the
           number drives unlock tasks. Skipped where hacienda quarters are
           typed (they hold a different number) and when it already agrees. */}
       {built && boxes.filter((t) => houses[t.tid] > 0 && !(quarters[t.tid] > 0)).map((t) => {
         const e = estimatePop(game, t.tid, houses[t.tid], rows, built);
-        if (!e || e.est === (pop[t.tid] || 0)) return null;
+        if (!e || e.est === (pop[t.tid] || 0) || (estimated?.[t.tid] && estimated[t.tid] === pop[t.tid])) return null;
         const one = t.lbl.replace(/s$/, "");
         const pct = (x: number) => `${Math.round(x * 100)}%`;
         const why = e.short.length

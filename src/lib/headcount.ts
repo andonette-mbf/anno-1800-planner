@@ -49,7 +49,7 @@ const EPS = 0.005;
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** How well a ledger row covers what is asked of it, 0–1. */
-function share(r: LedgerRow | undefined): number {
+export function suppliedShare(r: LedgerRow | undefined): number {
   if (!r) return 0;
   if (r.traded) return 1;
   if (r.net >= -EPS) return r.produced > EPS || r.used > EPS ? 1 : 0;
@@ -82,7 +82,7 @@ export function estimatePop(
     let s: number;
     if (good) {
       const r = byName.get(norm(name));
-      s = basic || (r?.res ?? 0) > 0 ? share(r) : 0;
+      s = basic || (r?.res ?? 0) > 0 ? suppliedShare(r) : 0;
     } else if (have.has(norm(name))) {
       s = 1;
     } else if (offered.has(norm(name))) {

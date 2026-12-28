@@ -1075,7 +1075,7 @@ export function IslandsTab({
                     pop={pops}
                     cfg={data.popCfg || DEFAULT_POP_CFG}
                     game={game}
-                    housing={DATASETS[game].needsModel === "thresholds" && (
+                    housing={DATASETS[game].hasCalc && (
                       <div className="islandHousing">
                         <ResidentExtras housingOnly game={game} island={name} tiers={popTiers} pop={pops}
                           houses={data.islandSetups?.[name]?.houses || {}}

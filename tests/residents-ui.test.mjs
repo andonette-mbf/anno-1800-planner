@@ -180,6 +180,26 @@ await click([...panel.querySelectorAll("button")].find(b => b.textContent === "A
 check("the next unlock goes into Tasks with blockers, independent of the capital target",
   panel.textContent.includes("Added to Tasks") && JSON.parse(localStorage.getItem("anno_quests")).some(q =>
     q.note?.startsWith("Next unlock") && q.w && q.wb?.length && !q.t.includes("100000")));
+const expandAdd = async () => {
+  const panel = [...document.querySelectorAll("#taskpop details")].find(d => d.querySelector("summary")?.textContent.includes("Add houses"));
+  await act(async () => {
+    panel.open = true;
+    panel.dispatchEvent(new dom.window.Event("toggle"));
+  });
+  return panel;
+};
+const housing = await expandAdd();
+await type(box(`Farmers houses on ${ISLE}`), "40");
+const prior = Number(box(`Farmers on ${ISLE}`).value);
+await type(box(`New houses on ${ISLE}`), "10");
+check("extra houses are a preview until added", Number(box(`Farmers on ${ISLE}`).value)===prior &&
+  housing.textContent.includes("40 → 50 houses") && housing.textContent.includes("About +80 Farmers"), housing.textContent);
+await click([...housing.querySelectorAll("button")].find(b=>b.textContent==="Add houses"));
+check("one add updates both totals without another confirmation",
+  box(`Farmers houses on ${ISLE}`).value==="50" && Number(box(`Farmers on ${ISLE}`).value)===prior+80 &&
+  text("#taskpop").includes("Estimated after move-in"),housing.textContent);
+await type(box(`Farmers on ${ISLE}`), String(prior+79));
+check("manual correction replaces the estimate", !text("#taskpop").includes("Estimated after move-in"));
 await act(async () => r.unmount());
 
 localStorage.clear();
@@ -200,7 +220,28 @@ await click([...romanPanel.querySelectorAll("button")].find(b => b.textContent =
 check("117 queues actual builds without a confirmation task",
   !JSON.parse(localStorage.getItem("anno117_quests")).some(q => q.t.includes("confirm ")) &&
   JSON.parse(localStorage.getItem("anno117_quests")).some(q => q.t.includes("build ")));
+const romanAdd = await expandAdd();
+await type(box("New houses on Roma"), "10");
+await type(box("Average per house on Roma"), "3.5");
+await click([...romanAdd.querySelectorAll("button")].find(b=>b.textContent==="Add houses"));
+check("Rome can use a known average when supply is unrecorded",box("Liberti on Roma").value==="35");
 await act(async () => romanRoot.unmount());
+
+const { houseAddition } = await import(path.join(out, "lib/houseAddition.js"));
+const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{farmers:560}},
+  islandSetups:{Port:{houses:{farmers:70}}},islandChecks:{Port:[{t:"Fishery",done:true}]}};
+// 100 houses consume 2.5 Fish/min. One fishery produces 2. Market 5 + Fish 3 × 0.8.
+const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
+check("new demand reduces occupancy, preserving earlier residents", extra.perHouse===7.4 && extra.residents===782 && extra.total===100);
+check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);
+const { mergeIslands } = await import(path.join(out, "lib/a7sMerge.js"));
+const corrected = mergeIslands({...testTown,islandItems:{},islandSetups:{Port:{houses:{farmers:100},estimatedPop:{farmers:782}}}},
+  [{target:"Port",source:{name:"Port",region:"ow",pop:{farmers:761},counts:{},silos:{}}}],new Set());
+check("a save replaces the estimate while keeping recorded houses",corrected.islandPop.Port.farmers===761 &&
+  !corrected.islandSetups.Port.estimatedPop && corrected.islandSetups.Port.houses.farmers===100);
+const latium = {...testTown,islandRegions:{Port:"la"},islandPop:{},islandSetups:{},islandChecks:{Port:[{t:"Market",done:true},{t:"Tavern",done:true}]}};
+check("117 counts recorded services within the active band", houseAddition(latium,"anno117","Port","liberti",10).increase===20);
+check("partial houses are rejected", !houseAddition(testTown,"anno1800","Port","farmers",2.5));
 
 const { lookAhead, nextForecast } = await import(path.join(out, "lib/lookAhead.js"));
 const { parseSetups } = await import(path.join(out, "lib/islandSetup.js"));

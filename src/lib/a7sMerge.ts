@@ -86,7 +86,7 @@ export function mergeIslands(d: CompanionData, matches: IslandMatch[], known: Se
     result.islandPop[target] = { ...source.pop };
     result.islandChecks[target] = inventory(d.islandChecks[target] || [], source, known);
     const setup = d.islandSetups[target];
-    result.islandSetups[target] = { ...setup, growth: { ...setup?.growth, told: true } };
+    result.islandSetups[target] = { ...setup, estimatedPop: undefined, growth: { ...setup?.growth, told: true } };
     result.islandItems[target] = { ...d.islandItems[target], [alias]: [source.name] };
   }
   return result;

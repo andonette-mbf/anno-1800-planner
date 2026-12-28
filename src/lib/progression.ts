@@ -252,7 +252,7 @@ export function growthStep(d: CompanionData, game: Game, island: string): { t: s
   const empty = !Object.values(d.islandPop?.[island] || {}).some(n => n > 0);
   return {
     t: `${island}: reach ${s.at} ${lbl}`,
-    note: `${GROW_NOTE}${s.names.join(", ")}. ${empty ? "Nobody lives here yet — build" : "Build"} ${lbl} houses, then type the headcount under 👥 Residents — this moves on by itself.`,
+    note: `${GROW_NOTE}${s.names.join(", ")}. ${empty ? "Nobody lives here yet. " : ""}Use Add houses under Residents to estimate move-ins, or enter the headcount.`,
   };
 }
 

@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
 import { chainTasks, deferChain } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
@@ -1626,6 +1627,8 @@ interface CompanionCtx {
   /** Empty one socket building on one island. */
   verifyBuilding: (island: string, name: string, count: number | null) => void;
   clearIslandItems: (island: string, socket: string) => void;
+  /** Add ordinary houses and their expected occupants in one edit. */
+  addHouses: (island: string, tier: string, count: number, starting?: number, average?: number) => void;
   /** Set one tier's headcount on one island (M8). 0 clears the entry. */
   setIslandPop: (island: string, tid: string, count: number) => void;
   /** Build 154: queue the shortfalls and passed unlocks that predate the watching. */
@@ -2509,9 +2512,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         });
       },
       setIslandSetup: (island, patch) => update(d => {
+        const old = d.islandSetups?.[island];
+        let changes = patch;
+        // Editing an absolute house count re-enables the whole-tier estimate.
+        if (old?.estimatedPop && ("houses" in patch || "quarters" in patch)) {
+          const estimatedPop = { ...old.estimatedPop };
+          for (const tier of Object.keys(estimatedPop)) {
+            if (("houses" in patch && patch.houses?.[tier] !== old.houses?.[tier]) ||
+                ("quarters" in patch && patch.quarters?.[tier] !== old.quarters?.[tier])) delete estimatedPop[tier];
+          }
+          changes = { ...patch, estimatedPop };
+        }
         const next = {
           ...d,
-          islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...d.islandSetups?.[island], ...patch } }) },
+          islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...old, ...changes } }) },
         };
         // Build 159: becoming (or ceasing to be) a no-housing island swaps the
         // "reach …" task for "move the residents out", or back.
@@ -2785,11 +2799,27 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return { ...d, islandItems: all };
         }),
       // Same empties-leave-no-key rules as the culture/items pairs above.
+      addHouses: (island, tier, count, starting, average) => update(d => {
+        const addition = houseAddition(d, game, island, tier, count, starting, average);
+        if (!addition || !addition.increase) return d;
+        const setup = d.islandSetups[island];
+        const housed = { ...d, islandSetups: { ...d.islandSetups, [island]: { ...setup,
+          houses: { ...setup?.houses, [tier]: addition.total },
+          estimatedPop: { ...setup?.estimatedPop, [tier]: addition.residents } } } };
+        const islandPop = { ...d.islandPop, [island]: { ...d.islandPop[island], [tier]: addition.residents } };
+        return syncLeave(advancePopulation(housed, { ...housed, islandPop }, game, island, tier, addition.residents), game, island);
+      }),
       setIslandPop: (island, tid, count) =>
         update((d) => {
           const all = { ...(d.islandPop || {}) };
           const n = Math.max(0, Math.floor(count) || 0);
           const byT = { ...(all[island] || {}) };
+          const setup = d.islandSetups[island];
+          if (setup?.estimatedPop?.[tid]) {
+            const estimatedPop = { ...setup.estimatedPop };
+            delete estimatedPop[tid];
+            d = { ...d, islandSetups:{ ...d.islandSetups, [island]:{ ...setup, estimatedPop } } };
+          }
           if ((byT[tid] || 0) === n) return d;
           if (n > 0) byT[tid] = n;
           else delete byT[tid];
