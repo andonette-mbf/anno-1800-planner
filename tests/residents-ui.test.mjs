@@ -65,7 +65,6 @@ const type = async (el, v) => {
 };
 const box = (label) => document.querySelector(`#taskpop input[aria-label="${label}"]`);
 
-await click([...document.querySelectorAll("button")].find(b => b.textContent === "All tasks"));
 
 // --- thin: covered, but under a tenth to spare ----------------------------
 check("Schnapps is flagged thin at 5% spare", /Schnapps \+0\.31 \(5% spare\)/.test(text(".taskpopthin")), text(".taskpopthin"));
@@ -200,6 +199,24 @@ check("one add updates both totals without another confirmation",
   text("#taskpop").includes("Estimated after move-in"),housing.textContent);
 await type(box(`Farmers on ${ISLE}`), String(prior+79));
 check("manual correction replaces the estimate", !text("#taskpop").includes("Estimated after move-in"));
+await click(housing.querySelector('[aria-label="Residence tier on ' + ISLE + '"]'));
+await click([...document.querySelectorAll(".ddpop .ddopt")].find(el => el.textContent.trim() === "Workers"));
+const upgrade = () => [...housing.querySelectorAll("button")].find(b => b.textContent === "Upgrade houses");
+await type(box(`New houses on ${ISLE}`), "51");
+check("cannot upgrade more Farmers than are recorded", upgrade().disabled && housing.textContent.includes("Only 50"));
+await type(box(`New houses on ${ISLE}`), "5");
+await type(box(`Existing houses on ${ISLE}`), "40");
+await type(box(`Average per house on ${ISLE}`), "20");
+check("upgrade previews both counts without changing inventory", housing.textContent.includes("50 → 45 houses") &&
+  housing.textContent.includes("40 → 45 houses") && box(`Farmers houses on ${ISLE}`).value === "50",housing.textContent);
+await click(upgrade());
+check("one upgrade moves five homes and updates both populations",
+  box(`Farmers houses on ${ISLE}`).value === "45" && box(`Workers houses on ${ISLE}`).value === "45" &&
+  Number(box(`Farmers on ${ISLE}`).value) === Math.round((prior+79)*0.9) && Number(box(`Workers on ${ISLE}`).value)===866);
+await type(box(`New houses on ${ISLE}`), "3");
+await click([...housing.querySelectorAll("button")].find(b => b.textContent === "Add houses"));
+check("adding three new farmhouses after upgrades leaves the Worker total alone",
+  box(`Farmers houses on ${ISLE}`).value === "48" && box(`Workers houses on ${ISLE}`).value === "45");
 await act(async () => r.unmount());
 
 localStorage.clear();
@@ -211,7 +228,6 @@ await act(async () => {
   romanRoot.render(React.createElement(S.AppProviders, null,
     React.createElement(TrackerView, { calcState: {...E.DEFAULT_STATE,game:"anno117"}, section: "tasks" })));
 });
-await click([...document.querySelectorAll("button")].find(b => b.textContent === "All tasks"));
 const romanPanel = await openForecast();
 await type(box("Target Patricians on Roma"), "100000");
 check("Latium displays the Rome forecast with the selected supply band",
@@ -234,6 +250,27 @@ const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{fa
 const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
 check("new demand reduces occupancy, preserving earlier residents", extra.perHouse===7.4 && extra.residents===782 && extra.total===100);
 check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);
+for (const [region, line] of Object.entries({ow:["farmers","workers","artisans","engineers","investors"],
+  ct:["farmers","workers","artisans","engineers","investors"],nw:["jornaleros","obreros","artista"],
+  en:["shepherds","elders"],ar:["explorers","technicians"]})) {
+  for (let i=1; i<line.length; i++) {
+    const from=line[i-1], to=line[i];
+    const town={...testTown,islandRegions:{Port:region},islandPop:{Port:{[from]:30}},
+      islandSetups:{Port:{houses:{[from]:3}}}};
+    const step=houseAddition(town,"anno1800","Port",to,2,undefined,12);
+    check(region+" upgrades "+from+" to "+to+" without mutating the preview source",
+      step?.state.islandSetups.Port.houses[from]===1 && step.state.islandPop.Port[from]===10 &&
+      step.total===2 && step.residents===24 && town.islandSetups.Port.houses[from]===3);
+  }
+}
+const hacienda={...testTown,islandRegions:{Port:"nw"},islandPop:{Port:{jornaleros:60}},
+  islandSetups:{Port:{houses:{jornaleros:2},quarters:{jornaleros:2}}}};
+const converted=houseAddition(hacienda,"anno1800","Port","obreros",2,undefined,12);
+check("converting all ordinary homes preserves the two Hacienda quarters and their 40 residents",
+  converted.state.islandSetups.Port.quarters.jornaleros===2 && !converted.state.islandSetups.Port.houses.jornaleros &&
+  converted.state.islandPop.Port.jornaleros===40);
+check("upgrades cannot draw from Hacienda quarters", !houseAddition(hacienda,"anno1800","Port","obreros",3) &&
+  !houseAddition(converted.state,"anno1800","Port","obreros",1));
 const { mergeIslands } = await import(path.join(out, "lib/a7sMerge.js"));
 const corrected = mergeIslands({...testTown,islandItems:{},islandSetups:{Port:{houses:{farmers:100},estimatedPop:{farmers:782}}}},
   [{target:"Port",source:{name:"Port",region:"ow",pop:{farmers:761},counts:{},silos:{}}}],new Set());

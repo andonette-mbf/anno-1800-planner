@@ -2802,6 +2802,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       addHouses: (island, tier, count, starting, average) => update(d => {
         const addition = houseAddition(d, game, island, tier, count, starting, average);
         if (!addition || !addition.increase) return d;
+        // Apply both sides of the upgrade in one edit, before pricing tasks.
+        d = addition.state;
         const setup = d.islandSetups[island];
         const housed = { ...d, islandSetups: { ...d.islandSetups, [island]: { ...setup,
           houses: { ...setup?.houses, [tier]: addition.total },

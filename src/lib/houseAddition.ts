@@ -2,16 +2,71 @@ import { DATASETS, DEFAULT_BAND } from "./dataset";
 import { popSources117 } from "./data117";
 import type { Game } from "./games";
 import { estimatePop, suppliedShare } from "./headcount";
+import { QUARTERS } from "./ledger";
+import { growthLines } from "./productionPlan";
 import { settledLedgers } from "./settlement";
 import type { CompanionData } from "./store";
 
+// Only ordinary residences advance along the regional ladder. Special
+// residences (e.g. scholars) and other games retain direct additions.
+export function upgradeSource(d: CompanionData, game: Game, island: string, tier: string) {
+  if (game !== "anno1800") return;
+  const line = growthLines[d.islandRegions?.[island] || "ow"];
+  const from = line?.[line.indexOf(tier) - 1];
+  if (!from) return;
+  const setup = d.islandSetups[island];
+  const residents = d.islandPop[island]?.[from] || 0;
+  const capacity = DATASETS[game].pop[from].housed!;
+  const quarters = (setup?.quarters?.[from] || 0) * (QUARTERS[game]?.[from]?.cap || 0);
+  const known = setup?.houses?.[from];
+  // A mixed headcount cannot tell us how many ordinary homes there are.
+  const inferred = !known && !quarters && residents > 0;
+  const available = known ?? (inferred ? Math.ceil(residents / capacity) : 0);
+  return { tier: from, label: DATASETS[game].pop[from].lbl, available, inferred, residents, capacity, quarters };
+}
+
+export function houseAddition(d: CompanionData, game: Game, island: string, tier: string,
+  added: number, starting?: number, override?: number) {
+  if (!Number.isSafeInteger(added) || added <= 0 || added > 1000000) return;
+  const source = upgradeSource(d, game, island, tier);
+  let state = d;
+  if (source) {
+    if (added > source.available) return;
+    const { tier: from, available, capacity, quarters, residents } = source;
+    const setup = d.islandSetups[island];
+    // Estimate at the recorded occupancy, weighted by housing capacity so
+    // converting every ordinary home still leaves the Hacienda population.
+    const remaining = Math.round(residents * ((available - added) * capacity + quarters) /
+      (available * capacity + quarters));
+    const houses = { ...setup?.houses };
+    const pop = { ...d.islandPop[island] };
+    const estimatedPop = { ...setup?.estimatedPop };
+    if (available === added) delete houses[from];
+    else houses[from] = available - added;
+    if (remaining) pop[from] = estimatedPop[from] = remaining;
+    else { delete pop[from]; delete estimatedPop[from]; }
+    state = { ...d, islandPop: { ...d.islandPop, [island]: pop },
+      islandSetups: { ...d.islandSetups, [island]: { ...setup, houses, estimatedPop } } };
+  }
+  // Price the destination after releasing the previous tier's goods and labour.
+  const result = priceAddition(state, game, island, tier, added, starting, override);
+  if (!result) return;
+  // Unrecorded services can leave a newly unlocked tier with no estimate.
+  // In that case keep the occupants of the converted homes as a starting point.
+  const carried = source && !result.increase && override === undefined
+    ? source.residents - (state.islandPop[island][source.tier] || 0) : 0;
+  return { ...result, state, carried, ...(carried ? {
+    increase: carried, residents: result.residents + carried, perHouse: carried / added,
+  } : {}) };
+}
+
 // Price only the new homes. A partly occupied existing neighbourhood may
 // have a measured headcount, so don't replace that with an average.
-export function houseAddition(d: CompanionData, game: Game, island: string, tier: string,
+function priceAddition(d: CompanionData, game: Game, island: string, tier: string,
   added: number, starting?: number, override?: number) {
   const t = DATASETS[game].pop[tier];
   const setup = d.islandSetups[island];
-  if (!t || !Number.isSafeInteger(added) || added <= 0 || added > 1000000 ||
+  if (!t ||
     (override !== undefined && (!Number.isFinite(override) || override <= 0 || override > 10000))) return;
   const now = d.islandPop[island]?.[tier] || 0;
   const known = setup?.houses?.[tier];
