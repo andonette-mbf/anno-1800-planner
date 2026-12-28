@@ -174,7 +174,7 @@ function fixture(pop = 30, fleet = false, renamed = false, map) {
     ...(fleet ? [["SessionTradeRouteManager", ["RouteMap", route(1, 0, 0, 1010207),
       route(2, 8, 0, 1010214), route(3, 0, 1, 1010205)]]] : []),
     ["GameSessions", ["key", 180023], ["entry", ["SessionDesc", ["MapGeneratorSettings", ["RandomSeed", map?.seed ?? 15]]], ["SessionData", ["BinaryData", map?.early ? db(["GameSessionManager"]) : session]]],
-      ...(map && !map.early ? [...capital(110934, "moderate_c_01", [101061, ...Array(8).fill(102498)]),
+      ...(map && !map.early ? [...capital(110934, "moderate_c_01", [101061, 101061, 101061, ...Array(8).fill(102498)]),
         ...capital(180025, "colony01_c_01", [...Array(map.clay).fill(101061), ...Array(map.oil).fill(101062)])] : [])],
   ]);
   const body = Buffer.concat([deflateSync(data), deflateSync(Buffer.alloc(0)), uint(data.length)]);
@@ -210,11 +210,11 @@ assert.equal((await parser.readCapitalMap(early)).seed,0);
 await assert.rejects(parser.readA7sSnapshot(early));
 const compareFiles = [
   fixture(30,false,false,{seed:42,clay:0,oil:20}),
-  fixture(30,false,false,{seed:17,clay:2,oil:9}),
+  fixture(30,false,false,{seed:17,clay:4,oil:9}),
   fixture(), new File(["broken"],"bad.a7s"),
 ];
 const missingClay = await parser.readA7sSnapshot(compareFiles[0]);
-assert.deepEqual(missingClay.crown,{oil:8,clay:1});
+assert.deepEqual(missingClay.crown,{oil:8,clay:3});
 assert.deepEqual(missingClay.manola,{oil:20,clay:0});
 await apply("Compare seeds");
 const comparison = document.querySelector('[aria-label="Compare Anno saves"]');

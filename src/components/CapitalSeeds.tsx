@@ -13,7 +13,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
   const [failed, setFailed] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [oil, setOil] = useState("8"),
-    [clay, setClay] = useState("1");
+    [clay, setClay] = useState("3");
   const [bundle, setBundle] =
     useState<
       Awaited<ReturnType<typeof import("@/lib/islandArchive").islandArchive>>
@@ -109,12 +109,12 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
     >
       <h2 className="m-0 text-xl">Crown Falls &amp; Manola</h2>
       <p>
-        Choose an early Anno 1800 save, then add later saves as you explore. Each capital must meet
-        both minimums. Matches with more oil on the weaker island come first.
+        Check one Anno 1800 save or compare several. This reads oil and clay
+        from saved maps. It can’t search unplayed seeds.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label>
-          Oil springs per island
+          Minimum oil springs per island
           <Input
             type="number"
             min={1}
@@ -125,7 +125,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
           />
         </label>
         <label>
-          Clay deposits per island
+          Minimum clay deposits per island
           <Input
             type="number"
             min={1}
@@ -152,7 +152,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
           disabled={!!busy}
           onClick={() => saves.current?.click()}
         >
-          Compare .a7s saves
+          Choose .a7s save files
         </Button>
         {(rows.length > 0 || failed.length > 0) && (
           <Button
@@ -167,10 +167,21 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
           </Button>
         )}
       </div>
-      <p className="text-sm">
-        Files stay on this device. Comparing saves leaves your tracker
-        unchanged. Identical results for the same seed appear once.
+      <p>
+        Both islands need at least <strong>{limit(oil)} oil springs</strong> and{" "}
+        <strong>{limit(clay)} clay deposits</strong> each. Higher counts qualify.
       </p>
+      <div className="border border-dashed border-neutral-400 p-3 text-sm"
+        onDragOver={e => e.preventDefault()}
+        onDrop={e => {
+          e.preventDefault();
+          void compare(Array.from(e.dataTransfer.files));
+        }}>
+        <strong>Drop .a7s files here or use the file picker above.</strong>{" "}
+        If the folder looks empty, check Downloads on this device. For saves still
+        on Shadow, use Send to local computer first. Your files stay local and
+        your tracker stays unchanged.
+      </div>
       <div role="status">{busy}</div>
       {!!failed.length && (
         <p role="alert">
