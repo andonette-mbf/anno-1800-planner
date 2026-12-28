@@ -72,15 +72,15 @@ export function SavedPlans({
           ) : mine.length ? (
             mine.map((p) => (
               <div className="plitem" key={p.id}>
-                <span
-                  style={{ flex: 1, cursor: "pointer" }}
+                <Button className="min-w-0 flex-1 text-left wrap-anywhere"
                   title="Load this plan"
                   onClick={() => loadState(p.data)}
                 >
                   {p.name}
-                </span>
+                </Button>
                 <Button variant="ghost"
                   className="plx"
+                  aria-label={`Delete ${p.name}`}
                   title="Delete plan"
                   onClick={async () => {
                     await fetch(`/api/plans?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });

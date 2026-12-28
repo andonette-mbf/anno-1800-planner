@@ -13,97 +13,96 @@ import {
   optimPlan,
   perfectRatio,
   targets,
-  wholeTotalStat,
+  wholePlan,
 } from "@/lib/engine";
 import { GAME_CONTENT } from "@/lib/games";
+import { Button } from "../ui/button";
+import { Chip } from "../ui/Chip";
+import { Input } from "../ui/input";
+import { Examples } from "./Examples";
 import { GoodIcon } from "../GoodIcon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { CatPill, FinalPill } from "./CatPill";
 
 interface Props {
   st: CalcState;
+  bumpGen: () => void;
   patch: (p: Partial<CalcState>) => void;
 }
 
-const TABS: { key: CalcState["tab"]; label: string }[] = [
-  { key: "whole", label: "⚖️ Optimal build" },
-  { key: "ratio", label: "💯 Perfect ratio" },
-  { key: "buildings", label: "🏭 Buildings (exact output)" },
-  { key: "shared", label: "🔗 Shared resources" },
-  { key: "tree", label: "🌳 Chain tree" },
+const TABS: { key: CalcState["tab"]; label: string; hint: string }[] = [
+  { key: "whole", label: "Optimal build", hint: "Cover the targets with whole buildings, then use spare capacity." },
+  { key: "buildings", label: "Buildings", hint: "Compare required output, building counts and surplus capacity." },
+  { key: "ratio", label: "Perfect ratio", hint: "Find a repeatable production chain that runs at full capacity." },
+  { key: "shared", label: "Shared resources", hint: "See which inputs serve several production lines." },
+  { key: "tree", label: "Chain tree", hint: "Trace each product back to its raw materials." },
 ];
 
-export function Results({ st, patch }: Props) {
+export function Results({ st, patch, bumpGen }: Props) {
   const D = datasetFor(st);
   const R = buildingRows(st);
   const ids = Object.keys(R.demand);
-  const finals = ids.filter((id) => D.goods[id].isFinal).length;
-  // In 117 a good's region is a bitmask, so counting distinct masks would be
-  // meaningless — what matters is whether the plan spans a second region.
-  const regions = [...new Set(ids.map((id) => D.regionLabel(st, id)))].length;
-  const totalStat =
-    st.tab === "whole"
-      ? fmt(wholeTotalStat(st, R.demand), 0)
-      : fmt(R.totalBuildings, st.round ? 0 : 1);
-
+  const finals = ids.filter(id => D.goods[id].isFinal).length;
+  const regions = new Set(ids.map(id => D.regionLabel(st, id))).size;
+  const optimal = st.tab === "whole" ? optimPlan(st) : null;
+  const ratio = st.tab === "ratio" ? perfectRatio(st) : null;
+  const totalStat = st.tab === "whole"
+    ? fmt(optimal?.total ?? wholePlan(st, R.demand).total, 0)
+    : fmt(R.totalBuildings, st.round ? 0 : 1);
+  const selected = Object.keys(targets(st)).length;
+  const hasInputs = st.mode === "pop" ? Object.values(st.pop).some(n => n > 0) : !!Object.keys(st.sel).length;
+  const summary = [
+    [optimal && optimal.total > optimal.baseTotal ? "Buildings incl. extras" : ratio ? "Target buildings" : "Buildings", totalStat],
+    [st.mode === "pop" ? "Consumed goods" : "Production lines", selected],
+    ["Distinct goods", ids.length, finals + " final"],
+    ["Regions", regions],
+  ];
   return (
-    <section>
-      <div className="summary" id="summary">
-        <div className="stat">
-          <div className="k">Total buildings</div>
-          <div className="v num">{totalStat}</div>
+    <section id="calc-results" className="calcResults" tabIndex={-1} aria-label="Calculation results">
+      {!ids.length ? (
+        <div className="card calcStart">
+          <h2>{hasInputs ? "No production needed yet" : "Start a production plan"}</h2>
+          {hasInputs ? <p>{st.mode === "pop"
+            ? "These residents have no active demand at the current settings."
+            : "Enter a target above zero for at least one good."} An example will replace your inputs.</p> :
+          <p>{st.mode === "pop"
+            ? "Enter residents by tier to calculate demand. Try a sample population to see how needs change."
+            : "Choose goods and set targets in factories or tons per minute. You can also start with an example."}</p>}
+          <Examples st={st} load={values => {
+            patch(values);
+            bumpGen();
+            requestAnimationFrame(() => {
+              const results = document.getElementById("calc-results");
+              results?.focus({ preventScroll: true });
+              if (window.matchMedia("(max-width:960px)").matches)
+                results?.scrollIntoView({ block: "start" });
+            });
+          }} />
         </div>
-        <div className="stat">
-          <div className="k">Distinct goods</div>
-          <div className="v num">
-            {ids.length} <small>{finals} final</small>
-          </div>
-        </div>
-        <div className="stat">
-          <div className="k">{st.mode === "pop" ? "Consumed goods" : "Production lines"}</div>
-          <div className="v num">{Object.keys(targets(st)).length}</div>
-        </div>
-        <div className="stat">
-          <div className="k">Regions</div>
-          <div className="v num">{regions}</div>
-        </div>
-      </div>
-      <Tabs value={st.tab} onValueChange={(tab) => patch({ tab: tab as CalcState["tab"] })}>
-        <TabsList variant="folder" className="tabs" id="tabs">
-          {TABS.map((t) => (
-            <TabsTrigger
-              key={t.key}
-              value={t.key}
-              className={`tab ${st.tab === t.key ? "on" : ""}`}
-            >
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={st.tab} className="card">
-        <div className="bd">
-          <div className="tabpane on">
-            {!ids.length ? (
-              <div className="empty" style={{ padding: 36 }}>
-                {st.mode === "pop"
-                  ? "Enter a population count for one or more tiers on the left."
-                  : "Nothing selected yet — add a good or hit a preset."}
+      ) : (
+        <div className="card">
+          <div className="summary" id="summary">
+            {summary.map(([label, value, extra]) => (
+              <div className="stat" key={label}>
+                <div className="k">{label}</div>
+                <div className="v num">{value} {extra && <small>{extra}</small>}</div>
               </div>
-            ) : st.tab === "buildings" ? (
-              <BuildingsPane st={st} R={R} />
-            ) : st.tab === "shared" ? (
-              <SharedPane st={st} R={R} />
-            ) : st.tab === "whole" ? (
-              <OptimalPane st={st} />
-            ) : st.tab === "ratio" ? (
-              <RatioPane st={st} />
-            ) : (
-              <TreePane st={st} />
-            )}
+            ))}
           </div>
+          <Tabs value={st.tab} onValueChange={tab => patch({ tab: tab as CalcState["tab"] })}>
+            <TabsList aria-label="Result views" className="tabs" id="tabs">
+              {TABS.map(t => <TabsTrigger key={t.key} value={t.key} title={t.hint}
+                className={`tab ${st.tab === t.key ? "on" : ""}`}>{t.label}</TabsTrigger>)}
+            </TabsList>
+            <TabsContent value={st.tab} className="bd">
+              {st.tab === "buildings" ? <BuildingsPane st={st} R={R} /> :
+                st.tab === "shared" ? <SharedPane st={st} R={R} /> :
+                st.tab === "whole" ? <OptimalPane st={st} p={optimal} /> :
+                st.tab === "ratio" ? <RatioPane st={st} p={ratio} /> : <TreePane st={st} />}
+            </TabsContent>
+          </Tabs>
         </div>
-      </TabsContent>
-      </Tabs>
+      )}
       <Footer st={st} />
     </section>
   );
@@ -112,13 +111,13 @@ export function Results({ st, patch }: Props) {
 function Footer({ st }: { st: CalcState }) {
   return (
     <div className="footer">
-      Rates are tons/min at the chosen productivity. 1 factory consumes 1 t of each input per 1 t of
-      output; building ratios come from each building&apos;s production time.
-      <br />
-      {/* Each game names its own sources (M12) — see GameContent.credits. */}
-      {GAME_CONTENT[datasetFor(st).game].credits}
-      <br />
-      <span style={{ opacity: 0.55 }}>build 226 · culture collections</span>
+      <details>
+        <summary>Calculation notes and sources</summary>
+        Rates use tons per minute at the selected productivity. Building counts depend on production times and recipe inputs.
+        <br />
+        {GAME_CONTENT[datasetFor(st).game].credits}
+      </details>
+      <span style={{ opacity: 0.55 }}>build 227 · production calculator</span>
     </div>
   );
 }
@@ -181,7 +180,13 @@ function Bld({ st, id, extra }: { st: CalcState; id: string; extra?: React.React
 
 function BuildingsPane({ st, R }: { st: CalcState; R: ReturnType<typeof buildingRows> }) {
   const D = datasetFor(st);
-  const rows = [...R.rows].sort((a, b) => displaySort(st, a.id, b.id));
+  const [query, setQuery] = React.useState("");
+  const [surplus, setSurplus] = React.useState(false);
+  const term = query.trim().toLowerCase();
+  const rows = R.rows.filter(r => (!surplus || r.sur > 1e-6) &&
+    [D.goods[r.id].name, buildingName(st, r.id), D.regionLabel(st, r.id)]
+      .some(v => v.toLowerCase().includes(term)))
+    .sort((a, b) => displaySort(st, a.id, b.id));
   let lastGroup = "";
   const trs: React.ReactNode[] = [];
   for (const r of rows) {
@@ -236,15 +241,24 @@ function BuildingsPane({ st, R }: { st: CalcState; R: ReturnType<typeof building
   const anyGathered = rows.some((r) => r.gathered);
   return (
     <>
-      <table>
+      <div className="calcFilter">
+        <Input type="search" aria-label="Filter buildings" title="Search by building, good or region" placeholder="Filter buildings…"
+          value={query} onChange={e => setQuery(e.target.value)} />
+        <Chip on={surplus} onClick={() => setSurplus(!surplus)}>Surplus only</Chip>
+        {(surplus || term) && <Button variant="ghost" onClick={() => {
+          setQuery(""); setSurplus(false);
+        }}>Clear filters</Button>}
+      </div>
+      {(surplus || term) && <p className="note" role="status">Showing {rows.length} of {R.rows.length} rows. Totals cover the full plan.</p>}
+      <table className="buildTable">
         <thead>
           <tr>
             <th>Building → good</th>
             <th>Build</th>
-            <th>Rate/min</th>
+            <th>Rate t/min</th>
             <th>Need t/min</th>
             <th>Exact</th>
-            <th>Surplus</th>
+            <th>Spare t/min</th>
           </tr>
         </thead>
         <tbody>{trs}</tbody>
@@ -291,9 +305,7 @@ function SharedPane({ st, R }: { st: CalcState; R: ReturnType<typeof buildingRow
   return (
     <>
       <p className="note">
-        These intermediates feed <b>more than one</b> of your production lines. Building them as one
-        shared pool is cheaper than a separate line per product, because you round up <b>once</b>{" "}
-        instead of once per line.
+        These inputs serve multiple production lines. Pooling demand can save buildings when you round up.
       </p>
       {shared.map((id) => {
         const g = D.goods[id];
@@ -368,9 +380,8 @@ function SurplusHint({ st, id, row }: { st: CalcState; id: string; row: Building
   );
 }
 
-function OptimalPane({ st }: { st: CalcState }) {
+function OptimalPane({ st, p }: { st: CalcState; p: ReturnType<typeof optimPlan> }) {
   const D = datasetFor(st);
-  const p = optimPlan(st);
   if (!p) return null;
   const ids = Object.keys(p.counts).sort((a, b) => displaySort(st, a, b));
   const adds = Object.entries(p.added)
@@ -380,26 +391,15 @@ function OptimalPane({ st }: { st: CalcState }) {
   const au = Math.round(100 * p.util);
   return (
     <>
-      <p className="note">
-        Fewest buildings that cover your targets: <b>{p.baseTotal}</b>. Shared inputs are pooled
-        across every chain and rounded up <b>once</b>, so mines &amp; smelters serve all lines at
-        once.
-        {adds ? (
-          <>
-            {" "}
-            Because you can only build whole buildings, some capacity is left over — enough to also
-            run <b className="save">{adds}</b> marked <i>optional</i> below. They need no extra
-            input buildings: skip them and you still hit your target (total <b>{p.baseTotal}</b>),
-            build them and the leftover capacity becomes product instead of idle time (total{" "}
-            <b>{p.total}</b>, utilisation {bu}% → <b>{au}%</b>). Used% assumes you build them.
-          </>
-        ) : (
-          <>
-            {" "}
-            Overall utilisation <b>{au}%</b> — the chains line up exactly, nothing worth adding.
-          </>
-        )}
-      </p>
+      <div className="planAdvice">
+        <strong>{p.baseTotal} buildings required</strong>
+        <span>{bu}% utilisation · Shared inputs are pooled and rounded up once.</span>
+        {adds && <>
+          <strong>{p.total} with optional extras</strong>
+          <span>{au}% utilisation · {adds}. These use spare capacity without extra input buildings.
+            The table includes these optional buildings.</span>
+        </>}
+      </div>
       <table>
         <thead>
           <tr>
@@ -424,7 +424,7 @@ function OptimalPane({ st }: { st: CalcState }) {
                   </td>
                   <td className="num round big">
                     ×{p.counts[id]}
-                    {ad ? <span className="pill save"> {ad} optional</span> : null}
+                    {ad ? <small className="optionalCount">{p.baseCounts[id]} required + {ad} optional</small> : null}
                   </td>
                   <td className={`num ${uc}`}>{Math.round(100 * u)}%</td>
                 </tr>
@@ -437,9 +437,8 @@ function OptimalPane({ st }: { st: CalcState }) {
   );
 }
 
-function RatioPane({ st }: { st: CalcState }) {
+function RatioPane({ st, p }: { st: CalcState; p: ReturnType<typeof perfectRatio> }) {
   const D = datasetFor(st);
-  const p = perfectRatio(st);
   if (!p)
     return (
       <div className="empty" style={{ padding: 26 }}>
@@ -460,25 +459,12 @@ function RatioPane({ st }: { st: CalcState }) {
   });
   return (
     <>
-      <p className="note">
-        <b>Perfect ratio</b> — the smallest whole-number blueprint where <b>every</b> building runs
-        at exactly <b>100%</b>:{" "}
-        {p.finals.map((f, j) => (
-          <React.Fragment key={f}>
-            {j > 0 && " + "}
-            <b>{p.counts[j]}×</b> {D.goods[f].name}
-          </React.Fragment>
-        ))}
-        , <b>{p.total}</b> buildings in all. This is the canonical ratio for these chains — multiply
-        the whole set to scale. It ignores the amounts on the left
-        {mult > 0 ? (
-          <>
-            {" "}
-            (your current targets ≈ <b>×{fmt(mult, 2)}</b> of this blueprint)
-          </>
-        ) : null}
-        .
-      </p>
+      <div className="planAdvice">
+        <strong>{p.total} buildings per blueprint · 100% utilisation</strong>
+        <span>{p.finals.map((f, j) => `${p.counts[j]}× ${D.goods[f].name}`).join(" + ")}</span>
+        <span>The smallest full-capacity ratio is independent of your target quantities.
+          {mult > 0 && <> Your targets need about <b>{fmt(mult, 2)}×</b> this blueprint.</>}</span>
+      </div>
       <table>
         <thead>
           <tr>
@@ -517,6 +503,7 @@ function TreePane({ st }: { st: CalcState }) {
   if (!ids.length) return null;
   return (
     <div className="tree">
+      <p className="note">Each chain shows its own inputs. See Buildings for the combined totals.</p>
       <ul>
         {ids.map((id) => (
           <TreeNode key={id} st={st} id={id} tpm={T[id]} />

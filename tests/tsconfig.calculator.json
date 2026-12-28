@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.quests.json",
+  "files": [
+    "../src/components/calc/LeftPanel.tsx",
+    "../src/components/calc/Results.tsx",
+    "../src/lib/hash.ts"
+  ]
+}

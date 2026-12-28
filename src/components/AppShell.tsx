@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cultureFor } from "@/lib/culture";
 import { datasetFor } from "@/lib/dataset";
-import { CalcState, defaultStateFor } from "@/lib/engine";
+import { CalcState, defaultStateFor, targets } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { decodeHash, encodeHash } from "@/lib/hash";
 import {
@@ -27,6 +27,12 @@ import {
 
 export type TrackerSection = "overview" | "islands" | "tasks" | "ships" | "culture";
 type View = "calc" | TrackerSection;
+
+function jumpTo(id: string) {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
+}
 const VIEW_KEY = "anno_view";
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
   ["overview", "Overview", faHouse],
@@ -227,7 +233,7 @@ export function AppShell() {
           )}
         </div>
       </nav>
-      <div className={calculating ? "wrap" : "wrap playthrough"}>
+      <div className={calculating ? "wrap calculatorWrap" : "wrap playthrough"}>
         <div className="workspaceTools">
           {calculating ? <ShareButton st={st} /> : <SaveMenu />}
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
@@ -251,8 +257,14 @@ export function AppShell() {
             id="view-calc"
             style={{ display: shown === "calc" ? undefined : "none" }}
           >
-            <LeftPanel st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
-            <Results st={st} patch={patch} />
+            {calculating && <nav className="calcJump" aria-label="Calculator sections">
+              <Button variant="outline" onClick={() => jumpTo("calc-inputs")}>Edit inputs</Button>
+              <Button variant="primary" onClick={() => jumpTo("calc-results")}>
+                {Object.keys(targets(st)).length ? "View results" : "Try an example"}
+              </Button>
+            </nav>}
+            <LeftPanel key={game} st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
+            <Results key={"results-" + game} st={st} patch={patch} bumpGen={bumpGen} />
           </div>
           {/* Kept mounted rather than swapped, so the boxes you were half way
               through typing in survive a tab change. */}
