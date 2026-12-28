@@ -1,11 +1,12 @@
 import { GOODS, POP } from "./data";
 import { GAME_CONTENT, type Game } from "./games";
-import { constructionSteps, siloRoom, type LedgerRow, type BuildStep } from "./ledger";
+import { constructionSteps, QUARTERS, siloRoom, type LedgerRow, type BuildStep } from "./ledger";
 import { islandWorkforce, poolWorkforce, buildingWorkforce } from "./workforce";
 import { empirePop } from "./lifestyle";
 import { placedSwaps } from "./items";
 import { depositRoom } from "./fertility";
 import { madeFor, settledLedgers, skipped, type Slice } from "./settlement";
+import { islandPaused } from "./islandSetup";
 import { needLimit } from "./needLimit";
 import unlocks from "./unlocks-1800.json";
 
@@ -35,13 +36,14 @@ export function needOptions(region: string) {
 // counts towards it. Never add fictitious consumption to the live ledger.
 function forExport(rows: LedgerRow[], good: string, tpm: number) {
   const row = rows.find(r => r.name === good);
-  if (!row) return [...rows, { name: good, produced: 0, used: tpm, net: -tpm }];
+  if (!row) return [...rows, { name: good, produced: 0, used: 0, net: -tpm }];
   const shipped = (row.exp || []).reduce((n, x) => n + x.tpm, row.dockOut || 0);
   const imported = (row.imp || []).reduce((n, x) => n + x.tpm, row.dockIn || 0);
   return rows.map(r => r === row ? { ...r, net: r.net - imported - Math.max(0, tpm - shipped) } : r);
 }
 
 type Plan = {
+  rows: LedgerRow[];
   steps: BuildStep[];
   staff: { tier: string; need: number; have: number; target: number }[];
   warnings: string[];
@@ -59,7 +61,7 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
   if (!localOutputs(region).includes(output.good)) return;
   const num = GAME_CONTENT[game].regionNum[region];
   const limit = needLimit(setup.purpose?.through);
-  const cap = limit?.tier ?? setup.growth?.cap;
+  const cap = limit?.tier ?? setup.growth?.cap ?? (setup.role === "workforce" && growthLines[region] === home ? "workers" : undefined);
   const tiers = growthLines[region] || [];
   const items = d.islandChecks[name] || [];
   const current = d.islandPop[name] || {};
@@ -68,13 +70,29 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
   const existing = islandWorkforce(items, current, region, game);
   const empire = empirePop(d.islandPop);
   const warnings = new Set<string>();
-  let steps: BuildStep[] = [], staff: Plan["staff"] = [];
+  let rows: LedgerRow[] = [], steps: BuildStep[] = [], staff: Plan["staff"] = [];
   // Each pass prices the workforce's own goods, including the people needed
   // to make them. Only ever increase projected counts, never edit the save.
   for (let pass = 0; pass < 24; pass++) {
-    const projected = { ...d, islandPop: { ...d.islandPop, [name]: { ...pop } } };
-    const rows = settledLedgers(projected, game, true)[name] || [];
-    steps = constructionSteps(forExport(rows, output.good, output.tpm), game, num,
+    // A recorded house count prices consumption at full occupancy. A larger
+    // projected workforce must not be fed by the original few houses forever.
+    const houses = { ...setup.houses };
+    for (const [tier, count] of Object.entries(pop)) {
+      const capacity = POP[tier]?.fh;
+      if (!capacity || !houses[tier]) continue;
+      const quarters = (setup.quarters?.[tier] || 0) * (QUARTERS[game]?.[tier]?.cap || 0);
+      houses[tier] = Math.max(houses[tier], Math.ceil((count - quarters) / capacity));
+    }
+    const projected = {
+      ...d, islandPop: { ...d.islandPop, [name]: { ...pop } },
+      islandSetups: { ...d.islandSetups, [name]: { ...setup, houses } },
+    };
+    rows = forExport(settledLedgers(projected, game, true)[name] || [], output.good, output.tpm);
+    // Seed the first pass with existing jobs and the export chain alone.
+    // Otherwise factories with no consumers yet run flat out, inflating
+    // temporary input shortages and permanently raising the housing target.
+    const demand = pass ? rows : rows.map(r => r.name === output.good || r.net >= 0 ? r : { ...r, net: 0 });
+    steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
       siloRoom(items, game, region, empire), placedSwaps(game, d.islandItems?.[name]), undefined,
       depositRoom(game, d.islandItems?.[name], items), setup.importOnly);
@@ -105,10 +123,12 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
       }
       return { tier, need: local, have, target };
     });
-    if (!changed) break;
+    if (pass && !changed) break;
     if (pass === 23) warnings.add("Workforce estimate has not settled. Check the supply chains.");
   }
-  const result = { steps, staff, warnings: [...warnings] };
+  if (staff.some(w => w.target > w.have) && (islandPaused(setup) || setup.hidePop))
+    warnings.add("Growth tasks are paused or hidden. Check resident settings before relying on this plan.");
+  const result = { rows, steps, staff, warnings: [...warnings] };
   plans.set(name, result);
   return result;
 }

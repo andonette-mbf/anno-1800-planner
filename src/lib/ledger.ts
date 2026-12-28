@@ -529,6 +529,8 @@ export interface LedgerRow {
   // How much of `used` is residents eating (M8) — the 👥 counts × per-resident
   // need rates. Absent when no residents consume this good here.
   res?: number;
+  /** Tier and effective headcount used to price each resident need. */
+  consumers?: { tier: string; count: number; tpm: number }[];
   // End product (pop need/want or construction material) rather than a chain
   // intermediate — the UI dims these so the rows that should balance to 0
   // stand out. A final can still be consumed locally (Soap → shampoo).
@@ -874,7 +876,8 @@ export function residentUse(
   houses?: Record<string, number>,
   /** Build 165: with `empire`, a lifestyle need only counts once the save has
    *  reached its unlock — so they arrive one at a time, like every other need. */
-  ctx?: ResidentCtx
+  ctx?: ResidentCtx,
+  consumers?: Record<string, NonNullable<LedgerRow["consumers"]>>
 ): Record<string, number> {
   const I = ix(game);
   let cur = ""; // the tier being priced, when going one tier at a time
@@ -910,6 +913,10 @@ export function residentUse(
     for (const gid in t) {
       const nm = I.goodName(gid);
       out[nm] = (out[nm] || 0) + t[gid] * k;
+      if (cur && consumers) (consumers[nm] ??= []).push({
+        tier: cur, count: Math.round(pop[cur] * k),
+        tpm: t[gid] * k * (ctx?.eatLess?.[nm.toLowerCase()] ?? 1),
+      });
     }
   };
   const scale = houseScale(pop, game, houses);
@@ -1111,7 +1118,8 @@ export function islandLedger(
   // Everything popTargets emits is a pop good — final by definition — so the
   // rows dim like other end products, and a shortfall prices a fix as usual.
   const priorities = new Map<string, number>();
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses, ctx) : {};
+  const consumers: Record<string, NonNullable<LedgerRow["consumers"]>> = {};
+  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses, ctx, consumers) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);
@@ -1152,6 +1160,7 @@ export function islandLedger(
       const u = used[name] || 0;
       const row: LedgerRow = { name, produced: p, used: u, net: p - u };
       if (resUse[name]) row.res = resUse[name];
+      if (consumers[name]) row.consumers = consumers[name];
       if (finals.has(name)) row.final = true;
       const cat = priorities.get(name) ?? I.goodCat(name);
       if (cat !== null) {

@@ -989,7 +989,14 @@ thead th{top:var(--pinned)}
 }
 
 /* Keep the task switch in the same place as the queue changes length. */
-@media(min-width:761px){html{scrollbar-gutter:stable}}
+/* Radix locks page scrolling while a menu or dialog is open. With a
+   reserved gutter, its extra scrollbar margin would move the page twice. */
+@supports (scrollbar-gutter:stable){
+  @media(min-width:761px){
+    html{scrollbar-gutter:stable}
+    html body[data-scroll-locked]{margin-right:0!important;--removed-body-scroll-bar-size:0px!important}
+  }
+}
 .card .taskHeading{justify-content:flex-start;gap:18px;flex-wrap:nowrap;padding:9px 15px}
 .taskHeading>span{margin-left:auto}
 .taskModes{display:grid;grid-template-columns:116px 74px;gap:4px}
@@ -1055,3 +1062,4 @@ thead th{top:var(--pinned)}
   .saveLaunch .saveLabel{grid-column:1/-1;font-size:10px;color:var(--dim)}
   .saveLaunch .activeName{font-size:12px}
 }
+.islandCreate>.portPlan[open]{flex-basis:100%;min-width:0;padding:0 10px;box-sizing:border-box}

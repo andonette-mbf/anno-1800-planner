@@ -1139,12 +1139,34 @@ await act(async () => {
 await fire(purposePanel.querySelector('[aria-label="Production goal"]'));
 await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Lobsters"));
 await setValue(purposePanel.querySelector('[aria-label="Export tonnes per minute"]'), "2");
+check("workforce is visible before saving", purposePanel.textContent.includes("100 needed") &&
+  !JSON.parse(localStorage.getItem("anno_island_setups") || "{}").Reef?.purpose);
 await fire(btnIn(purposePanel, "Save purpose"));
 check("island purpose shows the workers supplying themselves", purposePanel.textContent.includes("100 needed"));
 await fire(purposePanel.querySelector('[aria-label="Only import on Reef"]'));
 await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Goat Milk"));
 check("an import-only pick replans staffing immediately", purposePanel.textContent.includes("70 needed") &&
   purposePanel.textContent.includes("Import Goat Milk"));
+await act(async () => app.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Steelworks"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Steelworks: "ow" }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Steelworks: { houses: { farmers: 1, workers: 1 } } }));
+app = await mount();
+const steel = blockFor("Steelworks").querySelector(".purposePlan");
+await act(async () => {
+  steel.open = true;
+  steel.dispatchEvent(new dom.window.Event("toggle"));
+});
+await fire(steel.querySelector('[aria-label="Production goal"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Steel"));
+const rate = steel.querySelector('[aria-label="Export tonnes per minute"]');
+await setValue(rate, "6");
+check("steel includes new housing beyond recorded houses", steel.textContent.includes("790 needed") &&
+  steel.textContent.includes("570 needed"), steel.textContent);
+await setValue(rate, "4");
+check("less steel needs fewer people", steel.textContent.includes("490 needed") && steel.textContent.includes("370 needed"), steel.textContent);
 await act(async () => app.unmount());
 
 let bad = 0;

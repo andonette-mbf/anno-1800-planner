@@ -6,6 +6,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
+import { StaffingCheck, TaskCalculation, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -580,9 +581,9 @@ export function TasksTab({
     const w = isle && b ? why[isle]?.[b] : undefined;
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     if (!w || !isle) return "";
-    const deficit = allLedgers[isle]?.find(r => r.name === w.root && isShort(r));
+    const deficit = taskBalance(data, game, isle, w.root);
     const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
-    if (!deficit) return `For ${reason}`;
+    if (!deficit || !isShort(deficit)) return `For ${reason}`;
     return w.good === w.root
       ? `${w.root} · ${shortRate(deficit)} t/min short`
       : `${w.good} for ${w.root} · ${w.root} short by ${shortRate(deficit)} t/min`;
@@ -1239,6 +1240,10 @@ export function TasksTab({
                   </ItemActions>
                   <CollapsibleContent className="taskDetail">
                     {questBody(q, false)}
+                    {expanded && here && q.note === BUILD_TASK_NOTE && (() => {
+                      const step = why[here]?.[taskBuilding(q.t) || ""];
+                      return step && <TaskCalculation island={here} step={step} review={reviewIsland} />;
+                    })()}
                     <div className="qacts flex flex-wrap items-center">
                   <Dropdown
                     className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
@@ -1362,15 +1367,22 @@ export function TasksTab({
                   {(() => {
                     const sk = skipTarget(data, game, q, why);
                     return sk ? (
-                      <Button
-                        variant="ghost"
-                        className="plx qskip"
-                        aria-label={`Stop suggesting ${sk.name} on ${sk.island}`}
-                        title={`Skip — not doing ${sk.name} on ${sk.island}. Removes this and stops asking; bring it back from the 👥 Residents card.`}
-                        onClick={() => skipQuest(i)}
-                      >
-                        <Fa icon={faForwardStep} /><span className="ml-1">Stop suggesting {sk.name} here</span>
-                      </Button>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button variant="ghost" className="plx qskip" aria-label={`Stop suggesting ${sk.name} on ${sk.island}`}>
+                            <Fa icon={faForwardStep} /><span className="ml-1">Stop suggesting {sk.name}…</span>
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="max-w-[90vw] text-sm">
+                          <strong>Stop suggesting {sk.name} on {sk.island}?</strong>
+                          <p>This stays off in this save until you restore it under Automatic recommendations.
+                            {q.note === BUILD_TASK_NOTE && " The shortage still counts. Suggestions for its supply chain also stop."}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button variant="outline" onClick={() => removeQuest(i)}>Remove just this task</Button>
+                            <Button variant="ghost" className="confirmSkip" onClick={() => skipQuest(i)}>Turn off until restored</Button>
+                          </div>
+                        </PopoverContent>
+                      </Popover>
                     ) : null;
                   })()}
                   <Button variant="ghost" className="plx" title="Remove this task once" aria-label={`Remove ${q.t}`} onClick={() => removeQuest(i)}>
@@ -1393,10 +1405,11 @@ export function TasksTab({
                   : effFilter
                     ? `Nothing open for ${effFilter}.`
                     : visDone.length
-                      ? "All caught up — nothing open."
+                      ? "No open tasks."
                       : hiddenN > 0
                         ? `Nothing to do — ${hiddenN} task${hiddenN > 1 ? "s" : ""} hidden while ${[...hiddenBy.keys()].join(", ")} ${hiddenBy.size > 1 ? "are" : "is"} paused.`
                         : "Add a task above or enter residents to get recommendations."}
+                {kind === "all" && !needle && !visWait.length && <StaffingCheck filter={effFilter} review={reviewIsland} />}
               </div>
             )}
             {visWait.length > 0 && (

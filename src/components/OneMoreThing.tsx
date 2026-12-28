@@ -6,6 +6,7 @@ import { islandPaused } from "@/lib/islandSetup";
 import { growthTitle } from "@/lib/objectives";
 import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
+import { StaffingCheck, TaskCalculation } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { isShort, shortRate, savedLabelOf, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
@@ -55,6 +56,7 @@ export function NextAction({ queue, picked, setPicked, note, review }: {
           {island && <div className="text-sm font-semibold text-muted-foreground">{island}</div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
           {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
+          {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -108,6 +110,7 @@ export function OneMoreThing({ ready, steps, ledgers, note, showAll, review, wai
     if (!queue.length) return (
       <div className="focusContent">
         <h3 className="m-0 text-xl">{shortages.length ? "Check resident supply" : waiting ? "Waiting on other tasks" : "Nothing queued"}</h3>
+        {!waiting && <StaffingCheck review={review} />}
         {shortages.length > 0 && <p>Review shortages below to see which islands need supplies.</p>}
       </div>
     );

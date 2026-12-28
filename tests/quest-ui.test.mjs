@@ -811,6 +811,9 @@ await allTasks();
   await searchTasks("fish");
   await more(fish);
   await fire(rowFor(fish).querySelector(".qskip"), "click");
+  check("explains the demand and asks before muting", has(fish) && rowText(rowFor(fish)).includes("500 Farmers · 1.25 t/min") &&
+    rowText(rowFor(fish)).includes("1.25 needed − 0 supplied") && document.querySelector(".confirmSkip"));
+  await fire(document.querySelector(".confirmSkip"), "click");
   check("stop suggesting hides the matching task", !has(fish) && $(".mutedSuggestions button").length === 1);
   await fire($(".mutedSuggestions button")[0], "click");
   check("restore brings back the shortage", has(fish));
@@ -874,6 +877,31 @@ const chain = JSON.parse(localStorage.getItem("anno_quests"));
 check("chain menu saves the order as prerequisites", chain.length === 3 && !chain[0].w &&
   chain[1].wb?.[0] === chain[0].id && chain[2].wb?.[0] === chain[1].id);
 await act(async () => r8.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Mill"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({Mill:"ow"}));
+localStorage.setItem("anno_island_setups", JSON.stringify({Mill:{purpose:{output:{good:"Steel",tpm:6}}}}));
+const mill = createRoot(document.getElementById("root"));
+await act(async () => {
+  mill.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section: "tasks" })));
+});
+await allTasks();
+if ($(".catchup")[0]) await fire($(".catchup")[0], "click");
+for(let i=0;i<60;i++){
+  let task=openRows()[0];if(!task)break;
+  let box=task.querySelector("[role=checkbox]");
+  if(!box)break;
+  await fire(box,"click");
+}
+const pop = JSON.parse(localStorage.getItem("anno_island_pop")).Mill;
+const jobs = JSON.parse(localStorage.getItem("anno_island_checks")).Mill;
+check("finishing the 6 t/min steel checklist fills known jobs without extra clothing factories",
+  !openRows().length && pop.farmers === 510 && pop.workers === 790 &&
+  jobs.find(c => c.t === "Framework Knitters")?.n === 2 &&
+  document.querySelector("#questList")?.textContent.includes("All recorded jobs are staffed"), JSON.stringify(pop));
+await act(async () => mill.unmount());
 
 let bad = 0;
 for (const x of results) {

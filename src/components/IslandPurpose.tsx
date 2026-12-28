@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { fmt, POP } from "@/lib/data";
 import type { IslandPurpose } from "@/lib/islandSetup";
 import { needLimit } from "@/lib/needLimit";
@@ -20,15 +20,26 @@ export function purposeFrom(d: PurposeDraft): IslandPurpose | undefined {
   };
 }
 
-export function PurposeFields({ region, draft, change, exclude = [] }: {
-  region: string; draft: PurposeDraft; change: (v: PurposeDraft) => void; exclude?: string[];
+export function PurposeFields({ island, region, draft, change, exclude = [] }: {
+  island?: string; region: string; draft: PurposeDraft; change: (v: PurposeDraft) => void; exclude?: string[];
 }) {
   const limit = needLimit(draft.through);
+  const { data, game } = useCompanion();
+  const plan = useMemo(() => {
+    if (!draft.good || !validPurpose(draft)) return;
+    let name = island ?? "New island";
+    if (!island) while (data.islands.includes(name)) name += "…";
+    return productionPlan({
+      ...data, islands: island ? data.islands : [...data.islands, name],
+      islandRegions: { ...data.islandRegions, [name]: region },
+      islandSetups: { ...data.islandSetups, [name]: { ...data.islandSetups[name], purpose: purposeFrom(draft) } },
+    }, game, name);
+  }, [data, game, island, region, draft]);
   return (
-    <div className="my-2 text-sm">
+    <div className="my-2 min-w-0 text-sm">
       <div className="portRow">
         <label>Produce for export
-          <Dropdown ariaLabel="Production goal" value={draft.good}
+          <Dropdown className="w-48! max-w-full" ariaLabel="Production goal" value={draft.good}
             options={[{ value: "", label: "No export target" }, ...localOutputs(region)
               .filter(g => !exclude.includes(g)).map(g => ({ value: g, label: g }))]}
             onChange={good => change({ ...draft, good })} />
@@ -37,16 +48,38 @@ export function PurposeFields({ region, draft, change, exclude = [] }: {
           <Input className="w-24" type="number" min="0.01" step="any" aria-label="Export tonnes per minute"
             value={draft.amount} onChange={e => change({ ...draft, amount: e.target.value })} />
         </label>}
-        <label>Grow only through
+      </div>
+      {!validPurpose(draft) && <p role="alert">Enter a positive rate up to 100,000 t/min.</p>}
+      {plan && <div className="my-3">
+        <div aria-live="polite">
+          <strong>Estimated workforce</strong>
+          {plan.staff.map(w => <div key={w.tier} className="my-1 tabular-nums">
+            {POP[w.tier].lbl} · {w.need} needed · {w.have} here · {w.have >= w.need ? "Covered" :
+              w.target > w.have ? `Add ${w.target - w.have}` : "Growth limited"}
+          </div>)}
+          <p>Includes existing jobs, export production and the workforce’s own supplies. Growth stops when those jobs are filled.</p>
+          {plan.warnings.filter(w => !w.includes(" unlocks at ")).map(w => <p key={w} className="surplus-warn">{w}</p>)}
+        </div>
+        {plan.steps.length ? <details>
+          <summary>Buildings and imports ({plan.steps.length})</summary>
+          {plan.steps.map((s, i) => <div key={i}>{s.building ?
+            `${s.count} × ${s.silo ? "Silo on " : ""}${s.building}` : `Import ${s.good}`}</div>)}
+        </details> : <p>No additional production buildings planned.</p>}
+        {plan.warnings.some(w => w.includes(" unlocks at ")) && <details>
+          <summary>Check building unlocks</summary>
+          {plan.warnings.filter(w => w.includes(" unlocks at ")).map(w => <p key={w}>{w}</p>)}
+        </details>}
+      </div>}
+      <details>
+        <summary>Optional growth limit{limit && ` · ${POP[limit.tier].lbl} · ${limit.good}`}</summary>
+        <label>Last need to include
           <Dropdown ariaLabel="Last resident need" value={draft.through}
             options={[{ value: "", label: draft.good ? "Workforce needed" : "No limit" }, ...needOptions(region)]}
             onChange={through => change({ ...draft, through })} />
         </label>
-      </div>
-      {!validPurpose(draft) && <p role="alert">Enter a positive rate up to 100,000 t/min.</p>}
-      {draft.good && <p>Allow for local use first. Plan housing for production and the workers’ own supplies.</p>}
       {limit && <p>Include needs available at {limit.at} {POP[limit.tier].lbl}, including {limit.good}.
         {Number.isFinite(limit.next) && ` Stop before the next needs at ${limit.next}.`} Lifestyle choices stay separate.</p>}
+      </details>
     </div>
   );
 }
@@ -61,7 +94,7 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
   const [open, setOpen] = useState(false);
   const [draft, change] = useState<PurposeDraft>(blankPurpose);
   const plan = productionPlan(data, game, island);
-  const first = plan?.staff.map(w => `${POP[w.tier].lbl} ${w.have} / ${w.need}`).join(" · ");
+  const first = plan?.staff.map(w => `${POP[w.tier].lbl} ${w.have} of ${w.need}`).join(" · ");
   return (
     <details className="purposePlan" onToggle={e => {
       setOpen(e.currentTarget.open);
@@ -75,18 +108,12 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
           plan?.warnings.length && "Check requirements"].filter(Boolean).join(" · ") || "Set output, growth and imports"}</span>
       </summary>
       {open && <section>
-        <PurposeFields region={region} draft={draft} change={change} exclude={excluded} />
+        <PurposeFields island={island} region={region} draft={draft} change={change} exclude={excluded} />
         <Button variant="outline" disabled={!validPurpose(draft)} onClick={() => setIslandSetup(island, { purpose: purposeFrom(draft) })}>Save purpose</Button>
         {purpose && <Button variant="ghost" onClick={() => {
           change(blankPurpose);
           setIslandSetup(island, { purpose: undefined });
         }}>Clear purpose</Button>}
-        {plan && <>
-          <p>{plan.steps.length ? "Still needed · " + plan.steps.map(s => s.building ?
-            `${s.count} × ${s.silo ? "Silo on " : ""}${s.building}` : `Import ${s.good}`).join(" · ") : "No additional production buildings planned."}</p>
-          {plan.staff.map(w => <div key={w.tier}>{POP[w.tier].lbl} · {w.have} here · {w.need} needed · {Math.max(0, w.need - w.have)} short</div>)}
-          {plan.warnings.map(w => <p className="surplus-warn" key={w}>{w}</p>)}
-        </>}
         <h4>Import only</h4>
         <p>Keep demand and existing buildings. Request imports instead of building more here.</p>
         <Dropdown ariaLabel={`Only import on ${island}`} value="" placeholder="Choose a good"
