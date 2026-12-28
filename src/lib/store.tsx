@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { importedTasks, mergeIslands, type IslandMatch } from "./a7sMerge";
 import { refreshAudit, verifyCount } from "./islandAudit";
 import React, {
   createContext,
@@ -1465,6 +1466,7 @@ interface CompanionCtx {
   renameSave: (id: string, name: string) => void;
   /** Delete a save and its contents; refuses to remove the last one. */
   deleteSave: (id: string) => void;
+  importIslands: (matches: IslandMatch[], known: Set<string>) => void;
   /** Land a parsed backup (parseSaveExport's output) as a NEW save of its
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
@@ -1970,6 +1972,21 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setGame,
       saves: gs.list,
       saveId: gs.cur,
+      // A snapshot already describes what was built. Bypass update's task
+      // generation, including check-ins, while keeping normal persistence.
+      importIslands: (matches, known) => {
+        if (game !== "anno1800" || !matches.length) return;
+        updateSaves((g) => {
+          if (g.cur !== gs.cur) return g;
+          const was = g.data[g.cur] ?? EMPTY_DATA;
+          const next = mergeIslands(was, matches, known);
+          const gone = new Set(importedTasks(was, matches));
+          next.quests = was.quests.filter(q => !gone.has(q));
+          for (const q of gone) next.quests = freeBlockedBy(next.quests, q);
+          const one = refreshAudit(was, tidyTasks(next, was));
+          return { ...g, data: { ...g.data, [g.cur]: one } };
+        });
+      },
       setSave: (id) =>
         updateSaves((g) => (g.list.some((s) => s.id === id) ? { ...g, cur: id } : g)),
       // The id is made OUTSIDE the updater (build 175): React's dev StrictMode

@@ -18,6 +18,7 @@ import {
   lineOut,
 } from "@/lib/ledger";
 import { planCheck, planSeed } from "@/lib/plancheck";
+import { SaveDrop } from "./SaveDrop";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
 import { IslandSetupPanel } from "./IslandSetupPanel";
@@ -676,6 +677,7 @@ export function IslandsTab({
           <span className="muted text-[12px]!">{savedLabel}</span>
         </div>
         <div className="bd doc">
+          {game === "anno1800" && <SaveDrop key={saveId} />}
           {islands.length > 0 && (
             <p className="fleetsum">
               <span>
