@@ -15,6 +15,7 @@ import {
   siloCapable,
   userRate,
   type UserRecipe,
+  lineOut,
 } from "@/lib/ledger";
 import { planCheck, planSeed } from "@/lib/plancheck";
 import FertilityBlock from "./FertilityBlock";
@@ -1100,9 +1101,11 @@ export function IslandsTab({
                     // two empty counters.
                     const mods: string[] = [];
                     const bonus = c.productivity;
+                    // Build 210: a typed total shows as the t/min the line makes.
+                    const typedOut = bonus && !bonus.specialist ? Number(lineOut(c, game).toFixed(2)) : 0;
                     if (bonus) mods.push((bonus.specialist
                       ? `${bonus.specialist} +${bonus.percent - 100}%`
-                      : `${bonus.percent}% total`) + ` · ${bonus.covered}/${nb}`);
+                      : `${typedOut} t/min typed (${Number(bonus.percent.toFixed(1))}% total)`) + ` · ${bonus.covered}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
                     const pic = iconGoodName(c.t, game);
@@ -1111,7 +1114,7 @@ export function IslandsTab({
                       c.t + (nb > 1 ? ` ×${nb}` : "") +
                       (mods.length ? ` — ${mods.join(" · ")}` : "") +
                       (state ? ` — ${state}` : "");
-                    const under = [nb > 1 ? `×${nb}` : "", c.done && c.off ? "⏸" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ · .*$/, ""))]
+                    const under = [nb > 1 ? `×${nb}` : "", c.done && c.off ? "⏸" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ typed \(.*$/, " ✎").replace(/ · .*$/, ""))]
                       .filter(Boolean).join(" ");
                     return (
                       <Popover
@@ -1186,7 +1189,10 @@ export function IslandsTab({
                             {(c.n || 1) > 1 && <b> ×{c.n}</b>}
                           </span>
                         </Label>
-                        {mods.length > 0 && <span className="invmods">{mods.join(" · ")}</span>}
+                        {/* A typed total is shown by the box below, not repeated here. */}
+                        {mods.some((m) => !/ typed \(/.test(m)) && (
+                          <span className="invmods">{mods.filter((m) => !/ typed \(/.test(m)).join(" · ")}</span>
+                        )}
                         {open && itemGood(c.t, game) && (
                           <ProductivityEditor line={c} game={game} region={chipRegion}
                             placed={data.islandItems?.[name] || {}}

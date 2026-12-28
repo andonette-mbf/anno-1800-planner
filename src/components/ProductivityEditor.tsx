@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Game } from "@/lib/games";
 import { islandSockets, suggestItems } from "@/lib/items";
-import { islandLedger } from "@/lib/ledger";
+import { lineBase, lineOut } from "@/lib/ledger";
 import type { CheckItem, Productivity } from "@/lib/store";
 import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
@@ -29,8 +29,27 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
     return bonuses;
   }, [game, region, line.t]);
   const here = new Set(Object.values(placed).flat());
-  const output = islandLedger([line], game).find(r => r.produced > 0);
+  const base = lineBase(line.t, game);
+  const made = Number(lineOut(line, game).toFixed(3));
+  const typed = !!mod && !mod.specialist;
   return <div className="productionEdit">
+    {/* Build 210: the number the game shows, typed straight in. It is stored
+        as the line's total % over every building, so it replaces power, silos
+        and a worker shortage for them. */}
+    {base > 0 && <label className="basis-full font-semibold">Makes <Input type="number" min={0} step="any"
+      className="w-20!"
+      aria-label={`Tonnes per minute for ${line.t}`}
+      key={`${typed ? "typed" : "auto"}:${made}`}
+      defaultValue={typed ? made : ""}
+      placeholder={String(made)}
+      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      onBlur={e => {
+        const value = e.currentTarget.valueAsNumber;
+        if (value > 0) {
+          if (!typed || Math.abs(value - made) > 1e-9) onChange({ percent: (value / (n * base)) * 100, covered: n });
+        } else if (typed) onChange();
+      }}
+    /> t/min <span className="font-normal">{typed ? "— typed by you" : "— worked out; type over it"}</span></label>}
     <strong>Productivity</strong>
     {choices.size > 0 && <Dropdown
       ariaLabel={`Specialist for ${line.t}`}
@@ -42,8 +61,8 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
     />}
     <label>In-game total <Input type="number" min={1} step="any"
       aria-label={`Total productivity for ${line.t}`}
-      key={mod?.specialist || (mod ? "manual" : "default")}
-      defaultValue={mod && !mod.specialist ? mod.percent : ""}
+      key={mod?.specialist || (mod ? `manual:${mod.percent}` : "default")}
+      defaultValue={mod && !mod.specialist ? Number(mod.percent.toFixed(2)) : ""}
       placeholder="Auto"
       onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
       onBlur={e => {
@@ -65,8 +84,7 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
       /> of {n}</label>
       <Button variant="outline" onClick={() => onChange()}>Reset</Button>
     </>}
-    {output && <b>{Number(output.produced.toFixed(3))} t/min</b>}
-    <small className="muted">Choose one productivity bonus or enter a total including power and silos.
-      Coverage starts with upgraded buildings. Other item effects and socket placements stay unchanged.</small>
+    <small className="muted">Type what the game shows, as t/min or as a %. It replaces power, silos and
+      worker shortages for those buildings; inputs follow the output.</small>
   </div>;
 }

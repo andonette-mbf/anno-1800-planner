@@ -823,6 +823,20 @@ await fire(control("One more Flour Mill"));
 check("seeded two-mill gap starts at one built", saved()[1].done && (saved()[1].n || 1) === 1);
 await act(async () => app.unmount());
 app = await mount();
+// Build 210: type the t/min the game shows — 2 bakeries making 5 t/min is
+// 250% over both; emptying the box hands the line back to the app's sums.
+await openRow("Crown Falls", "Bakery");
+await commitNumber(control("Tonnes per minute for Bakery"), 5);
+check("typed t/min is stored as the line's total %",
+  saved()[0].productivity.percent === 250 && saved()[0].productivity.covered === 2 && !saved()[0].productivity.specialist,
+  JSON.stringify(saved()[0]));
+check("the tile says what was typed", /5 t\/min typed/.test(tileOf("Crown Falls", "Bakery").getAttribute("aria-label")),
+  tileOf("Crown Falls", "Bakery").getAttribute("aria-label"));
+await act(async () => { const el = control("Tonnes per minute for Bakery"); el.focus(); el.value = ""; el.blur(); });
+check("emptying the t/min box removes the override", !saved()[0].productivity, JSON.stringify(saved()[0]));
+await commitNumber(control("Total productivity for Bakery"), 200);
+await commitNumber(control("Buildings covered for Bakery"), 1);
+await shutRow();
 check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
 // Build 181: the one mill makes 2 and the residents' bread only wants 0.91 of
 // flour, so the mill is NOT short any more — the grain it and the brewery

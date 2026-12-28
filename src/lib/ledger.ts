@@ -991,6 +991,16 @@ export function thinRow(r: LedgerRow): boolean {
   return !!r.res && !r.traded && !r.exp?.length && r.net > -1e-9 && r.net < THIN * r.used;
 }
 
+/** Build 210: t/min ONE building of this line makes at 100% — no silo, no
+ *  power, no item. 0 for a line that makes nothing the ledger knows. */
+export function lineBase(t: string, game: Game = "anno1800"): number {
+  return ix(game).variants.get(t.trim().toLowerCase())?.rate || 0;
+}
+/** t/min a whole inventory line makes as it stands, fully staffed. */
+export function lineOut(c: CheckItem, game: Game = "anno1800"): number {
+  return islandLedger([{ ...c, done: true, off: false }], game).reduce((a, r) => a + r.produced, 0);
+}
+
 /** Sum one island's checklist into per-good makes/uses/net rows.
  *  Unticked (broken) buildings and non-building items are skipped.
  *  `region` is the island's 🌍 tag as a region number (0 = untagged); it only
@@ -1044,12 +1054,18 @@ export function islandLedger(
     // replaces all multipliers for those buildings, avoiding double counting.
     let units = n + sc + ec + Math.min(sc, ec);
     const mod = c.productivity;
+    // Build 210: a total read off the game (typed as a % or as t/min) already
+    // has a worker shortage in it, so those buildings are not slowed again.
+    let seen = 0;
     if (mod) {
       const k = Math.min(n, mod.covered);
       units += k * (mod.percent / 100 - 1);
-      if (!mod.specialist) units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
+      if (!mod.specialist) {
+        units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
+        seen = k * (mod.percent / 100);
+      }
     }
-    const out = units * v.rate * (ctx?.staff?.(c.t) ?? 1);
+    const out = ((units - seen) * (ctx?.staff?.(c.t) ?? 1) + seen) * v.rate;
     const gname = I.goodName(v.good);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);

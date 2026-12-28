@@ -691,6 +691,21 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
       boosted.find(r => r.name === "Flour").used !== 3.5) fail("specialist must scale output and inputs");
   const manual = rows([{ ...bakery, productivity: { percent: 175, covered: 1 } }], OW);
   if (manual.find(r => r.name === "Bread").produced !== 2.75) fail("manual total includes power");
+  // Build 210: a total read off the game already has a worker shortage in
+  // it. Two bakeries at half staff: untouched they make 1; with one typed at
+  // 175% that one keeps its 1.75 and only the other is halved.
+  {
+    const half = { staff: () => 0.5 };
+    const made = (items) => L.islandLedger(items, "anno1800", OW, undefined, undefined, undefined, undefined, half)
+      .find(r => r.name === "Bread").produced;
+    if (made([{ t: "Bakery", done: true, n: 2 }]) !== 1) fail("half staff halves two bakeries");
+    if (made([{ t: "Bakery", done: true, n: 2, productivity: { percent: 175, covered: 1 } }]) !== 2.25)
+      fail("a typed total is not slowed by a worker shortage");
+    if (made([{ t: "Bakery", done: true, n: 2, productivity: { specialist: "Feras", percent: 150, covered: 1 } }]) !== 1.25)
+      fail("a specialist bonus is still slowed by a worker shortage");
+    if (L.lineBase("Bakery") !== 1 || L.lineBase("Fire Station") !== 0) fail("lineBase");
+    if (L.lineOut({ t: "Bakery", done: false, n: 2, e: 1 }) !== 3) fail("lineOut counts an unbuilt line as it would run");
+  }
   // Two breweries burn 1 coal/min even when one produces 50% more beer.
   const beer = L.islandLedger([{ t: "Brewery", n: 2, done: true, productivity }], "anno117");
   if (beer.find(r => r.name === "Beer").produced !== 2.5 ||
