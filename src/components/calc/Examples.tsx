@@ -11,9 +11,9 @@ const POP_DEMOS: Record<string, { label: string; pop: Record<string, number> }[]
     { label: "Small Old World city", pop: { farmers: 2500, workers: 2000, artisans: 800 } },
   ],
   anno117: [
-    { label: "Liberti village", pop: { liberti: 1500 } },
-    { label: "Latium town", pop: { liberti: 1200, plebeians: 800 } },
-    { label: "Albion town", pop: { waders: 1200, smiths: 800 } },
+    { label: "Liberti village", pop: { liberti: 52 } },
+    { label: "Latium town", pop: { liberti: 120, plebeians: 80 } },
+    { label: "Albion town", pop: { waders: 120, smiths: 80 } },
   ],
 };
 

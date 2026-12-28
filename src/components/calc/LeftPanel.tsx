@@ -5,6 +5,7 @@ import { bandLabels, datasetFor } from "@/lib/dataset";
 import { CalcState, Selection, baseRate, buildingName, needActive } from "@/lib/engine";
 import { GAME_CONTENT } from "@/lib/games";
 import { GoodIcon } from "../GoodIcon";
+import { RomeControls } from "./RomeControls";
 import { Dropdown } from "../ui/Dropdown";
 import { CatPill } from "./CatPill";
 import { Examples } from "./Examples";
@@ -31,7 +32,7 @@ interface Props {
 // first, cross-region imports last).
 function finalGoodsList(st: CalcState) {
   const D = datasetFor(st);
-  const all = Object.values(D.goods).filter((g) => g.isFinal);
+  const all = Object.values(D.goods).filter((g) => st.rome || g.isFinal);
   if (D.regionIsPlanning) return all;
   return all.filter((g) => !st.regionFilter || g.region === st.regionFilter);
 }
@@ -46,7 +47,7 @@ export function LeftPanel({ st, patch, gen, bumpGen, loadState }: Props) {
       <div className="hd">
         <h2>Plan inputs</h2>
         <span className="muted" id="selCount">
-          {st.mode === "pop" ? fmt(residents, 0) + " residents" : selCount + " selected"}
+          {st.mode === "pop" ? fmt(residents, 0) + (st.rome ? " houses" : " residents") : selCount + " selected"}
         </span>
       </div>
       <div className="bd">
@@ -59,10 +60,11 @@ export function LeftPanel({ st, patch, gen, bumpGen, loadState }: Props) {
           value={st.mode === "pop" ? "pop" : "goods"}
           onPick={(mode) => st.mode !== mode && patch({ mode })}
           options={[
-            { value: "goods", label: "Final goods" },
-            { value: "pop", label: "Population" },
+            { value: "goods", label: st.rome ? "Goods" : "Final goods" },
+            { value: "pop", label: st.rome ? "Houses" : "Population" },
           ]}
         />
+        {st.rome && <RomeControls st={st} patch={patch} />}
         {D.regionIsPlanning && <RegionChips st={st} patch={patch} />}
         <div className="calcReplace">
           <Examples st={st} compact load={values => { patch(values); bumpGen(); }} />
@@ -174,7 +176,7 @@ function GoodsPanel({
           filter={false}
           empty="No matches"
           onPick={(id) => {
-            patch({ sel: { ...st.sel, [id]: { mode: "fac", val: 1 } } });
+            patch({ sel: { ...st.sel, [id]: { mode: D.goods[id].building ? "fac" : "tpm", val: 1 } } });
             setQuery("");
           }}
           options={options.map((g) => ({
@@ -249,7 +251,7 @@ function SelRow({
           patch({ sel: { ...st.sel, [id]: { ...s, mode: v as Selection["mode"] } } })
         }
         options={[
-          { value: "fac", label: "factories" },
+          ...(g.building ? [{ value: "fac", label: "factories" }] : []),
           { value: "tpm", label: "t/min" },
         ]}
       />
@@ -298,7 +300,7 @@ function PopPanel({
   return (
     <>
       <div className="note" style={{ margin: "0 0 4px" }}>
-        Enter how many <b>residents</b> you have at each tier.{" "}
+        Enter how many <b>{st.rome ? "houses" : "residents"}</b> you have at each tier.{" "}
         {D.regionIsPlanning ? (
           <>
             Every tier also needs goods its own region can&apos;t make — those show up as{" "}
@@ -331,7 +333,7 @@ function PopPanel({
         id="consRange"
         aria-label="Consumption rate"
         min={50}
-        max={150}
+        max={st.rome ? 175 : 150}
         step={1}
         value={[st.cons]}
         onValueChange={([cons]) => patch({ cons })}
@@ -341,7 +343,7 @@ function PopPanel({
           <PopulationRegion key={`${r}:${gen}`}
             initial={r === regionIds[0] || groups[r].some(t => !!st.pop[t])}>
             <summary>{D.regions[r]}
-              <span>{fmt(groups[r].reduce((sum, id) => sum + (st.pop[id] || 0), 0), 0)} residents</span>
+              <span>{fmt(groups[r].reduce((sum, id) => sum + (st.pop[id] || 0), 0), 0)} {st.rome ? "houses" : "residents"}</span>
             </summary>
             {groups[r].map((tid) => {
               const t = D.pop[tid];
@@ -362,8 +364,8 @@ function PopPanel({
                     key={`${tid}:${gen}`}
                     type="number"
                     min={0}
-                    step={10}
-                    aria-label={`${t.lbl} residents`}
+                    step={st.rome ? 1 : 10}
+                    aria-label={`${t.lbl} ${st.rome ? "houses" : "residents"}`}
                     defaultValue={v || ""}
                     placeholder="0"
                     className="popIn valIn"
@@ -385,7 +387,7 @@ function PopPanel({
         className="setrow"
         style={{ marginTop: 8, borderTop: "1px solid var(--line)", paddingTop: 10 }}
       >
-        <span>Total residents</span>
+        <span>Total {st.rome ? "houses" : "residents"}</span>
         <output id="popTot">{fmt(totalRes, 0)}</output>
       </div>
     </>
@@ -428,7 +430,7 @@ function BandPicker({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState
     <>
       <div className="setrow" style={{ margin: "8px 0 2px" }}>
         <span>
-          Consume up to <span className="muted">(needs unlock as a residence upgrades)</span>
+          Consume up to <span className="muted">(supply weights, not unlock levels)</span>
         </span>
       </div>
       <div className="chips" style={{ marginBottom: 4 }}>
@@ -438,7 +440,7 @@ function BandPicker({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState
             on={band === i}
             title={
               i === 0
-                ? "Only the goods a fresh residence demands"
+                ? "Only goods with supply weight 1"
                 : `Everything up to and including ${label}`
             }
             onClick={() => patch({ band: i })}
@@ -504,7 +506,7 @@ function Settings({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState>)
       )}
       <div className="setrow">
         <span>
-          Silos <span className="muted">{GAME_CONTENT[D.game].siloHint}</span>
+          {st.rome ? "Farm modules" : "Silos"} <span className="muted">{GAME_CONTENT[D.game].siloHint}</span>
         </span>{" "}
         <Segmented
           id="siloTog"
@@ -532,7 +534,7 @@ function Settings({ st, patch }: { st: CalcState; patch: (p: Partial<CalcState>)
       </div>
       {D.fuelGood && (
         <div className="note">
-          🔥 Fuel is counted automatically: every kiln, forge and furnace burns{" "}
+          🔥 Fuel is counted automatically: a fuelled building normally burns{" "}
           {fmt(D.fuelPerMin)} t/min of {D.goods[D.fuelGood]?.name ?? D.fuelGood} while it runs, so
           it scales with the building count rather than with output.
         </div>

@@ -1,7 +1,8 @@
 "use client";
 import React, { useMemo } from "react";
 import { fmt, GOODS, POP, TIER_ORDER } from "@/lib/data";
-import { POP_117, TIER_ORDER_117, houseCapacity117, popSources117, type PopSource117 } from "@/lib/data117";
+import { growthSources,rome } from "@/lib/rome";
+import { TIER_ORDER_117, type PopSource117 } from "@/lib/data117";
 import { cultureAt, type CultureAt } from "@/lib/culture";
 import { DATASETS } from "@/lib/dataset";
 import { type Game } from "@/lib/games";
@@ -84,45 +85,31 @@ export function iconGoodName(itemName: string, game: Game): string | null {
 //
 // Each need is listed under the FIRST tier of its province that asks for it,
 // so Bread is a Plebeian goal rather than repeating under every tier above.
-const GROWTH_TIERS_117: GrowthTier[] = (() => {
-  const order = Object.keys(POP_117).sort(
-    (a, b) =>
-      POP_117[a].region - POP_117[b].region ||
-      (TIER_ORDER_117[a] ?? 99) - (TIER_ORDER_117[b] ?? 99)
-  );
-  // Region-major, so walking in order lets each province claim its own needs.
+const romanTiers = new Map<number,GrowthTier[]>();
+export function growthTiers(game:Game,packs=0):GrowthTier[] {
+  if (game==="anno1800") return GROWTH_TIERS_1800;
+  if (game!=="anno117") return [];
+  const cached = romanTiers.get(packs);
+  if (cached) return cached;
+  const tiers = new Map(rome.needs.map(([,tid,lbl,region])=>[tid,{tid,lbl,region}]));
   const claimed: Record<number, Set<string>> = {};
-  return order.map((tid) => {
-    const t = POP_117[tid];
-    const seen = (claimed[t.region] ||= new Set());
-    const all = popSources117(tid);
-    const fresh = all.filter((s) => !seen.has(s.id));
-    all.forEach((s) => seen.add(s.id));
-    return {
-      tid,
-      lbl: t.lbl,
-      region: t.region,
-      // Wonders are excluded: one Colosseum serves an island, not each
-      // settlement, so it would overstate what a house holds.
-      fh: houseCapacity117(tid),
-      fhBasic: houseCapacity117(tid, 0),
-      marks: [],
-      gains: fresh.filter((s) => s.pop > 0),
-      noGain: fresh.filter((s) => s.pop === 0).map((s) => s.lbl),
-    };
-  });
-})();
-
-
-// Partial, deliberately: growth is a per-game model (thresholds vs banded
-// house capacity), so a game without one — a Tracker-only game especially —
-// simply shows no growth dropdown rather than borrowing another game's.
-// Exported for the QuickAdd widget's 👥 kind, which offers the same
-// region-scoped tier list the per-island editor does.
-export const GROWTH_TIERS_BY_GAME: Partial<Record<Game, GrowthTier[]>> = {
-  anno1800: GROWTH_TIERS_1800,
-  anno117: GROWTH_TIERS_117,
-};
+  const result = [...tiers.values()]
+    .filter(t => t.region !== 4 || (packs & 4))
+    .sort((a,b)=>a.region-b.region || (TIER_ORDER_117[a.tid]??99)-(TIER_ORDER_117[b.tid]??99))
+    .map(({tid,lbl,region}):GrowthTier=>{
+      const seen = (claimed[region] ||= new Set());
+      const all = growthSources(tid,packs);
+      const fresh = all.filter(s=>!seen.has(s.id));
+      all.forEach(s=>seen.add(s.id));
+      return {tid,lbl,region,marks:[],
+        fh:all.reduce((n,x)=>n+x.pop,0),
+        fhBasic:all.filter(x=>!x.cat).reduce((n,x)=>n+x.pop,0),
+        gains:fresh.filter(x=>x.pop>0),
+        noGain:fresh.filter(x=>!x.pop).map(x=>x.lbl)};
+    });
+  romanTiers.set(packs,result);
+  return result;
+}
 
 /** The line under each card's title: where the save is. */
 export const savedLabelOf = (sync: string) =>

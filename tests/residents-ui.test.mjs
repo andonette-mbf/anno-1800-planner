@@ -378,10 +378,10 @@ check("settled Rome previews next supply band without a population goal", object
 check("a capped island stops after cans", !objectives(capped,"anno1800","Cape").some(o=>o.targets.engineers || o.targets.artisans>1));
 const high = lookAhead(rome,"anno117","Cape",{patricians:100000},100,3);
 const low = lookAhead(rome,"anno117","Cape",{patricians:100000},100,0);
-check("117 luxury yields 34 per house in Latium and adds goods only in the capital",
-  high.housing[0].count===2942 && high.demand.length>low.demand.length && high.changes.every(c=>c.name==="Cape") && !high.labour.length);
+check("117 base luxury yields 35 per house in Latium and adds goods only in the capital",
+  high.housing[0].count===2858 && high.demand.length>low.demand.length && high.changes.every(c=>c.name==="Cape") && !high.labour.length);
 const stage = lookAhead(rome,"anno117","Coffee",{nobles:10300},25,3);
-check("Albion stage is 25% of remaining growth", stage.housing[0].target===2800 && stage.housing[0].per===19);
+check("Albion stage is 25% of remaining growth", stage.housing[0].target===2800 && stage.housing[0].per===21);
 check("invalid targets are discarded", JSON.stringify(parseSetups({x:{capitalGoal:{patricians:100000,a:-1,b:1.5},capitalBand:3}}).x) ===
   JSON.stringify({capitalGoal:{patricians:100000},capitalBand:3}));
 

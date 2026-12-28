@@ -14,7 +14,7 @@ const goods = new Set(cases.map(r=>r.good));
 goods.add('obsidian');
 
 for (const regionFilter of [1,2]) {
-  const st = {...eng.defaultStateFor('anno117'), regionFilter};
+  const st = {...eng.defaultStateFor('anno117'), rome:{packs:3}, regionFilter};
   function pick(good) {
     const choices = cases.filter(r=>r.good===good);
     return choices.find(r=>r.region===regionFilter) || choices[0];
@@ -44,7 +44,7 @@ console.log('Cases',records.length,'plain rate differences',records.filter(r=>!c
   'chain differences',records.filter(r=>r.mismatch.length).map(r=>r.good),
   'silo differences',records.filter(r=>!close(r.silo,r.referenceSilo)).map(r=>r.good));
 assert.equal(records.length,226);
-assert.equal(records.filter(r=>r.mismatch.length||!close(r.plain,r.reference)).length,0);
+assert.equal(records.filter(r=>r.mismatch.length||!close(r.plain,r.reference)||!close(r.silo,r.referenceSilo)).length,0);
 const doc=new JSDOM(read('index.html'),{runScripts:'dangerously'}).window.document;
 const byId=id=>doc.getElementById(id);
 assert.equal(byId('rows').children.length,545);

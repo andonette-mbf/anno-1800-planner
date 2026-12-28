@@ -6,6 +6,8 @@ import { CalcState, defaultStateFor, targets } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { decodeHash, encodeHash } from "@/lib/hash";
 import { useCompanion } from "@/lib/store";
+import { DLC } from "@/lib/rome";
+import { Chip } from "./ui/Chip";
 import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd, QuickTimer } from "./QuickAdd";
@@ -54,7 +56,7 @@ function initialStates(): Record<Game, CalcState> {
 }
 
 export function AppShell() {
-  const { game, setGame, saveId } = useCompanion();
+  const { game, setGame, saveId, data:saveData, setPopCfg } = useCompanion();
   const [view, setView] = useState<View>("overview");
   const [savePage, setSavePage] = useState<SavePage | null>(null);
   const [quick, setQuick] = useState(false);
@@ -169,7 +171,7 @@ export function AppShell() {
   const loadState = useCallback(
     (data: CalcState) => {
       const g = data.game ?? "anno1800";
-      setStates((s) => ({ ...s, [g]: { ...defaultStateFor(g), ...data } }));
+      setStates((s) => ({ ...s, [g]: { ...defaultStateFor(g), ...data, ...(g==="anno117" && !data.rome ? {rome:{packs:3}} : {}) } }));
       if (g !== game) setGame(g);
       setGen((x) => x + 1);
       go("calc");
@@ -240,6 +242,13 @@ export function AppShell() {
           <QuickAdd go={go} />
         </div>
         <main>
+          {!calculating && game === "anno117" && <div className="chips mb-3 items-center">
+            <strong>Save expansions</strong>
+            {DLC.map(([bit,name])=>{
+              const packs=saveData.popCfg?.romePacks??0;
+              return <Chip key={bit} on={!!(packs&bit)} onClick={()=>setPopCfg({romePacks:packs^bit})}>{name}</Chip>;
+            })}
+          </div>}
           {calculating && (
             <div className="calcIntro">
               <div className="sub">Plan production without changing your islands. {C.lead}</div>

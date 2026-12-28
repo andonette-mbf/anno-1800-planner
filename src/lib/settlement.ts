@@ -67,6 +67,7 @@ function settle(
   const isle = (name: string) => (d.islands || []).find((n) => lc(n) === lc(name));
   let ledgers: Record<string, LedgerRow[]> = {};
   const regions: Record<string, number> = {};
+  const cfg=game==="anno117" ? {...d.popCfg,romePacks:d.popCfg?.romePacks??0} : d.popCfg;
   const empire = empirePop(d.islandPop);
   let extra: Record<string, Record<string, number>> = {};
   let asked: { from: string; to: string; name: string; amt: number }[] = [];
@@ -91,8 +92,8 @@ function settle(
         game,
         regions[n],
         (d.islandPop || {})[n],
-        d.forecastBand?.island === n ? { ...d.popCfg, band: d.forecastBand.band } :
-          d.prepareBands?.[n] != null ? { ...d.popCfg, band: d.prepareBands[n] } : d.popCfg,
+        d.forecastBand?.island === n ? { ...cfg, band: d.forecastBand.band } :
+          d.prepareBands?.[n] != null ? { ...cfg, band: d.prepareBands[n] } : cfg,
         d.popCfg?.supply?.[n],
         d.islandSetups?.[n]?.houses,
         {

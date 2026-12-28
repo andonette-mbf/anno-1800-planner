@@ -2,19 +2,13 @@
 // Harbourmaster's Office / Arctic Lodge / ship — the thing you forget between
 // sessions and re-derive by clicking round the map.
 //
-// Two packs (M11c flipped the 117 gate): items-1800.json is scraped from the
-// wiki by scripts/extract-items.mjs; items-117.json comes from the upstream
-// calculator's Release 3.0 data via scripts/extract-items-117.mjs — the 117
-// wiki still publishes no item list, but upstream now carries the 172
-// specialists (equipped in Villas / Guesthouses, one shared list — the data
-// has no per-item socket) and the 8 patrons. Epona turned out to be a DEITY,
-// not a specialist — the old wiki mention that seeded this file's note was
-// misleading.
-//
+// Rome uses the audited specialist catalogue. The upstream pack still
+// supplies the patron descriptions and the two land socket labels.
 // Unlike culture there is no set to complete: an island's sockets hold a
 // handful of items out of a thousand, so the record is a placed-list per
 // socket building per island (plus one per ship), picked from a datalist
 // rather than ticked off chips.
+import { targetNames, specialists, packName, enabled } from "./rome";
 import pack from "./items-1800.json";
 import pack117 from "./items-117.json";
 import type { Game } from "./games";
@@ -32,6 +26,7 @@ export interface SocketItem {
   icon?: string; // wiki file name, for a future pictures pass
   /** The DLC it ships with (117 pack only — 1800's wiki pages don't carry it). */
   dlc?: string;
+  requires?: number;
 }
 
 export interface ItemSocket {
@@ -58,6 +53,7 @@ export interface Patron {
   fx: string[];
   wonder?: string; // the wonder this patron unlocks, where one exists
   dlc?: string;
+  requires?: number;
 }
 
 interface Pack117 {
@@ -89,10 +85,24 @@ export const ITEM_SOCKETS: ItemSocket[] = P.sockets.map((s) => ({
 
 export const ITEMS117_PACK = P117.pack;
 export const ITEMS117_SOURCE = P117.source;
-export const ITEM_SOCKETS_117: ItemSocket[] = P117.sockets.map((s) => ({
-  ...s,
-  items: P117.items,
-}));
+function verifiedItems(ship: boolean,packs=7): SocketItem[] {
+  return specialists.filter(([,i]) => i.ship === ship && enabled(packs,i.p)).map(([,i]) => ({
+    n:i.n, r:i.r, requires:i.p, dlc:i.p ? packName(i.p) : undefined,
+    tgt:i.effects.length ? targetNames(i.effects[0][2],packs) || undefined : undefined,
+    fx:i.effects.map(([mode,,target,fx],idx) => idx ? mode.split("/").slice(1).join(" · ") + " " + targetNames(target,packs) + " " + fx : fx).join(" · "),
+  }));
+}
+const land = verifiedItems(false);
+export const ITEM_SOCKETS_117: ItemSocket[] = [
+  ...P117.sockets.map(s => ({ ...s, items:land })),
+  { id:"ship", label:"Ship", noun:"specialist", items:verifiedItems(true) },
+];
+const filtered = new Map<string,SocketItem[]>();
+export function eligibleSocket(s:ItemSocket, packs:number): ItemSocket {
+  const key = s.id+"-"+packs;
+  if(!filtered.has(key)) filtered.set(key,verifiedItems(s.id==="ship",packs));
+  return {...s,items:filtered.get(key)!};
+}
 export const PATRONS: Patron[] = P117.patrons;
 
 /** Rarity → sort/tint order; reuses the culture chips' rarity classes. The
@@ -466,9 +476,10 @@ export function manualSwaps(
 /** Build 216: every item, in any of the island's socket buildings, that names
  *  this building — the list a building's own popover offers. Best first. */
 export function itemsTouching(
-  game: Game, building: string, region = ""
+  game: Game, building: string, region = "", packs=0
 ): { socket: ItemSocket; item: SocketItem }[] {
   return islandSockets(game)
+    .map(s=>game==="anno117"?eligibleSocket(s,packs):s)
     .flatMap((socket) =>
       suggestItems(socket, [{ name: building, n: 1, kind: "prod" }], [], Infinity, region, Infinity)
         .map(({ item }) => ({ socket, item })))

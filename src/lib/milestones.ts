@@ -1,5 +1,6 @@
 import { DATASETS, DEFAULT_BAND } from "./dataset";
-import { houseCapacity117, popSources117, TIER_ORDER_117 } from "./data117";
+import { growthSources } from "./rome";
+import { TIER_ORDER_117 } from "./data117";
 import type { Game } from "./games";
 import { islandPaused } from "./islandSetup";
 import { forecastTiers } from "./projection";
@@ -52,17 +53,17 @@ export function objectives(d: CompanionData, game: Game, island: string): Object
   const occupied = tiers.filter(t => live[t.id] > 0);
   const labels = DATASETS[game].catLabels;
   if (occupied.length) for (let b = band + 1; b <= 3; b++) {
-    const names = [...new Set(occupied.flatMap(t => popSources117(t.id)
-      .filter(s => s.kind !== "wonder" && s.cat === b).map(s => s.lbl)))];
+    const names = [...new Set(occupied.flatMap(t => growthSources(t.id,d.popCfg?.romePacks??0)
+      .filter(s => s.cat === b).map(s => s.lbl)))];
     if (names.length) result.push({ id: "band-" + b, title: "Supply " + labels[b][0] + " needs",
       names, targets: {}, band: b, reason: "For the residents here now, including goods that add no residents." });
   }
   for (const t of tiers.sort((a,b) => TIER_ORDER_117[a.id] - TIER_ORDER_117[b.id])) {
     if (live[t.id]) continue;
-    const n = houseCapacity117(t.id, band);
+    const n = growthSources(t.id,d.popCfg?.romePacks??0).reduce((sum,s)=>sum+(s.cat<=band?s.pop:0),0);
     if (!n) continue;
     result.push({ id: t.id, title: "Provide for " + t.label,
-      names: popSources117(t.id).filter(s => s.kind !== "wonder" && s.cat <= band).map(s => s.lbl),
+      names: growthSources(t.id,d.popCfg?.romePacks??0).filter(s => s.cat <= band).map(s => s.lbl),
       targets: { [t.id]: n }, band,
       reason: `Preview one fully supplied house at ${labels[band][0]} supply. Check promotion requirements in game.` });
   }

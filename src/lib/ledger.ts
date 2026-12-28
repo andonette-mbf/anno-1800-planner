@@ -24,9 +24,10 @@
 // one, and that is a fact about the building. Its Coal fuel has no 1800
 // counterpart: a fuel-burning building eats Coal per minute of RUN time whatever
 // it makes, so it is a consumption edge of its own rather than a rate modifier.
+import { knownSpecialist, normalRun, trackerPlan } from "./rome";
 import { lifestyleOpen, localGood } from "./lifestyle";
 import { CATLBL, GOODCAT, GOODS, SILO, SILO_FEED } from "./data";
-import { DATASETS, type Dataset, type DatasetState } from "./dataset";
+import { datasetFor, DATASETS, type Dataset, type DatasetState } from "./dataset";
 import { DEFAULT_STATE, popTargets, type CalcState } from "./engine";
 import { GAMES, GAME_CONTENT, type Game } from "./games";
 import type { CheckItem } from "./store";
@@ -35,6 +36,7 @@ interface Variant {
   good: string; // produced good id
   rate: number; // t/min per building at base productivity, WITHOUT silo
   inputs: { good: string; qty: number }[]; // this producer's own chain
+  moduleFactor?: number;
   silo?: boolean; // legacy "(silo)" name — implies the silo is fitted
   /** Feed good id when this building can take a silo, else undefined. */
   siloFeed?: string;
@@ -307,13 +309,14 @@ function buildFromDataset(D: Dataset): Index {
         const clash = ix.variants.get(rec.building.toLowerCase());
         const sameChain =
           clash &&
-          clash.rate === rec.rate &&
-          clash.inputs.map((i) => i.good).join("|") === rec.inputs.map((i) => i.good).join("|");
+          clash.good === g.id && clash.rate === rec.rate &&
+          JSON.stringify(clash.inputs) === JSON.stringify(rec.inputs);
         const name = clash && !sameChain ? `${rec.building} (${D.regions[r]})` : rec.building;
         const v: Variant = {
           good: g.id,
           rate: rec.rate,
           inputs: rec.inputs,
+          moduleFactor: rec.moduleFactor,
           siloFeed: rec.siloFeed ?? undefined,
           fuel: rec.fuel || undefined,
         };
@@ -346,7 +349,7 @@ function buildFromDataset(D: Dataset): Index {
 // "(silo)" entry names, hacienda modules and ALSO_IN regions predate the
 // dataset and exist in no pack; everything since reads its Dataset.
 const INDEX = Object.fromEntries(
-  GAMES.map((g) => [g.id, g.id === "anno1800" ? build1800() : buildFromDataset(DATASETS[g.id])])
+  GAMES.map((g) => [g.id, g.id === "anno1800" ? build1800() : buildFromDataset(datasetFor({game:g.id,rome:{packs:7}}))])
 ) as Record<Game, Index>;
 
 const ix = (game: Game = "anno1800") => INDEX[game];
@@ -849,6 +852,7 @@ export interface ResidentCtx {
 }
 
 export interface PopSettings {
+  romePacks?: number;
   /** Consumption rate %, default 100 (item buffs lower it). */
   cons?: number;
   /** 1800: count lifestyle needs too. */
@@ -882,6 +886,9 @@ export function residentUse(
   consumers?: Record<string, NonNullable<LedgerRow["consumers"]>>
 ): Record<string, number> {
   const I = ix(game);
+  // A recorded house count supersedes any headcount, including empty homes.
+  // Direct demand queries supply household units. Saved ledgers pass explicit houses.
+  if (game === "anno117" && houses) pop = houses;
   let cur = ""; // the tier being priced, when going one tier at a time
   const st: CalcState = {
     ...DEFAULT_STATE,
@@ -889,6 +896,7 @@ export function residentUse(
     mode: "pop",
     sel: {},
     pop,
+    ...(game === "anno117" ? {rome: trackerPlan(cfg.romePacks)} : {}),
     cons: cfg.cons ?? 100,
     lifestyle: !!supply || !!cfg.lifestyle,
     ...(cfg.band != null ? { band: cfg.band } : {}),
@@ -1021,8 +1029,8 @@ export function lineInputs(t: string, game: Game = "anno1800"): string[] {
   return (I.variants.get(t.trim().toLowerCase())?.inputs || []).map((i) => I.goodName(i.good));
 }
 /** t/min a whole inventory line makes as it stands, fully staffed. */
-export function lineOut(c: CheckItem, game: Game = "anno1800"): number {
-  return islandLedger([{ ...c, done: true, off: false }], game).reduce((a, r) => a + r.produced, 0);
+export function lineOut(c: CheckItem, game: Game = "anno1800", packs=0, region=0): number {
+  return islandLedger([{ ...c, done: true, off: false }], game,region,undefined,game==="anno117"?{romePacks:packs}:undefined).reduce((a, r) => a + r.produced, 0);
 }
 
 /** Sum one island's checklist into per-good makes/uses/net rows.
@@ -1063,7 +1071,33 @@ export function islandLedger(
     if (!c.done || c.off) continue;
     const v = I.variants.get(c.t.trim().toLowerCase());
     if (!v) continue;
-    const n = Math.max(1, c.n || 1);
+    if (game === "anno117" && cfg?.romePacks != null) {
+      const D = datasetFor({game,rome:trackerPlan(cfg.romePacks)});
+      if (!D.goods[v.good] || !D.regions[region] && region) continue;
+      const name=c.t.replace(/ \(.*\)$/,"").trim().toLowerCase();
+      if (!Object.keys(D.regions).some(r=>D.recipes({...DEFAULT_STATE,regionFilter:+r},v.good).some(x=>x.building.toLowerCase()===name))) continue;
+    }
+    let n = Math.max(1, c.n || 1);
+    let mod = c.productivity;
+    if (game==="anno117" && mod?.specialist && knownSpecialist(mod.specialist)) {
+      const run=normalRun(mod.specialist,c.t,region,cfg?.romePacks??0);
+      if (run) {
+        const covered=Math.min(n,mod.covered);
+        const g=I.goodName(v.good);
+        const out=covered*run[3];
+        produced[g]=(produced[g]||0)+out;
+        note(v.good,g);
+        lines.push({g,out,inputs:Object.entries(run[4]).map(([id,q])=>({nm:I.goodName(id),q}))});
+        if (run[5] && I.fuelGood) {
+          const fuel=I.goodName(I.fuelGood);
+          used[fuel]=(used[fuel]||0)+covered*run[5];
+        }
+        n-=covered;
+        if(!n) continue;
+      }
+      // Never stack the stored display percentage on a verified recipe.
+      mod=undefined;
+    }
     const feedGood = v.siloFeed ?? null;
     // sc of the line's n farms have a silo (make ×2, eat feed) — a line can
     // be part-silo'd. Legacy "(silo)" names mean all of them.
@@ -1077,8 +1111,8 @@ export function islandLedger(
     // Covered buildings overlap powered and silo-equipped ones first.
     // Specialists add percentage points of base output. An observed total
     // replaces all multipliers for those buildings, avoiding double counting.
-    let units = n + sc + ec + Math.min(sc, ec);
-    const mod = c.productivity;
+    const extra = (v.moduleFactor ?? 2) - 1;
+    let units = n + sc * extra + ec + Math.min(sc, ec) * extra;
     // Build 210: a total read off the game (typed as a % or as t/min) already
     // has a worker shortage in it, so those buildings are not slowed again.
     let seen = 0;
@@ -1086,7 +1120,7 @@ export function islandLedger(
       const k = Math.min(n, mod.covered);
       units += k * (mod.percent / 100 - 1);
       if (!mod.specialist) {
-        units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
+        units -= Math.min(k, sc) * extra + Math.min(k, ec) + Math.min(k, sc, ec) * extra;
         seen = k * (mod.percent / 100);
       }
     }
@@ -1128,7 +1162,7 @@ export function islandLedger(
   // rows dim like other end products, and a shortfall prices a fix as usual.
   const priorities = new Map<string, number>();
   const consumers: Record<string, NonNullable<LedgerRow["consumers"]>> = {};
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses, ctx, consumers) : {};
+  const resUse = (pop && Object.keys(pop).length || game === "anno117" && houses) ? residentUse(pop ?? {}, game, cfg, supply, priorities, game === "anno117" ? houses ?? {} : houses, ctx, consumers) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);

@@ -5,7 +5,7 @@
 // still read links this app makes. A link with no marker decodes as 1800, which
 // is what every pre-M10 share link is.
 import { CalcState, DEFAULT_STATE, defaultStateFor } from "./engine";
-import { DATASETS } from "./dataset";
+import { datasetFor } from "./dataset";
 import { isGame, type Game } from "./games";
 
 export function encodeHash(st: CalcState): string {
@@ -26,6 +26,7 @@ export function encodeHash(st: CalcState): string {
   };
   if (game !== "anno1800") {
     e.g = game;
+    if (game === "anno117" && st.rome) e.rome = st.rome;
     e.bd = st.band ?? DEFAULT_STATE.band;
   }
   return btoa(unescape(encodeURIComponent(JSON.stringify(e))));
@@ -40,9 +41,20 @@ export function decodeHash(hash: string): CalcState | null {
     const marker: unknown = e.g;
     const game: Game = isGame(marker) ? marker : "anno1800";
     const st: CalcState = defaultStateFor(game);
-    const goods = DATASETS[game].goods;
+    if (game === "anno117") {
+      const r = e.rome;
+      // Old links used a combined Latium/Albion pack.
+      st.rome = r && Number.isInteger(r.packs) ? {
+        packs: r.packs & 7, gates: Array.isArray(r.gates) ? r.gates.filter((v: unknown) => typeof v === "string") : [],
+        specialist: typeof r.specialist === "string" ? r.specialist : undefined,
+        branch: typeof r.branch === "string" ? r.branch : undefined,
+        water: !!r.water, mine: !!r.mine,
+        season: ["plain","opening","steady","harvest","flood"].includes(r.season) ? r.season : undefined,
+      } : { packs: 3 };
+    }
+    const goods = datasetFor(st).goods;
     if (e.s) for (const k in e.s) if (goods[k]) st.sel[k] = e.s[k];
-    if (e.r != null) st.regionFilter = e.r;
+    if (e.r != null && (!st.rome || datasetFor(st).regions[e.r])) st.regionFilter = e.r;
     if (e.p) st.prod = e.p;
     if (e.c) st.coalTime = e.c;
     if (e.rd != null) st.round = !!e.rd;

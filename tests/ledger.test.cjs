@@ -418,9 +418,16 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   if (r0.Bread || r0.Beer) fail("band 0 must not serve band-1 needs");
   // The default band (2, like the calculator's) adds them.
   const r2 = L.residentUse({ liberti: 100 }, "anno117");
-  if (!near(r2.Bread, 100 * 0.016185) || !near(r2.Beer, 100 * 0.01428))
-    fail(`the default band should add Bread and Beer, got ${JSON.stringify(r2)}`);
-  ok("117 residents are gated by the supply band");
+  if (r2.Bread || !near(r2.Beer, 100 * 0.01428))
+    fail(`the default band should add Beer but keep Bread gated, got ${JSON.stringify(r2)}`);
+  for (const liberti of [10,50]) {
+    const home=L.islandLedger([],"anno117",1,{liberti},{cons:125},undefined,{liberti:1});
+    if (!near(home.find(r=>r.name==="Sardines").used,.01785*1.25)) fail("Rome demand changed with occupancy");
+  }
+  if (L.islandLedger([],"anno117",1,{liberti:50}).length) fail("Missing houses interpreted as residents");
+  const mixed=L.islandLedger([{t:"Loom Weavery",n:2,done:true,productivity:{specialist:"Tiranna, Dyed-In-The-Wool Polychromist",percent:135,covered:1}}],"anno117",1);
+  if(!near(mixed.find(r=>r.name==="Pigments").used,.675)||!near(mixed.find(r=>r.name==="Tyrian Purple").used,1)) fail("Rome partial specialist coverage");
+  ok("117 household demand, supply bands and mixed specialist coverage");
 }
 
 // --- residents land BEFORE trade, so links serve real shortfalls -----------

@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { buildingOptionsFor } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
-import { GROWTH_TIERS_BY_GAME } from "./trackerShared";
+import { growthTiers } from "./trackerShared";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import { Chip } from "./ui/Chip";
@@ -221,7 +221,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const buildings = useMemo(() => buildingsFor(game, region), [game, region]);
   // The 👥 kind offers the same region-scoped tiers as the island's own
   // editor; a game with no growth model simply doesn't offer the kind.
-  const allTiers = GROWTH_TIERS_BY_GAME[game] ?? [];
+  const allTiers = growthTiers(game,data.popCfg?.romePacks);
   const regionNum = GAME_CONTENT[game].regionNum[region] || 0;
   const tiers = regionNum ? allTiers.filter((t) => t.region === regionNum) : allTiers;
   // A region switch can strand a tier pick from elsewhere (no Elders in the

@@ -51,7 +51,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
-import { savedLabelOf, GROWTH_TIERS_BY_GAME, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
+import { savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
 import type { Ledgers } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -389,7 +389,7 @@ export function TasksTab({
   // Draft in the 🗒 Notes add box, kept while you flip tabs like other drafts.
   const [noteDraft, setNoteDraft] = useState("");
   const { status } = useAuth();
-  const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
+  const GROWTH_TIERS = tiersForSave(game,data.popCfg?.romePacks);
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
   const [filtersOpen, setFiltersOpen] = useState(false);

@@ -391,7 +391,7 @@ function parseShips(raw: unknown): ShipItem[] {
 
 /** ledger.ts's PopSettings with every knob concrete, so the UI always has a
  *  definite value to show. */
-export type PopCfg = Required<PopSettings> & { supply?: Record<string, IslandSupply> };
+export type PopCfg = Required<Omit<PopSettings,"romePacks">> & { romePacks?: number; supply?: Record<string, IslandSupply> };
 
 export const DEFAULT_POP_CFG: PopCfg = { cons: 100, lifestyle: false, band: DEFAULT_BAND };
 
@@ -1061,6 +1061,7 @@ function parsePopCfg(raw: unknown): PopCfg {
     cons?: unknown;
     lifestyle?: unknown;
     band?: unknown;
+    romePacks?: unknown;
     supply?: Record<string, { basic?: unknown; wants?: unknown; lifestyle?: unknown }>;
   };
   const selection = (raw: unknown): "all" | string[] =>
@@ -1076,7 +1077,8 @@ function parsePopCfg(raw: unknown): PopCfg {
   const band = Math.floor(Number(o.band));
   return {
     ...(Object.keys(supply).length ? { supply } : {}),
-    cons: Number.isFinite(cons) ? Math.min(150, Math.max(50, cons)) : DEFAULT_POP_CFG.cons,
+    ...(typeof o.romePacks === "number" ? { romePacks: o.romePacks & 7 } : {}),
+    cons: Number.isFinite(cons) ? Math.min(typeof o.romePacks === "number" ? 175 : 150, Math.max(50, cons)) : DEFAULT_POP_CFG.cons,
     lifestyle: !!o.lifestyle,
     band: band >= 0 && band <= 3 ? band : DEFAULT_POP_CFG.band,
   };

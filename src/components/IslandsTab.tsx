@@ -27,6 +27,7 @@ import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
 import { LookAhead } from "./LookAhead";
+import { rome,enabled,normalRun } from "@/lib/rome";
 import { ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -50,7 +51,7 @@ import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
 import {
-  GROWTH_TIERS_BY_GAME,
+  growthTiers,
   iconGoodName,
   isShort,
   savedLabelOf,
@@ -361,11 +362,11 @@ function ResidentsBlock({
               <Input
                 type="number"
                 min={50}
-                max={150}
+                max={game==="anno117"?175:150}
                 step={5}
                 value={cfg.cons}
                 onChange={(e) =>
-                  setPopCfg({ cons: Math.floor(Number(e.target.value)) || 100 })
+                  setPopCfg({ ...(game==="anno117"?{romePacks:cfg.romePacks??0}:{}), cons: Math.floor(Number(e.target.value)) || 100 })
                 }
               />
               %
@@ -451,12 +452,13 @@ export function IslandsTab({
       !s.regions || !r || s.regions.includes(r);
     return [
       ...new Set([
-        ...buildingOptionsFor(REGION_NUM[region], game),
-        ...[...ISLAND_SUGGESTIONS, ...ISLAND_SERVICES].filter(inRegion).map((s) => s.t),
+        ...buildingOptionsFor(REGION_NUM[region], game).filter(label=>game!=="anno117" ||
+          Object.values(rome.factories).some(f=>f.b===label.replace(/ \(.*\)$/,"") && (!region || f.r===REGION_NUM[region]) && enabled(data.popCfg?.romePacks??0,f.p))),
+        ...[...ISLAND_SUGGESTIONS, ...ISLAND_SERVICES].filter(inRegion).filter(s=>game!=="anno117" || s.t!=="Hippodrome" || ((data.popCfg?.romePacks??0)&2)).map((s) => s.t),
       ]),
     ].sort();
   };
-  const GROWTH_TIERS = GROWTH_TIERS_BY_GAME[game] ?? [];
+  const GROWTH_TIERS = growthTiers(game,data.popCfg?.romePacks);
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
   const [importing, setImporting] = useState(false);
@@ -854,6 +856,7 @@ export function IslandsTab({
               const chipRegion = REGION_ALIAS[region] || region;
               const chips = ISLAND_SUGGESTIONS.filter(
                 (s) =>
+                  (game!=="anno117" || s.t!=="Hippodrome" || ((data.popCfg?.romePacks??0)&2)) &&
                   (!s.regions || !chipRegion || s.regions.includes(chipRegion)) &&
                   !items.some((c) => c.t.toLowerCase() === s.t.toLowerCase())
               ).map((s) => s.t);
@@ -983,7 +986,7 @@ export function IslandsTab({
                             onChange={(v) => setIslandRegion(name, v || null)}
                             options={[
                               { value: "", label: "🌍 region…" },
-                              ...Object.entries(REGION_LABELS).map(([k, l]) => ({
+                              ...Object.entries(REGION_LABELS).filter(([k])=>game!=="anno117"||k!=="eg"||((data.popCfg?.romePacks??0)&4)).map(([k, l]) => ({
                                 value: k,
                                 label: l as string,
                               })),
@@ -1404,7 +1407,7 @@ export function IslandsTab({
                           <span className="invmods">{mods.filter((m) => !/ typed \(/.test(m)).join(" · ")}</span>
                         )}
                         {open && itemGood(c.t, game) && (
-                          <ProductivityEditor line={c} game={game} region={chipRegion}
+                          <ProductivityEditor packs={data.popCfg?.romePacks} line={c} game={game} region={chipRegion}
                             placed={data.islandItems?.[name] || {}}
                             onChange={mod => setProductivity(name, i, mod)} />
                         )}
@@ -1412,6 +1415,11 @@ export function IslandsTab({
                           <BuildingSpecialists island={name} building={c.t} game={game}
                             region={chipRegion} goods={GOOD_NAMES}
                             onFit={(item, fx) => {
+                              if (game==="anno117") {
+                                const r=normalRun(item,c.t,REGION_NUM[region],data.popCfg?.romePacks??0);
+                                if (r && !c.productivity) setProductivity(name,i,{specialist:item,covered:c.n||1,percent:100*r[3]*rome.factories[r[2]].s/60});
+                                return;
+                              }
                               const m = fx.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
                               if (m && !c.productivity)
                                 setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });

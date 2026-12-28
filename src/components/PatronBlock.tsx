@@ -16,7 +16,7 @@ import { Dropdown } from "./ui/Dropdown";
 
 export default function PatronBlock({ island, game }: { island: string; game: Game }) {
   const { data, setIslandItem, clearIslandItems } = useCompanion();
-  const patrons = patronsFor(game);
+  const patrons = patronsFor(game)?.filter(p => !p.dlc || !!((data.popCfg?.romePacks ?? 0) & 1));
   if (!patrons) return null;
   const placed = (data.islandItems || {})[island]?.["patron"] || [];
   const current = placed[0] || "";

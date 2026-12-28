@@ -78,6 +78,14 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       addHouses(island, tier, total - previous, previous);
     }
   };
+  if (game === "anno117") return <>
+    <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>
+    {tiers.map(t=><label key={t.tid} className="ipoptier">{t.lbl} houses
+      <Input aria-label={t.lbl+" houses on "+island} type="number" min={0} step={1}
+        value={houses[t.tid]||""} onChange={e=>{const next={...houses};const n=Math.floor(Number(e.target.value));if(n>0)next[t.tid]=n;else delete next[t.tid];setHouses(next)}}/>
+    </label>)}
+    <AddHouses island={island} tiers={tiers} />{controls}
+  </>;
   const lived =
     DATASETS[game].needsModel === "thresholds"
       ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0 || quarters[t.tid] > 0)

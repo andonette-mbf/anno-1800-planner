@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
-import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, shipSocket } from "@/lib/items";
+import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
 import type { RouteBoard, RouteShipRef } from "@/lib/routes";
 import { lapMinutes } from "@/lib/shipping";
 import { useCompanion, type ShipItem } from "@/lib/store";
@@ -487,9 +487,9 @@ export function FleetCard({
   }, [focus, onFocused]);
   const types = GAME_CONTENT[game].shipTypes;
   const regions = GAME_CONTENT[game].regionLabels;
-  // The ship-items pack (M11b), or null for a game with no list — 117 gets no
-  // picker, same gate as the island sockets and the culture panel.
-  const shipItems = shipSocket(game);
+  // Ship specialists follow the current save’s expansion settings.
+  const socket = shipSocket(game);
+  const shipItems = game==="anno117" && socket ? eligibleSocket(socket,data.popCfg?.romePacks??0) : socket;
   // One chip per status actually in use, in the menu's own order so the list
   // reads the same way the picker does; anything free-typed follows, and the
   // ships with no status go last.

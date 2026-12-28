@@ -1,6 +1,6 @@
 import { islandWorkforce, poolWorkforce } from "./workforce";
-import { DATASETS, DEFAULT_BAND } from "./dataset";
-import { popSources117 } from "./data117";
+import { DATASETS, DEFAULT_BAND, datasetFor } from "./dataset";
+import { growthSources, trackerPlan } from "./rome";
 import type { Game } from "./games";
 import { estimatePop, suppliedShare } from "./headcount";
 import { QUARTERS } from "./ledger";
@@ -72,7 +72,7 @@ export function houseAddition(d: CompanionData, game: Game, island: string, tier
 // have a measured headcount, so don't replace that with an average.
 function priceAddition(d: CompanionData, game: Game, island: string, tier: string,
   added: number, starting?: number, override?: number) {
-  const t = DATASETS[game].pop[tier];
+  const t = datasetFor({game,rome:trackerPlan(d.popCfg?.romePacks)}).pop[tier];
   const setup = d.islandSetups[island];
   if (!t ||
     (override !== undefined && (!Number.isFinite(override) || override <= 0 || override > 10000))) return;
@@ -81,7 +81,7 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
   const built = (d.islandChecks[island] || []).filter(c => c.done && !c.off).map(c => c.t);
   const have = new Set(built.map(b => b.trim().toLowerCase()));
   const band = d.popCfg?.band ?? DEFAULT_BAND;
-  const sources = game === "anno117" ? popSources117(tier).filter(s => s.pop && s.cat <= band) : [];
+  const sources = game === "anno117" ? growthSources(tier,d.popCfg?.romePacks??0).filter(s => s.pop && s.cat <= band) : [];
   const capacity = t.housed || sources.reduce((sum,s) => sum+s.pop, 0);
   const average = (state: CompanionData) => {
     const rows = (settledLedgers(state, game)[island] || []).filter(r => r.consumers?.some(c => c.tier === tier));

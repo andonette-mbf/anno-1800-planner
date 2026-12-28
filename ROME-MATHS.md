@@ -2,7 +2,23 @@
 
 Steam XML from Shadow, patch archive 302. This pass checks the original XML export and compares selected planner behaviour. It uses the earlier Cinis observations. No new gameplay session was required.
 
-## What to correct in the planner
+## Planner integration in build 266
+
+New Rome plans and saves start with the base game. The calculator and each tracked save have independent switches for Ash, Hippodrome and Delta. Combined requirements need every named pack. Older calculator links without expansion settings retain the previous Ash and Hippodrome selection. Recheck their population entries because those numbers now mean houses. Tracked headcounts remain separate, and tiers without recorded houses contribute no current demand.
+
+The calculator applies one selected specialist branch to matching production or consumption across the plan. The tracker uses the normal recipe for the number of buildings covered in the productivity editor. It keeps the ordinary recipe on uncovered buildings. Returned inputs reduce net demand. Unrelated by-products, upkeep, workforce, ship effects and supply rewards remain reference information. The model does not infer radius coverage, boost activation or stacking. Seven records under review remain excluded.
+
+Regenerate the numerical data with the two audit output directories, then run the engine checks.
+
+```sh
+python3 scripts/build-rome.py "$HOME/Downloads/Anno117-XML-audit" "$HOME/Downloads/Anno117-maths"
+npm run test:engine117
+node tests/audit117-original.cjs "$HOME/Downloads/Anno117-XML-audit"
+```
+
+The eight pack combinations covered 2,590 regional chains and 1,437 specialist recipe cases. The independent 226-case comparison found zero differences in ordinary rates, fitted rates and chain demand.
+
+## Findings before build 266
 
 | Finding | Evidence and consequence |
 |---|---|

@@ -11,6 +11,7 @@
 // deserves remembering, it just renders untinted.
 import React, { useMemo, useState } from "react";
 import {
+  eligibleSocket,
   itemIn,
   itemTitle,
   socketsOn,
@@ -202,7 +203,7 @@ export default function ItemsBlock({
   // Build 216: a socket with something fitted shows even when its building
   // was never ticked — specialists can now be fitted from a building's popover.
   const on = new Set(socketsOn(items, game).map((s) => s.id));
-  const built = islandSockets(game).filter(
+  const built = islandSockets(game).map(s=>game==="anno117" ? eligibleSocket(s,data.popCfg?.romePacks??0) : s).filter(
     (s) => on.has(s.id) || ((data.islandItems || {})[island]?.[s.id] || []).length > 0);
   const region = (data.islandRegions || {})[island] || "";
   const pop = (data.islandPop || {})[island];

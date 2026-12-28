@@ -32,7 +32,7 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
 }) {
   const { data, setIslandItem } = useCompanion();
   const placed = data.islandItems?.[island];
-  const touching = useMemo(() => itemsTouching(game, building, region), [game, building, region]);
+  const touching = useMemo(() => itemsTouching(game, building, region,data.popCfg?.romePacks), [game, building, region,data.popCfg?.romePacks]);
   const sockets = islandSockets(game);
   const [draft, setDraft] = useState("");
   const [from, setFrom] = useState("");

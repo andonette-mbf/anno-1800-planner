@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import type { Game } from "@/lib/games";
+import { normalRun, specialists,rome } from "@/lib/rome";
+import { GAME_CONTENT,type Game } from "@/lib/games";
 import { islandSockets, suggestItems } from "@/lib/items";
 import { lineBase, lineOut } from "@/lib/ledger";
 import type { CheckItem, Productivity } from "@/lib/store";
@@ -7,9 +8,10 @@ import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 
-export function ProductivityEditor({ line, game, region, placed, onChange }: {
+export function ProductivityEditor({ line, game, region, placed, packs=0,onChange }: {
   line: CheckItem;
   game: Game;
+  packs?:number;
   region: string;
   placed: Record<string, string[]>;
   onChange: (mod?: Productivity) => void;
@@ -19,6 +21,13 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
   const covered = mod?.covered ?? n;
   const choices = useMemo(() => {
     const bonuses = new Map<string, number>();
+    if(game==="anno117"){
+      for(const [,item] of specialists){
+        const r=normalRun(item.n,line.t,GAME_CONTENT[game].regionNum[region],packs);
+        if(r) bonuses.set(item.n,Number((100*r[3]*rome.factories[r[2]].s/60-100).toFixed(3)));
+      }
+      return bonuses;
+    }
     for (const socket of islandSockets(game)) {
       const hits = suggestItems(socket, [{ name: line.t, n: 1, kind: "prod" }], [], Infinity, region, Infinity);
       for (const { item } of hits) {
@@ -27,10 +36,10 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
       }
     }
     return bonuses;
-  }, [game, region, line.t]);
+  }, [game, region, line.t,packs]);
   const here = new Set(Object.values(placed).flat());
   const base = lineBase(line.t, game);
-  const made = Number(lineOut(line, game).toFixed(3));
+  const made = Number(lineOut(line, game,packs,GAME_CONTENT[game].regionNum[region]).toFixed(3));
   const typed = !!mod && !mod.specialist;
   return <div className="productionEdit">
     {/* Build 210: the number the game shows, typed straight in. It is stored
@@ -56,7 +65,7 @@ export function ProductivityEditor({ line, game, region, placed, onChange }: {
       value={mod?.specialist || ""}
       placeholder="Choose specialist"
       options={[...choices].sort(([a], [b]) => Number(here.has(b)) - Number(here.has(a)))
-        .map(([value, bonus]) => ({ value, label: `${value} +${bonus}%${here.has(value) ? " · placed" : ""}` }))}
+        .map(([value, bonus]) => ({ value, label: `${value} ${bonus>=0?"+":""}${bonus}%${here.has(value) ? " · placed" : ""}` }))}
       onChange={specialist => onChange({ specialist, covered, percent: 100 + choices.get(specialist)! })}
     />}
     <label>In-game total <Input type="number" min={1} step="any"

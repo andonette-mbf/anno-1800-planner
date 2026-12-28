@@ -18,6 +18,7 @@ export interface Selection {
 }
 
 export interface CalcState {
+  rome?: import("./rome").RomePlan;
   /** Which game's data this plan is in. Absent = Anno 1800 (old links/plans). */
   game?: Game;
   sel: Record<string, Selection>;
@@ -60,7 +61,7 @@ export const DEFAULT_STATE: CalcState = {
 /** A blank plan for a game — where it opens is the dataset's `startRegion`
  *  (117: Latium, since it has no "All"). */
 export function defaultStateFor(game: Game): CalcState {
-  return { ...DEFAULT_STATE, game, regionFilter: DATASETS[game].startRegion, sel: {}, pop: {} };
+  return { ...DEFAULT_STATE, game, ...(DATASETS[game].initialRome ? { rome: { ...DATASETS[game].initialRome! } } : {}), regionFilter: DATASETS[game].startRegion, sel: {}, pop: {} };
 }
 
 export function electrifiable(st: CalcState, id: string): boolean {
@@ -73,7 +74,7 @@ export function effRate(st: CalcState, id: string): number {
   let t = r.rate;
   t *= st.prod / 100;
   if (st.electricity && D.electrifiable(id)) t *= 2;
-  if (st.silo && r.siloFeed) t *= 2;
+  if (st.silo && r.siloFeed) t *= r.moduleFactor ?? D.moduleFactor ?? 2;
   return t;
 }
 
@@ -149,7 +150,7 @@ function edges(st: CalcState, id: string, tpm: number): [string, number][] {
   const er = effRate(st, id);
   if (er > 0) {
     if (st.silo && r.siloFeed) out.push([r.siloFeed, (tpm * D.siloFeedRate) / er]);
-    if (r.fuel && D.fuelGood) out.push([D.fuelGood, (tpm * D.fuelPerMin) / er]);
+    if (r.fuel && D.fuelGood) out.push([D.fuelGood, (tpm * (r.fuelRate ?? D.fuelPerMin)) / er]);
   }
   return out;
 }

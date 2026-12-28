@@ -60,6 +60,7 @@ import {
   VERSION_117,
   producerIn117,
 } from "./data117";
+import { romeDataset, type RomePlan } from "./rome";
 import type { Game } from "./games";
 
 export type { NeedDef } from "./data";
@@ -100,6 +101,8 @@ export interface Recipe {
   inputs: { good: string; qty: number }[];
   /** Feed good if this producer can take a silo, else null. */
   siloFeed: string | null;
+  moduleFactor?: number;
+  fuelRate?: number;
   /** Burns `fuelGood` per minute of run time (117's Coal). */
   fuel: boolean;
   /** Comes from a deposit, not a building — cannot be counted or built. */
@@ -157,6 +160,8 @@ export interface Dataset {
   hasElectricity: boolean;
   /** t/min of feed one silo'd building eats. */
   siloFeedRate: number;
+  moduleFactor?: number;
+  initialRome?: RomePlan;
   /** Good every fuel-burning building consumes, or null (1800 has none). */
   fuelGood: string | null;
   /** t/min of fuel one burning building eats while it runs. */
@@ -345,7 +350,7 @@ const PRESETS_117: Dataset["presets"] = [
 
 // The pack's four supplyWeight bands are unlock waves: band 0 is what a fresh
 // residence demands, band 3 what a fully upgraded one does.
-const BAND_HINTS_117 = ["from a new residence", "unlocks next", "unlocks later", "top tier"];
+const BAND_HINTS_117 = ["weight 1", "weight 2", "weight 4", "weight 8"];
 const BAND_CLASSES_117 = ["pn", "pw", "pl", "px"];
 
 const CATLBL_117: Record<number, [string, string, string]> = Object.fromEntries(
@@ -374,8 +379,9 @@ const ANNO117: Dataset = {
   needsModel: "bands",
   hasCoalChoice: false,
   hasElectricity: false,
-  // The Silo's +100% productivity is the same ×2 as 1800's, so only the feed
-  // rate differs (0.2 t/min of Wheat). tests/pack117 pins the +100%.
+  // Buff 77960 doubles cycles and grants a matching extra every third cycle.
+  initialRome: { packs: 0 },
+  moduleFactor: 8 / 3,
   siloFeedRate: SILO_117.feedPerMin ?? 0,
   fuelGood: FUEL_117.good,
   fuelPerMin: FUEL_117.time ? 60 / FUEL_117.time : 0,
@@ -509,6 +515,7 @@ export const DATASETS: Record<Game, Dataset> = {
 
 /** The dataset a state belongs to. No `game` means 1800, which is what keeps
  *  every pre-M10 share link, saved plan and golden-test scenario working. */
-export function datasetFor(st: { game?: Game }): Dataset {
+export function datasetFor(st: { game?: Game; rome?: RomePlan }): Dataset {
+  if (st.game === "anno117" && st.rome) return romeDataset(ANNO117, st.rome);
   return DATASETS[st.game ?? "anno1800"];
 }

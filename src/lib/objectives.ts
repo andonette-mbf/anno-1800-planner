@@ -1,6 +1,6 @@
 import { buildSteps, settledLedgers } from "./autotasks";
 import { DATASETS, DEFAULT_BAND } from "./dataset";
-import { popSources117 } from "./data117";
+import { growthSources } from "./rome";
 import type { Game } from "./games";
 import { unlockedServices } from "./progression";
 import type { CompanionData } from "./store";
@@ -17,7 +17,7 @@ export function currentWork(d: CompanionData, game: Game, island: string) {
   const built = new Set(items.filter(c => c.done && !c.off).map(c => c.t.trim().toLowerCase()));
   const services = game === "anno1800" ? [...new Set(unlockedServices(d, island))]
     .filter(name => !built.has(name.toLowerCase())) : game === "anno117" ? [...new Set(Object.keys(live).flatMap(id =>
-    live[id] > 0 ? popSources117(id).filter(s => s.kind !== "good" &&
+    live[id] > 0 ? growthSources(id,d.popCfg?.romePacks??0).filter(s => s.kind !== "good" &&
       s.cat <= (d.popCfg?.band ?? DEFAULT_BAND) && !built.has(s.lbl.toLowerCase())).map(s => s.lbl) : []))] : [];
   return { gaps, steps, staff: staff.filter(w => w.need > w.have), services };
 }

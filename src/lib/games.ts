@@ -279,19 +279,19 @@ const ANNO117: GameContent = {
   lead: "Pick the region you're building in: Rome's recipes differ by province.",
   fileSlug: "117",
   credits:
-    "Base data: Anno 117 production times & chains extracted from the open-source " +
+    "Production and specialist data verified against Anno 117 XML (3.0.2). Original pack from " +
     "anno-mods/anno-117-calculator pack (MIT tooling; game values © Ubisoft). Goods pictures " +
     "from the Anno 117 Wiki (game art © Ubisoft). Rome is still patching — every rate is " +
     "editable in the model. Not affiliated with Ubisoft.",
-  siloHint: "(Sheep/Pig/Horse ×2, eat Wheat)",
+  siloHint: "(×8/3 with silos, ×1.8 with dovecotes · 0.2 Wheat/min)",
   sharedExample:
     "Add two lines that use a common input — e.g. Tiles + Amphorae (both need clay and a coal fire), or a preset.",
   growthHint:
     "A growth goal: which island, which tier, how many more residents. A 117 residence has no " +
     "fixed size — it holds what its supplied needs are worth — so the note quotes both ends of " +
     "the band spread. The tier list follows the island's 🌍 region.",
-  regionLabels: { la: "Latium", al: "Albion" },
-  regionNum: { la: 1, al: 2 },
+  regionLabels: { la: "Latium", al: "Albion", eg: "Aegyptus" },
+  regionNum: { la: 1, al: 2, eg: 4 },
   // Public-service buildings each region's residences actually ask for, from
   // the pack's `services` lists. Not production, so they're chips not chains.
   suggestions: [

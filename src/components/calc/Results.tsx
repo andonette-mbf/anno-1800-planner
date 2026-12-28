@@ -63,10 +63,10 @@ export function Results({ st, patch, bumpGen }: Props) {
         <div className="card calcStart">
           <h2>{hasInputs ? "No production needed yet" : "Start a production plan"}</h2>
           {hasInputs ? <p>{st.mode === "pop"
-            ? "These residents have no active demand at the current settings."
+            ? st.rome ? "These houses have no active demand at the current settings." : "These residents have no active demand at the current settings."
             : "Enter a target above zero for at least one good."} An example will replace your inputs.</p> :
           <p>{st.mode === "pop"
-            ? "Enter residents by tier to calculate demand. Try a sample population to see how needs change."
+            ? st.rome ? "Enter houses by tier to calculate demand." : "Enter residents by tier to calculate demand. Try a sample population to see how needs change."
             : "Choose goods and set targets in factories or tons per minute. You can also start with an example."}</p>}
           <Examples st={st} load={values => {
             patch(values);
@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 265.1 · Ship loads and swaps</span>
+      <span style={{ opacity: 0.55 }}>build 266 · Rome households and specialists</span>
     </div>
   );
 }
@@ -524,7 +524,7 @@ function TreeNode({ st, id, tpm }: { st: CalcState; id: string; tpm: number }) {
   // The two per-building edges, shown as children like any other input.
   if (er > 0) {
     if (st.silo && r.siloFeed) kids.push([r.siloFeed, (tpm * D.siloFeedRate) / er]);
-    if (r.fuel && D.fuelGood) kids.push([D.fuelGood, (tpm * D.fuelPerMin) / er]);
+    if (r.fuel && D.fuelGood) kids.push([D.fuelGood, (tpm * (r.fuelRate ?? D.fuelPerMin)) / er]);
   }
   return (
     <li>
