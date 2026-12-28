@@ -2801,7 +2801,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // Same empties-leave-no-key rules as the culture/items pairs above.
       addHouses: (island, tier, count, starting, average) => update(d => {
         const addition = houseAddition(d, game, island, tier, count, starting, average);
-        if (!addition || !addition.increase) return d;
+        if (!addition || (!addition.increase && starting !== 0)) return d;
         // Apply both sides of the upgrade in one edit, before pricing tasks.
         d = addition.state;
         const setup = d.islandSetups[island];

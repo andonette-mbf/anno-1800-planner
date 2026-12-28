@@ -7,7 +7,8 @@
 //     "Supply priorities" on the island card);
 //   · which residents' goods are short, and which are only just covered.
 // Threshold games (1800) only: that is where the per-house rule comes from.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
@@ -49,7 +50,38 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   /** Write an estimate into the headcount box. */
   onUse?: (tid: string, n: number) => void;
 }) {
-  const estimated = useCompanion().data.islandSetups[island]?.estimatedPop;
+  const { data, saveId, addHouses } = useCompanion();
+  const estimated = data.islandSetups[island]?.estimatedPop;
+  const scope = JSON.stringify([game, saveId, island]);
+  const [correction, setCorrection] = useState("");
+  const correcting = correction === scope;
+  const [draft, setDraft] = useState<{ scope: string; tier: string; value: string }>();
+  const [warning, setWarning] = useState<{ scope: string; message: string }>();
+  const editTotal = (tier: string, n: number) => {
+    const next = { ...houses };
+    if (n > 0) next[tier] = n;
+    else delete next[tier];
+    setHouses(next);
+  };
+  // Commit the final number once. Typing 10 must not move 1 home and
+  // then another 10, or treat a temporary blank as a reset to zero.
+  const commit = (tier: string) => {
+    if (draft?.scope !== scope || draft.tier !== tier) return;
+    setDraft(undefined);
+    const total = Number(draft.value);
+    const previous = houses[tier] || 0;
+    if (total === previous) return;
+    const source = upgradeSource(data, game, island, tier);
+    if (!Number.isSafeInteger(total) || total < 0) {
+      setWarning({ scope, message: "Enter a whole number of houses." });
+    } else if (!source || correcting || total < previous) {
+      editTotal(tier, total);
+    } else if (total - previous > source.available) {
+      setWarning({ scope, message: `Only ${source.available} ordinary houses available to upgrade from ${source.label}. Check the count or use Correct totals.` });
+    } else {
+      addHouses(island, tier, total - previous, previous);
+    }
+  };
   const lived =
     DATASETS[game].needsModel === "thresholds"
       ? tiers.filter((t) => pop[t.tid] > 0 || houses[t.tid] > 0 || quarters[t.tid] > 0)
@@ -76,6 +108,12 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const thin = rows.filter(thinRow);
   return (
     <div className="taskpopmore">
+      {game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Chip on={correcting} onClick={() => { setCorrection(correcting ? "" : scope); setWarning(undefined); }}>Correct totals</Chip>
+        <span>{correcting ? "Editing counts only. No houses will move." :
+          "Increasing a higher tier upgrades the difference from the previous tier. Press Enter or leave the box."}</span>
+      </div>}
+      {warning?.scope === scope && <p role="alert">{warning.message}</p>}
       <div className="ipopedit">
         {boxes.map((t) => (
           <Label
@@ -90,13 +128,17 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
               step={1}
               placeholder="0"
               aria-label={`${t.lbl} houses on ${island}`}
-              value={houses[t.tid] || ""}
-              onChange={(e) => {
-                const n = Math.max(0, Math.floor(Number(e.target.value)) || 0);
-                const next = { ...houses };
-                if (n > 0) next[t.tid] = n;
-                else delete next[t.tid];
-                setHouses(next);
+              value={draft?.scope === scope && draft.tier === t.tid ? draft.value : houses[t.tid] || ""}
+              onChange={e => {
+                setWarning(undefined);
+                if (correcting || !upgradeSource(data, game, island, t.tid)) {
+                  editTotal(t.tid, Math.max(0, Math.floor(Number(e.target.value)) || 0));
+                } else setDraft({ scope, tier: t.tid, value: e.target.value });
+              }}
+              onBlur={() => commit(t.tid)}
+              onKeyDown={e => {
+                if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                if (e.key === "Escape") setDraft(undefined);
               }}
             />
           </Label>

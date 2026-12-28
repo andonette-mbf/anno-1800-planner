@@ -49,15 +49,22 @@ export function houseAddition(d: CompanionData, game: Game, island: string, tier
       islandSetups: { ...d.islandSetups, [island]: { ...setup, houses, estimatedPop } } };
   }
   // Price the destination after releasing the previous tier's goods and labour.
-  const result = priceAddition(state, game, island, tier, added, starting, override);
+  // The first absolute total may follow a population milestone. Those
+  // residents already live in these houses, so don't count them twice.
+  const existing = state.islandPop[island]?.[tier] || 0;
+  const firstTotal = source && starting === 0 && existing && !state.islandSetups[island]?.quarters?.[tier];
+  const pricing = firstTotal ? { ...state, islandPop: { ...state.islandPop,
+    [island]: { ...state.islandPop[island], [tier]: 0 } } } : state;
+  const result = priceAddition(pricing, game, island, tier, added, starting, override);
   if (!result) return;
   // Unrecorded services can leave a newly unlocked tier with no estimate.
   // In that case keep the occupants of the converted homes as a starting point.
   const carried = source && !result.increase && override === undefined
     ? source.residents - (state.islandPop[island][source.tier] || 0) : 0;
-  return { ...result, state, carried, ...(carried ? {
-    increase: carried, residents: result.residents + carried, perHouse: carried / added,
-  } : {}) };
+  const projected = result.residents + carried;
+  const residents = firstTotal ? Math.max(existing, projected) : projected;
+  return { ...result, state, carried, residents, increase: residents - existing,
+    perHouse: carried ? carried / added : result.perHouse };
 }
 
 // Price only the new homes. A partly occupied existing neighbourhood may

@@ -118,6 +118,8 @@ check("a houses box per tier that has residents", box(`Farmers houses on ${ISLE}
 check("…plus one for the next tier up, and none beyond", box(`Artisans houses on ${ISLE}`) && !box(`Engineers houses on ${ISLE}`));
 // Build 185: hacienda quarters are a New World thing — Old World tiers get no box.
 check("no hacienda box for Farmers or Workers", !box(`Farmers hacienda quarters on ${ISLE}`) && !box(`Workers hacienda quarters on ${ISLE}`));
+const corrections = () => [...document.querySelectorAll("#taskpop button")].find(b=>b.textContent==="Correct totals");
+await click(corrections());
 await type(box(`Farmers houses on ${ISLE}`), "100");
 await type(box(`Workers houses on ${ISLE}`), "75");
 check("the card says who the houses eat for", /100 houses eat as 1000 Farmers\./.test(text(".taskpophouses")), text(".taskpophouses"));
@@ -134,6 +136,7 @@ check("the count is saved with the island",
 await type(box(`Farmers houses on ${ISLE}`), "");
 await type(box(`Workers houses on ${ISLE}`), "");
 check("clearing the houses withdraws the Fishery task", !fishTask());
+await click(corrections());
 
 // Build 197 — the headcount worked out from the houses and what is supplied.
 // The maths is pinned by hand in tests/headcount.test.cjs; here: the line
@@ -219,6 +222,37 @@ check("adding three new farmhouses after upgrades leaves the Worker total alone"
   box(`Farmers houses on ${ISLE}`).value === "48" && box(`Workers houses on ${ISLE}`).value === "45");
 await act(async () => r.unmount());
 
+localStorage.clear();
+// The ordinary Worker total box is a second way to upgrade, even when a
+// milestone already put 10 Workers in the resident count.
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({Andonville:"ow"}));
+localStorage.setItem("anno_island_pop", JSON.stringify({Andonville:{farmers:460,workers:10}}));
+localStorage.setItem("anno_island_setups", JSON.stringify({Andonville:{houses:{farmers:46}}}));
+const direct = createRoot(document.getElementById("root"));
+await act(async () => direct.render(React.createElement(S.AppProviders, null,
+  React.createElement(TrackerView, { calcState:E.DEFAULT_STATE,section:"tasks" }))));
+const farmers = () => box("Farmers houses on Andonville");
+const workers = () => box("Workers houses on Andonville");
+const finish = async el => act(async () => el.dispatchEvent(new dom.window.FocusEvent("focusout",{bubbles:true})));
+await type(workers(),"1");
+await type(workers(),"10");
+check("multi-digit upgrade waits for commit",farmers().value==="46");
+await finish(workers());
+check("directly entering 10 Worker houses converts 46 Farmers to 36",farmers().value==="36" && workers().value==="10" &&
+  box("Farmers on Andonville").value==="360");
+await type(workers(),"");
+await type(workers(),"13");
+await finish(workers());
+check("changing 10 to 13 deducts only three",farmers().value==="33" && workers().value==="13");
+await type(workers(),"50");
+await finish(workers());
+check("insufficient homes leaves both totals unchanged",farmers().value==="33" && workers().value==="13");
+await click(corrections());
+await type(workers(),"14");
+await finish(workers());
+check("correcting historical totals never upgrades houses",farmers().value==="33" && workers().value==="14");
+await act(async () => direct.unmount());
 localStorage.clear();
 localStorage.setItem("anno_game", "anno117");
 localStorage.setItem("anno117_islands", JSON.stringify(["Roma"]));
