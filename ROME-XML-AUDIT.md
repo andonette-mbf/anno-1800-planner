@@ -1,5 +1,7 @@
 # Anno 117 Pax Romana | Original game data audit
 
+See the [offline maths verification](ROME-MATHS.md) for chain balances, cross-pack specialist calculations and the Cinis results.
+
 Steam installation on Shadow · 28 December 2026 · patch archive 302
 
 **The planner agrees with the game files on all 226 unmodified production cases tested.** The largest calculation risks are using residents to scale household demand and omitting extra silo output. The shipped specialist list also leaves out all 75 ship records found in this installation.
