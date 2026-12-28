@@ -85,6 +85,7 @@ const btn = (row, g) => [...row.querySelectorAll("button")].find((b) => b.textCo
 // ⏳ on an open row is a menu (build 73): park it plainly, or park it AND say
 // what for — a good you're short of, or a stretch of time.
 const wait = async (row, label) => {
+  if (!row.querySelector(".qpark")) await fire(row.querySelector(".qmore"), "click");
   await fire(row.querySelector(".qpark"), "click");
   const opt = [...document.querySelectorAll(".ddpop .ddopt")].find(
     (el) => el.textContent.trim() === label
@@ -101,10 +102,16 @@ const more = async (t) => {
   if (b && b.getAttribute("aria-expanded") !== "true") await fire(b, "click");
 };
 
+const openWaiting = async () => {
+  const toggle = document.querySelector('#waitingTasks button[aria-expanded="false"]');
+  if (toggle) await fire(toggle, "click");
+};
 const focus = () => document.querySelector('section[aria-label="One more thing"]');
-const allTasks = () => fire(btn(focus(), "All tasks"), "click");
+const allTasks = () => fire(document.querySelector(".taskModes button:last-child"), "click");
 const oneThing = () => fire(btn(document.querySelector(".taskBoard"), "One more thing"), "click");
-check("opens on just one task", !!focus() && !openRows().length &&
+check("Tasks opens on the checklist", !!document.querySelector(".taskBoard") && openRows().length > 0);
+await oneThing();
+check("One more thing shows just one task", !!focus() && !openRows().length &&
   focus().querySelector("h3").textContent === "Build a brickworks" && !document.querySelector("#taskpop"));
 const originalOrder = localStorage.getItem("anno_quests");
 await fire(btn(focus(), "Something else"), "click");
@@ -118,6 +125,8 @@ check("nothing parked yet", $(".waitblk").length === 0);
 
 // --- ⏳ parks the middle one ---------------------------------------------
 await wait(rowFor("Raise the basilica"), PARK);
+check("waiting details start folded", !waitRows().length && !!document.querySelector("#waitingTasks"));
+await openWaiting();
 check(
   "⏳ moves it out of the open list",
   openRows().length === 2 && !openRows().some((el) => rowText(el).startsWith("Raise the basilica")),
@@ -399,6 +408,7 @@ await act(async () => {
   );
 });
 await allTasks();
+await openWaiting();
 check(
   "it starts out parked, counting down",
   waitRows().length === 1 && !!waitRows()[0].querySelector(".qtimer"),
@@ -444,13 +454,13 @@ check(
 // say what it's stuck on. The ⏳ menu answers it where the task already is.
 {
   const r = rowFor("Sail to La Isla");
-  // Build 178: the everyday actions are on the row as icons; only the wide
-  // pickers (wait for, island, timer) wait behind ⋯.
-  check("a shut row carries its icons — up, down, to the end, remove — and ⏳", r.querySelectorAll(".qmove").length === 3 && !!r.querySelector(".taskLater svg") && !!r.querySelector(".qpark") && !!r.querySelector(".qmore"));
-  check("…but not the timer or island pickers", !r.querySelector(".tpick"));
+  check("a checklist row exposes only completion and details", r.querySelectorAll("button:not(.qrang)").length === 2 &&
+    r.querySelector("[role=checkbox]") && r.querySelector(".qmore") && !r.querySelector(".qpark"));
 }
 await more("Sail to La Isla");
 const isle = rowFor("Sail to La Isla");
+check("details offer all three moves, holding and timers", isle.querySelectorAll(".qmove").length === 3 &&
+  !!isle.querySelector(".taskLater svg") && !!isle.querySelector(".qpark") && !!isle.querySelector(".tpick"));
 await fire(isle.querySelector(".qpark"), "click");
 const offers = [...document.querySelectorAll(".ddpop .ddopt")].map((el) => el.textContent.trim());
 check(
@@ -586,7 +596,7 @@ await act(async () => {
   );
 });
 await allTasks();
-const draft = () => document.querySelector('input[placeholder^="Quest or goal"]');
+const draft = () => document.querySelector('#newTask input[aria-label="New task"]');
 const addTask = async (text) => {
   const el = draft();
   await act(async () => {
@@ -629,6 +639,7 @@ await pickIsle("No island");
 await addTask("Buy a clipper");
 check("“No island” switches it off again", has("Buy a clipper"), openRows().map(rowText).join(" | "));
 // Tapping a filter chip moves the picker with it.
+await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
 const chip = $(".qfilter .chip").find((b) => b.textContent.includes("Crown Falls"));
 await fire(chip, "click");
 await addTask("Open the zoo");
@@ -652,6 +663,7 @@ await fire($(".qfilter .chip").find((b) => b.textContent.trim() === "All"), "cli
 await more("Ditchwater: Plant an orchard");
 await fire(rowFor("Ditchwater: Plant an orchard").querySelector(".bpick:not(.ipick)"), "click");
 await fire($(".dependencyOption").find((el) => el.textContent.trim() === "Ditchwater: Build a brickworks"), "click");
+await openWaiting();
 await retag("Ditchwater: Build a brickworks", "Crown Falls");
 check(
   "the task moves to the other island, text intact",
@@ -734,11 +746,16 @@ await act(async () => {
 });
 await allTasks();
 {
-  const row = () => rowFor("Ditchwater: Build Brick Factory");
+  const row = () => rowFor("Ditchwater: Build Brick Factory") ?? rowFor("Ditchwater: Build 2× Brick Factory");
+  check("a build can be checked without opening the counter", !!row()?.querySelector(".recordTask") && !row().querySelector(".qbuilt"));
+  await more("Ditchwater: Build Brick Factory");
   check("an unlock task carries a built counter", !!row()?.querySelector(".qbuilt"));
   check("a typed task has none", !rowFor("Ditchwater: look at the harbour").querySelector(".qbuilt"));
   await fire(row().querySelector('[aria-label="One more Brick Factory built"]'), "click");
   check("＋ raises it to two", row().querySelector(".qbuilt").textContent.includes("×2"), row().querySelector(".qbuilt").textContent);
+  await fire(row().querySelector(".qmore"), "click");
+  check("closing the counter keeps the edited quantity visible", row().querySelector(".taskText").textContent === "Build 2× Brick Factory" &&
+    row().querySelector(".recordTask").getAttribute("aria-label").includes("2 × Brick Factory"));
   await fire(row().querySelector("[role=checkbox]"), "click");
   const lines = JSON.parse(localStorage.getItem("anno_island_checks") || "{}").Ditchwater || [];
   const bf = lines.find((c) => c.t === "Brick Factory");
@@ -781,9 +798,13 @@ await allTasks();
   check("selecting a shortage shows its action and rate",
     focus().querySelector("h3").textContent.includes("Fishery") && focus().textContent.includes("1.25 t/min"));
   await allTasks();
+  check("the recommended step is marked without changing the manual order",
+    !!rowFor(fish)?.querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
+  await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
   await pick("Personal");
   check("personal filter keeps the typed task", openRows().length === 1 && has("Brighton: buy a frigate"));
   await pick("Supply");
+  await more(fish);
   check("500 Farmers need five supply steps, Fish is short 500 × 0.0025 t/min",
     openRows().length === 5 && rowText(rowFor(fish)).includes("1.25 t/min short"));
   await searchTasks("clothes");
@@ -796,7 +817,7 @@ await allTasks();
   check("stop suggesting hides the matching task", !has(fish) && $(".mutedSuggestions button").length === 1);
   await fire($(".mutedSuggestions button")[0], "click");
   check("restore brings back the shortage", has(fish));
-  await fire(rowFor(fish).querySelector(".qbuilt [role=checkbox]"), "click");
+  await fire(rowFor(fish).querySelector(".recordTask[role=checkbox]"), "click");
   check("filtered completion records the correct building", !has(fish) &&
     JSON.parse(localStorage.getItem("anno_island_checks")).Brighton.some(x => x.t === "Fishery" && x.done));
   await pick("To do");

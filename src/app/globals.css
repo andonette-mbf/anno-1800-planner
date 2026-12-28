@@ -517,14 +517,14 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .shipLoad{margin-top:9px;border-left:3px solid var(--teal);padding:4px 10px;background:var(--panel2);line-height:1.65}
 
 #questList .questrow:not(.done){flex-wrap:wrap;gap:6px}
-#questList .questrow:not(.done) .qmain{flex:1 1 210px;overflow-wrap:anywhere}
+#questList .questrow.waiting .qmain{flex:1 1 210px;overflow-wrap:anywhere}
 #questList .taskWait{font-size:12px;padding:5px 8px;white-space:nowrap}
 .dependencyMenu{width:min(350px,calc(100vw - 24px));max-height:var(--radix-popover-content-available-height);overflow:auto;font-size:13px}
 .dependencyMenu p{font-size:12px;color:var(--muted);margin:5px 0 10px}
 .dependencyOptions{display:grid;gap:2px;max-height:230px;overflow:auto;margin-top:6px}
 .dependencyMenu .dependencyOption,.dependencyMenu .dependencyCreate{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px;width:100%;min-width:0}
 .dependencyMenu .dependencyCreate{margin-top:6px;color:var(--teal)}
-@media(max-width:680px){#questList .questrow:not(.done) .qmain{flex-basis:100%}}
+@media(max-width:680px){#questList .questrow.waiting .qmain{flex-basis:100%}}
 
 .portPlan{font-size:12px;margin:10px 0;border:1px solid var(--line);background:var(--panel);border-radius:var(--rs)}
 .portPlan summary{cursor:pointer;padding:9px 12px;color:var(--teal)}
@@ -678,9 +678,14 @@ thead th{top:var(--pinned)}
 /* Tasks. Source filters narrow the open queue only. Waiting and completed
    keep their own counts and actions within the selected island. */
 .taskBoard .hd{flex-wrap:wrap}
-.taskBoard .taskJump,.taskFilters,.taskTypes,.taskOptions,.taskRemoval{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.taskBoard .taskJump{gap:4px;margin:-5px 0 10px}
-.taskJump button{font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.taskFilters,.taskTypes,.taskOptions,.taskRemoval{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.taskFilters{margin-bottom:12px}
+.taskFilters input{flex:1;min-width:0;max-width:420px;margin-right:auto}
+.taskFilters>button,.taskFilters>.ddbtn{font-size:13px;min-height:38px;white-space:nowrap}
+.taskFilters>.ddbtn{width:auto}
+#taskFilters{border-top:1px solid #ddd;padding-block:6px}
+.taskExtra summary{cursor:pointer;padding:14px 16px;font-size:14px;font-weight:600}
+.taskExtra summary span{color:var(--dim);font-size:12px;font-weight:400;margin-left:10px}
 .taskBoard .qfilter{max-height:126px;overflow:auto;padding:3px}
 .taskBoard .qfilter:before{content:"Island";align-self:center;font-weight:600;font-size:12px;margin-right:4px}
 .taskBoard .qfilter button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
@@ -689,25 +694,31 @@ thead th{top:var(--pinned)}
 .taskBoard .recommendations p,.taskBoard .recommendations ul{font-size:13px}
 .taskBoard .recommendations ul{max-height:220px;overflow:auto;overflow-wrap:anywhere}
 #newTask>.plrow:first-child{margin-top:0}
-.taskFilters{justify-content:space-between;border-bottom:1px solid var(--line);padding-top:2px}
 .taskTypes{gap:4px 12px}
 .taskTypes button{min-height:42px}
 .taskTypes span{font-size:12px;font-variant-numeric:tabular-nums}
-.taskFilters input{width:190px;margin-bottom:6px}
-#questList>.questrow{border:0;border-bottom:1px solid #ddd;border-radius:0;margin:0;padding:14px 3px}
-#questList>.questrow:last-child{border-bottom:0}
+#questList .checklistRow{border:0;border-top:1px solid #ddd;padding:6px 0;gap:8px}
+#questList .checklistRow .qmain{flex:1 1 0;gap:12px;min-width:0;padding-left:4px}
+.checklistRow .taskSummary{display:flex;flex:1;min-width:0;align-items:center;gap:10px;overflow-wrap:anywhere}
+.checklistRow .taskIsland{order:2;margin-left:auto;max-width:32%;font-size:13px;color:var(--dim)}
+.taskAddOptions summary{cursor:pointer;font-size:13px;font-weight:500;margin:6px 0}
+.checklistRow .qdep{font-size:12px;color:var(--dim)}
+.checklistRow .taskPriority{font-size:12px;color:var(--dim);white-space:nowrap}
+.checklistRow .taskText::first-letter{text-transform:uppercase}
+.checklistRow .qmore{width:36px;height:36px;justify-content:center}
+.checklistRow .sourceChoice{font-size:12px;padding:5px 8px}
+.taskDetail{flex:0 0 100%;min-width:0;background:var(--panel2);padding:10px 14px;overflow-wrap:anywhere}
+.taskDetail .qacts,.taskDetail .taskOptions{gap:8px;margin-top:10px}
+.taskDetail .taskOptions{border-top:1px solid #ddd;padding-top:8px}
+.buildQuantity,.reorderTask{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.taskBoard .recommendations{margin:12px 0 0}
 #questList .qmain{align-items:center}
 #questList .taskText{font-size:14px;font-weight:600;line-height:1.4}
 #questList .qnote{display:flex;align-items:baseline;gap:6px;margin-top:4px}
 .taskOrigin{font-weight:600;font-size:11px;background:var(--panel2);padding:2px 6px;flex:none}
 #questList .qbuilt{flex:none;font-size:12px;gap:5px}
-#questList .recordTask{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:var(--rs);padding:6px 8px;margin-left:3px}
-#questList .recordTask:hover{background:var(--panel2)}
 .mutedSuggestions{align-items:center;margin:10px 0}
-#questList .qacts{gap:4px;max-width:100%}
-#questList .qmore,#questList .taskOptions .plx{font-size:12px;gap:5px;min-height:34px}
-#questList .qacts .qmove{color:var(--dim)}
-.taskOptions{flex-basis:100%;padding:10px;background:var(--panel2);border-radius:var(--rs)}
+#questList .taskOptions .plx{font-size:12px;gap:5px;min-height:34px}
 .taskRemoval{margin-left:auto}
 #questList .qskip{text-align:left}
 #questList .waiting .qmain{flex-basis:100%}
@@ -717,14 +728,16 @@ thead th{top:var(--pinned)}
   .taskBoard .bd.doc{padding:10px}
   .taskBoard .hd{gap:6px;padding:12px}
   .taskBoard .hd>span{font-size:11px}
-  .taskBoard .taskJump{gap:0}
-  .taskBoard .taskJump button{font-size:12px}
-  .taskFilters{flex-direction:column-reverse;align-items:stretch;gap:0}
-  .taskFilters input{width:100%;margin-bottom:2px}
+  .taskFilters{gap:6px}
+  .taskFilters input{flex-basis:100%;max-width:none}
+  .taskFilters>button,.taskFilters>.ddbtn{padding-inline:8px;font-size:12px;flex:1;max-width:none}
+  .checklistRow .taskSummary{flex-direction:column;align-items:flex-start;gap:2px}
+  .checklistRow .taskIsland{margin:0;max-width:100%;font-size:12px}
+  .checklistRow .taskPriority{order:3}
+  .taskDetail{padding:10px}
   .taskTypes{gap:0 6px;justify-content:space-between}
   .taskTypes button{font-size:12px;gap:4px;padding-inline:2px}
-  #questList .questrow:not(.done) .qmain{flex-basis:100%;flex-wrap:wrap;gap:6px}
-  #questList .qmain>span:first-of-type{min-width:135px}
+  #questList .questrow.waiting .qmain{flex-basis:100%;flex-wrap:wrap;gap:6px}
   #questList .qacts .qmove{padding:5px;min-width:25px;min-height:34px;justify-content:center}
   #questList .qmore{margin-left:auto}
   .taskRemoval{margin-left:0}
@@ -733,15 +746,6 @@ thead th{top:var(--pinned)}
   #newTask .plrow>.qisle{max-width:100%}
   #newTask .qstory{max-width:100%}
 
-  #questList>.questrow .qmain:has(.qbuilt)>span:first-child{flex-basis:100%!important}
-  #questList>.questrow .qmain:has(.qbuilt),#questList>.questrow .qacts{display:contents}
-  #questList>.questrow:not(.expanded) .qacts .qmove:not(.taskLater){display:none}
-  #questList>.questrow .qmore{padding-inline:3px}
-  #questList>.questrow .qbuilt{gap:3px}
-  #questList>.questrow .recordTask{padding:6px;text-transform:capitalize}
-  #questList .recordVerb,#questList>.questrow .qmore svg{display:none}
-  #questList>.questrow .qmore{min-width:34px}
-  #questList>.questrow .qmain:has(.qbuilt)>span:first-child{overflow-wrap:anywhere}
   #questList .qnote>span{min-width:0}
   #questList .qmain>span:has(.taskText){overflow-wrap:anywhere}
   #questList .qmain .taskText{font-size:14px}

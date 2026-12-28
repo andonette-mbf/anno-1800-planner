@@ -6,7 +6,9 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, checkInText, populationGoal, tierLine, unlockWhy } from "@/lib/progression";
 import { ResidentExtras } from "./ResidentExtras";
-import { OneMoreThing, TaskHeading } from "./OneMoreThing";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
+import { Item, ItemActions, ItemGroup } from "./ui/item";
+import { OneMoreThing, TaskHeading, residentFirst } from "./OneMoreThing";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
@@ -357,7 +359,8 @@ export function TasksTab({
   const islands = data.islands || [];
   const [focusDraft, setFocusDraft] = useState("");
   const [focusId, setFocusId] = useState<string>();
-  const [showList, setShowList] = useState(false);
+  const [showList, setShowList] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<TaskFilter>("all");
   const [query, setQuery] = useState("");
@@ -373,7 +376,7 @@ export function TasksTab({
   const waitQuests = indexed.filter((x) => !x.q.done && x.q.w);
   const doneQuests = indexed.filter((x) => x.q.done);
   const [showDone, setShowDone] = useState(false);
-  const [showWait, setShowWait] = useState(true);
+  const [showWait, setShowWait] = useState(false);
   // "Clear completed" arms on the first tap and fires on the second, going back
   // to sleep if you walk away from it — the fold is the only record of what
   // you've done, and the button now sits out in the open.
@@ -456,7 +459,11 @@ export function TasksTab({
   }, [armAuto]);
   useEffect(() => {
     resetList();
-    setShowList(false);
+    setShowList(true);
+    setFiltersOpen(false);
+    setShowWait(false);
+    setShowDone(false);
+    setAdding(false);
     setFocusDraft("");
     setFocusId(undefined);
     setMoreTask(null);
@@ -583,6 +590,7 @@ export function TasksTab({
     requestAnimationFrame(() => {
       const target = document.getElementById(id);
       if (!target) return;
+      if (target instanceof HTMLDetailsElement) target.open = true;
       target.tabIndex = -1;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "start" });
@@ -610,7 +618,7 @@ export function TasksTab({
       return next;
     });
   };
-  const builtCounter = (q: QuestItem, i: number) => {
+  const builtCounter = (q: QuestItem) => {
     const c = countable(q);
     if (!c) return null;
     const n = builtN[counterKey(q)] ?? c.n;
@@ -627,15 +635,18 @@ export function TasksTab({
         <Button variant="step" aria-label={`One more ${c.name} built`} onClick={() => set(n + 1)}>
           <Fa icon={faPlus} />
         </Button>
-        <Label className="recordTask">
-          <Checkbox checked={false} aria-label={`Record ${n} × ${c.name} built on ${c.island}`} onCheckedChange={() => complete(i, q)} />
-          <span><span className="recordVerb">Record </span>built</span>
-        </Label>
       </span>
     );
   };
-  const questBody = (q: QuestItem) => {
+  const dependencyCount = (q: QuestItem) => {
     const n = (q.id && behind.get(q.id)) || 0;
+    return n > 0 ? (
+      <small className="qdep" title="Completing this task helps release waiting tasks">
+        {n} task{n > 1 ? "s" : ""} queued behind this
+      </small>
+    ) : null;
+  };
+  const questBody = (q: QuestItem, includeTitle = true) => {
     const source = q.note === CHECK_IN_NOTE ? "Check-in" :
       { personal: "Personal", supply: "Supply", unlock: "Unlock", growth: "Growth" }[taskCategory(q)];
     const note = rowNote(q);
@@ -645,19 +656,12 @@ export function TasksTab({
       building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
       <span style={{ flex: 1 }}>
-        <strong className="taskText">{linkify(q.t)}</strong>
+        {includeTitle && <strong className="taskText">{linkify(q.t)}</strong>}
         <small className="qnote">
           <span className="taskOrigin">{source}</span>
           {(note || effect) && <span>{note} {effect}</span>}
         </small>
-        {n > 0 && (
-          <small
-            className="qnote qdep"
-            title="Tick this off and they come a step closer — anything with nothing else left to wait for jumps back to the top of the list"
-          >
-            ⛓ {n} task{n > 1 ? "s" : ""} queued behind this
-          </small>
-        )}
+        {includeTitle && dependencyCount(q)}
       </span>
     );
   };
@@ -757,6 +761,11 @@ export function TasksTab({
       showAll={() => setShowList(true)} />
   );
 
+  // Keep manual order intact. Identify the same recommendation as the focus view.
+  const ranked = residentFirst(ready, data, why, allLedgers);
+  const suggested = (focusId && ranked.find(({ q }) => q.id === focusId)) || ranked[0];
+  const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
+  const filterCount = Number(!!effFilter) + Number(kind !== "all");
   return (
     <>
       {/* Build 187: the task list comes FIRST — "I have to scroll for ages just
@@ -769,24 +778,38 @@ export function TasksTab({
           setShowList(false);
         }} />
         <div className="bd doc">
-          <div className="taskJump">
-            {visWait.length > 0 && <Button variant="ghost" onClick={() => jump("waitingTasks")}>Waiting ({visWait.length})</Button>}
-            {visDone.length > 0 && <Button variant="ghost" onClick={() => jump("completedTasks")}>Completed ({visDone.length})</Button>}
-            {hasImports && <Button variant="ghost" onClick={() => jump("imports")}>Imports</Button>}
-            {islands.length > 0 && GROWTH_TIERS.length > 0 &&
-              <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
-            <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>
-            {quests.length > 0 && <Button variant="primary" className="ml-auto" aria-expanded={adding}
-              aria-controls="newTask" onClick={() => setAdding(!adding)}>
-              {adding ? "Close form" : "+ Add task"}
-            </Button>}
-          </div>
+          {(showFilters || quests.length > 0) && (
+            <div className="taskFilters">
+              {(ready.length > 0 || query) && (
+                <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
+                  value={query} onChange={e => setQuery(e.target.value)} />
+              )}
+              {showFilters && (
+                <Button variant="outline" aria-controls="taskFilters" aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen(!filtersOpen)}>
+                  Filters{filterCount ? ` (${filterCount})` : ""}
+                </Button>
+              )}
+              <Dropdown className="taskSections" value="" placeholder="Jump to…" ariaLabel="Jump to a task section"
+                onChange={jump} options={[
+                  ...(visWait.length ? [{ value: "waitingTasks", label: `Waiting (${visWait.length})` }] : []),
+                  ...(visDone.length ? [{ value: "completedTasks", label: `Completed (${visDone.length})` }] : []),
+                  ...(hasImports ? [{ value: "imports", label: "Imports" }] : []),
+                  ...(islands.length && GROWTH_TIERS.length ? [{ value: "taskpop", label: "Residents" }] : []),
+                  { value: "taskNotes", label: "Notes" },
+                ]} />
+              {quests.length > 0 && <Button variant="primary" aria-expanded={adding}
+                aria-controls="newTask" onClick={() => setAdding(!adding)}>
+                {adding ? "Close form" : "+ Add task"}
+              </Button>}
+            </div>
+          )}
           <div id="newTask" hidden={!adding && quests.length > 0}>
           <div className="plrow">
             <Dropdown
               className="qisle"
               ariaLabel="Tag with one of your islands"
-              placeholder="🏝 Island…"
+              placeholder="Island…"
               title={
                 tagIsle
                   ? `New tasks are tagged ${tagIsle} until you change this`
@@ -830,7 +853,7 @@ export function TasksTab({
             <Suggest
               options={QUEST_SUGGESTIONS}
               aria-label="New task"
-              placeholder="Quest or goal…"
+              placeholder="What needs doing?"
               value={questDraft}
               onChange={(e) => setQuestDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -845,12 +868,9 @@ export function TasksTab({
               <Fa icon={faPlus} className="mr-1.5" />Add
             </Button>
           </div>
-          {/* Build 189: the other four ways to add a task were four more rows
-              above the list, every one always open. They are one row of
-              chips now; pressing one opens its boxes underneath, one at a
-              time. The typed box above is the one used a dozen times a day. */}
-          <div className="chips qmoreadd mb-2 items-center">
-            <span className="muted text-[12px]">Or add</span>
+          <details className="taskAddOptions">
+            <summary>More task types</summary>
+            <div className="chips qmoreadd mb-2 items-center">
               <Dropdown
                 className="qisle qstory"
               ariaLabel="Add a story questline or add-on goal"
@@ -1043,7 +1063,12 @@ export function TasksTab({
               </Button>
             </div>
           )}
+          </details>
           </div>
+          <div id="taskFilters" hidden={!filtersOpen}>
+          {(ready.length > 0 || kind !== "all") && (
+            <TaskFilters tasks={ready} selected={kind} select={setKind} />
+          )}
           {filterIslands.length > 0 && (
             <div className="chips qfilter" role="group" aria-label="Filter by island">
               <Chip
@@ -1063,7 +1088,7 @@ export function TasksTab({
                     if (isleFilter !== n) setQuestIsle(n);
                   }}
                 >
-                  {pausedIsles.has(n) ? "⏸" : "🏝"} {n}
+                  {pausedIsles.has(n) && "Paused · "}{n}
                   {(openCounts.get(n) || 0) > 0 && <> · {openCounts.get(n)}</>}
                   {(waitCounts.get(n) || 0) > 0 && <> ⏳{waitCounts.get(n)}</>}
                 </Chip>
@@ -1094,59 +1119,12 @@ export function TasksTab({
               )}
             </div>
           )}
-          {(autoN > 0 || catchN > 0 || skipped.length > 0) && (
-            <details className="recommendations" key={effFilter || ""} onToggle={e => {
-              if (!e.currentTarget.open) setArmAuto(false);
-            }}>
-              <summary>Automatic recommendations{catchN > 0 && ` · ${catchN} update${catchN === 1 ? "" : "s"} available`}{skipped.length > 0 && ` · ${skipped.length} off`}</summary>
-              <p>Residents and inventory changes update supply tasks. Population milestones add unlocks and growth goals.</p>
-              {skipped.length > 0 && (
-                <div className="chips mutedSuggestions">
-                  <strong>Suggestions turned off</strong>
-                  {skipped.map(({ name, good }) => (
-                    <Button key={JSON.stringify([name, good])} variant="outline"
-                      onClick={() => restoreSuggestion(name, good)}>Restore {good} on {name}</Button>
-                  ))}
-                </div>
-              )}
-              {catchN > 0 && <>
-                <strong>Suggested changes{effFilter && ` for ${effFilter}`}</strong>
-                <ul>
-                  {changes.add.map((x, i) => <li key={i}>Add · {x.t}</li>)}
-                  {changes.retext.map((x, i) => <li key={`change-${i}`}>Update · {x.to}</li>)}
-                </ul>
-              </>}
-              {autoN > 0 && <p>Clearing removes unfinished automatic tasks {effFilter ? `on ${effFilter}` : "across all islands"}, including waiting and hidden ones. Personal tasks stay.</p>}
-              <div className="chips">
-                {catchN > 0 && (
-                  <Button
-                    variant="outline"
-                    className="linkbtn catchup"
-                    title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
-                    onClick={() => { resetList(); catchUp(effFilter); }}
-                  >
-                    <Fa icon={faRotate} className="mr-1.5" />Apply {catchN} update{catchN !== 1 && "s"}
-                  </Button>
-                )}
-                {/* Build 171: "removing all of those generated tasks I don't want" —
-                    every open task the app wrote, in two presses. Not lost for good:
-                    ⟳ Catch up (above) offers back whatever is still owed. */}
-                {autoN > 0 && (
-                  <Button
-                    variant="outline"
-                    className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
-                    title={`Remove the ${autoN} task${autoN > 1 ? "s" : ""} the app added by itself${effFilter ? ` for ${effFilter}` : ""} — yours stay. Review suggested updates to restore those still needed.`}
-                    onClick={() => {
-                      if (!armAuto) return setArmAuto(true);
-                      setArmAuto(false);
-                      clearAutoQuests(effFilter ?? undefined);
-                    }}
-                  >
-                    {armAuto ? `✕ Really remove ${autoN}?` : `Clear ${autoN} automatic tasks${effFilter ? ` on ${effFilter}` : ""}`}
-                  </Button>
-                )}
-              </div>
-            </details>
+          </div>
+          {!filtersOpen && filterCount > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="wrap-anywhere">{[effFilter, kind !== "all" && kind].filter(Boolean).join(" · ")}</span>
+              <Button variant="ghost" onClick={() => { setIsleFilter(null); setKind("all"); }}>Clear filters</Button>
+            </div>
           )}
           {(capHidden.length > 0 || hiddenN > 0) && (
             <p className="fleetsum">
@@ -1162,33 +1140,43 @@ export function TasksTab({
               )}
             </p>
           )}
-          {(ready.length > 0 || kind !== "all" || query) && (
-            <TaskFilters tasks={ready} selected={kind} select={setKind} query={query} search={setQuery} />
-          )}
           <div id="questList">
             {visOpen.length ? (
-              visOpen.map(({ q, i }, k) => {
+              <ItemGroup aria-label="To do">
+              {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
+                const build = countable(q);
+                const quantity = build && (builtN[counterKey(q)] ?? build.n);
+                const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
+                const text = build && quantity && quantity !== build.n
+                  ? `Build ${quantity}× ${build.name}` : title;
+                const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
+                  q.note?.startsWith(GROW_NOTE) ? `Update residents for ${q.t}` :
+                  q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
                 return (
-                <div className={"plitem questrow" + (expanded ? " expanded" : "")} key={id}>
-                  {/* Task text stays separate from completion controls so links are safe to follow. */}
+                <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
+                <Item className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
                   <div className="qmain">
-                    {!countable(q) && !shipIn && (
-                    <Checkbox
-                      checked={q.done}
-                      title="Tick off"
-                      aria-label={`Tick off ${q.t}`}
-                      onCheckedChange={() => complete(i, q)}
-                    />
+                    {shipIn ? (
+                      <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
+                        onClick={() => setMoreTask(expanded ? null : id)}>Choose source</Button>
+                    ) : (
+                      <Checkbox className={build ? "recordTask" : undefined} checked={false}
+                        title={record} aria-label={record} onCheckedChange={() => complete(i, q)} />
                     )}
-                    {questBody(q)}
-                    {builtCounter(q, i)}
+                    <span className="taskSummary">
+                      {here && <span className="taskIsland">{here}<span className="sr-only">: </span></span>}
+                      <span className="taskText">{linkify(text)}</span>
+                      {dependencyCount(q)}
+                      {suggested?.i === i && ready.length > 1 && (
+                        <small className="taskPriority" title="Shown in One more thing">Suggested next</small>
+                      )}
+                    </span>
                   </div>
-
-                  <div className="qacts flex flex-wrap items-center gap-1.5">
+                  <ItemActions>
                   {q.wr && (
                     <Chip
                       className="schip qrang"
@@ -1199,20 +1187,25 @@ export function TasksTab({
                       }
                       onClick={() => clearQuestRang(i)}
                     >
-                      {q.wr === "deps" ? "⛓ unblocked" : "⏰ time's up"}
+                      {q.wr === "deps" ? "unblocked" : "time's up"}
                     </Chip>
                   )}
-                  {/* The rest of "waiting on…" reaches the open list too (build
-                      73): a good you're short of, answered where the task
-                      already is. Before this you had to park the task first and
-                      then find its row in the fold, which is a lot of ceremony
-                      for "no bricks yet". Anything else it might be waiting on
-                      is still free text on the parked row. */}
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" className="qmore" aria-label={`More for ${q.t}`}
+                        title={expanded ? "Close details" : "Task details and actions"}>
+                        <Fa icon={expanded ? faXmark : faEllipsis} />
+                      </Button>
+                    </CollapsibleTrigger>
+                  </ItemActions>
+                  <CollapsibleContent className="taskDetail">
+                    {questBody(q, false)}
+                    <div className="qacts flex flex-wrap items-center">
+                      {build && <span className="buildQuantity">Built {builtCounter(q)}</span>}
                   <Dropdown
                     className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
                     ariaLabel={`Park ${q.t}`}
                     title="Can't do it yet? Park it — it waits under the list until you bring it back. You can say what you're short of."
-                    placeholder="Park"
+                    placeholder="Put on hold"
                     value=""
                     onChange={(v) => {
                       if (v === "park") setQuestWaiting(i, true);
@@ -1226,7 +1219,7 @@ export function TasksTab({
                       },
                     ]}
                   />
-                  {/* Keep the frequent move-to-end action on the row at every width. */}
+                  <span className="reorderTask">Order
                   <Button variant="ghost"
                     className="plx qmove"
                     title="Move up — do sooner"
@@ -1254,6 +1247,7 @@ export function TasksTab({
                   >
                     <Fa icon={faAnglesDown} />
                   </Button>
+                  </span>
                   {/* Build 186: make it on another island — the task, and all
                       that feeds it, moves there. Not for a silo. */}
                   {(() => {
@@ -1297,18 +1291,7 @@ export function TasksTab({
                       </>
                     );
                   })()}
-                  <Button
-                    variant="ghost"
-                    className={"plx qmore" + (expanded ? " on" : "")}
-                    aria-expanded={expanded}
-                    aria-label={`More for ${q.t}`}
-                    title="More actions, dependencies, reminders and removal"
-                    onClick={() => setMoreTask(expanded ? null : id)}
-                  >
-                    {expanded ? "Close" : <><Fa icon={faEllipsis} /><span>More</span></>}
-                  </Button>
-                  </div>
-                  {expanded && (
+                    </div>
                   <div className="taskOptions">
                   <Button asChild variant="ghost" className="plx">
                     <a
@@ -1365,10 +1348,12 @@ export function TasksTab({
                   </Button>
                   </div>
                   </div>
-                  )}
-                </div>
+                  </CollapsibleContent>
+                </Item>
+                </Collapsible>
                 );
-              })
+              })}
+              </ItemGroup>
             ) : (
               <div className="empty">
                 {kind !== "all" || needle ? (
@@ -1387,7 +1372,7 @@ export function TasksTab({
             {visWait.length > 0 && (
               <div className="waitblk" id="waitingTasks">
                 <Button variant="outline" aria-expanded={showWait} className="linkbtn" onClick={() => setShowWait((v) => !v)}>
-                  {showWait ? "▾" : "▸"} ⏳ {visWait.length} waiting
+                  {showWait ? "▾" : "▸"} {visWait.length} waiting
                 </Button>
                 {showWait &&
                   visWait.map(({ q, i }) => (
@@ -1520,6 +1505,60 @@ export function TasksTab({
               </div>
             )}
           </div>
+          {(autoN > 0 || catchN > 0 || skipped.length > 0) && (
+            <details className="recommendations" key={effFilter || ""} onToggle={e => {
+              if (!e.currentTarget.open) setArmAuto(false);
+            }}>
+              <summary>Automatic recommendations{catchN > 0 && ` · ${catchN} update${catchN === 1 ? "" : "s"} available`}{skipped.length > 0 && ` · ${skipped.length} off`}</summary>
+              <p>Residents and inventory changes update supply tasks. Population milestones add unlocks and growth goals.</p>
+              {skipped.length > 0 && (
+                <div className="chips mutedSuggestions">
+                  <strong>Suggestions turned off</strong>
+                  {skipped.map(({ name, good }) => (
+                    <Button key={JSON.stringify([name, good])} variant="outline"
+                      onClick={() => restoreSuggestion(name, good)}>Restore {good} on {name}</Button>
+                  ))}
+                </div>
+              )}
+              {catchN > 0 && <>
+                <strong>Suggested changes{effFilter && ` for ${effFilter}`}</strong>
+                <ul>
+                  {changes.add.map((x, i) => <li key={i}>Add · {x.t}</li>)}
+                  {changes.retext.map((x, i) => <li key={`change-${i}`}>Update · {x.to}</li>)}
+                </ul>
+              </>}
+              {autoN > 0 && <p>Clearing removes unfinished automatic tasks {effFilter ? `on ${effFilter}` : "across all islands"}, including waiting and hidden ones. Personal tasks stay.</p>}
+              <div className="chips">
+                {catchN > 0 && (
+                  <Button
+                    variant="outline"
+                    className="linkbtn catchup"
+                    title={`Add a task for every standing shortfall and every unlock ${effFilter || "your islands"} already passed`}
+                    onClick={() => { resetList(); catchUp(effFilter); }}
+                  >
+                    <Fa icon={faRotate} className="mr-1.5" />Apply {catchN} update{catchN !== 1 && "s"}
+                  </Button>
+                )}
+                {/* Build 171: "removing all of those generated tasks I don't want" —
+                    every open task the app wrote, in two presses. Not lost for good:
+                    ⟳ Catch up (above) offers back whatever is still owed. */}
+                {autoN > 0 && (
+                  <Button
+                    variant="outline"
+                    className={"linkbtn clearauto" + (armAuto ? " arm" : "")}
+                    title={`Remove the ${autoN} task${autoN > 1 ? "s" : ""} the app added by itself${effFilter ? ` for ${effFilter}` : ""} — yours stay. Review suggested updates to restore those still needed.`}
+                    onClick={() => {
+                      if (!armAuto) return setArmAuto(true);
+                      setArmAuto(false);
+                      clearAutoQuests(effFilter ?? undefined);
+                    }}
+                  >
+                    {armAuto ? `✕ Really remove ${autoN}?` : `Clear ${autoN} automatic tasks${effFilter ? ` on ${effFilter}` : ""}`}
+                  </Button>
+                )}
+              </div>
+            </details>
+          )}
         </div>
       </div>
       )}
@@ -1530,11 +1569,8 @@ export function TasksTab({
           Same store call as the island card's editor; nothing new is stored. */}
       <ImportsCard why={why} all={allLedgers} filter={effFilter || null} />
       {GROWTH_TIERS.length > 0 && islands.length > 0 && (
-      <div className="card" id="taskpop">
-        <div className="hd">
-          <h2>Residents</h2>
-          <span className="muted text-[12px]!">Updates supply and unlock tasks</span>
-        </div>
+      <details className="card taskExtra" id="taskpop">
+        <summary>Residents <span>Updates supply and unlock tasks</span></summary>
         <div className="bd doc">
           {/* Build 155: pick which islands this card lists. Lit = listed. The
               choice rides the island's setup, so it syncs and survives renames. */}
@@ -1739,7 +1775,7 @@ export function TasksTab({
             );
           })}
         </div>
-      </div>
+      </details>
       )}
       {/* 🗒 Notes (asked for during M13): a plain notes-to-self list under the
           quests — "this run: don't over-build schnapps". The storage is the
@@ -1748,11 +1784,8 @@ export function TasksTab({
           Rides the save: a duplicated save keeps its notes, a fresh one
           starts clean. */}
       {(
-      <div className="card" id="taskNotes">
-        <div className="hd">
-          <h2>Notes</h2>
-          <span className="muted text-[12px]!">Saved with this playthrough</span>
-        </div>
+      <details className="card taskExtra" id="taskNotes">
+        <summary>Notes <span>Saved with this playthrough</span></summary>
         <div className="bd doc">
           {(data.parkinglot || []).map((n, i) => (
             <div className="plitem questrow" key={`${i}:${n}`}>
@@ -1780,7 +1813,7 @@ export function TasksTab({
             />
           </div>
         </div>
-      </div>
+      </details>
       )}
     </>
   );
