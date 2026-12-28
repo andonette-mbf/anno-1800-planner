@@ -9,7 +9,7 @@ import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { productionPlan } from "@/lib/productionPlan";
 import { madeFor } from "@/lib/autotasks";
-import { isShort, shortRate } from "./trackerShared";
+import { isShort, shortRate, siloLabel } from "./trackerShared";
 import { useCompanion, type CheckItem, type CompanionData } from "@/lib/store";
 import { Fa, faArrowLeft, faXmark } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
@@ -113,7 +113,7 @@ export function BuildList({ island, game, region, rows, all }: {
     }
     return [...result];
   }
-  const renderStep = ({ good, building, count, forGoods, importTpm, silo, full }: typeof steps[number]) => {
+  const renderStep = ({ good, building, count, forGoods, importTpm, silo, newSilos, full }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
@@ -133,7 +133,7 @@ export function BuildList({ island, game, region, rows, all }: {
     const anySpare = sources.some(o => o.spare > 0);
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
     const can = !!building && !paused;
-    const what = silo ? `silo on ${building}` : building;
+    const what = silo ? `silo on ${building}` : building + siloLabel(count, newSilos);
     const text = can ? `${count}× ${what}` : paused ? `Resume ${building}` : `Source ${good}`;
     // Build 209: one good can now have a mine, a kiln and an import side by side.
     const id = good + "|" + (silo ? "silo" : building || "in");
@@ -141,9 +141,9 @@ export function BuildList({ island, game, region, rows, all }: {
     const isOpen = open === id;
     // A silo goes onto farms already listed: the first lines with room.
     const record = (n: number) => {
-      setLast({ text: `Recorded ${n} × ${what} on ${island}`, before: items });
+      setLast({ text: `Recorded ${n} × ${newSilos ? building + siloLabel(n, newSilos) : what} on ${island}`, before: items });
       setOpen(null);
-      if (!silo) return recordBuilt(island, building!, built + n);
+      if (!silo) return recordBuilt(island, building!, built + n, Math.min(n, newSilos || 0));
       let left = n;
       items.forEach((c, i) => {
         if (!left || !c.done || c.off || c.t.trim().toLowerCase() !== building!.toLowerCase()) return;
@@ -216,7 +216,7 @@ export function BuildList({ island, game, region, rows, all }: {
                 </Button>
               )}
               {can && count > 1 && (
-                <Button variant="outline" aria-label={`Build one ${what}`}
+                <Button variant="outline" aria-label={`Build one ${newSilos ? building + siloLabel(1, newSilos) : what}`}
                   onClick={() => record(1)}>+1</Button>
               )}
               {paused && (

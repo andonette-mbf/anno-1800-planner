@@ -35,6 +35,8 @@ export type BuildNeeds = Record<string, Record<string, number>>;
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
 export interface BuildWhy {
+  newSilos?: number;
+  feed?: string;
   shared?: { tier: string; residentUse: number; plannedUse: number; rate: number; homes: number };
   priority?: number; forGoods?: string[]; count: number; good: string; root: string; /** ship-in only: t/min wanted */ tpm?: number;
   /** ship-in only (build 209): it could be made here, but every deposit is taken */
@@ -155,11 +157,11 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
         !step.silo && (plan?.rows ?? ledgers[n])?.find(r => r.name === step.good);
       if (row && row.consumers?.length === 1 && Math.abs(row.net + row.consumers[0].tpm) < 1e-9) {
         const { tier, tpm } = row.consumers[0];
-        const rate = lineOut({t:step.building,done:true}, game);
+        const rate = lineOut({t:step.building,done:true, s:step.newSilos === step.count ? 1 : 0}, game);
         const homes = Math.ceil(tpm / rate - 1e-9);
         if (rate > 0 && homes > 0 && homes < step.count &&
             Math.ceil((tpm + step.plannedUse!) / rate - 1e-9) === step.count) {
-          need[name] = {priority:step.priority, forGoods:step.forGoods, count:step.count,
+          need[name] = {newSilos:step.newSilos, feed:step.feed, priority:step.priority, forGoods:step.forGoods, count:step.count,
             good:step.good, root:rootOf(step.good),
             shared:{tier, residentUse:tpm, plannedUse:step.plannedUse!, rate, homes}};
           continue;
@@ -168,7 +170,7 @@ function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWh
       const had = need[name];
       need[name] = had
         ? { ...had, count: had.count + step.count }
-        : { priority: step.priority, forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
+        : { newSilos: step.newSilos, feed: step.feed, priority: step.priority, forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
     }
     if (Object.keys(need).length) out[n] = need;
   }

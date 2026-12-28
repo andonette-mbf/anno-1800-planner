@@ -10,7 +10,7 @@ import { GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
 import { BuildStaffing, TaskCalculation, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
-import { isShort, shortRate, type Ledgers } from "./trackerShared";
+import { isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
 
 /** The building a tick on this row records, and how many it asks for — null
@@ -27,7 +27,8 @@ export function taskConstruction(q: QuestItem, island: string | null): { island:
 }
 
 // Keep catalogue labels intact for named workshops and collective names.
-export function buildTitle(name: string, n: number) {
+export function buildTitle(name: string, n: number, silos = 0): string {
+  if (silos) return buildTitle(name, n) + siloLabel(n, silos);
   if (n === 1) return "Build 1 " + name;
   if (/^[^:()]+[aeiou]y$/i.test(name)) return `Build ${n} ${name}s`;
   if (/^[^:()]+y$/i.test(name)) return `Build ${n} ${name.slice(0, -1)}ies`;
@@ -96,8 +97,8 @@ export function NextAction({ queue, note, review, complete }: {
   const { q, i, island, building, step, shortage } = current;
   const build = taskConstruction(q, island);
   const ship = building?.startsWith(SHIP_IN);
-  const text = build ? buildTitle(build.name, build.n) : growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
-  const label = ship ? "Bought from trader" : build && build.n > 1 ? `Record all ${build.n} as built` : building || unlockWhy(q) ? "Mark as built" :
+  const text = build ? buildTitle(build.name, build.n, step?.newSilos) : growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
+  const label = step?.newSilos ? "Record farms and silos" : ship ? "Bought from trader" : build && build.n > 1 ? `Record all ${build.n} as built` : building || unlockWhy(q) ? "Mark as built" :
     q.note?.startsWith(GROW_NOTE) ? "Mark milestone reached" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
   const reason = step?.shared ? sharedSupply(step, game) : shortage ? `Residents need ${shortage.name}. Short by ${shortRate(shortage)} t/min.` :

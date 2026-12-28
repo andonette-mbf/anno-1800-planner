@@ -868,11 +868,11 @@ await commitNumber(control("Buildings covered for Bakery"), 1);
 await shutRow();
 check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
 // Two Bakeries, one at 200%, need 3 Flour/min. One mill makes 2.
-// Both mills and the Malthouse reserve 2 Grain/min each.
+// Both mills and the Malthouse reserve 2 Grain/min each, plus silo feed.
 check("the boosted bakery needs a second mill", !!control("Build 1 × Flour Mill"));
-await tick(control("Build 6 × Grain Farm"));
-check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 6 &&
-  !control("Build 6 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
+await tick(control("Build 7 × Grain Farm"));
+check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 7 &&
+  !control("Build 7 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
 
 const { planCheck } = await import(path.join(out, "lib/plancheck.js"));
 const breadPlan = { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } };

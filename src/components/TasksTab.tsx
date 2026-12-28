@@ -51,7 +51,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
-import { savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
+import { siloLabel, savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
 import type { Ledgers } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -675,7 +675,10 @@ export function TasksTab({
       { personal: "Personal", supply: "Supply", unlock: "Unlock", growth: "Growth" }[taskCategory(q)];
     const note = rowNote(q);
     const building = q.note === BUILD_TASK_NOTE && taskBuilding(q.t);
-    const effect = q.w && countable(q) ? "Tick to record construction." :
+    const island = questIsland(q.t, islands);
+    const fitted = island && building ? why[island]?.[building]?.newSilos : undefined;
+    const effect = q.w && fitted ? `Tick to record farms${siloLabel(fitted, fitted)}.` :
+      q.w && countable(q) ? "Tick to record construction." :
       q.w && building && building.startsWith(SHIP_IN) ? "Tick to mark bought in." :
       building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
@@ -1213,8 +1216,8 @@ export function TasksTab({
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // Only the display changes. Timers and dependencies use the stored wording.
-                const text = build && quantity ? buildTitle(build.name, quantity) : growthTitle(q, title);
-                const record = build ? `Record ${quantity} × ${build.name} built on ${build.island}` :
+                const text = build && quantity ? buildTitle(build.name, quantity, step?.newSilos) : growthTitle(q, title);
+                const record = build ? `Record ${quantity} × ${build.name}${siloLabel(quantity ?? build.n, step?.newSilos)} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Mark milestone reached for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
                 return (

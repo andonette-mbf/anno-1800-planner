@@ -225,8 +225,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
 {
   const mine = () => open().filter((t) => t.startsWith("Siloton: build "));
   check("short of pigs with a bare farm: the task is a silo", mine().includes("Siloton: build 1× Silo on Pig Farm"), mine().join(" / "));
-  // One farm with a silo supplies 2 of the 4 Pigs per minute.
-  check("the silo saves one farm: 2 more instead of 3", mine().includes("Siloton: build 2× Pig Farm"), mine().join(" / "));
+  // Both the existing farm and the new farm take one silo.
+  check("one more farm with a silo covers the remaining 2 Pigs", mine().includes("Siloton: build 1× Pig Farm"), mine().join(" / "));
   const lines = api.data.islandChecks.Siloton.length;
   await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Siloton: build 1× Silo on Pig Farm" && !q.done), true));
   const farm = api.data.islandChecks.Siloton.find((c) => c.t === "Pig Farm");
@@ -307,8 +307,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
     ],
   };
   const need = A.buildNeeds(d, "anno1800").Hopton;
-  check("beer for 29 houses: 1 Brewery, 2 Hop Farms, 1 Malthouse and 4 Grain Farms including Flour",
-    need.Brewery === 1 && need["Hop Farm"] === 2 && need.Malthouse === 1 && need["Grain Farm"] === 4, JSON.stringify(need));
+  check("beer for 29 houses: 1 Brewery, 2 Hop Farms, 1 Malthouse and 5 Grain Farms including Flour and silo feed",
+    need.Brewery === 1 && need["Hop Farm"] === 2 && need.Malthouse === 1 && need["Grain Farm"] === 5, JSON.stringify(need));
   const plan = A.staleBuildTasks(d, "anno1800");
   check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 2× Hop Farm", JSON.stringify(plan));
   check("a task nothing asks for is taken back", plan.drop.map((x) => x.t).join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));

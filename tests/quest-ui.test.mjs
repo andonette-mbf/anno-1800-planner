@@ -1060,9 +1060,9 @@ await act(async () => legacyRoot.unmount());
     islandSetups:{Andonville:{houses:{workers:76, artisans:5}}}, islandChecks:{}, ships:[], islandTrade:{}, islandLinks:[], quests:[]};
   const cattle = lifestyle => buildSteps({...port,popCfg:{lifestyle}}, "anno1800").Andonville["Cattle Farm"];
   const split = cattle(true);
-  check("two Cattle Farms cover Kitchens, two more cover Worker Beef",
-    cattle(false).count === 2 && !cattle(false).shared && split.count === 4 && split.shared?.homes === 2 &&
-    Math.abs(split.shared.residentUse - 0.95) < 1e-8 && split.shared.plannedUse === 1 && split.shared.rate === 0.5, JSON.stringify(split));
+  check("one siloed Cattle Farm for Kitchens and one for Worker Beef",
+    cattle(false).count === 1 && !cattle(false).shared && split.count === 2 && split.newSilos === 2 && split.shared?.homes === 1 &&
+    Math.abs(split.shared.residentUse - 0.95) < 1e-8 && split.shared.plannedUse === 1 && split.shared.rate === 1, JSON.stringify(split));
   localStorage.clear();
   localStorage.setItem("anno_islands",JSON.stringify(port.islands));
   localStorage.setItem("anno_island_regions",JSON.stringify(port.islandRegions));
@@ -1078,10 +1078,19 @@ await act(async () => legacyRoot.unmount());
   await chooseFocus("Unlocks");
   check("an overtaken Brewery visibly leads even between fifth turns under Unlocks",
     rowText(openRows()[0]).includes("Build 2 Breweries") && rowText(openRows()[0]).includes("older request"),rowText(openRows()[0]));
-  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("2 for Workers · 2 for Canned Food")));
+  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("1 for Workers · 1 for Canned Food")));
   await fire(openRows()[0].querySelector(".taskLater"),"click");
   check("moving Brewery later removes its temporary priority", !rowText(openRows()[0]).includes("Breweries") &&
     openRows().some(el => rowText(el).includes("Build 2 Breweries")));
+  const cattleRow = () => openRows().find(el => rowText(el).includes("Cattle Farm"));
+  check("old four-farm task repriced and explicitly includes silos",rowText(cattleRow()).includes("Build 2 Cattle Farms + 2 silos"));
+  await fire(cattleRow().querySelector('[aria-label="One fewer Cattle Farm built"]'),"click");
+  check("partial farm order shows one silo",rowText(cattleRow()).includes("Build 1 Cattle Farm + 1 silo"));
+  const builtCattle = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.find(c => c.t === "Cattle Farm");
+  await fire(cattleRow().querySelector(".recordTask"),"click");
+  check("partial tick installs one silo on one farm",builtCattle()?.n === 1 && builtCattle()?.s === 1);
+  await fire(cattleRow().querySelector(".recordTask"),"click");
+  check("second tick leaves two farms and two silos",builtCattle()?.n === 2 && builtCattle()?.s === 2);
   await act(async () => older.unmount());
 }
 

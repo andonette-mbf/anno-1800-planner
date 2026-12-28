@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { siloLabel } from "./trackerShared";
 import { fmt, POP } from "@/lib/data";
 import type { IslandPurpose } from "@/lib/islandSetup";
 import { needLimit } from "@/lib/needLimit";
@@ -63,7 +64,7 @@ export function PurposeFields({ island, region, draft, change, exclude = [] }: {
         {plan.steps.length ? <details>
           <summary>Buildings and imports ({plan.steps.length})</summary>
           {plan.steps.map((s, i) => <div key={i}>{s.building ?
-            `${s.count} × ${s.silo ? "Silo on " : ""}${s.building}` : `Import ${s.good}`}</div>)}
+            `${s.count} × ${s.silo ? "Silo on " : ""}${s.building}${siloLabel(s.count, s.newSilos)}` : `Import ${s.good}`}</div>)}
         </details> : <p>No additional production buildings planned.</p>}
         {plan.warnings.some(w => w.includes(" unlocks at ")) && <details>
           <summary>Check building unlocks</summary>

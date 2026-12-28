@@ -694,7 +694,8 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
     schoolPlace("reach 1 Artisans") >= 0 && schoolPlace("reach 1 Artisans") < schoolPlace("Hop Farm"),
     openFor("Schoolby").join(", "));
   await act(async () => api.addIsland("Brew", [], "ow"));
-  for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2]])
+  // Keep Grain exclusive to Malt by covering pork without new feed.
+  for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2],["Pig Farm",3]])
     await act(async () => api.recordBuilt("Brew", name, n));
   await set("Brew", "workers", 550);
   const brew = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Brew:") && q.t.endsWith(name));

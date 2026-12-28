@@ -570,14 +570,14 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan, frontGame?: Game): Comp
 }
 
 /** Shared by the construction checklist and completed build tasks. */
-function recordConstruction(d: CompanionData, island: string, building: string, count: number): CompanionData {
+function recordConstruction(d: CompanionData, island: string, building: string, count: number, newSilos = 0): CompanionData {
   const lines = [...(d.islandChecks[island] || [])];
   const i = lines.findIndex(c => c.t.trim().toLowerCase() === building.toLowerCase());
   const line = lines[i] ?? { t: building, done: false };
   const n = Math.max(1, count);
   lines[i < 0 ? lines.length : i] = {
     ...line, done: count > 0, n,
-    s: Math.min(n, line.s || 0), e: Math.min(n, line.e || 0),
+    s: Math.min(n, (line.done ? line.s || 0 : 0) + newSilos), e: Math.min(n, line.e || 0),
     productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
   };
   return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
@@ -647,12 +647,13 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
       }
       const line = lines.find(c => qkey(c.t) === qkey(building));
       const count = Math.max(1, built ?? asked);
+      const newSilos = Math.min(count, buildSteps(d, game)[island]?.[building]?.newSilos || 0);
       // A paused group stays paused. New running buildings get their own line.
       if (line?.done && line.off) {
-        const added = { t: building, n: count, done: true };
+        const added = { t: building, n: count, done: true, s: newSilos };
         return { ...d, islandChecks: { ...d.islandChecks, [island]: [added, ...lines] } };
       }
-      return recordConstruction(d, island, building, (line?.done ? line.n || 1 : 0) + count);
+      return recordConstruction(d, island, building, (line?.done ? line.n || 1 : 0) + count, newSilos);
     }
   }
   return d;
@@ -1647,7 +1648,7 @@ interface CompanionCtx {
   removeIslandCheck: (island: string, i: number) => void;
   bumpIslandCheck: (island: string, i: number, delta: 1 | -1) => void;
   setProductivity: (island: string, i: number, mod?: Productivity) => void;
-  recordBuilt: (island: string, building: string, count: number) => void;
+  recordBuilt: (island: string, building: string, count: number, newSilos?: number) => void;
   undoBuild: (island: string, after: CheckItem[], before: CheckItem[]) => void;
   setIslandSilo: (island: string, i: number, count: number) => void;
   setIslandElec: (island: string, i: number, count: number) => void;
@@ -2744,8 +2745,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ...d, islandChecks: { ...d.islandChecks, [island]: before },
         }),
       // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
-      recordBuilt: (island, building, count) =>
-        update(d => recordConstruction(d, island, building, count)),
+      recordBuilt: (island, building, count, newSilos) =>
+        update(d => recordConstruction(d, island, building, count, newSilos)),
       setIslandSilo: (island, i, count) =>
         update((d) => ({
           ...d,

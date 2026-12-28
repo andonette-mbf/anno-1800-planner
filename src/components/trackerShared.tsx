@@ -13,6 +13,11 @@ import { routeBoard } from "@/lib/routes";
 import { GoodIcon } from "./GoodIcon";
 import { useCompanion } from "@/lib/store";
 
+export function siloLabel(n: number, silos = 0) {
+  const count = Math.min(n, silos);
+  return count ? ` + ${count} silo${count === 1 ? "" : "s"}` : "";
+}
+
 // Buying from a trader covers a negative local balance. A missing local
 // recipe, on the other hand, still needs a source.
 export const isShort = (row: LedgerRow) => row.net < -1e-9 && !row.traded;

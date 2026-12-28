@@ -1254,6 +1254,9 @@ export interface BuildStep {
   building?: string;
   /** Build 176: not a new building — `count` silos to bolt onto `building`. */
   silo?: boolean;
+  /** Silos included with newly recommended farms, not retrofits. */
+  newSilos?: number;
+  feed?: string;
   count: number;
   forGoods: string[];
   importTpm: number;
@@ -1335,7 +1338,8 @@ export function constructionSteps(
         }
         visiting.delete(good);
         steps.set(good + "|silo", {
-          good, priority, forGoods: step.forGoods, count: k, importTpm: 0, building: fix.building, silo: true,
+          good, priority, forGoods: step.forGoods, count: k + (steps.get(good + "|silo")?.count || 0),
+          importTpm: 0, building: fix.building, silo: true,
         });
       }
       // Whatever the silos leave uncovered is priced as new farms.
@@ -1367,7 +1371,24 @@ export function constructionSteps(
       if (mines && room !== undefined) mines[key] = room - n;
       if (n > 0) {
         step.building = fix.building;
-        step.count += n;
+        // n is the number of plain-farm outputs. Pair them across all
+        // consumers of this good, leaving an odd last farm without a silo.
+        const feed = silos && siloCapable(fix.building, game) && index.variants.get(key)?.siloFeed;
+        if (feed) {
+          const units = step.count + (step.newSilos || 0) + n;
+          const fitted = Math.floor(units / 2);
+          const extra = fitted - (step.newSilos || 0);
+          step.count = units - fitted;
+          if (fitted) step.newSilos = fitted;
+          if (extra) {
+            const name = index.goodName(feed);
+            step.feed = name;
+            balances.set(name, (balances.get(name) || 0) - extra * index.siloFeedRate);
+            visiting.add(good);
+            cover(name, priority, good);
+            visiting.delete(good);
+          }
+        } else step.count += n;
         raise(fix.building, n, deficit);
       }
       // Build 209: out of deposits. What the mines that fit leave uncovered

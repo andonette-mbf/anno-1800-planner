@@ -4,7 +4,7 @@ import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps } from "./items";
 import { policyCut } from "./policies";
-import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, type LedgerRow } from "./ledger";
+import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
 import type { CompanionData } from "./store";
 import { needLimit } from "./needLimit";
@@ -129,7 +129,8 @@ function settle(
       const away: Record<string, number> = {};
       for (const l of mine) away[lc(l.good)] = 0;
       constructionSteps(ledgers[to], game, regions[to], [...(d.islandTrade?.[to] || []), ...skipped(d, to)],
-        undefined, placedSwaps(game, d.islandItems?.[to]), away);
+        siloRoom(d.islandChecks?.[to] || [], game, d.islandRegions?.[to] || "", empire),
+        placedSwaps(game, d.islandItems?.[to]), away);
       const seen = new Set<string>();
       for (const l of mine) {
         const g = lc(l.good);

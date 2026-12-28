@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SILO_FEED } from "@/lib/data";
 import { workerHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -106,6 +107,8 @@ export function TaskCalculation({ island, step, review }: {
   const { data, game } = useCompanion();
   const row = taskBalance(data, game, island, step.root);
   if (!row || row.net >= -1e-9) return null;
+  const feedLine = step.newSilos && step.feed
+    ? <div>Silo feed · {rate(step.newSilos * SILO_FEED)} t/min of {step.feed}</div> : null;
   if (step.shared) {
     const { tier, residentUse, plannedUse, rate: output } = step.shared;
     return <details className="my-2 text-sm">
@@ -113,6 +116,7 @@ export function TaskCalculation({ island, step, review }: {
       <div>{DATASETS[game].pop[tier].lbl} · {rate(residentUse)} t/min of {step.good}</div>
       <div>{step.root} production · {rate(plannedUse)} t/min of {step.good}</div>
       <strong>{rate(residentUse + plannedUse)} t/min needed ÷ {rate(output)} per building → {step.count} buildings</strong>
+      {feedLine}
     </details>;
   }
   const goal = data.islandSetups[island]?.purpose?.output;
@@ -126,6 +130,7 @@ export function TaskCalculation({ island, step, review }: {
     <details className="my-2 text-sm">
       <summary className="cursor-pointer font-medium">Why {row.name}?</summary>
       <div className="mt-2 space-y-1 tabular-nums">
+        {feedLine}
         {goal && <div>Includes staffing for {goal.tpm} t/min of {goal.good}.</div>}
         {taskScenario(data, game) !== data && <div>Includes planned growth.</div>}
         {row.consumers?.map(({ tier, count, tpm }) => {

@@ -903,6 +903,14 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   // Grain already spare: the feed costs nothing extra.
   const fed = L.constructionSteps([...short(-0.5), { name: "Grain", net: 1 }], "anno1800", OW, [], room());
   if (fed.length !== 1 || !fed[0].silo) fail("spare grain feeds the silo");
+  const beef = (need,grain,room={}) => L.constructionSteps([{name:"Beef",net:-need},{name:"Grain",net:grain}],"anno1800",1,[],room);
+  const cattle = beef(1.95,0.39);
+  if (cattle[0].building !== "Grain Farm" || cattle[1].count !== 2 || cattle[1].newSilos !== 2 ||
+      beef(1.95,0.4).length !== 1) fail("two siloed Cattle Farms require 0.4 t/min Grain");
+  if (beef(1.2,1)[0].count !== 2 || beef(1.2,1)[0].newSilos !== 1 || beef(0.5,1)[0].newSilos)
+    fail("only include silos that save a farm");
+  if (L.constructionSteps([{name:"Beef",net:-1.95}],"anno1800",1)[0].count !== 4)
+    fail("keep plain farms below the silo gate");
   ok("silos: offered on an existing farm before a new one");
 }
 
