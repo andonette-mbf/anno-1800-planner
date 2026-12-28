@@ -1047,6 +1047,72 @@ await fire(blockFor("Crown Falls").querySelector('[aria-label="Stop importing Sc
 check("✕ on the line unlinks it", !incs().some(t => t.startsWith("Schnapps")) &&
   JSON.parse(localStorage.getItem("anno_island_links")).length === 1, incs().join(" | "));
 
+// Island audit works with actual stock, including paused groups, on an
+// unpopulated island. Verifying a zero must never create a building.
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Cape", "Manola"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Cape: "ct", Manola: "nw" }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ Cape: [
+  { t: "Bakery", done: true, off: true, n: 2, e: 1 },
+  { t: "bakery", done: true, n: 3, productivity: { percent: 120, covered: 2 } },
+  { t: "Flour Mill", done: false, n: 7 },
+  { t: "My warehouse", done: true },
+  { t: "Sheep Farm", done: true, off: true, s: 1 },
+] }));
+app = await mount();
+const auditControl = label => document.querySelector(`[aria-label="${label}"]`);
+const auditClick = label => fire(auditControl(label));
+const verified = name => auditControl("Verify " + name)?.getAttribute("aria-checked") === "true";
+const recorded = name => auditControl("Recorded " + name)?.textContent;
+const capeLines = () => JSON.parse(localStorage.getItem("anno_island_checks")).Cape;
+await auditClick("Audit Cape");
+check("Cape uses Old World options and keeps custom entries",
+  recorded("Fishery") === "0" && !recorded("Hacienda Potato Farm") && recorded("My warehouse") === "1");
+check("paused and running groups count once each, planned quantities count as zero",
+  recorded("Bakery") === "5" && recorded("Flour Mill") === "0");
+const beforeAudit = JSON.stringify(capeLines());
+await auditClick("Verify Fishery");
+await auditClick("Verify Bakery");
+check("verification including zero leaves inventory untouched",
+  verified("Fishery") && verified("Bakery") && JSON.stringify(capeLines()) === beforeAudit);
+await act(async () => app.unmount());
+app = await mount();
+await auditClick("Audit Cape");
+check("checks and date survive reload", verified("Fishery") && verified("Bakery") &&
+  document.querySelector('[role="dialog"] time')?.dateTime.startsWith(new Date().toISOString().slice(0,10)));
+await auditClick("Decrease Bakery");
+await auditClick("Increase Bakery");
+check("an edited count needs rechecking even after reversing it",
+  !verified("Bakery") && verified("Fishery") && recorded("Bakery") === "5");
+check("mixed groups retain pause, power and productivity",
+  capeLines()[0].off && capeLines()[0].e === 1 && capeLines()[1].productivity.covered === 2);
+await auditClick("Increase Sheep Farm");
+check("a paused group stays paused with its silo", capeLines()[4].off && capeLines()[4].s === 1 && recorded("Sheep Farm") === "2");
+await auditClick("Increase Flour Mill");
+check("one mill built from a proposed seven", recorded("Flour Mill") === "1");
+await auditClick("Increase Fishery");
+check("first addition clears verified zero", !verified("Fishery") && recorded("Fishery") === "1");
+check("correcting the last verified count retains the date", !!document.querySelector('[role="dialog"] time'));
+await auditClick("Decrease Fishery");
+await auditClick("Verify Fishery");
+check("can return to verified zero", verified("Fishery") && recorded("Fishery") === "0" && auditControl("Decrease Fishery").disabled);
+const auditButton = text => $('[role="dialog"] button').find(b => b.textContent === text);
+await fire(auditButton("Unchecked only"));
+check("filter hides verified zero and leaves outstanding entries", !recorded("Fishery") && recorded("Bakery") === "5");
+await fire(auditButton("Unchecked only"));
+const beforeReset = JSON.stringify(capeLines());
+dom.window.confirm = () => true;
+await fire(auditButton("Start over"));
+check("reset clears only audit progress", !verified("Fishery") && !document.querySelector('[role="dialog"] time') &&
+  JSON.stringify(capeLines()) === beforeReset);
+await auditClick("Verify Fishery");
+await fire(document.querySelector('[data-slot="dialog-close"]'));
+await auditClick("Audit Manola");
+check("a second island has its own region and progress", recorded("Hacienda Potato Farm") === "0" &&
+  !document.querySelector('[role="dialog"] time') && !recorded("Bakery"));
+await act(async () => app.unmount());
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

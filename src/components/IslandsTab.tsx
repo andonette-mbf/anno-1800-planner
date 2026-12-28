@@ -21,6 +21,7 @@ import { planCheck, planSeed } from "@/lib/plancheck";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
 import { IslandSetupPanel } from "./IslandSetupPanel";
+import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
 import { ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
@@ -933,6 +934,10 @@ export function IslandsTab({
                           </em>
                         )}
                       </span>
+                    )}
+                    {auditAvailable[game] && (
+                      <IslandAudit key={JSON.stringify([game, saveId, name])} island={name}
+                        region={REGION_LABELS[region]} options={itemSuggestions(region)} />
                     )}
                     {/* ⏸ (build 168): the island's one pause — the same switch as
                         on the Tasks page's 👥 Residents row. It replaced 💤

@@ -91,6 +91,9 @@ check(
 
 await act(async () => api.addQuest("Settle the New World"));
 await act(async () => api.addIsland("Manola", [], "nw"));
+await act(async () => api.verifyBuilding("Manola", "Hacienda Potato Farm", 0));
+check("audit progress is saved with the playthrough",
+  JSON.parse(localStorage.getItem(`anno_island_items__${second}`)).Manola.inventoryAudit[1] === JSON.stringify(["hacienda potato farm", 0]));
 check("second save takes its own quests", api.data.quests[0]?.t === "Settle the New World");
 check(
   "and writes to its own keys",
@@ -119,6 +122,7 @@ check(
     api.data.islandChecks?.["Crown Falls"]?.[0]?.n === 3,
   JSON.stringify({ q: api.data.quests.map((x) => x.t), i: api.data.islands })
 );
+check("Main has no checks from the second audit", !api.data.islandItems.Manola?.inventoryAudit);
 check("the two saves don't bleed", !api.data.quests.some((q) => q.t === "Settle the New World"));
 check("current save persisted", localStorage.getItem("anno_save") === "");
 check(

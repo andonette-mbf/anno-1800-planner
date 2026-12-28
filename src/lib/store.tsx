@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { refreshAudit, verifyCount } from "./islandAudit";
 import React, {
   createContext,
   useCallback,
@@ -1541,6 +1542,7 @@ interface CompanionCtx {
    *  stored too, for items newer than the pack. */
   setIslandItem: (island: string, socket: string, item: string, on: boolean) => void;
   /** Empty one socket building on one island. */
+  verifyBuilding: (island: string, name: string, count: number | null) => void;
   clearIslandItems: (island: string, socket: string) => void;
   /** Set one tier's headcount on one island (M8). 0 clears the entry. */
   setIslandPop: (island: string, tid: string, count: number) => void;
@@ -1807,7 +1809,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // its "move the residents out" task appears.
         // Build 174: …and a milestone that moved on goes behind what it opened.
         // M14 2b: …and the list's keys, links and order keys are put in step.
-        const one = tidyTasks(checkInAfter(was, growthLast(was, pierChanged(was, withBuildTasks(was, fn(was), game), game))), was);
+        const edited = withBuildTasks(was, fn(was), game);
+        const one = refreshAudit(was, tidyTasks(checkInAfter(was, growthLast(was, pierChanged(was, edited, game))), was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },
@@ -2663,6 +2666,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete all[island];
           return { ...d, islandItems: all };
         });
+      },
+      verifyBuilding: (island, name, count) => {
+        const date = new Date().toISOString();
+        update(d => verifyCount(d, island, name, count, date));
       },
       clearIslandItems: (island, socket) =>
         update((d) => {
