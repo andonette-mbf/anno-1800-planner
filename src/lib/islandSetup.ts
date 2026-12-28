@@ -133,6 +133,16 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
   return result;
 }
 
+/** Build 212: the New World has no Commuter Pier — its islands share
+ *  workforce through a Commuter Station on an Airship Platform (Empire of the
+ *  Skies; wiki "Airship Platform" rev 30274, "Workforce" rev 26495). Either
+ *  one running means the island commutes. */
+export const station = "Commuter station";
+export const commuteName = (region?: string) => (region === "nw" ? station : pier);
+export function commutes(items: CheckItem[]) {
+  return running(items, pier) || running(items, station);
+}
+
 export function running(items: CheckItem[], building: string) {
   return items.some(c => c.done && !c.off && c.t.trim().toLowerCase() === building.toLowerCase());
 }
@@ -141,7 +151,7 @@ export function running(items: CheckItem[], building: string) {
 // World have the same building list but are separate commuter networks.
 export function commuterPool(data: Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandSetups">, region: string) {
   const members = data.islands.filter(n => region && data.islandRegions?.[n] === region &&
-    running(data.islandChecks?.[n] || [], pier));
+    commutes(data.islandChecks?.[n] || []));
   const totals = tiers.map(tier => {
     let net = 0, entered = 0;
     for (const n of members) {

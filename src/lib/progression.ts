@@ -1,7 +1,7 @@
 import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
 import { GOODS, POP } from "./data";
-import { harbour, islandPaused, pier, running } from "./islandSetup";
+import { harbour, islandPaused, commutes, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 import { keyParts, taskKey, withKey } from "./taskKey";
 
@@ -372,7 +372,7 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
   // island needs its own Farmers to run the farms — the plan is "Farmers
   // only, no growth, empty it once people can commute" — so it is left in
   // peace: no growth task, and no move-out task either.
-  if (!running(d.islandChecks?.[island] || [], pier)) {
+  if (!commutes(d.islandChecks?.[island] || [])) {
     if (at() >= 0) quests = quests.filter((_, j) => j !== at());
     return quests === d.quests ? d : { ...d, quests };
   }
@@ -385,7 +385,7 @@ export function syncLeave(d: CompanionData, game: Game, island: string, start = 
       quests = [...quests.filter((_, j) => j !== i), { t, note, done: true, added, sess, ...(key ? { k: key } : {}), ...(id ? { id } : {}) }];
     }
   } else {
-    const note = `${LEAVE_NOTE}the Commuter Pier is built, so workers can come from elsewhere. ${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
+    const note = `${LEAVE_NOTE}the ${d.islandRegions?.[island] === "nw" ? "Commuter Station" : "Commuter Pier"} is built, so workers can come from elsewhere. ${left.map(([t, n]) => `${n} ${POP[t]?.lbl || t}`).join(", ")} still live here. Demolish or move their houses, then set the headcounts to 0 under 👥 Residents — or tick this and they are cleared for you.`;
     if (i >= 0) quests = quests.map((q, j) => (j === i ? { ...q, note } : q));
     else if (start) {
       const pos = openEnd(quests);
@@ -404,7 +404,7 @@ export function pierChanged(prev: CompanionData, next: CompanionData, game: Game
   let out = next;
   for (const isle of next.islands || []) {
     if (next.islandSetups?.[isle]?.role !== "industry") continue;
-    if (running(prev.islandChecks?.[isle] || [], pier) === running(next.islandChecks?.[isle] || [], pier)) continue;
+    if (commutes(prev.islandChecks?.[isle] || []) === commutes(next.islandChecks?.[isle] || [])) continue;
     out = syncLeave(out, game, isle, true);
   }
   return out;

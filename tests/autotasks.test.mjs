@@ -260,6 +260,9 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("no residents typed is not 'nobody works here'", Math.abs(made({ ...base, islandPop: {} }) - 4) < 1e-9);
   const pier = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter pier", done: true }] } };
   check("a Commuter Pier shares workforce — no slowdown", Math.abs(made(pier) - 4) < 1e-9, String(made(pier)));
+  // Build 212: the New World's Commuter Station (on an Airship Platform) does the same.
+  const stn = { ...half, islandChecks: { Thinby: [...base.islandChecks.Thinby, { t: "Commuter station", done: true }] } };
+  check("a Commuter Station shares workforce too", Math.abs(made(stn) - 4) < 1e-9, String(made(stn)));
   check("being short of workers asks for no extra distillery", !Object.keys(A.buildNeeds(half, "anno1800").Thinby || {}).includes("Schnapps Distillery"), JSON.stringify(A.buildNeeds(half, "anno1800")));
 }
 

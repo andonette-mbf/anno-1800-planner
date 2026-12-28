@@ -8,7 +8,7 @@ import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, islandWorkforce } from "@/lib/workforce";
 import { POP } from "@/lib/data";
-import { pier, running } from "@/lib/islandSetup";
+import { commutes, pier, running } from "@/lib/islandSetup";
 import { madeFor } from "@/lib/autotasks";
 import { useCompanion } from "@/lib/store";
 import { Fa, faArrowLeft, faXmark } from "@/lib/fa";
@@ -47,7 +47,7 @@ export function BuildList({ island, game, region, rows, all }: {
   // Build 177: spare workers per tier, so a chip can say when its building
   // would need more people than live here. Not on a Commuter Pier island.
   const regionKey = data.islandRegions?.[island] || "";
-  const pooled = running(items, pier);
+  const pooled = commutes(items);
   const spare: Record<string, number> = {};
   for (const w of islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game))
     spare[w.tier] = w.have - w.need;

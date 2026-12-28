@@ -248,7 +248,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             );
           })}
           {pooled && work.some((w) => w.need > w.have) && (
-            <span className="muted"> — the Commuter Pier shares workforce with your other islands</span>
+            <span className="muted"> — workforce is shared with your other commuting islands</span>
           )}
         </p>
       )}

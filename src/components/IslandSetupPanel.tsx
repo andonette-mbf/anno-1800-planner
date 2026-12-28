@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fmt } from "@/lib/data";
-import { commuterPool, harbour, pier, profiles, running, type Role } from "@/lib/islandSetup";
+import { commuteName, commuterPool, commutes, harbour, pier, profiles, running, type Role } from "@/lib/islandSetup";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
@@ -25,7 +25,10 @@ export function IslandSetupPanel({ island, goods, ledger }: {
   const patch = (values: Parameters<typeof setIslandSetup>[1]) => setIslandSetup(island, values);
   const items = data.islandChecks[island] || [];
   const dock = running(items, harbour);
-  const connected = running(items, pier);
+  const connected = commutes(items);
+  // Build 212: the New World commutes by a station on an Airship Platform.
+  const nw = data.islandRegions[island] === "nw";
+  const link = nw ? "Commuter station" : "Commuter pier";
   const deals = setup.deals || [];
   const roles = Object.entries(profiles).map(([value, label]) => ({ value, label }));
   const pool = open ? commuterPool(data, data.islandRegions[island]) : null;
@@ -44,7 +47,7 @@ export function IslandSetupPanel({ island, goods, ledger }: {
     Number(out) > 0 && Number(incoming) > 0 && Number.isFinite(+out) && Number.isFinite(+incoming);
   const live = dock && !!setup.minutes;
   const status = [
-    connected ? "Pier connected" : setup.planPier ? "Pier planned" : "",
+    connected ? `${nw ? "Station" : "Pier"} connected` : setup.planPier ? `${nw ? "Station" : "Pier"} planned` : "",
     dock ? (setup.full ? "Full Docklands" : "Docklands") : setup.planFull ? "Docklands planned" : "",
     deals.length ? `${live ? deals.filter(c => c.active).length : 0}/${deals.length} active` : "",
   ].filter(Boolean).join(" · ");
@@ -63,7 +66,7 @@ export function IslandSetupPanel({ island, goods, ledger }: {
               onChange={value => patch(value
                 ? { role: value as Role, planPier: true, planFull: value !== "workforce" }
                 : { role: undefined })} />
-            <Label><Checkbox checked={!!setup.planPier} onCheckedChange={v => patch({ planPier: v === true })} />Commuter pier</Label>
+            <Label><Checkbox checked={!!setup.planPier} onCheckedChange={v => patch({ planPier: v === true })} />{link}</Label>
             <Label><Checkbox checked={!!setup.planFull} onCheckedChange={v => patch({ planFull: v === true })} />Full Docklands</Label>
           </div>
           <p>Goals only. Housing and production follow your actual residents and buildings.</p>
@@ -71,7 +74,7 @@ export function IslandSetupPanel({ island, goods, ledger }: {
         </section>
         <section>
           <div className="portRow"><strong>Built here</strong>
-            {facility(pier, "Commuter pier built")}
+            {facility(commuteName(data.islandRegions[island]), `${link} built`)}
             {facility(harbour, "Docklands built")}
             {dock && <Label><Checkbox checked={!!setup.full} onCheckedChange={v => patch({ full: v === true })} />Fully developed</Label>}
           </div>

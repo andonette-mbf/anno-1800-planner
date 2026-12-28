@@ -153,6 +153,7 @@ const ANNO1800: GameContent = {
     { t: "Oil harbour", regions: ["ow", "nw"] },
     { t: "Docklands harbour" },
     { t: "Commuter pier", regions: ["ow"] },
+    { t: "Commuter station", regions: ["nw"] },
     { t: "Zoo", regions: ["ow"] },
     { t: "Museum", regions: ["ow"] },
     { t: "Botanical Garden", regions: ["ow"] },
