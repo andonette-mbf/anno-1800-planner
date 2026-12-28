@@ -349,8 +349,8 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
    It scrolls away with the page. It was sticky for one build and that was
    wrong: an opaque black strip pinned to the top hides a row of whatever you
    scroll past, and the switch is not something you reach for mid-list. */
-.topbar{background:var(--bar);color:#fff;border-bottom:1px solid #000}
-.topbarin{max-width:1560px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.topbar{position:sticky;top:0;z-index:36;background:var(--bar);color:#fff;border-bottom:1px solid #000}
+.topbarin{max-width:var(--workspace);height:calc(var(--mast) - 1px)}
 /* Inverted: on the bar the mark is the white thing. */
 .topbar .logo{width:32px;height:32px;font-size:16px;background:#fff;color:var(--bar);box-shadow:none}
 .topbar h1{font-size:16px;line-height:32px;font-weight:700;color:#fff;margin-right:auto;white-space:nowrap}
@@ -393,25 +393,9 @@ button.trchip:hover{color:var(--ink);border-color:var(--ink)}
   .checkrow input[type=checkbox] { width: 22px; height: 22px; }
 }
 
-/* ---- Corners (build 126) ----------------------------------------------------
-   The legacy sheet squared everything (border-radius:0 throughout, --r:0).
-   Rounding happens here as overrides instead of edits to the minified line:
-   same selectors, declared later, so they win. Two sizes and a pill — boxes
-   --r, controls --rs, tiny status pills fully round. */
-:root{--r:12px;--rs:8px}
-.card,.callout{border-radius:var(--r)}
-.logo{border-radius:var(--rs)}
-.sel,.stat,.shareCard,.plitem,.isleblk,.trchip,.planlink,.iledgtgl,.teachform input{border-radius:var(--rs)}
-.badge,.qage,.pill,.tag,.isleshort{border-radius:999px}
-.dot{border-radius:50%}
-
-/* ---- Colour returns (build 127) --------------------------------------------
-   The build-89 monochrome pass had drained even --green to grey and left the
-   secondary text a light mid-grey the user couldn't read. The tokens above are
-   re-inked (warm parchment ground, darker muted text, Anno gold accents, real
-   red/green); this block re-warms the literal greys the minified legacy line
-   hardcodes past the tokens. */
-body{background:radial-gradient(1200px 600px at 80% -10%,#e2e2e2 0,var(--bg) 55%) fixed}
+:root{--r:0px;--rs:0px;--shadow:none}
+body{background:var(--bg)}
+.card{background:var(--panel)}
 tbody tr:hover{background:#f3f3f3}
 .grp td{background:#e6e6e6}
 td,th,.checkrow{border-bottom-color:#dcdcdc}
@@ -578,31 +562,34 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 
 
 /* Workspace navigation stays aligned when the calculator needs a wider canvas. */
-.wrap.playthrough{max-width:1072px}
-.workspaceTools,.quickSave,.playNav,.overviewHeading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.workspaceTools{padding:14px 0}
-.workspaceTools .savemenu,.quickSave .savemenu{margin-left:0}
-.quickSave{font-size:13px;margin-bottom:8px}
-#appnav{position:sticky;top:0;z-index:35;background:var(--panel);border-bottom:1px solid #ccc}
-.playNav{max-width:1072px;margin:auto;padding:0 16px;gap:clamp(10px,2vw,28px);flex-wrap:nowrap}
-.playNav button{min-height:48px;white-space:nowrap}
-.playNav .calculatorNav{margin-left:auto}
-.navGroup{font-size:12px;font-weight:600;color:var(--dim);border-right:1px solid #ccc;padding-right:20px}
-main :is(button,input,summary,[id],.iledghead){scroll-margin-top:68px}
-.stack{top:60px}
-thead th{top:48px}
-@media(max-width:900px){.navGroup{display:none}}
-.workspaceTools~.sub.lead{margin:0 0 16px}
+/* Shared header and scroll offsets for every workspace. */
+:root{--workspace:1160px;--mast:56px;--nav:48px;--pinned:calc(var(--mast) + var(--nav))}
+.wrap{max-width:var(--workspace)}
+.workspaceTools,.overviewHeading,.calcIntro{display:flex;align-items:center;gap:10px}
+.overviewHeading,.calcIntro{flex-wrap:wrap;justify-content:space-between}
+.calcIntro{margin:0 0 12px}
+.calcIntro #shareBtn{min-width:180px}
+.workspaceTools{padding:12px 0}
+.workspaceTools>button,.timerSlot button{height:40px;white-space:nowrap}
+.timerSlot button{width:96px;max-width:none;font-variant-numeric:tabular-nums}
+#appnav{position:sticky;top:var(--mast);z-index:35;height:var(--nav);background:var(--panel);border-bottom:1px solid #ccc}
+#appnav>div{width:min(100%,var(--workspace));padding-inline:16px}
+.playNav{justify-content:flex-start;gap:clamp(6px,1.5vw,20px)}
+.playNav button{height:var(--nav);white-space:nowrap;font-size:14px}
+main :is(button,input,summary,[id],.iledghead),.islandManager .isleblk{scroll-margin-top:calc(var(--pinned) + 12px)}
+.stack{top:calc(var(--pinned) + 12px)}
+thead th{top:var(--pinned)}
+@media(max-height:500px){
+  :root{--pinned:var(--nav)}
+  .topbar{position:static}
+  #appnav{top:0}
+}
 .overview{overflow-wrap:anywhere}
 .overview h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:8px 0 20px}
 .overview h3{font-size:18px;margin:0}
-.overview p,.overview ul{color:var(--muted);font-size:14px;margin:8px 0 20px}
+.overview p,.overview ul{color:var(--muted);font-size:14px;margin:0}
 .overview ul{padding-left:18px}
-.overviewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.overviewGrid section{padding:clamp(16px,3vw,28px);display:flex;flex-direction:column;align-items:flex-start}
-.overviewGrid section>button{margin-top:auto}
 .overviewHeading,.supplyRow{width:100%;justify-content:space-between}
-.supplySummary{grid-column:1/-1}
 .supplyRow{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;border-top:1px solid #ddd;padding:14px 0}
 .supplyRow:last-child{padding-bottom:0}
 .supplyRow div{display:flex;gap:6px 18px;flex-wrap:wrap;flex-basis:100%;font-size:13px;color:var(--muted)}
@@ -610,12 +597,15 @@ thead th{top:48px}
   .topbar .badge{display:none}
 }
 @media(max-width:760px){
-  .overviewGrid{grid-template-columns:1fr}
   .workspaceTools{gap:6px;padding:10px 0}
   .workspaceTools>button{font-size:12px;padding:7px 8px}
   .workspaceTools .savemenu{max-width:34vw}
-  .playNav{justify-content:space-between;gap:0;padding:0 5px}
-  .playNav button{flex-direction:column;gap:4px;font-size:clamp(10px,2.85vw,12px);padding:7px 1px;min-height:52px;flex:1 1 auto}
+  :root{--mast:48px;--nav:54px}
+  #appnav>div{padding-inline:2px}
+  .playNav{gap:0}
+  .playNav li{flex:1;min-width:0}
+  .timerSlot button{width:80px;font-size:12px;padding-inline:5px}
+  .playNav button{flex-direction:column;gap:4px;font-size:clamp(10px,2.85vw,12px);padding:7px 1px;width:100%}
   .playNav button svg{font-size:15px}
   .tradePrefix{display:none}
   #view-calc{grid-template-columns:minmax(0,1fr)}
@@ -624,7 +614,7 @@ thead th{top:48px}
 /* Island management and production */
 .islandManager .islandCreate{flex-wrap:wrap;gap:8px}
 .islandCreate input{flex:1 1 160px;min-width:95px}
-.islandManager .isleblk{padding:18px;margin:12px 0 0;scroll-margin-top:66px}
+.islandManager .isleblk{padding:18px;margin:12px 0 0;scroll-margin-top:calc(var(--pinned) + 12px)}
 .islandManager .islehd h4{margin:0;font-size:19px;flex:0 1 auto;overflow-wrap:anywhere}
 .islandRegion{margin-right:auto;color:var(--dim);font-size:13px}
 .manageIsland summary{cursor:pointer;font-size:13px;padding:6px 0}
@@ -709,7 +699,7 @@ thead th{top:48px}
 #questList .qmain{align-items:center}
 #questList .taskText{font-size:14px;font-weight:600;line-height:1.4}
 #questList .qnote{display:flex;align-items:baseline;gap:6px;margin-top:4px}
-.taskOrigin{font-weight:600;font-size:11px;background:var(--panel2);border-radius:4px;padding:2px 6px;flex:none}
+.taskOrigin{font-weight:600;font-size:11px;background:var(--panel2);padding:2px 6px;flex:none}
 #questList .qbuilt{flex:none;font-size:12px;gap:5px}
 #questList .recordTask{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:var(--rs);padding:6px 8px;margin-left:3px}
 #questList .recordTask:hover{background:var(--panel2)}
@@ -762,7 +752,7 @@ thead th{top:48px}
 .shipsView{min-width:0;overflow-wrap:anywhere}
 .shipsView>nav,.routeTools,.carrierTools,.carrierPair,.shipSection,.shipPlanner>header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .shipsView>nav{gap:18px;margin:0 0 12px;border-bottom:1px solid var(--line);scroll-margin-top:120px}
-.shipsView>nav button[aria-pressed=true]{font-weight:700;border-color:var(--ink);color:var(--ink)}
+.shipsView>nav button[aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
 .shipsView .hd,.shipPlanner>header,.routeTools,.shipSection{justify-content:space-between;flex-wrap:wrap}
 .routeTools{margin-bottom:16px}
 .routeTools input{flex:1 1 175px;max-width:280px;min-width:0}
@@ -866,10 +856,9 @@ thead th{top:48px}
 .cultureNotice{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--panel2);border-left:3px solid var(--ink);font-size:13px}
 
 /* Production calculator */
-.calculatorWrap{max-width:1290px}
 #view-calc{grid-template-columns:360px minmax(0,1fr)}
 .calcInputs,.calcResults{min-width:0;overflow-wrap:anywhere;outline:none}
-.calcInputs{max-height:calc(100dvh - 76px);overflow-y:auto}
+.calcInputs{max-height:calc(100dvh - var(--pinned) - 24px);overflow-y:auto}
 .calcInputs .hd span,.calcLabel,.calcSettings summary span,.popRegion summary span{font-size:12px;color:var(--dim);font-weight:400}
 .calcLabel{margin:0 0 6px}
 .calcInputs .chips{gap:5px}
@@ -933,13 +922,12 @@ thead th{top:48px}
 @media(max-width:960px){
   #view-calc{grid-template-columns:minmax(0,1fr);gap:12px}
   #view-calc .calcInputs{position:static;max-height:none;overflow:visible}
-  .calcJump{display:flex;gap:8px;position:sticky;top:48px;z-index:20;background:var(--bg);padding:8px 0}
+  .calcJump{display:flex;gap:8px;position:sticky;top:var(--pinned);z-index:20;background:var(--bg);padding:8px 0}
   .calcJump button{flex:1;font-size:13px}
-  #view-calc :is([id],summary,input,button){scroll-margin-top:124px}
-  .calcResults th{top:104px}
+  #view-calc :is([id],summary,input,button){scroll-margin-top:calc(var(--pinned) + 70px)}
+  .calcResults th{top:calc(var(--pinned) + 56px)}
 }
 @media(max-width:760px){
-  .calcJump{top:52px}
   .calcResults .summary{grid-template-columns:1fr 1fr;gap:12px 0}
   .calcResults .stat:nth-child(odd){border-left:none}
   .calcResults .tabs{padding:0 10px 12px}
@@ -969,7 +957,7 @@ thead th{top:48px}
 .card .taskHeading{justify-content:flex-start;gap:18px;flex-wrap:nowrap;padding:9px 15px}
 .taskHeading>span{margin-left:auto}
 .taskModes{display:grid;grid-template-columns:116px 74px;gap:4px}
-.taskModes button[aria-pressed=true]{border-bottom-color:var(--ink);color:var(--ink);font-weight:700}
+.taskModes button[aria-pressed=true]{border-bottom-color:var(--ink);color:var(--ink)}
 .focusedTask .focusContent.flex{min-height:115px;padding:12px 0 20px}
 .focusedTask .focusContent:not(.flex){padding:18px 0 6px}
 .focusedTask form input{min-width:0;flex:1}
@@ -1021,7 +1009,12 @@ thead th{top:48px}
 
 @media(max-width:540px){
   .topbarin{gap:6px 8px;padding-inline:12px}
-  .topbar .syncLaunch{margin-left:auto}
+  .topbar .logo{display:none}
+  .topbarin{grid-template-columns:minmax(0,1fr) auto}
+  .topbar h1{font-size:14px}
+  .topbar .syncLaunch{width:98px;padding-inline:3px}
+  .gameswitch button{padding-inline:7px}
+  .wrap{padding-inline:12px}
   .workspaceTools .saveLaunch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 5px;text-align:left;padding:3px 8px}
   .saveLaunch .saveLabel{grid-column:1/-1;font-size:10px;color:var(--dim)}
   .saveLaunch .activeName{font-size:12px}

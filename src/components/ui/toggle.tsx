@@ -14,10 +14,10 @@ const toggleVariants = cva(
   {
     variants: {
       variant: {
-        chip: "rounded-(--rs) border border-(color:--dim) bg-background px-2.5 py-[5px] text-[13px] font-medium whitespace-nowrap text-foreground hover:bg-accent data-[state=on]:border-transparent data-[state=on]:bg-primary data-[state=on]:font-bold data-[state=on]:text-primary-foreground data-[state=active]:border-transparent data-[state=active]:bg-primary data-[state=active]:font-bold data-[state=active]:text-primary-foreground",
+        chip: "rounded-(--rs) border border-(color:--dim) bg-background px-2.5 py-[5px] text-[13px] font-semibold whitespace-nowrap text-foreground hover:bg-accent data-[state=on]:border-transparent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=active]:border-transparent data-[state=active]:bg-primary data-[state=active]:text-primary-foreground",
         segment:
-          "bg-background px-2.5 py-1.5 text-[13px] font-medium text-foreground hover:bg-accent data-[state=on]:bg-primary data-[state=on]:font-bold data-[state=on]:text-primary-foreground",
-        bar: "border-[#4a4a4a] px-3 py-[7px] text-[13px] leading-none whitespace-nowrap text-[#cfcfcf] not-first:border-l hover:bg-[#242424] hover:text-white data-[state=on]:bg-white data-[state=on]:font-bold data-[state=on]:text-(--bar)",
+          "bg-background px-2.5 py-1.5 text-[13px] font-semibold text-foreground hover:bg-accent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
+        bar: "border-[#4a4a4a] px-3 py-[7px] text-[13px] leading-none whitespace-nowrap text-[#cfcfcf] not-first:border-l hover:bg-[#242424] hover:text-white data-[state=on]:bg-white data-[state=on]:text-(--bar)",
       },
     },
     defaultVariants: {

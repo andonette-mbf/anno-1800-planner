@@ -38,6 +38,15 @@
 /* The app has no dark mode; without this, `dark:` follows the OS setting. */
 @custom-variant dark (&:is(.dark *));
 
+/* One square profile for the kit, including controls rendered in portals. */
+@theme {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
 @theme inline {
   --color-background: var(--bg2);
   --color-foreground: var(--ink);

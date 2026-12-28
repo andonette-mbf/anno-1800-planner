@@ -94,7 +94,7 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
             node: (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="inline-block size-2 shrink-0 rounded-full"
+                  <span aria-hidden className="inline-block size-2 shrink-0"
                     style={{ background: RARITY_COLOR[item.r] || "#8a8a8a" }} />
                   <span>{item.n}</span>
                   <span className="text-xs font-bold" style={{ color: RARITY_COLOR[item.r] || "#8a8a8a" }}>{item.r}</span>

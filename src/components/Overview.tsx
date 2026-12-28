@@ -11,6 +11,7 @@ import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
 import { NextAction, residentFirst } from "./OneMoreThing";
+import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
 import { Button } from "./ui/button";
 
 export function Overview({ ledgers, fullLedgers, routes, go, review }: {
@@ -39,35 +40,43 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
 
   return (
     <div className="overview">
-      <h2>{fresh ? "Where would you like to start?" : "Playthrough overview"}</h2>
+      <h2>Playthrough overview</h2>
       {game === "anno1800" && <SaveDrop key={saveId} />}
-      <div className="overviewGrid">
+      <ItemGroup className="card divide-y divide-neutral-300">
         {!!tasks.length && (
-          <section className="card supplySummary" aria-label="Next step">
+          <Item className="supplySummary flex-col items-stretch gap-3" aria-label="Next step">
             <div className="overviewHeading">
               <h3>Next step</h3>
               <Button variant="outline" onClick={() => go("tasks")}>Open tasks ({tasks.length})</Button>
             </div>
             <NextAction queue={tasks} picked={picked} setPicked={setPicked}
               note={q => q.note || ""} review={review} />
-          </section>
+          </Item>
         )}
         {!islands.length && (
-          <section className="card">
-            <h3>Track an island</h3>
-            <p>Record your residents and buildings to see shortages and what to build next.</p>
-            <Button variant="primary" onClick={() => go("islands")}>Add your first island</Button>
-          </section>
+          <Item>
+            <ItemContent className="basis-64">
+              <h3>Track an island</h3>
+              <p>Record your residents and buildings to see shortages and what to build next.</p>
+            </ItemContent>
+            <ItemActions>
+              <Button variant="primary" onClick={() => go("islands")}>Add your first island</Button>
+            </ItemActions>
+          </Item>
         )}
         {fresh && DATASETS[game].hasCalc && (
-          <section className="card">
-            <h3>Plan production</h3>
-            <p>Choose a good or population target to calculate a production chain. No island required.</p>
-            <Button variant="outline" onClick={() => go("calc")}>Open calculator</Button>
-          </section>
+          <Item>
+            <ItemContent className="basis-64">
+              <h3>Plan production</h3>
+              <p>Choose a good or population target to calculate a production chain. No island required.</p>
+            </ItemContent>
+            <ItemActions>
+              <Button variant="outline" onClick={() => go("calc")}>Open calculator</Button>
+            </ItemActions>
+          </Item>
         )}
         {!!islands.length && (
-          <section className="card supplySummary">
+          <Item className="supplySummary flex-col items-stretch gap-3">
             <div className="overviewHeading">
               <h3>Island supply</h3>
               <Button variant="outline" onClick={() => go("islands")}>Review islands</Button>
@@ -83,24 +92,32 @@ export function Overview({ ledgers, fullLedgers, routes, go, review }: {
                 <div>{goods.map(r => <span key={r.name}>{r.name} <b>{shortRate(r)} t/min short</b></span>)}</div>
               </div>
             ))}
-          </section>
+          </Item>
         )}
         {!fresh && <>
           {!tasks.length && (
-            <section className="card">
-              <h3>No ready tasks</h3>
-              <p>Review paused islands, waiting tasks and population goals.</p>
-              <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>
-            </section>
+            <Item>
+              <ItemContent className="basis-64">
+                <h3>No ready tasks</h3>
+                <p>Review paused islands, waiting tasks and population goals.</p>
+              </ItemContent>
+              <ItemActions>
+                <Button variant="outline" onClick={() => go("tasks")}>Open tasks</Button>
+              </ItemActions>
+            </Item>
           )}
-          <section className="card">
-            <h3>{count(routes.legs.length, "trade route")}</h3>
-            <p>{routes.issues ? count(routes.issues, "issue") + " to review" :
-              routes.legs.length ? "No route issues flagged." : "Assign ships and move spare goods between islands."}</p>
-            <Button variant="outline" onClick={() => go("ships")}>Open trade &amp; ships</Button>
-          </section>
+          <Item>
+            <ItemContent className="basis-64">
+              <h3>{count(routes.legs.length, "trade route")}</h3>
+              <p>{routes.issues ? count(routes.issues, "issue") + " to review" :
+                routes.legs.length ? "No route issues flagged." : "Assign ships and move spare goods between islands."}</p>
+            </ItemContent>
+            <ItemActions>
+              <Button variant="outline" onClick={() => go("ships")}>Open trade &amp; ships</Button>
+            </ItemActions>
+          </Item>
         </>}
-      </div>
+      </ItemGroup>
     </div>
   );
 }

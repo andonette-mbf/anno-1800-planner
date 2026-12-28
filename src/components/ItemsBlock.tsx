@@ -157,7 +157,7 @@ function SocketPanel({
                   <span className="flex items-center gap-1.5">
                     <span
                       aria-hidden
-                      className="inline-block size-2 shrink-0 rounded-full"
+                      className="inline-block size-2 shrink-0"
                       style={{ background: RARITY_COLOR[i.r] || "#8a8a8a" }}
                     />
                     <span>{i.n}</span>

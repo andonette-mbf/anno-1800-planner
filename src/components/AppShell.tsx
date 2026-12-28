@@ -12,6 +12,7 @@ import { QuickAdd, QuickTimer } from "./QuickAdd";
 import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManager";
 import { TrackerView } from "./TrackerView";
 import { Button } from "./ui/button";
+import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from "./ui/navigation-menu";
 import { Segmented } from "./ui/Segmented";
 
 import {
@@ -88,24 +89,43 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Title, logo and lead wording are the game's own (M12).
+  const C = GAME_CONTENT[game];
+  const label = GAMES.find((g) => g.id === game)?.label ?? game;
+  // A game whose culture pack is null has no 🏛 tab (M12) — the rule, not a
+  // game check: 117 has no set-collection mechanic, so its tab stays hidden
+  // honestly, and any future game earns the tab by shipping a pack.
+  const hasCulture = cultureFor(game) !== null;
+  // Same rule for the calculator (M12): a Tracker-only game — registered with
+  // no data pack yet — has no 🧮 tab, exactly how 117 ran before its pack.
+  const hasCalc = datasetFor(st).hasCalc;
+  // What actually renders: the stored tab may be one this game hides (you
+  // switched games while on it) — calc falls to Tasks, culture to Islands,
+  // where that tab's things live.
+  const shown: View =
+    !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
+  const calculating = shown === "calc";
+  const destinations: [View, string, typeof faHouse][] = SECTIONS.filter(([id]) => id !== "culture" || hasCulture);
+  if (hasCalc) destinations.push(["calc", "Calculator", faCalculator]);
+
   // A saved position belongs to this game and playthrough only. The
   // calculator is independent of saves. Re-selecting a view goes to its top.
   const positions = useRef(new Map<string, number>());
   const pendingScroll = useRef<number | null>(null);
   const navigate = useCallback((v: View, back = false, reset = false) => {
     const key = (id: View) => JSON.stringify([game, id === "calc" ? null : saveId, id]);
-    if (v === view) {
+    if (v === shown) {
       window.scrollTo(0, 0);
       return;
     }
-    positions.current.set(key(view), window.scrollY);
+    positions.current.set(key(shown), window.scrollY);
     pendingScroll.current = reset ? 0 : positions.current.get(key(v)) ?? 0;
     if (!back) {
       try { history.pushState({ plannerView: v }, "", location.href); } catch {}
     }
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
-  }, [game, saveId, view]);
+  }, [game, saveId, shown]);
   const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
   useLayoutEffect(() => {
     if (pendingScroll.current !== null) {
@@ -157,96 +177,75 @@ export function AppShell() {
     [go, game, setGame]
   );
 
-  // Title, logo and lead wording are the game's own (M12).
-  const C = GAME_CONTENT[game];
-  const label = GAMES.find((g) => g.id === game)?.label ?? game;
-  // A game whose culture pack is null has no 🏛 tab (M12) — the rule, not a
-  // game check: 117 has no set-collection mechanic, so its tab stays hidden
-  // honestly, and any future game earns the tab by shipping a pack.
-  const hasCulture = cultureFor(game) !== null;
-  // Same rule for the calculator (M12): a Tracker-only game — registered with
-  // no data pack yet — has no 🧮 tab, exactly how 117 ran before its pack.
-  const hasCalc = datasetFor(st).hasCalc;
-  // What actually renders: the stored tab may be one this game hides (you
-  // switched games while on it) — calc falls to Tasks, culture to Islands,
-  // where that tab's things live.
-  const shown: View =
-    !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
-  const calculating = shown === "calc";
   return (
     <>
-      {/* Build 89: one black bar across the top, and the game switch lives in
-          it. Which game you're in changes every number on the page, so it
-          belongs beside the title rather than in a row of chips below it. */}
       <header className="topbar">
-        <div className="topbarin">
+        <div className="topbarin mx-auto grid! min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4">
           <div className="logo">{C.logo}</div>
           <h1>
             {label} <span>Production Planner</span>
           </h1>
           {/* Each game keeps its own quests, islands and inventory. Hidden
               games (registered, unplayed) get no chip — see games.ts. */}
-          <Segmented
-            id="gamenav"
-            aria-label="Game"
-            variant="bar"
-            className="gameswitch shrink-0"
-            value={game}
-            onPick={(g) => {
-              setGame(g);
-              window.scrollTo(0, 0);
-            }}
-            options={GAMES.filter((g) => !g.hidden).map((g) => ({
-              value: g.id,
-              label: g.short,
-              title: `Switch to ${g.label} — separate quests, islands and inventory`,
-            }))}
-          />
-          <span className="badge" id="verBadge">
-            {datasetFor(st).version}
-          </span>
-          <SyncButton open={() => setSavePage("sync")} />
+          <div className="flex min-w-0 items-center gap-2">
+            <Segmented
+              id="gamenav"
+              aria-label="Game"
+              variant="bar"
+              className="gameswitch shrink-0"
+              value={game}
+              onPick={(g) => {
+                setGame(g);
+                window.scrollTo(0, 0);
+              }}
+              options={GAMES.filter((g) => !g.hidden).map((g) => ({
+                value: g.id,
+                label: g.label.replace(/^Anno /, ""),
+                title: `Switch to ${g.label} — separate quests, islands and inventory`,
+              }))}
+            />
+            <span className="badge" id="verBadge">
+              {datasetFor(st).version}
+            </span>
+            <SyncButton open={() => setSavePage("sync")} />
+          </div>
         </div>
       </header>
       <SaveManager page={savePage} change={setSavePage} />
-      <nav aria-label="Planner" id="appnav">
-        <div className="playNav">
-          <span className="navGroup">My Playthrough</span>
-          {SECTIONS.filter(([id]) => id !== "culture" || hasCulture).map(([id, title, icon]) => (
-            <Button key={id} variant="nav" aria-current={shown === id ? "page" : undefined}
-              title={shown === id ? "Back to top" : title}
-              onClick={() => navigate(id)}>
-              <Fa icon={icon} />
-              {id === "ships" ? <span><span className="tradePrefix">Trade &amp; </span>Ships</span> : title}
-            </Button>
+      <NavigationMenu aria-label="Planner" id="appnav" className="max-w-none">
+        <NavigationMenuList className="playNav m-0 p-0">
+          {destinations.map(([id, title, icon]) => (
+            <NavigationMenuItem key={id} className={id === "calc" ? "ml-auto" : undefined}>
+              <NavigationMenuLink asChild active={shown === id}>
+                <Button variant="nav" title={shown === id ? "Back to top" : title}
+                  onClick={() => navigate(id)}>
+                  <Fa icon={icon} />
+                  {id === "ships" ? <span><span className="tradePrefix">Trade &amp; </span>Ships</span> : title}
+                </Button>
+              </NavigationMenuLink>
+            </NavigationMenuItem>
           ))}
-          {hasCalc && (
-            <Button variant="nav" className="calculatorNav" aria-current={calculating ? "page" : undefined}
-              onClick={() => navigate("calc")}>
-              <Fa icon={faCalculator} />Calculator
-            </Button>
-          )}
-        </div>
-      </nav>
-      <div className={calculating ? "wrap calculatorWrap" : "wrap playthrough"}>
+        </NavigationMenuList>
+      </NavigationMenu>
+      <div className="wrap">
         <div className="workspaceTools">
-          {calculating ? <ShareButton st={st} /> : <SaveButton open={() => setSavePage("saves")} />}
+          <SaveButton open={() => setSavePage("saves")} />
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
             aria-controls="quick-tools" onClick={() => setQuick(!quick)}>
             <Fa icon={faPlus} className="mr-1.5" />Quick add
           </Button>
-          <QuickTimer />
+          <div className="timerSlot"><QuickTimer /></div>
         </div>
         <div id="quick-tools" hidden={!quick}>
-          {calculating && <div className="quickSave">Editing playthrough <SaveButton open={() => setSavePage("saves")} /></div>}
           <QuickAdd go={go} />
         </div>
-        {calculating && (
-          <div className="sub lead">
-            Plan production without changing your islands. {C.lead}
-          </div>
-        )}
         <main>
+          {calculating && (
+            <div className="calcIntro">
+              <div className="sub">Plan production without changing your islands. {C.lead}</div>
+              <ShareButton st={st} />
+            </div>
+          )}
           <div
             className="grid"
             id="view-calc"

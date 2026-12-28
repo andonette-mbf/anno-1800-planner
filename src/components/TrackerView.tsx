@@ -24,11 +24,6 @@ export function TrackerView({
   go,
 }: {
   calcState: CalcState;
-  /** Which of the four the tab row is showing (build 84; Culture split out of
-   *  Islands in build 101). Only the one asked for is drawn — and on the
-   *  Calculator ("calc") none is: the tabs stay mounted, so their state
-   *  survives, but nothing is drawn behind a hidden pane (build 213: it used
-   *  to draw the whole Tasks page there, the slowest tab switch of all). */
   section: "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
@@ -105,10 +100,20 @@ export function TrackerView({
       />
       <CultureTab key={JSON.stringify([game, saveId, cultureTarget.visit])} active={section === "culture"}
         initialIsland={cultureTarget.name} reviewIsland={go && reviewIsland} openIslands={() => go?.("islands")} />
-      {section === "ships" && (
-        <ShipsView key={JSON.stringify([game, saveId])} board={routes} suggestions={suggestions}
-          ledgers={allLedgers} savedLabel={savedLabel} reviewIsland={go && reviewIsland} />
-      )}
+      <ShipWorkspace key={JSON.stringify([game, saveId])} active={section === "ships"}>
+        <ShipsView board={routes} suggestions={suggestions} ledgers={allLedgers}
+          savedLabel={savedLabel} reviewIsland={go && reviewIsland} />
+      </ShipWorkspace>
     </div>
   );
+}
+
+// Mount on first visit. Keep the cargo draft, route filters and editor when
+// checking an island and coming back. A different save starts a new workspace.
+function ShipWorkspace({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  React.useEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+  return active || visited ? <div hidden={!active}>{children}</div> : null;
 }

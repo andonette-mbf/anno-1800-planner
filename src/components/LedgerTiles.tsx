@@ -207,7 +207,7 @@ export function LedgerTiles({ island: name, game, rows }: {
                     <Checkbox
                       checked={!!r.traded}
                       aria-label={`${r.name} bought in from outside ${name}`}
-                      className="size-[11px] rounded-[2px]"
+                      className="size-[11px]"
                       onCheckedChange={() => toggleIslandTrade(name, r.name)}
                     />
                     {r.traded ? "bought in" : "buy in"}

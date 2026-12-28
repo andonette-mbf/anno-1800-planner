@@ -150,7 +150,7 @@ export function QuickTimer() {
   if (rang)
     return (
       <Chip lit className="schip" title="Dismiss" onClick={() => setRang(false)}>
-        🔔 Time&rsquo;s up ✕
+        Time&rsquo;s up ×
       </Chip>
     );
   if (endsAt) {
@@ -159,7 +159,7 @@ export function QuickTimer() {
     const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
     return (
       <Chip lit className="schip" title="Press to cancel the timer" onClick={cancel}>
-        ⏲ {mm}:{ss}
+        {mm}:{ss}
       </Chip>
     );
   }
@@ -167,7 +167,7 @@ export function QuickTimer() {
     <Dropdown
       className="qisle"
       ariaLabel="Start a quick timer — it rings when the time is up"
-      placeholder="⏲ timer"
+      placeholder="Timer"
       title="A kitchen timer with a bell — rings in this browser when it's up"
       value=""
       onChange={(v) => {

@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { CULTURE_EMOJI } from "@/lib/culture";
 import { DATASETS, bandLabels } from "@/lib/dataset";
@@ -590,6 +590,12 @@ export function IslandsTab({
   // Unfold an island and go to it — what the collections roll-up does when you
   // tap an island. Unfolding alone isn't enough: with several islands the one
   // you asked for can open below the fold and look like nothing happened.
+  const [jumpIsland, setJumpIsland] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!active || !jumpIsland) return;
+    document.getElementById(isleDomId(jumpIsland))?.scrollIntoView({ block: "start" });
+    setJumpIsland(null);
+  }, [active, jumpIsland]);
   const openIsle = (name: string) => {
     setIsleShut((cur) => {
       if (!cur[name]) return cur;
@@ -597,11 +603,7 @@ export function IslandsTab({
       delete next[name];
       return writeShut(next);
     });
-    setTimeout(() => {
-      document
-        .getElementById(isleDomId(name))
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
+    setJumpIsland(name);
   };
   // Which inventory row has its controls out (build 133), by island and
   // STORED position — so the A–Z sort, which reorders the rows on screen only,
@@ -655,7 +657,7 @@ export function IslandsTab({
     openIsle(name);
     if (ledgShut[name]) toggleLedg(name);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !focusIsland) return;
     setPopOpen(prev => ({ ...prev, [focusIsland]: false }));
     reviewIsland(focusIsland);

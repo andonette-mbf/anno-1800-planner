@@ -185,7 +185,7 @@ export function Dropdown({
                 {it.color && (
                   <span
                     aria-hidden
-                    className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                    className="mr-1.5 inline-block size-2 align-middle"
                     style={{ background: it.color }}
                   />
                 )}
