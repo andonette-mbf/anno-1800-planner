@@ -6,6 +6,7 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { queueUnlock } from "./unlockChain";
 import { chainTasks, deferChain } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
@@ -1549,6 +1550,7 @@ interface CompanionCtx {
    *  and stops it (and, for a build task, its whole chain) being asked again. */
   skipQuest: (i: number) => void;
   swapQuests: (i: number, j: number) => void;
+  chainUnlock: (island: string) => void;
   chainQuests: (ids: string[]) => void;
   moveQuestAfter: (from: number, to: number) => void;
   /** Drop the completed tasks — all of them, or one island's. */
@@ -2418,6 +2420,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           [quests[i], quests[j]] = [quests[j], quests[i]];
           return { ...d, quests };
         }),
+      chainUnlock: island => update(d => queueUnlock(d, game, island, newTaskId)),
       chainQuests: ids => update(d => ({ ...d, quests: chainTasks(d.quests, ids) })),
       moveQuestAfter: (from, to) =>
         update(d => ({ ...d, quests: deferChain(d, game, from, to) })),

@@ -11,6 +11,8 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
+import { objectives } from "./milestones";
+import { projectGrowth } from "./projection";
 import { islandPaused } from "./islandSetup";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps, swapOptions } from "./items";
@@ -49,9 +51,30 @@ export const SHIP_IN = "Ship in ";
 export function buildSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   let slot = stepsCache.get(d);
   if (!slot) stepsCache.set(d, (slot = {}));
-  return (slot[game] ??= priceSteps(d, game));
+  return (slot[game] ??= priceSteps(preparedSlice(d, game), game));
 }
 const stepsCache = new WeakMap<object, Record<string, Record<string, Record<string, BuildWhy>>>>();
+
+// Project the houses needed to cross the gate, with needs unlocked only
+// BEFORE it. The live ledger must never see hypothetical residents.
+export function preparedSlice(d: Slice, game: Game): Slice {
+  let out = d;
+  for (const name of d.islands || []) {
+    const id = d.islandSetups?.[name]?.prepare;
+    if (!id) continue;
+    const goal = objectives(d as CompanionData, game, name)[0];
+    if (!goal || id !== goal.id) continue;
+    const p = projectGrowth(out as CompanionData, game, name, goal.targets, 100, goal.band);
+    if (!p) continue;
+    const { future, housing } = p;
+    if (game === "anno1800") {
+      for (const h of housing) future.islandPop[name][h.id] = Math.max(h.now, h.target - 1);
+    }
+    out = { ...future, forecastBand: d.forecastBand, prepareBands: game === "anno117"
+      ? { ...out.prepareBands, [name]: goal.band } : undefined };
+  }
+  return out;
+}
 
 function priceSteps(d: Slice, game: Game): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
@@ -312,7 +335,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
-    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.importOnly]));
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly]));
   const demandEdit = prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||

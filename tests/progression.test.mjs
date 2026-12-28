@@ -634,6 +634,47 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
     strategy.exports[0].tons===12);
 }
 
+{
+  const { unlockChain, queueUnlock } = await import(path.join(out,"lib/unlockChain.js"));
+  const chain = name => act(async () => api.chainUnlock(name));
+  for (const name of ["Harbour","Miller","Fields"]) await act(async () => api.addIsland(name,[],"ow"));
+  const preview = () => unlockChain(api.data,"anno1800","Harbour");
+  check("Fishery is not a prerequisite of unlocking Fish", !preview().nodes.some(n=>n.t.includes("Fishery")));
+  await set("Harbour","workers",160);
+  await act(async () => api.makeOn("Bread","Miller","Harbour"));
+  await act(async () => api.makeOn("Grain","Fields","Miller"));
+  const lookup = text => api.data.quests.find(q=>!q.done && q.t===text);
+  const tick = text => act(async () => api.toggleQuest(api.data.quests.indexOf(lookup(text)),true));
+  const blocked = (name,parent) => !!lookup(name)?.wb?.includes(lookup(parent)?.id);
+  const grain = "Fields: build 1× Grain Farm", ship = "Fields: verify Grain delivery to Miller";
+  const mill = "Miller: build 1× Flour Mill", bakery = "Miller: build 1× Bakery";
+  const send = "Miller: verify Bread delivery to Harbour", end = "Harbour: reach 300 Workers";
+  const running = unlockChain({...api.data,islandChecks:{...api.data.islandChecks,Miller:[{t:"Bakery",done:true}]}}, "anno1800","Harbour");
+  check("a standing bakery still requires flour before shipping bread", running.nodes.find(n=>n.t===send)?.parents.has(running.nodes.find(n=>n.t===mill)) &&
+    !running.nodes.some(n=>n.t===bakery));
+  const oldId = lookup(grain)?.id;
+  const paused = {...api.data,islandSetups:{...api.data.islandSetups,Fields:{sleep:true}}};
+  check("a paused supplier prevents partial queueing", queueUnlock(paused,"anno1800","Harbour",()=>"t123456") === paused);
+  const before = JSON.stringify(api.data.islandPop);
+  await chain("Harbour");
+  check("three islands chain raw inputs, deliveries, processing and growth",
+    blocked(end,send) && blocked(send,bakery) && blocked(bakery,mill) && blocked(mill,ship) && blocked(ship,grain),
+    JSON.stringify([end,send,bakery,mill,ship,grain].map(lookup)));
+  check("reuses the supplier build and leaves live residents alone", oldId && lookup(grain)?.id===oldId && JSON.stringify(api.data.islandPop)===before);
+  check("nothing requires Soap to unlock Soap", !openFor("Harbour").some(t=>t.includes("Soap Factory")));
+  const count = api.data.quests.length;
+  await chain("Harbour");
+  check("queueing twice is idempotent",api.data.quests.length===count);
+  await tick("Fields: check staffing for Farmers");
+  await tick(grain);
+  check("field work releases only the first shipment", !lookup(ship)?.w && lookup(mill)?.w && lookup(end)?.w &&
+    api.data.islandChecks.Fields.some(c=>c.t==="Grain Farm" && c.done));
+  const roman = {...api.data,islands:["Roma"], islandChecks:{},islandSetups:{},islandPop:{},quests:[],islandRegions:{Roma:"la"},islandLinks:[]};
+  const route = unlockChain(roman,"anno117","Roma");
+  check("117 prepares goods and service checks for a first house", route.finish.parents.size > 1 &&
+    route.nodes.some(n=>n.t.includes("Market")) && route.nodes.some(n=>n.t.includes("build ")));
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

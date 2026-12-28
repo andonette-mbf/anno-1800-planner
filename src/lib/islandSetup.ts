@@ -34,6 +34,8 @@ export interface Growth {
 }
 export type IslandPurpose = { output?: { good: string; tpm: number }; through?: string };
 export interface IslandSetup {
+  /** Prepare only the selected next unlock. A different milestone needs a fresh plan. */
+  prepare?: string;
   /** Long-term population targets. Never used as live headcounts. */
   capitalBand?: number;
   capitalGoal?: Record<string, number>;
@@ -128,6 +130,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
     const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
     result[name] = {
+      ...(typeof s.prepare === "string" && /^[a-z]+(-[0-9]+)?$/.test(s.prepare) && { prepare: s.prepare }),
       ...(Object.keys(capitalGoal).length && { capitalGoal }),
       ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),
       ...(importOnly.length && { importOnly }),

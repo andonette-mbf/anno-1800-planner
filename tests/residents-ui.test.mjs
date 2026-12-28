@@ -176,6 +176,10 @@ check("a large capital preview includes imports", panel.textContent.includes("Sh
 await click([...panel.querySelectorAll("button")].find(b => b.textContent === "Save capital targets"));
 check("saving targets leaves live population, inventory and tasks untouched", original === liveSnapshot() &&
   JSON.stringify(JSON.parse(localStorage.getItem("anno_island_setups"))[ISLE].capitalGoal) === JSON.stringify({investors:100000}));
+await click([...panel.querySelectorAll("button")].find(b => b.textContent === "Chain next unlock"));
+check("the next unlock goes into Tasks with blockers, independent of the capital target",
+  panel.textContent.includes("Chained in Tasks") && JSON.parse(localStorage.getItem("anno_quests")).some(q =>
+    q.note?.startsWith("Next unlock") && q.w && q.wb?.length && !q.t.includes("100000")));
 await act(async () => r.unmount());
 
 localStorage.clear();
@@ -192,6 +196,10 @@ const romanPanel = await openForecast();
 await type(box("Target Patricians on Roma"), "100000");
 check("Latium displays the Rome forecast with the selected supply band",
   romanPanel.textContent.includes("refined") && romanPanel.textContent.includes("100000"));
+await click([...romanPanel.querySelectorAll("button")].find(b => b.textContent === "Chain next unlock"));
+check("117 queues a blocked confirmation and actual builds for the starter residence",
+  JSON.parse(localStorage.getItem("anno117_quests")).some(q => q.t.includes("confirm Provide for Liberti") && q.wb?.length) &&
+  JSON.parse(localStorage.getItem("anno117_quests")).some(q => q.t.includes("build ")));
 await act(async () => romanRoot.unmount());
 
 const { lookAhead, nextForecast } = await import(path.join(out, "lib/lookAhead.js"));

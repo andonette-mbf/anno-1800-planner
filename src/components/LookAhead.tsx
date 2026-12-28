@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS, DEFAULT_BAND } from "@/lib/dataset";
+import { unlockChain } from "@/lib/unlockChain";
 import { currentWork, objectives } from "@/lib/objectives";
 import { islandPaused } from "@/lib/islandSetup";
 import { forecastTiers, lookAhead } from "@/lib/lookAhead";
@@ -33,13 +34,14 @@ export function LookAhead({ island }: { island: string }) {
 }
 
 function Roadmap({ island }: { island: string }) {
-  const { game, data, addIslandCheck, toggleIslandCheck } = useCompanion();
+  const { game, data, addIslandCheck, toggleIslandCheck, chainUnlock } = useCompanion();
   const [selected, select] = useState("");
   const options = objectives(data, game, island);
   const goal = options.find(o => o.id === selected) ?? options[0];
   const { gaps, staff, steps, services } = currentWork(data, game, island);
   const [custom, setCustom] = useState(false);
   const saved = data.islandSetups[island]?.capitalGoal;
+  const chain = useMemo(() => unlockChain(data,game,island), [data,game,island]);
   const forecast = goal && lookAhead(data, game, island, goal.targets, 100, goal.band);
   return <section>
     <strong>What needs attention now</strong>
@@ -72,6 +74,23 @@ function Roadmap({ island }: { island: string }) {
         {goal !== options[0] && <Button variant="ghost" onClick={() => select("")}>Back to next</Button>}
       </div>}
       {goal !== options[0] && <p>Previewing this step on its own. Other resident tiers stay as recorded.</p>}
+      {chain && goal === options[0] && <div className="my-3">
+        {data.islandSetups[island]?.prepare === goal.id ?
+          <p role="status">Chained in Tasks · complete each prerequisite to release the next step.</p> : <>
+          <Button variant="primary" disabled={!!chain.warnings.length} onClick={() => chainUnlock(island)}>
+            Chain next unlock
+          </Button>
+          <details>
+            <summary>Preview prerequisites · {chain.nodes.length} tasks including the unlock</summary>
+            <p>Reuses open tasks. Independent work can run together. Check housing, staffing and deliveries in game.</p>
+            {chain.nodes.map(n => <div className="mb-2" key={n.k || n.t}>
+              <b>{n.t}</b>
+              {!!n.parents.size && <div>After {[...n.parents].map(p => p.t).join(" · ")}</div>}
+            </div>)}
+          </details>
+          {chain.warnings.map(w => <p role="alert" key={w}>{w}</p>)}
+        </>}
+      </div>}
       {forecast && <Report forecast={forecast} band={goal.band} />}
     </> : <p>No further milestones in the current plan.</p>}
     <details onToggle={e => setCustom(e.currentTarget.open)}>
