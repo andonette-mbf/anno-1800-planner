@@ -60,9 +60,8 @@ export function TaskBuildings({ preferred }: { preferred?: string }) {
   const q = normalize(query);
   const matches = options.filter(name => normalize(name).includes(q))
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
-  const shortcuts = [...new Set(["Clay Pit", last?.name])].filter((n): n is string => !!n && options.includes(n));
   return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
-    <strong>Built on</strong>
+    <strong>Add building on</strong>
     {data.islands.length === 1 ? <span>{island}</span> :
       <Dropdown ariaLabel="Record building on island" value={island} placeholder="Choose island"
         className="max-w-44" options={data.islands.map(name => ({ value:name, label:name }))}
@@ -75,13 +74,13 @@ export function TaskBuildings({ preferred }: { preferred?: string }) {
           add(matches[0]);
         }
       }}
-      aria-label="Record one building" placeholder="+ Find building…" empty="No matching building" />
-    {shortcuts.map(name => <Button key={name} variant="outline" disabled={!island}
-      aria-label={`Add one ${name} on ${island || "selected island"}`} onClick={() => add(name)}>+ {name}</Button>)}
+      aria-label="Add building" placeholder="Find building…" empty="No matching building" />
     {island && game === "anno1800" && (!region || region === "ow" || region === "ct") &&
       <FarmerHouses key={island} island={island} />}
     {last && items && last.after === items && <span role="status" className="inline-flex items-center gap-2">
       {last.name} × {count(last.name)}
+      <Button variant="ghost" aria-label={`Add another ${last.name} on ${island}`}
+        onClick={() => add(last.name)}>+1</Button>
       <Button variant="ghost" onClick={() => { undoBuild(island, items, last.before); setLast(undefined); }}>Undo</Button>
     </span>}
   </div>;

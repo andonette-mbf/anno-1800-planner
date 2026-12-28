@@ -966,14 +966,16 @@ check("100 Farmers prompts both production chains without repeating the Fishery"
     record(b) && $('[role=status]').some(el => rowText(el).includes(b))));
 const builtOn = document.querySelector('[aria-label="Record a building"]');
 const pits = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Clay Pit");
-const clay = () => builtOn.querySelector('[aria-label="Add one Clay Pit on Andonville"]');
-await fire(clay(), "click");
-check("one click records a Clay Pit directly in Tasks", pits().length === 1 && pits()[0].n === 1);
-await fire(clay(), "click");
+const building = builtOn.querySelector('[aria-label="Add building"]');
+check("Tasks pairs building search with Farmer houses and no pinned Clay Pit", !!building &&
+  !!builtOn.querySelector('[aria-label="Add Farmer houses on Andonville"]') && !rowText(builtOn).includes("Clay Pit"));
+await typeBuilding(building, "Clay Pit");
+await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+check("building search records a Clay Pit directly in Tasks", pits().length === 1 && pits()[0].n === 1);
+await fire(builtOn.querySelector('[aria-label="Add another Clay Pit on Andonville"]'), "click");
 check("another click increments the same inventory entry", pits().length === 1 && pits()[0].n === 2);
 await fire(btn(builtOn,"Undo"), "click");
 check("undo restores just the previous Clay Pit count", pits().length === 1 && pits()[0].n === 1);
-const building = builtOn.querySelector("input");
 check("building search recognises claypit without spaces", (await suggested(building,"claypit")).some(t=>t.includes("Clay Pit")));
 await typeBuilding(building, "claypit");
 await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
