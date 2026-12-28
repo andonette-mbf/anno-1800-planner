@@ -14,31 +14,26 @@ import {
 } from "@/lib/store";
 import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
-import { QuickAdd } from "./QuickAdd";
+import { QuickAdd, QuickTimer } from "./QuickAdd";
 import { SaveHistory } from "./SaveHistory";
 import { TrackerView } from "./TrackerView";
 import { Dropdown } from "./ui/Dropdown";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/Segmented";
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+
 import {
-  Fa, faCalculator, faLandmark, faLink, faListCheck, faShip, faUmbrellaBeach,
+  Fa, faLink, faPlus,
 } from "@/lib/fa";
 
-// The Tracker's three cards are three tabs of their own (build 84) — one page
-// of all three was a long scroll, and you are only ever in one of them.
-// Culture got its own tab in build 101: inside the island block it sat three
-// folds deep (island → building → set), which made it unusable mid-game.
-type View = "calc" | "tasks" | "islands" | "culture" | "ships";
-export type TrackerSection = "tasks" | "islands" | "culture" | "ships";
-
+export type TrackerSection = "overview" | "islands" | "tasks" | "ships" | "culture";
+type View = "calc" | TrackerSection;
 const VIEW_KEY = "anno_view";
-const VIEWS: [View, string, typeof faShip][] = [
-  ["calc", "Calculator", faCalculator],
-  ["tasks", "Tasks", faListCheck],
-  ["islands", "Islands", faUmbrellaBeach],
-  ["culture", "Culture", faLandmark],
-  ["ships", "Ships", faShip],
+const SECTIONS: [TrackerSection, string][] = [
+  ["overview", "Overview"],
+  ["islands", "Islands"],
+  ["tasks", "Tasks"],
+  ["ships", "Trade & Ships"],
+  ["culture", "Culture"],
 ];
 
 // Stored ids from tabs that no longer exist fall through to the default view.
@@ -46,36 +41,26 @@ const VIEWS: [View, string, typeof faShip][] = [
 // land on Tasks, which is the card that used to be at the top of it.
 function normalizeView(v: string | null): View | null {
   if (v === "session" || v === "tracker") return "tasks";
-  return VIEWS.some(([id]) => id === v) ? (v as View) : null;
+  return v === "calc" || SECTIONS.some(([id]) => id === v) ? (v as View) : null;
 }
-
-const LEGACY_DEFAULT: Partial<CalcState> = {
-  sel: { steel_beams: { mode: "fac", val: 2 }, weapons: { mode: "fac", val: 2 } },
-  tab: "whole",
-};
 
 // M10 phase 3: each game keeps its OWN calculator state. A 117 plan's `sel`
 // holds 117 good ids, which mean nothing in 1800 — switching games has to swap
 // the whole plan, not carry selections across.
 function initialStates(): Record<Game, CalcState> {
   return Object.fromEntries(
-    GAMES.map((g) => [
-      g.id,
-      // 1800 keeps the demo plan a fresh visit has always shown.
-      g.id === "anno1800"
-        ? { ...defaultStateFor(g.id), ...LEGACY_DEFAULT }
-        : defaultStateFor(g.id),
-    ])
+    GAMES.map(({ id }) => [id, { ...defaultStateFor(id), tab: "whole" }])
   ) as Record<Game, CalcState>;
 }
 
 export function AppShell() {
   const { game, setGame } = useCompanion();
-  const [view, setView] = useState<View>("calc");
+  const [view, setView] = useState<View>("overview");
+  const [quick, setQuick] = useState(false);
   const [states, setStates] = useState<Record<Game, CalcState>>(initialStates);
   const st = states[game];
   const [gen, setGen] = useState(0);
-  const hydrated = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
 
   // Load state from the URL hash once (legacy-compatible links) and restore
   // the last active view. A shared calc link should open on the calculator —
@@ -88,39 +73,42 @@ export function AppShell() {
       setGame(g);
       setGen((x) => x + 1);
     }
-    try {
-      const v = normalizeView(localStorage.getItem(VIEW_KEY));
-      if (v) setView(v);
-    } catch {}
-    hydrated.current = true;
+    // Reloading a tracker page with a calculation in the URL should resume
+    // the tracker. A link opened in a new history entry belongs to Calculator.
+    if (fromHash && history.state?.trackerHash !== location.hash) {
+      setView("calc");
+    } else {
+      try {
+        const v = normalizeView(localStorage.getItem(VIEW_KEY));
+        if (v) setView(v);
+      } catch {}
+    }
+    setHydrated(true);
     // Runs once on mount; setGame is stable for the life of the provider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const go = useCallback((v: View) => {
+    window.scrollTo(0, 0);
     setView(v);
     try {
       localStorage.setItem(VIEW_KEY, v);
     } catch {}
   }, []);
 
-  // Reflect the ACTIVE game's state into the hash (same format as the legacy
-  // app; the game marker is only written for 117, so 1800 links are unchanged).
-  // An UNTOUCHED default plan writes no hash at all — a fresh visit shouldn't
-  // stamp the demo plan into the address bar (build 95), and resetting back to
-  // the default cleans an existing hash away.
   useEffect(() => {
-    if (!hydrated.current) return;
+    if (!hydrated) return;
+    const h = encodeHash(st);
+    const hash = h === encodeHash(initialStates()[game]) ? "" : "#" + h;
     try {
-      const h = encodeHash(st);
-      if (h === encodeHash(initialStates()[game])) {
-        if (window.location.hash)
-          history.replaceState(null, "", window.location.pathname + window.location.search);
-      } else {
-        history.replaceState(null, "", "#" + h);
-      }
-    } catch {}
-  }, [st, game]);
+      history.replaceState(
+        { ...history.state, trackerHash: view === "calc" ? null : hash },
+        "", location.pathname + location.search + hash
+      );
+    } catch {
+      // Browsers can throttle history changes during rapid slider edits.
+    }
+  }, [st, game, view, hydrated]);
 
   const patch = useCallback(
     (p: Partial<CalcState>) => setStates((s) => ({ ...s, [game]: { ...s[game], ...p } })),
@@ -153,18 +141,14 @@ export function AppShell() {
   // where that tab's things live.
   const shown: View =
     !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
-  // Build 191: "it's all just so wide" — build 189 had let the tracker tabs
-  // run the full 1560px. Everything but the calculator (which needs the room
-  // for its two panes) is one 1040px column, top bar included so the logo
-  // lines up with the cards.
-  const narrow = shown === "calc" ? "" : " max-w-[1040px]!";
+  const calculating = shown === "calc";
   return (
     <>
       {/* Build 89: one black bar across the top, and the game switch lives in
           it. Which game you're in changes every number on the page, so it
           belongs beside the title rather than in a row of chips below it. */}
       <header className="topbar">
-        <div className={"topbarin" + narrow}>
+        <div className="topbarin">
           <div className="logo">{C.logo}</div>
           <h1>
             {label} <span>Production Planner</span>
@@ -190,75 +174,67 @@ export function AppShell() {
           <span className="badge" id="verBadge">
             {datasetFor(st).version}
           </span>
-          <ShareButton />
+          {hasCalc && (
+            <Segmented
+              aria-label="Workspace"
+              className="workspaceSwitch"
+              variant="bar"
+              value={calculating ? "calc" : "overview"}
+              options={[
+                { value: "overview", label: "My Playthrough" },
+                { value: "calc", label: "Calculator" },
+              ]}
+              onPick={go}
+            />
+          )}
           <AuthChip />
         </div>
       </header>
-      <div className={"wrap" + narrow}>
-        {/* Build 189: the standfirst describes the calculator, so it shows
-            there only — on the other tabs it was two lines of someone else's
-            introduction above your islands. */}
-        {shown === "calc" ? (
-          <div className="sub lead">
-            Set your target output — get exact building counts, shared-resource savings &
-            whole-building layouts.
-            {C.lead && ` ${C.lead}`}
-          </div>
-        ) : (
-          <div className="h-3.5" />
-        )}
-        {/* shadcn Tabs (build 142). The panes below stay as they were — always
-            mounted, shown and hidden by class — so only the row itself is here. */}
-        <Tabs asChild value={shown} onValueChange={(v) => go(v as typeof view)}>
-          <nav className="appnav" id="appnav">
-            <TabsList>
-              {/* No culture pack (cultureFor null) means the tab would be
-                  permanently empty — hide it for that game. Same for the
-                  calculator of a game with no data pack (hasCalc false). */}
-              {VIEWS.filter(
-                ([v]) => (v !== "culture" || hasCulture) && (v !== "calc" || hasCalc)
-              ).map(([v, label, icon]) => (
-                // `shown`, not the stored view, is what's lit — a hidden tab's
-                // id can be stored while its fallback tab is what renders.
-                <TabsTrigger
-                  key={v}
-                  value={v}
-                  className={"chip" + (shown === v ? " on" : "")}
-                  onClick={() => window.scrollTo(0, 0)}
-                >
-                  <Fa icon={icon} className="mr-1.5 opacity-70" />
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            {/* Not on the calculator: a save is a playthrough's tasks, islands and
-                ships, not a calculator setting. */}
-            {view !== "calc" && <SaveMenu />}
+      <div className={calculating ? "wrap" : "wrap playthrough"}>
+        <div className="workspaceTools">
+          {calculating ? <ShareButton st={st} /> : <SaveMenu />}
+          <Button variant="outline" className="ml-auto" aria-expanded={quick}
+            aria-controls="quick-tools" onClick={() => setQuick(!quick)}>
+            <Fa icon={faPlus} className="mr-1.5" />Quick add
+          </Button>
+          <QuickTimer />
+        </div>
+        <div id="quick-tools" hidden={!quick}>
+          {calculating && <div className="quickSave">Editing playthrough <SaveMenu /></div>}
+          <QuickAdd go={go} />
+        </div>
+        {!calculating && (
+          <nav aria-label="My Playthrough" id="appnav" className="playNav">
+            {SECTIONS.filter(([id]) => id !== "culture" || hasCulture).map(([id, title]) => (
+              <Button key={id} variant="nav" aria-current={shown === id ? "page" : undefined}
+                onClick={() => go(id)}>{title}</Button>
+            ))}
           </nav>
-        </Tabs>
-        {/* Above every view, not just the calculator (build 86 had it calc-only):
-            "I've built X on Y" strikes wherever you happen to be looking, and
-            hunting through the island cards for the right add box was the
-            tedious part. One instance, always mounted, so a half-typed name
-            survives a tab change. */}
-        <QuickAdd go={go} />
-        <div
-          className="grid"
-          id="view-calc"
-          style={{ display: shown === "calc" ? undefined : "none" }}
-        >
-          <LeftPanel st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
-          <Results st={st} patch={patch} />
-        </div>
-        {/* Kept mounted rather than swapped, so the boxes you were half way
-            through typing in survive a tab change. */}
-        <div style={{ display: shown === "calc" ? "none" : "block" }}>
-          <TrackerView
-            calcState={st}
-            section={shown}
-            go={go}
-          />
-        </div>
+        )}
+        {calculating && (
+          <div className="sub lead">
+            Plan production without changing your islands. {C.lead}
+          </div>
+        )}
+        <main>
+          <div
+            className="grid"
+            id="view-calc"
+            style={{ display: shown === "calc" ? undefined : "none" }}
+          >
+            <LeftPanel st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
+            <Results st={st} patch={patch} />
+          </div>
+          {/* Kept mounted rather than swapped, so the boxes you were half way
+              through typing in survive a tab change. */}
+          <div style={{ display: shown === "calc" ? "none" : "block" }}>
+            <TrackerView
+              calcState={st}
+              section={shown}
+              go={go}
+            />
+          </div>
+        </main>
       </div>
     </>
   );
@@ -347,7 +323,7 @@ function SaveMenu() {
       />
       <Dropdown
       className="savemenu"
-      ariaLabel="Which save the Tracker is showing"
+      ariaLabel="Active playthrough save"
       title="One save per Anno save game — each keeps its own quests, islands and inventory. Saves belong to the game above; the calculator is shared."
       placeholder={`📖 ${name}`}
       value={saveId}
@@ -413,18 +389,18 @@ function SaveMenu() {
   );
 }
 
-function ShareButton() {
-  const [label, setLabel] = useState("Copy shareable link");
+function ShareButton({ st }: { st: CalcState }) {
+  const [label, setLabel] = useState("Copy calculator link");
   return (
     <Button variant="outline"
       className="linkbtn"
       id="shareBtn"
       onClick={() => {
         navigator.clipboard
-          ?.writeText(location.href)
+          ?.writeText(location.href.split("#")[0] + "#" + encodeHash(st))
           .then(() => {
             setLabel("✓ Link copied");
-            setTimeout(() => setLabel("Copy shareable link"), 1600);
+            setTimeout(() => setLabel("Copy calculator link"), 1600);
           })
           .catch(() => {});
       }}

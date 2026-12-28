@@ -17,6 +17,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         bare: "",
+        nav: "border-b-[3px] border-transparent px-1 py-2 text-[13px] font-medium text-muted-foreground hover:border-neutral-400 aria-[current=page]:border-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground",
+        primary: "rounded-(--rs) bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-85",
         outline:
           "inline-flex items-center justify-center rounded-(--rs) border border-(color:--dim) bg-background px-3 py-[7px] text-[13px] font-medium text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-background",
         ghost:

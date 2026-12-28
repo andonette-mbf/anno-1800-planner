@@ -576,3 +576,39 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .isleblk.shut .islehd h4+*{margin-left:auto}
 .isleblk.shut .iledghead{text-transform:none;letter-spacing:0}
 
+
+/* Workspace navigation stays aligned when the calculator needs a wider canvas. */
+.wrap.playthrough{max-width:1072px}
+.workspaceTools,.quickSave,.playNav,.overviewHeading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.workspaceTools{padding:14px 0}
+.workspaceTools .savemenu,.quickSave .savemenu{margin-left:0}
+.quickSave{font-size:13px;margin-bottom:8px}
+.playNav{gap:clamp(8px,3vw,32px);border-bottom:1px solid var(--line);margin-bottom:22px}
+.workspaceTools~.sub.lead{margin:0 0 16px}
+.overview{overflow-wrap:anywhere}
+.overview h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:8px 0 20px}
+.overview h3{font-size:18px;margin:0}
+.overview p,.overview ul{color:var(--muted);font-size:14px;margin:8px 0 20px}
+.overview ul{padding-left:18px}
+.overviewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.overviewGrid section{padding:clamp(16px,3vw,28px);display:flex;flex-direction:column;align-items:flex-start}
+.overviewGrid section>button{margin-top:auto}
+.overviewHeading,.supplyRow{width:100%;justify-content:space-between}
+.supplySummary{grid-column:1/-1}
+.supplyRow{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;border-top:1px solid #ddd;padding:14px 0}
+.supplyRow:last-child{padding-bottom:0}
+.supplyRow div{display:flex;gap:6px 18px;flex-wrap:wrap;flex-basis:100%;font-size:13px;color:var(--muted)}
+@media(max-width:1060px){
+  .topbar .badge{display:none}
+}
+@media(max-width:760px){
+  .workspaceSwitch{order:5;flex-basis:100%}
+  .workspaceSwitch button{flex:1}
+  .overviewGrid{grid-template-columns:1fr}
+  .workspaceTools{gap:6px;padding:10px 0}
+  .workspaceTools>button{font-size:12px;padding:7px 8px}
+  .workspaceTools .savemenu{max-width:34vw}
+  .playNav{justify-content:space-between;gap:2px;margin-bottom:14px}
+  .playNav button{font-size:12px;padding-inline:2px;min-height:42px}
+  #view-calc{grid-template-columns:minmax(0,1fr)}
+}

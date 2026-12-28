@@ -70,6 +70,24 @@ check("Fish, at 40% spare, is not", !/Fish/.test(text(".taskpopthin")));
 // 942 Farmers wear Work Clothes and nobody makes any.
 check("what is actually short is named too", /Work Clothes/.test(text(".taskpopshort")), text(".taskpopshort"));
 
+// The overview reads the same post-trade balances, and links back to the
+// existing tools without discarding the save when the section changes.
+let destination;
+const show = section => act(async () => {
+  r.render(React.createElement(S.AppProviders, null,
+    React.createElement(TrackerView, {
+      calcState: E.DEFAULT_STATE, section, go: view => { destination = view; },
+    })));
+});
+await show("overview");
+const supply = text(".supplyRow");
+check("overview names the shortage on the right island",
+  supply.includes(ISLE) && supply.includes("Work Clothes") && !/Fish|Schnapps/.test(supply), supply);
+await click(document.querySelector(".supplySummary button"));
+check("supply opens the island inventory", destination === "islands");
+await show("tasks");
+check("returning to tasks keeps the same shortage", /Work Clothes/.test(text(".taskpopshort")));
+
 // --- build 179: no house counts yet → say demand may read low ----------------
 // 942 Farmers need at least 95 houses of 10; 766 Workers at least 39 of 20.
 check("with no house counts, the card says needs go by house", /per house, not per resident/.test(text(".taskpopnohouses")) && /Farmer houses \(at least 95\)/.test(text(".taskpopnohouses")) && /Worker houses \(at least 39\)/.test(text(".taskpopnohouses")), text(".taskpopnohouses"));

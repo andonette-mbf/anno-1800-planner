@@ -65,7 +65,7 @@ function ringBell(ctx: AudioContext | null) {
   } catch {}
 }
 
-function QuickTimer() {
+export function QuickTimer() {
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [rang, setRang] = useState(false);
   const [, setTick] = useState(0);
@@ -274,9 +274,6 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const needsIsle = kind !== "ship";
   return (
     <div className="card qacard">
-      {/* Build 189: one line. It sits above every tab, so the header row and
-          the caption it carried were 90px of every page; the title is a label
-          at the start of the row and the ⏲ sits at its end. */}
       <div className="bd qabar flex flex-wrap items-center gap-x-3 gap-y-2 px-3! py-2.5!">
         <h2 className="qatitle m-0 text-[12px] font-semibold tracking-wide whitespace-nowrap uppercase text-muted-foreground">Quick add</h2>
         <div className="chips qakind flex-nowrap!">
@@ -425,9 +422,6 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
             </Button>
           </div>
         )}
-        {/* The ⏲ lives here because this card is on every tab — a timer you
-            have to go and find is one you won't set. */}
-        <QuickTimer />
         {dupe && <div className="note qanote mt-0! basis-full">You already have a ship called that.</div>}
         {said && (
           <div className="note qasaid qanote mt-0! basis-full">

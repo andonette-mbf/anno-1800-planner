@@ -9,6 +9,7 @@ import { ShippingPlanner } from "./ShippingPlanner";
 import { DECOMMISSIONED, DESTROYED, FleetCard, RouteBoardCard, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
 import { savedLabelOf } from "./trackerShared";
+import { Overview } from "./Overview";
 import { TasksTab } from "./TasksTab";
 import { IslandsTab } from "./IslandsTab";
 import { CultureTab } from "./CultureTab";
@@ -28,9 +29,9 @@ export function TrackerView({
    *  Calculator ("calc") none is: the tabs stay mounted, so their state
    *  survives, but nothing is drawn behind a hidden pane (build 213: it used
    *  to draw the whole Tasks page there, the slowest tab switch of all). */
-  section: "tasks" | "islands" | "culture" | "ships" | "calc";
+  section: "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
-  go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
+  go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
   const { data, game, sync, saveId, setShip } = useCompanion();
   const islands = data.islands || [];
@@ -81,6 +82,9 @@ export function TrackerView({
   const savedLabel = savedLabelOf(sync);
   return (
     <div className="docwrap">
+      {section === "overview" && go && (
+        <Overview ledgers={allLedgers} routes={routes} go={go} />
+      )}
       <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} />
       <IslandsTab
         active={section === "islands"}

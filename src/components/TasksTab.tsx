@@ -213,11 +213,18 @@ function wikiUrl(t: string, game: Game) {
 // Island tag = an "Island: …" prefix on the quest text (the 🏝 dropdown
 // writes these). Only prefixes matching one of the player's islands count —
 // "Expedition: Zoological" isn't a tag.
-function questIsland(t: string, islands: string[]): string | null {
+export function questIsland(t: string, islands: string[]): string | null {
   const m = /^([^:]+):/.exec(t);
   if (!m) return null;
   const p = m[1].trim().toLowerCase();
   return islands.find((n) => n.toLowerCase() === p) || null;
+}
+
+export function taskAboveCap(data: ReturnType<typeof useCompanion>["data"], why: ReturnType<typeof buildSteps>, q: QuestItem) {
+  const isle = questIsland(q.t, data.islands);
+  if (!isle || !q.note) return false;
+  const b = taskBuilding(q.t);
+  return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
 }
 
 function TaskDependency({ index, task }: { index: number; task: QuestItem }) {
@@ -382,12 +389,7 @@ export function TasksTab({
   // much can I get on with here".
   const [isleFilter, setIsleFilter] = useState<string | null>(null);
   const why = useMemo(() => buildSteps(data, game), [data, game]);
-  const overCap = (q: QuestItem) => {
-    const isle = questIsland(q.t, islands);
-    if (!isle || !q.note) return false;
-    const b = taskBuilding(q.t);
-    return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
-  };
+  const overCap = (q: QuestItem) => taskAboveCap(data, why, q);
   const openCounts = new Map<string, number>();
   const waitCounts = new Map<string, number>();
   const anyTagged = new Set<string>();
