@@ -32,7 +32,14 @@ export interface Growth {
   off?: string[];
   target?: Record<string, number>;
 }
-export type IslandPurpose = { output?: { good: string; tpm: number }; through?: string };
+export type ExportGoal = { good: string; tpm: number };
+// Keep the first output in its original slot for existing backups and clients.
+export type IslandPurpose = { output?: ExportGoal; additional?: ExportGoal[]; through?: string };
+export function exportGoals(purpose?: IslandPurpose): ExportGoal[] {
+  return purpose?.output ? [purpose.output, ...(purpose.additional ?? [])] : [];
+}
+export const describeGoals = (purpose?: IslandPurpose) =>
+  exportGoals(purpose).map(g => g.tpm + " t/min of " + g.good).join(" and ");
 export const responsibilities = {
   residential: "Residential city", production: "Production", agriculture: "Agriculture",
   industry: "Industry", workforce: "Workforce", hub: "Distribution hub",
@@ -141,9 +148,15 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const capitalGoal = Object.fromEntries(Object.entries(s.capitalGoal || {}).filter(([tier, n]) =>
       /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n) && n <= 10000000));
     const purpose: IslandPurpose = {};
-    const output = s.purpose?.output;
-    if (typeof output?.good === "string" && output.good.trim() && positive(output.tpm))
-      purpose.output = { good: output.good.trim(), tpm: output.tpm };
+    const outputs = new Map<string, ExportGoal>();
+    for (const goal of [s.purpose?.output, ...(Array.isArray(s.purpose?.additional) ? s.purpose.additional : [])]) {
+      if (typeof goal?.good !== "string" || !goal.good.trim() || !positive(goal.tpm)) continue;
+      const good = goal.good.trim();
+      if (!outputs.has(good)) outputs.set(good, { good, tpm: goal.tpm });
+    }
+    const [first, ...rest] = outputs.values();
+    if (first) purpose.output = first;
+    if (rest.length) purpose.additional = rest;
     if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
     const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
@@ -240,7 +253,7 @@ export function applyContracts(rows: LedgerRow[], setup: IslandSetup) {
 export function docklandsPlan(rows: LedgerRow[], setup: IslandSetup,
   planned: { good: string; tpm?: number }[] = []) {
   const minutes = setup.minutes;
-  const target = setup.purpose?.output;
+  const targets = exportGoals(setup.purpose);
   const needs = new Map<string, { good: string; tpm: number; rank: number }>();
   const offers = [];
   for (const r of rows) {
@@ -249,7 +262,8 @@ export function docklandsPlan(rows: LedgerRow[], setup: IslandSetup,
     if (r.net < -1e-9) needs.set(r.name, { good: r.name, tpm: -r.net, rank });
     const incoming = (r.imp || []).reduce((n, i) => n + i.tpm, r.dockIn || 0);
     const sent = (r.exp || []).reduce((n, i) => n + i.tpm, r.dockOut || 0);
-    const reserve = target?.good === r.name ? Math.max(0, target.tpm - sent) : 0;
+    const target = targets.find(g => g.good === r.name);
+    const reserve = target ? Math.max(0, target.tpm - sent) : 0;
     const tpm = r.net - incoming - reserve;
     const tons = minutes ? Math.floor(tpm * minutes + 1e-9) : undefined;
     if (tpm > 1e-9 && tons !== 0) offers.push({ good: r.name, tpm, tons });

@@ -1,5 +1,6 @@
 "use client";
 
+import { isCapital } from "@/lib/advisor";
 import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
@@ -280,7 +281,10 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
       <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
         <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
         <div className="min-w-0 [overflow-wrap:anywhere]">
-          {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
+          {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} />
+            {game === "anno1800" && isCapital(data, island) && " · Regional capital"}
+            {data.islandSetups[island]?.hold && " · Maintenance"}
+          </div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
           {island && step ? <div>{taskPurpose(data, game, island, step)}</div>
             : build && <div>{buildingPurpose(build.name, q, game)}</div>}

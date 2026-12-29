@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
@@ -87,10 +88,10 @@ export function TrackerView({
     tradeJob: TRADE_JOB,
     gone: [DESTROYED, DECOMMISSIONED],
   });
-  const [focusIsland, setFocusIsland] = useState<string | null>(null);
+  const [focusIsland, setFocusIsland] = useState<IslandVisit | null>(null);
   const [cultureTarget, setCultureTarget] = useState({ name: "", visit: 0 });
-  const reviewIsland = (name: string) => {
-    setFocusIsland(name);
+  const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
+    setFocusIsland({ name, panel });
     go?.("islands");
   };
   const savedLabel = savedLabelOf(sync);

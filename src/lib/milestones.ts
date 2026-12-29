@@ -2,7 +2,7 @@ import { DATASETS, DEFAULT_BAND } from "./dataset";
 import { growthSources } from "./rome";
 import { TIER_ORDER_117 } from "./data117";
 import type { Game } from "./games";
-import { islandPaused } from "./islandSetup";
+import { exportGoals, islandPaused } from "./islandSetup";
 import { forecastTiers } from "./projection";
 import { GOODS } from "./data";
 import { GROW_NOTE, populationGoal } from "./progression";
@@ -49,7 +49,7 @@ export function objectives(d: CompanionData, game: Game, island: string): Object
       const t = tiers.find(t => t.id === s.tier);
       if (!t || s.at > t.max) return [];
       const goal = d.islandSetups[island]?.purpose?.output;
-      return [{ id: s.tier + "-" + s.at, title: goal ? `Supply ${goal.good} · ${goal.tpm} t/min` : unlockTitle(s.names),
+      return [{ id: s.tier + "-" + s.at, title: goal ? exportGoals(setup.purpose).map(o => `Supply ${o.good} · ${o.tpm} t/min`).join(" · ") : unlockTitle(s.names),
         names: s.names, targets: { [s.tier]: s.at }, band,
         reason: `Needs ${s.at} ${t.label} · ${Math.max(0,s.at-(live[s.tier] || 0))} more` }];
     });

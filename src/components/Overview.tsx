@@ -1,5 +1,6 @@
 import { EmpireAdvisor } from "./EmpireAdvisor";
-import { heldGrowth } from "@/lib/progression";
+import { empireAdvice, isCapital, type Advice } from "@/lib/advisor";
+import { GROW_NOTE, heldGrowth } from "@/lib/progression";
 import { objectives, supplyCoverage } from "@/lib/objectives";
 import { useState } from "react";
 import { SaveDrop } from "./SaveDrop";
@@ -21,7 +22,7 @@ import { Button } from "./ui/button";
 
 export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   focus: Focus;
-  review: (island: string) => void;
+  review: (island: string, panel?: Advice["panel"]) => void;
   fullLedgers: Record<string, LedgerRow[]>;
   ledgers: Record<string, LedgerRow[]>;
   routes: RouteBoard;
@@ -38,6 +39,42 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
   const queue = tasks.filter(x => x.rank < 0 || focus.matches(x));
+  const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
+  const [later, defer] = useState("");
+  // Capital status breaks ties between routine growth goals only. Keep
+  // resident-first chains, personal positions and the saved task order intact.
+  const growth = queue.filter(x => x.q.note?.startsWith(GROW_NOTE) && x.rank === 5);
+  if (game === "anno1800" && growth.length > 1) {
+    const ordered = [...growth].sort((a,b) =>
+      Number(!!b.island && isCapital(data,b.island)) - Number(!!a.island && isCapital(data,a.island)));
+    const positions = growth.map(t => queue.indexOf(t));
+    positions.forEach((at,i) => { queue[at] = ordered[i]; });
+  }
+  const first = queue[0];
+  const top = advice[0];
+  const token = JSON.stringify([saveId, top?.island, top?.title, top?.why]);
+  // Personal tasks and urgent chain repairs keep their controls. A visit
+  // can replace a routine growth prompt, never a player's explicit focus.
+  const routine = first?.rank === 5 && first.q.note?.startsWith(GROW_NOTE);
+  const lead = !focus.value && later !== token && (!first || routine) ? top : undefined;
+  const visits = advice.filter(a => a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
+  const showAdvice = (a: Advice, primary = false) => (
+    <div key={a.island} className="flex flex-wrap items-center gap-3 py-2">
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="text-sm font-semibold text-muted-foreground">
+          {data.islandSetups[a.island]?.hold ? "Return to " : ""}{a.island}
+          {isCapital(data, a.island) && " · Regional capital"}
+        </div>
+        <strong className={primary ? "text-lg" : "text-sm"}>{a.title}</strong>
+        <p>{a.why}</p>
+        {a.target && <p>Preview {a.target.good} at {a.target.tpm} t/min in Island purpose. Check staffing before committing.</p>}
+      </div>
+      <Button variant={primary ? "primary" : "outline"} onClick={() => a.ships ? go("ships") : review(a.island, a.panel)}>
+        {a.ships ? "Review route" : a.panel === "purpose" ? "Review purpose" : a.panel === "resources" ? "Review resources" : "Review " + a.island}
+      </Button>
+      {primary && !!queue.length && <Button variant="outline" onClick={() => defer(token)}>Show next task</Button>}
+    </div>
+  );
   const shortages = islands.map(name => ({
     name,
     goods: (ledgers[name] || []).filter(isShort),
@@ -53,19 +90,26 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
       <h2>Playthrough overview</h2>
       {game === "anno1800" && <SaveDrop key={saveId} />}
       <ItemGroup className="card divide-y divide-neutral-300">
-        {(!!tasks.length || !!focus.value) && (
-          <Item className="supplySummary flex-col items-stretch gap-3" aria-label="Next step">
+        {(!!tasks.length || !!focus.value || !!lead) && (
+          <Item className="flex-col items-stretch gap-3" aria-label="Next step">
             <div className="overviewHeading">
               <h3>Next step</h3>
               <Button variant="outline" onClick={() => go("tasks")}>Open tasks ({tasks.length})</Button>
             </div>
             {milestone.prompt(tasks, () => go("tasks"))}
             <TaskFocus focus={focus} count={matching.length} />
-            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, queue[0].rank < 0 && queue[0].q.t])} queue={queue} complete={milestone.complete}
+            {lead ? showAdvice(lead, true) : queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, queue[0].rank < 0 && queue[0].q.t])} queue={queue} complete={milestone.complete}
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}
-        {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId} />}
+        {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId}>
+          {visits.length > 0 && <div className="w-full" aria-label="Island visits">
+            <strong>Where to go next</strong>
+            {visits.slice(0, 3).map(a => showAdvice(a))}
+            {visits.length > 3 && <details><summary>More visits ({visits.length - 3})</summary>
+              {visits.slice(3).map(a => showAdvice(a))}</details>}
+          </div>}
+        </EmpireAdvisor>}
         {!islands.length && (
           <Item>
             <ItemContent className="basis-64">
@@ -128,7 +172,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
           </details>
         </Item>}
         {!fresh && <>
-          {!tasks.length && (
+          {!tasks.length && !lead && (
             <Item>
               <ItemContent className="basis-64">
                 <h3>No ready tasks</h3>

@@ -7,7 +7,7 @@ import { empirePop } from "./lifestyle";
 import { placedSwaps } from "./items";
 import { depositRoom } from "./fertility";
 import { madeFor, settledLedgers, skipped, type Slice } from "./settlement";
-import { islandPaused } from "./islandSetup";
+import { exportGoals, islandPaused } from "./islandSetup";
 import { needLimit } from "./needLimit";
 import unlocks from "./unlocks-1800.json";
 
@@ -53,13 +53,15 @@ const cache = new WeakMap<object, Map<string, Plan>>();
 
 export function productionPlan(d: Slice, game: Game, name: string): Plan | undefined {
   const setup = d.islandSetups?.[name];
-  const output = setup?.purpose?.output;
-  if (!output || game !== "anno1800") return;
+  const outputs = exportGoals(setup?.purpose);
+  if (!outputs.length || game !== "anno1800") return;
   const region = d.islandRegions[name];
   let plans = cache.get(d);
   if (!plans) cache.set(d, plans = new Map());
   if (plans.has(name)) return plans.get(name);
-  if (!localOutputs(region).includes(output.good)) return;
+  const localGoods = localOutputs(region);
+  if (outputs.some(o => !localGoods.includes(o.good))) return;
+  const products = new Set(outputs.map(o => o.good));
   const num = GAME_CONTENT[game].regionNum[region];
   const limit = needLimit(setup.purpose?.through);
   const cap = limit?.tier ?? setup.growth?.cap ?? (setup.role === "workforce" && growthLines[region] === home ? "workers" : undefined);
@@ -88,18 +90,19 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
       ...d, islandPop: { ...d.islandPop, [name]: { ...pop } },
       islandSetups: { ...d.islandSetups, [name]: { ...setup, houses } },
     };
-    rows = forExport(settledLedgers(projected, game, true)[name] || [], output.good, output.tpm);
+    rows = settledLedgers(projected, game, true)[name] || [];
+    for (const output of outputs) rows = forExport(rows, output.good, output.tpm);
     // Seed the first pass with existing jobs and the export chain alone.
     // Otherwise factories with no consumers yet run flat out, inflating
     // temporary input shortages and permanently raising the housing target.
-    const demand = pass ? rows : rows.map(r => r.name === output.good || r.net >= 0 ? r : { ...r, net: 0 });
+    const demand = pass ? rows : rows.map(r => products.has(r.name) || r.net >= 0 ? r : { ...r, net: 0 });
     steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
       siloRoom(items, game, region, empire), placedSwaps(game, d.islandItems?.[name]), undefined,
       depositRoom(game, d.islandItems?.[name], items), setup.importOnly, plannedSeeds(d,name));
     const added = steps.flatMap(s => s.building && !s.silo ? [{ t: s.building, n: s.count, done: true }] : []);
     warnings.clear();
-    if (rows.some(r => r.name === output.good && r.traded) ||
+    for (const output of outputs) if (rows.some(r => r.name === output.good && r.traded) ||
         [...(d.islandTrade?.[name] || []), ...skipped(d, name), ...madeFor(d, name)].includes(output.good))
       warnings.add(output.good + " is skipped or supplied elsewhere. Remove that setting to plan local production.");
     for (const c of added) {

@@ -23,6 +23,7 @@ import { planCheck, planSeed } from "@/lib/plancheck";
 import { SaveDrop } from "./SaveDrop";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
+import type { IslandVisit } from "@/lib/advisor";
 import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurpose } from "./IslandPurpose";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
@@ -413,7 +414,7 @@ export function IslandsTab({
   openCulture?: (name: string) => void;
   working: string;
   choose: (name: string) => void;
-  focusIsland?: string | null;
+  focusIsland?: IslandVisit | null;
   onFocused?: () => void;
   focus: Focus;
   openMaster: () => void;
@@ -494,7 +495,7 @@ export function IslandsTab({
     const name = isleDraft.trim();
     const existing = islands.find(n => n.toLowerCase() === name.toLowerCase());
     openIsle(existing || name);
-    addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion, game === "anno1800" ? purposeFrom(purpose) : undefined);
+    addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion, game === "anno1800" ? purposeFrom(purpose) : undefined, game === "anno1800" ? purpose.roles : undefined);
     setPurpose(blankPurpose);
     setIsleDraft("");
     setAdding(false);
@@ -623,17 +624,21 @@ export function IslandsTab({
   // Unfold an island and go to it — what the collections roll-up does when you
   // tap an island. Unfolding alone isn't enough: with several islands the one
   // you asked for can open below the fold and look like nothing happened.
-  const [jumpIsland, setJumpIsland] = useState<string | null>(null);
+  const [jumpIsland, setJumpIsland] = useState<IslandVisit | null>(null);
   useLayoutEffect(() => {
     if (!active || !jumpIsland) return;
-    if (islands.includes(jumpIsland) && working !== jumpIsland) {
-      choose(jumpIsland);
+    const { name, panel } = jumpIsland;
+    if (islands.includes(name) && working !== name) {
+      choose(name);
       return;
     }
-    document.getElementById(isleDomId(jumpIsland))?.scrollIntoView({ block: "start" });
+    const card = document.getElementById(isleDomId(name));
+    const target = panel && card?.querySelector<HTMLDetailsElement>(panel === "resources" ? "details.fertblk" : "details.islandPurpose");
+    if (target) target.open = true;
+    (target || card)?.scrollIntoView({ block: "start" });
     setJumpIsland(null);
   }, [active, jumpIsland, working]);
-  const openIsle = (name: string) => {
+  const openIsle = (name: string, panel?: IslandVisit["panel"]) => {
     setIsleShut((cur) => {
       const next = { ...(cur ?? defaultFolds) };
       if (!next[name]) return next;
@@ -642,7 +647,7 @@ export function IslandsTab({
     });
     setManaging(null);
     setPopOpen({});
-    setJumpIsland(name);
+    setJumpIsland({ name, panel });
   };
   // Which inventory row has its controls out (build 133), by island and
   // STORED position — so the A–Z sort, which reorders the rows on screen only,
@@ -692,13 +697,13 @@ export function IslandsTab({
       } catch {}
       return next;
     });
-  const reviewIsland = (name: string) => {
-    openIsle(name);
+  const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
+    openIsle(name, panel);
     if (ledgShut[name]) toggleLedg(name);
   };
   useLayoutEffect(() => {
     if (!active || !focusIsland) return;
-    reviewIsland(focusIsland);
+    reviewIsland(focusIsland.name, focusIsland.panel);
     onFocused?.();
   }, [active, focusIsland]);
   // What each island's zoo / museum / botanical garden holds (build 91). The
@@ -765,7 +770,7 @@ export function IslandsTab({
               }}
             />
             {game === "anno1800" && REGION_NUM[isleRegion] > 0 && <details className="portPlan">
-              <summary>Production goal (optional){purpose.good && " · " + purpose.good}</summary>
+              <summary>Island purpose (optional){purpose.roles.length > 0 && " · " + purpose.roles.length + " selected"}</summary>
               <PurposeFields region={isleRegion} draft={purpose} change={setPurpose} />
             </details>}
             <Button variant="primary" className="linkbtn" disabled={!isleDraft.trim() || !validPurpose(purpose)} onClick={addIslandTagged}>

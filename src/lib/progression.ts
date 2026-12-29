@@ -3,7 +3,7 @@ import { GAME_CONTENT, type Game } from "./games";
 import { needLimit } from "./needLimit";
 import { growthLines as lines, productionPlan } from "./productionPlan";
 import { GOODS, POP } from "./data";
-import { harbour, islandPaused, commutes, pier, running } from "./islandSetup";
+import { describeGoals, exportGoals, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 import { keyParts, taskKey, withKey } from "./taskKey";
 
@@ -66,7 +66,7 @@ export function aboveCap(d: CompanionData, island: string, q: { t: string; note?
   const cap = needLimit(d.islandSetups?.[island]?.purpose?.through)?.tier ?? d.islandSetups?.[island]?.growth?.cap;
   const line = tierLine(d, island);
   const purpose = d.islandSetups?.[island]?.purpose;
-  if (root && root === purpose?.output?.good) return false;
+  if (root && exportGoals(purpose).some(o => o.good === root)) return false;
   const limit = needLimit(purpose?.through);
   const gate = /^(\d+) ([^·]+?) · /.exec(q.note || "");
   if (limit && gate && gate[2] === POP[limit.tier].lbl && Number(gate[1]) > limit.at) return true;
@@ -237,11 +237,11 @@ export function populationGoal(d: CompanionData, island: string, includeHeld = f
   if (!includeHeld && d.islandSetups?.[island]?.hold) return null;
   const line = track(d, island);
   if (!line.length) return null;
-  const output = d.islandSetups?.[island]?.purpose?.output;
-  if (output) {
+  const purpose = d.islandSetups?.[island]?.purpose;
+  if (purpose?.output) {
     const plan = productionPlan(d, "anno1800", island);
     const upcoming = (plan?.staff || []).filter(w => w.target > w.have && line.includes(w.tier))
-      .map(w => ({ tier: w.tier, at: w.target, names: [`Staff ${output.tpm} t/min of ${output.good} and supply the workforce`], actions: [] as string[] }));
+      .map(w => ({ tier: w.tier, at: w.target, names: [`Staff ${describeGoals(purpose)} and supply the workforce`], actions: [] as string[] }));
     const tier = upcoming[0]?.tier || line[0];
     return { upcoming, tier, count: d.islandPop?.[island]?.[tier] || 0 };
   }

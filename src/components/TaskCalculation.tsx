@@ -8,6 +8,7 @@ import { IslandName } from "./IslandName";
 import { buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
+import { describeGoals, exportGoals } from "@/lib/islandSetup";
 import { productionPlan } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
@@ -211,7 +212,8 @@ export function TaskCalculation({ island, step, review }: {
       {feedLine}
     </details>;
   }
-  const goal = data.islandSetups[island]?.purpose?.output;
+  const purpose = data.islandSetups[island]?.purpose;
+  const goal = exportGoals(purpose).find(o => o.good === row.name);
   const imports = (row.imp || []).reduce((n, x) => n + x.tpm, row.dockIn || 0);
   const exports = (row.exp || []).reduce((n, x) => n + x.tpm, row.dockOut || 0);
   const reserve = goal?.good === row.name ? Math.max(0, goal.tpm - exports) : 0;
@@ -223,7 +225,7 @@ export function TaskCalculation({ island, step, review }: {
       <summary className="cursor-pointer font-medium">Why {row.name}?</summary>
       <div className="mt-2 space-y-1 tabular-nums">
         {feedLine}
-        {goal && <div>Includes staffing for {goal.tpm} t/min of {goal.good}.</div>}
+        {purpose?.output && <div>Includes staffing for {describeGoals(purpose)}.</div>}
         {taskScenario(data, game).islandPop[island] !== data.islandPop[island] && <div>Includes planned growth.</div>}
         {row.consumers?.map(({ tier, count, tpm }) => {
           const now = data.islandPop[island]?.[tier] || 0;

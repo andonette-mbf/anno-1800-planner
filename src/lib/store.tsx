@@ -1643,7 +1643,7 @@ interface CompanionCtx {
   /** Build 171: drop every open task the app wrote itself — all of them, or
    *  one island's. ⟳ Catch up brings back whatever is still owed. */
   clearAutoQuests: (island?: string) => void;
-  addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"]) => void;
+  addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"], roles?: IslandSetup["responsibilities"]) => void;
   applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
@@ -2571,7 +2571,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           for (const g of gone) quests = freeBlockedBy(quests, g);
           return { ...d, quests };
         }),
-      addIsland: (name, seed, region, purpose) => {
+      addIsland: (name, seed, region, purpose, roles) => {
         const n = name.trim();
         if (!n) return;
         const id = newIslandId();
@@ -2580,7 +2580,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const next = {
             ...d,
             islands: [...(d.islands || []), n],
-            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], ...(purpose && { purpose }), id } },
+            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], ...(purpose && { purpose }), ...(roles?.length && { responsibilities: roles }), id } },
           };
           // Starter tasks for the island's region, unticked — they show as
           // red gaps until built, then stay as inventory.

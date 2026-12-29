@@ -1,7 +1,7 @@
 import { BUILD_TASK_NOTE, buildSteps, buildTaskText, preparedSlice } from "./autotasks";
 import { DATASETS } from "./dataset";
 import { GAME_CONTENT, type Game } from "./games";
-import { islandPaused } from "./islandSetup";
+import { exportGoals, islandPaused } from "./islandSetup";
 import { placedSwaps } from "./items";
 import { islandLedger, itemGood, SILO_ON } from "./ledger";
 import { objectives } from "./milestones";
@@ -56,7 +56,7 @@ export function unlockChain(d: CompanionData, game: Game, island: string) {
     work.set(k,{ name,good });
   }
   for (const r of rows[island] || []) if (r.res) need(island,r.name,finish);
-  if (setup?.purpose?.output) need(island,setup.purpose.output.good,finish);
+  for (const goal of exportGoals(setup?.purpose)) need(island,goal.good,finish);
   // A running bakery can still lack flour. Follow the inputs without
   // adding a second bakery.
   const upstreamGoods = new Map<string,Set<string>>();

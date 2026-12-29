@@ -1146,8 +1146,14 @@ is in CLAUDE.md.
   Trelawney share a development capital. Hold hides routine growth goals
   while preserving the housing mix, task links and maintenance checks.
   Pause tasks remains independent. Run `npm run test:empire`.
-- [ ] Empire Advisor phase 2 should use these choices to rank the next
-  action and explain when to return to an established island.
+- [x] Build 298 added Empire Advisor phase 2. Overview ranks visits using
+  supply risk, trade capacity, staffing, island responsibilities and regional
+  capitals. Personal tasks and urgent repairs retain their controls. Island
+  purpose shares roles with Overview and previews optional targets from
+  post-trade demand. Multiple goods share one workforce and production plan.
+  Run `npm run test:empire` for the Lady Penny Blake scenario.
+- [ ] Phase 3 will track stock, protected reserves and sales commitments
+  before allocating surplus across destinations.
 - [ ] Add population and island totals, workforce gaps, a global goods
   balance and island comparisons. Show where each number came from.
 - [ ] Rank urgent resident shortages and overloaded routes. Link each

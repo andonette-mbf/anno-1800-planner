@@ -41,17 +41,24 @@ const TrackerView = TV.TrackerView ?? TV.default?.TrackerView;
 const P = await import(path.join(out, "lib/progression.js"));
 const { regionalPlans } = await import(path.join(out, "lib/empire.js"));
 const { settledLedgers } = await import(path.join(out, "lib/settlement.js"));
+const { empireAdvice, supplyIdeas } = await import(path.join(out, "lib/advisor.js"));
+const { productionPlan } = await import(path.join(out, "lib/productionPlan.js"));
+const { IslandPurposePanel } = await import(path.join(out, "components/IslandPurpose.js"));
+const { exportGoals, docklandsPlan } = await import(path.join(out, "lib/islandSetup.js"));
 const { objectives } = await import(path.join(out, "lib/milestones.js"));
 
 // Optional in-memory replay of a companion snapshot. No connection to a real store.
 const source = process.argv.includes("--stdin") ? JSON.parse(readFileSync(0, "utf8")) : {
-  islands: ["Pennytown", "St Matthew"],
-  islandRegions: { Pennytown: "ow", "St Matthew": "nw" },
+  islands: ["Pennytown", "St Matthew", "Isla Del Islas"],
+  islandItems: { "St Matthew": { fert: ["Sugar Cane", "Plantains"] } },
+  islandTrade: { Pennytown: ["Rum"] },
+  islandRegions: { Pennytown: "ow", "St Matthew": "nw", "Isla Del Islas": "nw" },
   islandPop: { Pennytown: { farmers: 1356, workers: 1738, artisans: 700 } },
   islandSetups: {
     Pennytown: { id: "ipenny123", houses: { farmers: 113, workers: 79, artisans: 25 },
       growth: { cap: "artisans", peak: { artisans: 700 } } },
     "St Matthew": { id: "imatthew1" },
+    "Isla Del Islas": { id: "iislas123" },
   },
   quests: [
     { t: "Pennytown: reach 900 Artisans", note: P.GROW_NOTE + "Test", done: false },
@@ -64,6 +71,7 @@ for (const [key, value] of Object.entries(source))
 let api;
 function Probe({ section }) {
   api = S.useCompanion();
+  if (section === "purpose") return React.createElement(IslandPurposePanel, { island: "St Matthew", region: "nw" });
   return React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section, go: () => {} });
 }
 let r = createRoot(document.getElementById("root"));
@@ -87,6 +95,19 @@ assert(plans().every(p => !p.capital));
 const paused = !!(home().sleep || home().growth?.paused);
 const initialGoal = api.data.quests.find(q => !q.done && q.t === "Pennytown: reach 900 Artisans");
 if (!paused) assert.equal(P.growthStep(api.data, "anno1800", "Pennytown").t, "Pennytown: reach 900 Artisans");
+const noRoutes = { legs: [], loose: [], issues: 0, ideas: 0 };
+const start = JSON.stringify(api.data);
+const initial = empireAdvice(api.data, settledLedgers(api.data, "anno1800"), noRoutes);
+if (paused) assert(!initial.some(a => a.island === "Pennytown"));
+if (api.data.islands.includes("Isla Del Islas") && !api.data.islandItems["Isla Del Islas"]?.fert) {
+  assert(initial.some(a => a.island === "Isla Del Islas" && a.title.includes("fertilities")));
+  assert(document.body.textContent.includes("Record fertilities"));
+  await click("Review resources");
+  await render("islands");
+  assert(document.querySelector("details.fertblk[open]")?.closest(".isleblk").textContent.includes("Isla Del Islas"));
+  await render();
+}
+assert(JSON.stringify(api.data) === start, "Advice must not edit the save");
 const original = structuredClone(home());
 const ledger = settledLedgers(api.data, "anno1800").Pennytown;
 await click("Plan New World");
@@ -176,5 +197,65 @@ assert(!P.growthStep(api.data, "anno1800", "Pennytown"));
 await act(async () => api.setIslandRegion("Crown Falls", "nw"));
 assert(!api.data.islandSetups["Crown Falls"].capitalFor);
 assert.equal(api.data.islandSetups["St Matthew"].capitalFor, "nw");
+// Replay the same save through the real purpose panel in isolation.
+await render("purpose");
+const panel = document.querySelector(".purposePlan");
+await act(async () => {
+  panel.open = true;
+  panel.dispatchEvent(new dom.window.Event("toggle"));
+});
+const matthew = () => api.data.islandSetups["St Matthew"];
+const oldTasks = structuredClone(api.data.quests);
+await click("Agriculture");
+await click("Production");
+assert.match(panel.textContent, /Sugar Cane/);
+assert.match(panel.textContent, /marked for external supply · demand 1.43 t/);
+assert(!matthew().responsibilities);
+await click("Save purpose");
+assert.deepEqual(new Set(matthew().responsibilities), new Set(["agriculture", "production"]));
+assert(!matthew().purpose);
+assert.deepEqual(api.data.quests, oldTasks);
+await click("Preview Rum · 1.43 t/min");
+assert.match(panel.textContent, /Estimated workforce/);
+assert(!matthew().purpose);
+await click("Save purpose");
+assert.deepEqual(matthew().purpose, { output: { good: "Rum", tpm: 1.43 } });
+assert.deepEqual(api.data.islandTrade.Pennytown, ["Rum"]);
+assert.deepEqual(api.data.ships, source.ships || []);
+assert.deepEqual(api.data.islandLinks, source.islandLinks || []);
+await click("Add another good");
+await click("Production goal 2");
+await act(async () => {
+  const item = [...document.querySelectorAll(".ddopt")].find(el => el.textContent.trim() === "Sugar Cane");
+  assert(item);
+  item.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+});
+await click("Save purpose");
+const targets = [{ good: "Rum", tpm: 1.43 }, { good: "Sugar Cane", tpm: 1 }];
+assert.deepEqual(exportGoals(matthew().purpose), targets);
+const joint = productionPlan(api.data, "anno1800", "St Matthew");
+assert(joint.steps.some(s => s.building === "Rum Distillery"));
+assert.equal(joint.steps.find(s => s.building === "Sugar Cane Plantation")?.count, 2);
+const saved = S.parseSaveExport(S.makeSaveExport("anno1800", "Test", api.data));
+assert.deepEqual(exportGoals(saved.data.islandSetups["St Matthew"].purpose), targets);
+const dock = docklandsPlan([{ name: "Sugar Cane", net: 2, produced: 2, used: 0 }], matthew(), []);
+assert.equal(dock.exports[0].tpm, 1);
+const live = settledLedgers(api.data, "anno1800");
+const synthetic = { ...live, Pennytown: [{ name: "Rum", net: -0.75, res: 1, produced: 0.25, used: 1 }],
+  "St Matthew": [{ name: "Rum", net: 0, produced: 1, used: 1, exp: [{ to: "Pennytown", tpm: 0.25 }] }] };
+const [idea] = supplyIdeas(api.data, "St Matthew", "nw", ["production"], [], synthetic);
+assert.equal(idea.target.tpm, 1);
+assert.equal(idea.replacement, false);
+const second = { ...api.data, islandItems: { ...api.data.islandItems, "Isla Del Islas": { fert: ["Sugar Cane"] } } };
+assert(!supplyIdeas(second, "Isla Del Islas", "nw", ["production"], [], synthetic).some(i => i.target.good === "Rum"));
+assert.equal(empireAdvice(api.data, synthetic, noRoutes)[0].island, "Pennytown");
+const broken = { ...noRoutes, legs: [{ from: "St Matthew", to: "Pennytown",
+  notes: [{ kind: "short", text: "Run short" }], untimed: [] }] };
+const held = empireAdvice(api.data, { ...synthetic, Pennytown: [] }, broken);
+assert(held.some(a => a.island === "Pennytown" && a.ships && a.why === "Run short"));
+await click("Remove target Rum");
+await click("Save purpose");
+assert.deepEqual(exportGoals(matthew().purpose), targets.slice(1));
+console.log("Purpose preview, shared inputs, trade reserves and visit priorities verified");
 await act(async () => r.unmount());
 console.log("Empire Advisor handover, policies, tasks and persistence verified");

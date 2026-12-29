@@ -1,3 +1,4 @@
+import { IslandRoles } from "./IslandRoles";
 import { useState } from "react";
 import { POP } from "@/lib/data";
 import { regionalPlans, regionTitle, type RegionalPlan, type IslandPlan } from "@/lib/empire";
@@ -12,10 +13,11 @@ import { Segmented } from "./ui/Segmented";
 const roles = Object.keys(responsibilities) as Responsibility[];
 const capital = (plan: RegionalPlan) => plan.members.find(m => m.id === plan.capital)?.name ?? "Unassigned";
 
-export function EmpireAdvisor() {
+export function EmpireAdvisor({ children }: { children?: React.ReactNode }) {
   const { data } = useCompanion();
   return <Item className="flex-col items-stretch gap-3" aria-label="Empire Advisor">
     <h3>Empire Advisor</h3>
+    {children}
     <p>Choose a development capital for each region. Islands keep their own stock, workforce and shipping times.</p>
     {regionalPlans(data).map(plan => <Region key={JSON.stringify(plan)} plan={plan} />)}
   </Item>;
@@ -68,13 +70,8 @@ function Region({ plan }: { plan: RegionalPlan }) {
           <p>{m.paused ? "Pause hides supply tasks even on Hold." : "Supply and project tasks will return."}</p>
         </div>}
         {m.hold && <p>{housing.length ? "Homes by tier · " + housing.join(" · ") : "Record homes in Residents to see the housing breakdown."}</p>}
-        {editing && <div className="flex flex-wrap gap-1" role="group" aria-label={"Responsibilities for " + m.name}>
-          {roles.map(r => {
-            const on = m.responsibilities.includes(r);
-            return <Chip key={r} on={on} onClick={() => change(m.id, { responsibilities: on ?
-              m.responsibilities.filter(x => x !== r) : [...m.responsibilities, r] })}>{responsibilities[r]}</Chip>;
-          })}
-        </div>}
+        {editing && <IslandRoles island={m.name} selected={m.responsibilities}
+          change={responsibilities => change(m.id, { responsibilities })} />}
       </div>;
     })}
     {editing && <div className="mt-4 grid gap-2">
