@@ -1,3 +1,4 @@
+import { EmpireBalance } from "./EmpireBalance";
 import { SurplusPanel } from "./SurplusPanel";
 import { ResourcePlan } from "./ResourcePlan";
 import { EmpireAdvisor } from "./EmpireAdvisor";
@@ -116,6 +117,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
             {visits.length > 3 && <details><summary>More visits ({visits.length - 3})</summary>
               {visits.slice(3).map(a => showAdvice(a))}</details>}
           </div>}
+          <EmpireBalance ledgers={ledgers} review={review} />
           <ResourcePlan review={review} />
           <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}

@@ -57,7 +57,13 @@ export function ResourcePlan({ review }: { review: (name: string, panel: "resour
         </div>)}
       </details>)}
     <details className="mt-2"><summary>Fertilities still to find · includes fitted seeds in coverage</summary>
-      {crops.map(c => <p key={c.label}><strong>{c.label}</strong> · {c.missing.join(", ") || "All recorded"}</p>)}
+      {crops.map(c => <div className="py-1" key={c.label}>
+        <p><strong>{c.label}</strong> · {c.missing.join(", ") || "All recorded"}</p>
+        <div className="flex flex-wrap gap-2">
+          {c.islands.map(name => <Button key={name} variant="outline"
+            onClick={() => review(name, "resources")}>Edit {name} fertilities</Button>)}
+        </div>
+      </div>)}
     </details>
   </details>;
 }

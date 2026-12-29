@@ -32,7 +32,7 @@ export default function FertilityBlock({
   const has = (n: string) => have.includes(n);
   if (!list) {
     return (
-      <div className="iledger itwrap fertblk">
+      <div className="itwrap fertblk text-xs">
         <div className="ithd">
           <span className="itnm">🌱 Fertilities</span>
           <span className="muted">Tag a 🌍 region above to record what this island has.</span>
@@ -92,7 +92,7 @@ export default function FertilityBlock({
     </Chip>
   );
   return (
-    <details className="iledger itwrap fertblk">
+    <details className="itwrap fertblk text-xs">
       <summary>
         <strong>Fertilities &amp; deposits</strong>
         <span className="muted">{count} of {total} selected</span>

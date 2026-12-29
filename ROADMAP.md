@@ -1164,8 +1164,12 @@ is in CLAUDE.md.
   One hub preference per save stays on this device across goods. The planned
   industrial island in Cape Trelawney carries no stock and creates no island.
   Trip inputs are temporary. Run `npm run test:circuits` for slot and UI checks.
-- [ ] Add population and island totals, workforce gaps, a global goods
-  balance and island comparisons. Show where each number came from.
+- [x] Build 308 added Empire Advisor phase 5. Empire balance compares
+  recorded population, staffing by commuter network and local shortages.
+  Per-good totals trace post-trade rates to island ledgers, external needs
+  and additional sales. Fertilities & deposits sits below the island heading
+  and opens from both Empire balance and Resources to secure.
+  Run `npm run test:balance` for accounting and Taborime navigation.
 - [ ] Rank urgent resident shortages and overloaded routes. Link each
   recommendation to the relevant island, task, production plan or ship.
   Use the existing ledger and route calculations throughout.

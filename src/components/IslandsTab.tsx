@@ -989,6 +989,7 @@ export function IslandsTab({
                       </CollapsibleContent>
                     </Collapsible>
                   </div>
+                  {!shut && <FertilityBlock island={name} game={game} region={region} />}
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
                   {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>View tasks</Button>}
@@ -1044,9 +1045,14 @@ export function IslandsTab({
                         if (tuck) toggleTuck(name);
                         requestAnimationFrame(() => target?.scrollIntoView({ block: "start" }));
                       }}>Building inventory ↓</Button>
-                      {fertList && <Button variant="ghost" onClick={e => {
-                        e.currentTarget.closest(".isleblk")?.querySelector(".fertblk")?.scrollIntoView({ block: "start" });
-                      }}>Resources ↓</Button>}
+                      {fertList && <Button variant="ghost" aria-label={`Edit fertilities on ${name}`}
+                        onClick={e => {
+                          const panel = e.currentTarget.closest(".isleblk")?.querySelector<HTMLDetailsElement>("details.fertblk");
+                          if (panel) {
+                            panel.open = true;
+                            panel.scrollIntoView({ block: "start" });
+                          }
+                        }}>Fertilities ↑</Button>}
                       {!!ledger.length && <Button variant="ghost" onClick={e => {
                         const block = e.currentTarget.closest(".isleblk");
                         if (lshut) toggleLedg(name);
@@ -1586,10 +1592,6 @@ export function IslandsTab({
                   {/* Which deity the island is devoted to (M11c) — 117 only,
                       patronsFor returns null for 1800 and the block hides. */}
                   <PatronBlock island={name} game={game} />
-                  {/* What the island came with (build 122) — the region's
-                      fertilities and deposits as toggles. Feeds the 🌱 line
-                      at the top of the card. */}
-                  <FertilityBlock island={name} game={game} region={region} />
                   {/* Who's socketed in the island's item buildings (M11b) —
                       appears once a Trade Union / Town Hall / Harbourmaster's
                       Office / Arctic Lodge (1800) or Villa / Guesthouse (117,
