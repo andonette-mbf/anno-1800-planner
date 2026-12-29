@@ -109,14 +109,13 @@ const ledgText = (n, good) => ledgTile(n, good)?.getAttribute("aria-label") || "
 
 // --- Cape Trelawney settles as its own island (build 84) ------------------
 const addIsleRow = () => $(".card")[0].querySelector(".plrow");
-await fire(addIsleRow().querySelector(".ddbtn"));
-const kits = $(".ddpop .ddopt").map((el) => el.textContent.trim());
+const kits = [...addIsleRow().querySelectorAll(".qisle .chip")].map(el => el.textContent.trim());
 check(
   "the new-island menu offers Cape Trelawney on its own",
   kits.includes("Cape Trelawney") && kits.includes("Old World"),
   kits.join(" | ")
 );
-await fire(document.querySelector(".ddbtn.open"));
+await fire(addIsleRow().querySelector(".qisle .chip"));
 
 check("a multi-island save starts with summaries", $(".isleblk.shut").length === 2);
 await fire(document.querySelector(".foldall"));
@@ -258,7 +257,7 @@ const popToggle = (n) => popRow(n).querySelector(".ipoptgl");
 check("every island grew a 👥 row", !!popRow("Crown Falls") && !!popRow("Ditchwater"));
 check(
   "with nobody home it just offers itself",
-  popToggle("Crown Falls").textContent.includes("Residents…"),
+  popToggle("Crown Falls").textContent.includes("Resident details"),
   popToggle("Crown Falls").textContent
 );
 if (popToggle("Crown Falls").getAttribute("aria-expanded") !== "true") await fire(popToggle("Crown Falls"));

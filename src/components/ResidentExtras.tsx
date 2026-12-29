@@ -124,32 +124,47 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       addHouses(island, tier, total - previous, previous);
     }
   };
+  const [amount, setAmount] = useState("1");
+  const count = housingOnly ? Number(amount) : 1;
+  const valid = Number.isSafeInteger(count) && count > 0 && count <= 1000000;
+  const quantity = housingOnly && <Label className="inline-flex items-center gap-2 text-sm">
+    {correcting ? "Increase by" : "Add or upgrade"}
+    <Input type="number" min={1} max={1000000} step={1} inputMode="numeric"
+      aria-label={`Houses to add or upgrade on ${island}`} className="w-16"
+      value={amount} onFocus={e => e.currentTarget.select()}
+      onChange={e => { setAmount(e.target.value); setWarning(undefined); }} />
+    {count === 1 ? "house" : "houses"}
+  </Label>;
   const increase = (tier: string) => {
     setWarning(undefined);
-    const total = (houses[tier] || 0) + 1;
-    if (!correcting && !houses[tier] && pop[tier] && !quarters[tier]) {
-      // An imported headcount is not a zero-house neighbourhood.
-      const preview = houseAddition(data, game, island, tier, 1);
-      if (preview?.increase) addHouses(island, tier, 1);
-      else setWarning({ scope, message: "Enter the existing house count and check the tier below before adding a house." });
+    if (!valid) return;
+    const source = upgradeSource(data, game, island, tier);
+    if (!correcting && source && count > source.available) {
+      setWarning({ scope, message: `Only ${source.available} ${source.label} houses available to upgrade.` });
       return;
     }
-    const source = upgradeSource(data, game, island, tier);
-    if (source && !correcting) {
-      if (!source.available) {
-        setWarning({ scope, message: `No ordinary ${source.label} houses available to upgrade.` });
+    if (!correcting && !houses[tier] && pop[tier] && !quarters[tier]) {
+      // An imported headcount is not a zero-house neighbourhood.
+      const preview = houseAddition(data, game, island, tier, count);
+      if (!preview?.increase) {
+        setWarning({ scope, message: "Enter the existing house count under Resident details first." });
         return;
       }
-      addHouses(island, tier, 1, houses[tier] || 0);
-    } else editTotal(tier, total);
+      addHouses(island, tier, count);
+    } else if (source && !correcting) {
+      addHouses(island, tier, count, houses[tier] || 0);
+    } else editTotal(tier, (houses[tier] || 0) + count);
+    setAmount("1");
   };
   const arrow = ({ tid, lbl }: { tid: string; lbl: string }) => {
     const source = !correcting && upgradeSource(data, game, island, tid);
-    const action = source ? `Upgrade one house from ${source.label} to ${lbl}` : `Add one house for ${lbl}`;
+    const units = count === 1 ? "one house" : `${count} houses`;
+    const action = source ? `Upgrade ${units} from ${source.label} to ${lbl}` : `Add ${units} for ${lbl}`;
     return <Button variant="outline" title={action} aria-label={`${action} on ${island}`}
-      onClick={() => increase(tid)}>↑</Button>;
+      disabled={!valid} onClick={() => increase(tid)}>↑{valid && count > 1 && ` ${count}`}</Button>;
   };
   if (game === "anno117") return <>
+    {quantity}
     {warning?.scope === scope && <p role="alert">{warning.message}</p>}
     {!compact && <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>}
     <div className="ipopedit">{tiers.map(t=><div key={t.tid} className="ipoptier">{t.lbl} houses
@@ -185,6 +200,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const thin = rows.filter(thinRow);
   return (
     <div className="taskpopmore">
+      {quantity}
       {!compact && game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
         <Chip on={correcting} onClick={() => { setCorrection(correcting ? "" : scope); setWarning(undefined); }}>Correct totals</Chip>
         <span>{correcting ? "Editing counts only. No houses will move." :

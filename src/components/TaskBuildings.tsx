@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCompanion, type CheckItem } from "@/lib/store";
 import { buildingsFor } from "./QuickAdd";
 import { Button } from "./ui/button";
-import { Dropdown } from "./ui/Dropdown";
+import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Suggest } from "./ui/Suggest";
 
@@ -43,11 +43,12 @@ function QuickHouses({ island }: { island: string }) {
     warn("");
   };
   return <span className="inline-flex flex-wrap items-center gap-1">
-    <Dropdown ariaLabel={`Quick housing tier on ${island}`} className="w-auto max-w-52"
-      value={tier.tid} onChange={value => { select(value); setAmount("1"); warn(""); }}
-      options={tiers.map(t => ({
-        value: t.tid, label: `${t.lbl} · ${setup?.houses?.[t.tid] ?? "—"} houses`,
-      }))} />
+    <span role="group" aria-label={`Quick housing tier on ${island}`} className="flex flex-wrap gap-1">
+      {tiers.map(t => <Chip key={t.tid} on={tier.tid === t.tid}
+        onClick={() => { select(t.tid); setAmount("1"); warn(""); }}>
+        {t.lbl} · {setup?.houses?.[t.tid] ?? "—"}
+      </Chip>)}
+    </span>
     <Input type="number" min={1} max={1000000} step={1} className="w-16"
       aria-label={`${label} houses to add on ${island}`} value={amount}
       onFocus={e => e.currentTarget.select()} onChange={e => { setAmount(e.target.value); warn(""); }}
@@ -62,7 +63,7 @@ function QuickHouses({ island }: { island: string }) {
   </span>;
 }
 
-export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; preferred?: string; review?: (island: string) => void }) {
+export function TaskBuildings({ preferred, review, fixed, mode }: { mode: "houses" | "building"; fixed?: boolean; preferred?: string; review?: (island: string) => void }) {
   const { data, game, recordBuilt, undoBuild } = useCompanion();
   const [chosen, choose] = useState("");
   const [query, search] = useState("");
@@ -90,12 +91,14 @@ export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; p
   const q = normalize(query);
   const matches = options.filter(name => normalize(name).includes(q))
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
-  return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
-    {!fixed && <><strong>On</strong>
-    {data.islands.length === 1 ? <IslandName name={island} review={review} /> :
-      <Dropdown ariaLabel="Record building on island" value={island} placeholder="Choose island"
-        className="max-w-44" options={data.islands.map(name => ({ value:name, label:name }))}
-        onChange={name => { choose(name); setLast(undefined); search(""); }} />}</>}
+  return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={mode === "building" ? "Record a building" : "Update housing"}>
+    {!fixed && (data.islands.length === 1 ? <IslandName name={island} review={review} /> :
+      <div role="group" aria-label="Choose an island to update" className="flex flex-wrap gap-1">
+        {data.islands.map(name => <Chip key={name} on={island === name}
+          onClick={() => { choose(name); setLast(undefined); search(""); }}>{name}</Chip>)}
+      </div>)}
+    {mode === "building" && island && <>
+    <span>Choose what you built. Each selection adds one.</span>
     <Suggest filter={false} options={matches} value={query} disabled={!island}
       className="max-w-52" onChange={e => search(e.target.value)} onPick={add}
       onKeyDown={e => {
@@ -105,12 +108,14 @@ export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; p
         }
       }}
       aria-label="Add building" placeholder="Find building…" empty="No matching building" />
-    {island && <QuickHouses key={island} island={island} />}
+
     {last && items && last.after === items && <span role="status" className="inline-flex items-center gap-2">
       {last.name} × {count(last.name)}
       <Button variant="ghost" aria-label={`Add another ${last.name} on ${island}`}
-        onClick={() => add(last.name)}>+1</Button>
+        onClick={() => add(last.name)}>Add another</Button>
       <Button variant="ghost" onClick={() => { undoBuild(island, items, last.before); setLast(undefined); }}>Undo</Button>
     </span>}
+    </>}
+    {mode === "houses" && island && <QuickHouses key={island} island={island} />}
   </div>;
 }

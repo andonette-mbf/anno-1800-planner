@@ -395,7 +395,8 @@ export function TasksTab({
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [tool, setTool] = useState<"task" | "building" | "houses" | null>(null);
+  const adding = tool === "task";
   const [kind, setKind] = useState<TaskFilter>("all");
   const [query, setQuery] = useState("");
   const resetList = () => { setKind("all"); setQuery(""); };
@@ -475,7 +476,7 @@ export function TasksTab({
     // A tag typed by hand ("Crown Falls: …") wins — never double-prefix.
     addQuest(tagIsle && !questIsland(t, islands) ? `${tagIsle}: ${t}` : t);
     setQuestDraft("");
-    setAdding(true);
+    setTool("task");
     resetList();
   };
   // Switching islands changes what "clear" would take with it, so it disarms.
@@ -496,7 +497,7 @@ export function TasksTab({
     setFiltersOpen(false);
     setShowWait(false);
     setShowDone(false);
-    setAdding(false);
+    setTool(null);
     setMoreTask(null);
     setIsleFilter(null);
     setArmAuto(false);
@@ -670,6 +671,7 @@ export function TasksTab({
   };
   const taskTitle = (text: string) => {
     const name = questIsland(text, islands);
+    if (name && scopedIsland === name) return linkify(text.slice(name.length + 1).trimStart());
     return name ? <><IslandName name={name} review={reviewIsland} />{linkify(text.slice(text.indexOf(":")))}</> : linkify(text);
   };
   const questBody = (q: QuestItem, includeTitle = true) => {
@@ -782,7 +784,7 @@ export function TasksTab({
     (Object.keys(why[name] || {}).some(b => b.startsWith(SHIP_IN)) ||
       data.islandTrade?.[name]?.length || data.islandLinks?.some(link => link.make && link.to === name)));
   useEffect(() => {
-    if (masterVisit) { resetList(); setIsleFilter(null); setFiltersOpen(false); setQuestIsle(""); }
+    if (masterVisit) { setTool(null); resetList(); setIsleFilter(null); setFiltersOpen(false); setQuestIsle(""); }
   }, [masterVisit]);
   const choices = useMemo(() => islands
     .filter(n => !effFilter || n === effFilter)
@@ -822,77 +824,61 @@ export function TasksTab({
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
       <strong>{name}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>
-      <span className="muted text-xs">Unlocked at {at}</span>
+      <span className="muted text-xs">Unlocked at {at.replace(/^1 Workers$/, "1 Worker")}</span>
       <BuildStaffing island={island} name={name} n={1} />
       <Button variant="outline" aria-label={`Add ${name} on ${island} to Tasks`}
-        onClick={() => addQuest(t, note)}>Add task</Button>
+        onClick={() => addQuest(t, note)}>Plan this building</Button>
       <Button variant="ghost" aria-label={`Hide ${name} on ${island}`} onClick={() => {
         const growth = data.islandSetups?.[island]?.growth;
         setIslandSetup(island, { growth: { ...growth, off: [...(growth?.off || []), name] } });
       }}>Hide</Button>
     </div>
   );
-  const filterCount = Number(!!effFilter) + Number(kind !== "all");
+  const filterCount = Number(!scopedIsland && !!effFilter) + Number(kind !== "all");
   return (
     <>
       <div className="card taskBoard">
         <div className="hd taskHeading">
           {scopedIsland ? <>
-            <h3 className="m-0!">Tasks · {scopedIsland} · {ready.length} ready{visWait.length > 0 && ` · ${visWait.length} waiting`}</h3>
-            <Button variant="outline" onClick={openMaster}>Master list ({master.length})</Button>
+            <h3 className="m-0!">To do ({ready.length})</h3>
+            <Button variant="outline" onClick={openMaster}>All tasks ({master.length})</Button>
           </> : <>
-            <h2>Tasks</h2>
-            <TaskFocus focus={focus} count={matches.length} />
+            <h2>All tasks</h2>
             <span className="muted text-xs">{savedLabelOf(sync)}</span>
           </>}
         </div>
         <div className="bd doc">
           {jumpTo && jumpTo.island && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
-            <strong>{urgent ? `Population at risk · ${urgent.risk}` : blocker ? "Blocking local work" : "Next island"}</strong>
+            <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : "Next island"}</strong>
             <Button variant="outline" onClick={() => { if (jumpTo.island) reviewIsland?.(jumpTo.island); }}>
-              {jumpTo.q.t} →
+              Go to {jumpTo.island} →
             </Button>
+            <span>{jumpTo.q.t.slice(jumpTo.island.length + 1).trim()}</span>
           </div>}
-          <TaskBuildings fixed={!!scopedIsland} key={JSON.stringify([game, saveId, effFilter, focus.island])}
-            review={scopedIsland ? undefined : reviewIsland} preferred={effFilter || focus.island} />
-          {!!materials.length && <section aria-label="Construction materials">
-            <strong className="text-sm">Construction materials</strong>
-            {askBuild(materials[0])}
-            {materials.length > 1 && <details><summary>More materials ({materials.length - 1})</summary>
-              {materials.slice(1).map(askBuild)}</details>}
-          </section>}
           {milestone.prompt(ready, i => {
             resetList();
             jump("ready-task-" + i);
           })}
-          {(showFilters || quests.length > 0) && (
-            <div className="taskFilters">
-              {(ready.length > 0 || query) && (
-                <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
-                  value={query} onChange={e => setQuery(e.target.value)} />
-              )}
-              {!scopedIsland && showFilters && (
-                <Button variant="outline" aria-controls="taskFilters" aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen(!filtersOpen)}>
-                  Filters{filterCount ? ` (${filterCount})` : ""}
-                </Button>
-              )}
-              {visOpen.length > 1 && <TaskChain ready={visOpen} />}
-              {(!scopedIsland || !!visWait.length || !!visDone.length || hasImports) && <Dropdown className="taskSections" value="" placeholder="Jump to…" ariaLabel="Jump to a task section"
-                onChange={jump} options={[
-                  ...(visWait.length ? [{ value: "waitingTasks", label: `Waiting (${visWait.length})` }] : []),
-                  ...(visDone.length ? [{ value: "completedTasks", label: `Completed (${visDone.length})` }] : []),
-                  ...(hasImports ? [{ value: "imports", label: "Imports" }] : []),
-                  ...(!scopedIsland && islands.length && GROWTH_TIERS.length ? [{ value: "taskpop", label: "Residents" }] : []),
-                  ...(!scopedIsland ? [{ value: "taskNotes", label: "Notes" }] : []),
-                ]} />}
-              {quests.length > 0 && <Button variant="primary" aria-expanded={adding}
-                aria-controls="newTask" onClick={() => setAdding(!adding)}>
-                {adding ? "Close form" : "+ Add task"}
-              </Button>}
-            </div>
-          )}
-          <div id="newTask" hidden={!adding && quests.length > 0}>
+          <div className="taskFilters">
+            {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
+              onClick={() => setTool(tool === "building" ? null : "building")}>Record a building</Button>}
+            {!scopedIsland && !!GROWTH_TIERS.length && !!islands.length && <Button variant="outline" aria-expanded={tool === "houses"}
+              onClick={() => setTool(tool === "houses" ? null : "houses")}>Add or upgrade houses</Button>}
+            <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
+              onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
+            {!scopedIsland && (ready.length > 0 || query) && (
+              <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
+                value={query} onChange={e => setQuery(e.target.value)} />
+            )}
+            {showFilters && <Button variant="ghost" aria-controls="taskFilters" aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen(!filtersOpen)}>
+              {scopedIsland ? "Search & tools" : "Filters"}{filterCount ? ` (${filterCount})` : ""}
+            </Button>}
+          </div>
+          {(tool === "building" || tool === "houses") &&
+            <TaskBuildings mode={tool} fixed={!!scopedIsland} key={JSON.stringify([game, saveId, effFilter, focus.island])}
+              review={scopedIsland ? undefined : reviewIsland} preferred={effFilter || focus.island} />}
+          <div id="newTask" hidden={!adding}>
           <div className="plrow">
             {!scopedIsland && <Dropdown
               className="qisle"
@@ -941,7 +927,7 @@ export function TasksTab({
             <Suggest
               options={QUEST_SUGGESTIONS}
               aria-label="New task"
-              placeholder="What needs doing?"
+              placeholder={scopedIsland ? `What needs doing on ${scopedIsland}?` : "What needs doing?"}
               value={questDraft}
               onChange={(e) => setQuestDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -1153,11 +1139,21 @@ export function TasksTab({
           )}
           </details>}
           </div>
-          {!scopedIsland && <div id="taskFilters" hidden={!filtersOpen}>
+          <div id="taskFilters" hidden={!filtersOpen}>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            {scopedIsland ? <Input type="search" aria-label="Search island tasks" placeholder="Search tasks…"
+              value={query} onChange={e => setQuery(e.target.value)} /> : <TaskFocus focus={focus} count={matches.length} />}
+            {visOpen.length > 1 && <TaskChain ready={visOpen} />}
+            {!!visWait.length && <Button variant="ghost" onClick={() => jump("waitingTasks")}>Waiting ({visWait.length})</Button>}
+            {!!visDone.length && <Button variant="ghost" onClick={() => jump("completedTasks")}>Completed ({visDone.length})</Button>}
+            {hasImports && <Button variant="ghost" onClick={() => jump("imports")}>Imports</Button>}
+            {!scopedIsland && !!islands.length && !!GROWTH_TIERS.length && <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
+            {!scopedIsland && <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>}
+          </div>
           {(ready.length > 0 || kind !== "all") && (
             <TaskFilters tasks={ready} selected={kind} select={setKind} />
           )}
-          {filterIslands.length > 0 && (
+          {!scopedIsland && filterIslands.length > 0 && (
             <div className="chips qfilter" role="group" aria-label="Filter by island">
               <Chip
                 on={!effFilter}
@@ -1186,7 +1182,7 @@ export function TasksTab({
           {/* Build 172: pause right where the tasks are. Pick an island's chip
               and its ⏸ is here — including islands you took off the 👥
               Residents card, which had no pause on this page at all. */}
-          {effFilter && (
+          {!scopedIsland && effFilter && (
             <div className="chips qpausehere mb-2 items-center">
               <Chip
                 on={pausedIsles.has(effFilter)}
@@ -1207,11 +1203,11 @@ export function TasksTab({
               )}
             </div>
           )}
-          </div>}
-          {!scopedIsland && !filtersOpen && filterCount > 0 && (
+          </div>
+          {!filtersOpen && (filterCount > 0 || (scopedIsland && query)) && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="wrap-anywhere">{[effFilter, kind !== "all" && kind].filter(Boolean).join(" · ")}</span>
-              <Button variant="ghost" onClick={() => { setIsleFilter(null); setKind("all"); }}>Clear filters</Button>
+              <span className="wrap-anywhere">{[scopedIsland ? query : effFilter, kind !== "all" && kind].filter(Boolean).join(" · ")}</span>
+              <Button variant="ghost" onClick={() => { setIsleFilter(null); resetList(); }}>Clear filters</Button>
             </div>
           )}
           {(capHidden.length > 0 || hiddenN > 0) && (
@@ -1252,6 +1248,9 @@ export function TasksTab({
                     {shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
                         onClick={() => setMoreTask(expanded ? null : id)}>Choose source</Button>
+                    ) : scopedIsland && (build || q.note?.startsWith(GROW_NOTE)) ? (
+                      <Button variant="outline" aria-label={record} title={record}
+                        onClick={() => complete(i, q)}>{build ? "Built" : "Reached"}</Button>
                     ) : (
                       <Checkbox className={build ? "recordTask" : undefined} checked={false}
                         title={record} aria-label={record} onCheckedChange={() => complete(i, q)} />
@@ -1259,7 +1258,7 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
-                      {build && quantity && (build.n > 1 || quantity > 1) && (
+                      {!scopedIsland && build && quantity && (build.n > 1 || quantity > 1) && (
                         <small className="muted text-xs">{quantity < build.n
                           ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
                           : `Tick to record all ${quantity}`}</small>
@@ -1273,11 +1272,11 @@ export function TasksTab({
                         {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
                       </small>}
                       {!risk && !step?.shared && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
-                        ⚠ Supply {shortage.name}
+                        {scopedIsland ? `Residents need ${shortRate(shortage)} t/min more ${shortage.name}` : `⚠ Supply ${shortage.name}`}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
                         <small className="taskPriority" title={suggested.older ? "Older requests get a turn every fifth step or after four newer jobs. Move down to defer." : "Recommended from the visible tasks"}>
-                          {suggested.older ? "Suggested next · older request" : "Suggested next"}
+                          {suggested.older ? "Next · older request" : "Do this next"}
                         </small>
                       )}
                     </span>
@@ -1479,14 +1478,14 @@ export function TasksTab({
                 {kind !== "all" || needle ? (
                   <>No matching to-do items. <Button variant="outline" onClick={resetList}>Reset filters</Button></>
                 ) : visWait.length
-                  ? `Nothing you can do yet — ${visWait.length} waiting below.`
+                  ? "All remaining tasks are on hold."
                   : effFilter
-                    ? `Nothing open for ${effFilter}.`
+                    ? `No tasks left on ${effFilter}.`
                     : visDone.length
                       ? "No open tasks."
                       : hiddenN > 0
                         ? `Nothing to do — ${hiddenN} task${hiddenN > 1 ? "s" : ""} hidden while ${[...hiddenBy.keys()].join(", ")} ${hiddenBy.size > 1 ? "are" : "is"} paused.`
-                        : "Add a task above or enter residents to get recommendations."}
+                        : "Add a task or enter houses on an island to see what it needs."}
                 {kind === "all" && !needle && !visWait.length && <StaffingCheck filter={effFilter} review={reviewIsland} />}
               </div>
             )}
@@ -1602,7 +1601,7 @@ export function TasksTab({
                     ? `✕ Really clear ${visDone.length}?`
                     : `✕ Clear ${visDone.length} completed${effFilter ? ` on ${effFilter}` : ""}`}
                 </Button>
-                <p className="muted text-xs">Clearing deletes completed entries permanently. Buildings and residents stay recorded. Untick to reopen a task instead. Reopening a trader purchase removes its bought-in mark.</p>
+                <p className="muted text-xs">Clear removes task history permanently. Your buildings and residents stay. Untick a task to reopen it. Reopening a purchase removes its trader mark.</p>
                 </>}
                 {showDone &&
                   visDone.map(({ q, i }) => (
@@ -1624,6 +1623,12 @@ export function TasksTab({
               </div>
             )}
           </div>
+          {!!materials.length && <section aria-label="Construction materials">
+            <strong className="text-sm">Plan construction materials</strong>
+            {askBuild(materials[0])}
+            {materials.length > 1 && <details><summary>More materials ({materials.length - 1})</summary>
+              {materials.slice(1).map(askBuild)}</details>}
+          </section>}
           {!!optional.length && <details className="recommendations">
             <summary>Optional buildings ({optional.length})</summary>
             {optional.map(askBuild)}
@@ -1632,7 +1637,7 @@ export function TasksTab({
             <details className="recommendations" key={effFilter || ""} onToggle={e => {
               if (!e.currentTarget.open) setArmAuto(false);
             }}>
-              <summary>Automatic recommendations{catchN > 0 && ` · ${catchN} update${catchN === 1 ? "" : "s"} available`}{skipped.length > 0 && ` · ${skipped.length} off`}</summary>
+              <summary>Review suggested tasks{catchN > 0 && ` · ${catchN} update${catchN === 1 ? "" : "s"} available`}{skipped.length > 0 && ` · ${skipped.length} off`}</summary>
               <p>Residents and inventory changes update supply tasks. Population milestones add unlocks and growth goals.</p>
               {skipped.length > 0 && (
                 <div className="chips mutedSuggestions">

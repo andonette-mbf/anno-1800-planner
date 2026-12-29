@@ -1126,11 +1126,12 @@ check("100 Farmers prompts both production chains without repeating the Fishery"
 check("work clothes and their supplier come before Schnapps",
   openRows().findIndex(el => el.contains(record("Framework Knitters"))) <
   openRows().findIndex(el => el.contains(record("Potato Farm"))));
+await fire(btn(document,"Record a building"),"click");
 const builtOn = document.querySelector('[aria-label="Record a building"]');
 const pits = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Clay Pit");
 const building = builtOn.querySelector('[aria-label="Add building"]');
-check("Tasks pairs building search with Farmer houses and no pinned Clay Pit", !!building &&
-  !!builtOn.querySelector('[aria-label="Add Farmer houses on Andonville"]') && !rowText(builtOn).includes("Clay Pit"));
+check("Recording a building only shows the building search", !!building &&
+  !builtOn.querySelector('[aria-label="Add Farmer houses on Andonville"]') && !rowText(builtOn).includes("Clay Pit"));
 await typeBuilding(building, "Clay Pit");
 await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
 check("building search records a Clay Pit directly in Tasks", pits().length === 1 && pits()[0].n === 1);
@@ -1176,6 +1177,7 @@ localStorage.setItem("anno_quests", JSON.stringify([
 const housing = createRoot(document.getElementById("root"));
 await switchSection(housing, "tasks");
 const homes = () => JSON.parse(localStorage.getItem("anno_island_setups")).Andonville.houses;
+await fire(btn(document,"Add or upgrade houses"),"click");
 const newHomes = answer("Farmer houses to add on Andonville");
 const addHomes = answer("Add Farmer houses on Andonville");
 await fire(addHomes, "click");
@@ -1197,8 +1199,7 @@ await typeBuilding(workerQty, "3");
 await fire(upgrade, "click");
 check("recording the edited quantity converts exactly three houses and closes the box",
   homes().farmers === 42 && homes().workers === 13 && !answer("Worker housing plan"), JSON.stringify(homes()));
-await fire(answer("Quick housing tier on Andonville"), "click");
-await fire($(".ddpop .ddopt").find(el => el.textContent.startsWith("Workers")), "click");
+await fire([...answer("Quick housing tier on Andonville").querySelectorAll("button")].find(el => el.textContent.startsWith("Workers")), "click");
 const quickUpgrade = answer("Upgrade to Worker houses on Andonville");
 await typeBuilding(answer("Worker houses to add on Andonville"), "43");
 check("quick menu blocks upgrading more than the available Farmers", quickUpgrade.disabled);
@@ -1220,6 +1221,7 @@ localStorage.setItem("anno_island_checks", JSON.stringify({ Andonville: [
 localStorage.setItem("anno_quests", JSON.stringify([seed("Check the harbour"), seed("Plan the zoo")]));
 const schnapps = createRoot(document.getElementById("root"));
 await switchSection(schnapps, "tasks");
+await fire(btn(document,"Add or upgrade houses"),"click");
 await fire(answer("Add Farmer houses on Andonville"), "click");
 const titles = () => openRows().map(el => el.querySelector(".taskText").textContent);
 check("one more farmhouse puts potatoes then Schnapps ahead of earlier work",
@@ -1262,11 +1264,14 @@ check("only the visited island's task is actionable", openRows().length === 1 &&
   currentBoard().closest(".isleblk") === document.querySelector(".isleblk") &&
   answer("Tick off Crown Falls: check the harbour") && !answer("Tick off Andonville: visit the port"));
 await fire(answer("Tick off Crown Falls: check the harbour"), "click");
-const nextJump = btn(currentBoard(), "Andonville: visit the port →");
+const nextJump = btn(currentBoard(), "Go to Andonville →");
 check("finishing local work suggests the next island", !!nextJump);
 await fire(nextJump, "click");
 check("jumping changes both housing and task context", !!answer("Tick off Andonville: visit the port") &&
   !!answer("Farmers houses on Andonville") && !answer("Farmers houses on Crown Falls"));
+check("the island starts with direct actions and no visible task menus", !currentBoard().querySelector(".taskSections") &&
+  !currentBoard().querySelector('[aria-label="Record a building"]') && !!btn(currentBoard(),"Add a task") &&
+  !!btn(currentBoard(),"Record a building") && !btn(currentBoard(),"Add or upgrade houses"));
 const toggleResidents = document.querySelector(".isleblk .ipoptgl");
 check("housing is visible with the rest of Residents folded", toggleResidents.getAttribute("aria-expanded") === "false" &&
   !answer("Farmers on Andonville") && !!answer("Farmers houses on Andonville"));
@@ -1282,7 +1287,20 @@ check("arrow upgrades one house immediately on the working island only",
   housesAt("Andonville").workers === 1 && !housesAt("Andonville").farmers && !housesAt("Crown Falls").workers);
 await pressUp(answer("Farmers houses on Andonville"));
 check("lower tier remains available after the last house is converted", housesAt("Andonville").farmers === 1);
-await fire([...currentBoard().querySelectorAll("button")].find(b => b.textContent.startsWith("Master list")), "click");
+const batch = answer("Houses to add or upgrade on Andonville");
+await typeBuilding(batch, "9");
+await fire(answer("Add 9 houses for Farmers on Andonville"), "click");
+check("one click adds nine to the existing total and resets the quantity",
+  housesAt("Andonville").farmers === 10 && batch.value === "1");
+await typeBuilding(batch, "11");
+await fire(answer("Upgrade 11 houses from Farmers to Workers on Andonville"), "click");
+check("an oversized batch preserves both tiers and the amount",
+  housesAt("Andonville").farmers === 10 && housesAt("Andonville").workers === 1 && batch.value === "11");
+await typeBuilding(batch, "9");
+await fire(answer("Upgrade 9 houses from Farmers to Workers on Andonville"), "click");
+check("a single upgrade transfers nine houses and resets the quantity",
+  housesAt("Andonville").farmers === 1 && housesAt("Andonville").workers === 10 && batch.value === "1");
+await fire([...currentBoard().querySelectorAll("button")].find(b => b.textContent.startsWith("All tasks")), "click");
 check("master list includes personal work and reflects local completion", !!rowFor("Check the fleet") &&
   !!rowFor("Andonville: visit the port") && !rowFor("Crown Falls: check the harbour"));
 await fire(answer("View island Andonville"), "click");
@@ -1291,7 +1309,7 @@ await typeBuilding(answer("New island name"), "Pennytown");
 await fire(document.querySelector("#createIsland button.linkbtn"), "click");
 check("a new island opens at the top with its own residents and tasks",
   document.querySelector(".isleblk").id === "isle-Pennytown" && !!answer("Farmers houses on Pennytown") &&
-  currentBoard()?.textContent.includes("Pennytown") && !answer("Tick off Andonville: visit the port"));
+  currentBoard()?.closest(".isleblk")?.id === "isle-Pennytown" && !answer("Tick off Andonville: visit the port"));
 await act(async () => navigation.unmount());
 
 let bad = 0;

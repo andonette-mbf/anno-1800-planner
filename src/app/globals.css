@@ -1067,3 +1067,18 @@ thead th{top:var(--pinned)}
 .islandManager .islandHousing[data-compact=true] .ipopedit{grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:4px 10px;margin:0;padding:6px}
 .islandHousing[data-compact=true] .ipoptier{gap:3px;white-space:normal;overflow-wrap:anywhere}
 .islandHousing[data-compact=true] .ipoptier input{width:54px}
+
+.islandStrip{display:flex;gap:6px;overflow-x:auto;padding:4px 1px;scrollbar-width:thin}
+.islandStrip .chip{flex-shrink:0}
+.islandManager .islandCreate .qisle{flex-basis:100%;max-width:none}
+.islandManager .isleblk:not(.shut) .ipop:has(.islandHousing){display:block}
+.islandManager .isleblk:not(.shut) .ipop:has(.islandHousing) .ipoptgl{font-size:12px}
+.islandManager .taskFilters{gap:5px}
+.islandManager .taskFilters>button{min-height:32px}
+.islandHousing[data-compact=true] .ipoptier button{padding-inline:7px;white-space:nowrap}
+.islandHousing[data-compact=true] .ipopedit{margin-top:5px}
+@media(min-width:600px){
+  .isleblk .ipop:has(.islandHousing[data-compact=true]) .ipoptgl{float:right}
+  .islandHousing[data-compact=true] .ipopedit{clear:both}
+}
+.islandManager:has(.islandStrip) .isleblk:first-child{scroll-margin-top:calc(var(--pinned) + 62px)}

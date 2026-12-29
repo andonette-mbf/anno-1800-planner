@@ -307,8 +307,8 @@ function ResidentsBlock({
       >
         {open ? "▾" : "▸"}{" "}
         {total > 0
-          ? `${fmt(total, 0)} residents${open ? " · " + tierLine : ""}`
-          : "Residents…"}
+          ? `${fmt(total, 0)} residents${open ? " · " + tierLine : " · Edit details"}`
+          : "Resident details"}
       </Button>
       {housing}
       {open && (
@@ -735,15 +735,7 @@ export function IslandsTab({
                 {islesShort > 0 && ` · ${islesShort} with shortages`}
               </span>
             )}
-            {go && (!working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>Master list</Button>}
-            {islands.length > 1 && (
-              <Dropdown ariaLabel="Jump to island" placeholder="Jump to island…" value={working}
-                onChange={reviewIsland}
-                options={islands.map(value => {
-                  const n = (allLedgers[value] || []).filter(isShort).length;
-                  return { value, label: value + (n ? ` · ${n} short` : "") };
-                })} />
-            )}
+            {go && (!working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>All tasks</Button>}
             {/* Build 171: every island down to its summary line, or back. */}
             {islands.length > 1 && (
               <Button variant="ghost"
@@ -755,7 +747,7 @@ export function IslandsTab({
                   ))
                 }
               >
-                {allFolded ? "Open all" : "Fold all"}
+                {allFolded ? "Expand all" : "Collapse all"}
               </Button>
             )}
             {game === "anno1800" && (
@@ -771,17 +763,13 @@ export function IslandsTab({
           {game === "anno1800" && <div id="islandImport" hidden={!importing}><SaveDrop key={saveId} /></div>}
           <div id="createIsland" hidden={!!islands.length && !adding}>
           <div className="plrow islandCreate">
-            <Dropdown
-              className="qisle"
-              ariaLabel="Region of the new island"
-              title="Where the new island is — sets which buildings the item box suggests. The island starts blank."
-              value={isleRegion}
-              onChange={region => { setIsleRegion(region); setPurpose(blankPurpose); }}
-              options={ISLAND_STARTERS.map((r) => ({ value: r.key, label: r.label }))}
-            />
+            {ISLAND_STARTERS.length > 1 && <div className="qisle flex flex-wrap items-center gap-1" role="group" aria-label="Region of the new island">
+              {ISLAND_STARTERS.map(({ key, label }) => <Chip key={key} on={isleRegion === key}
+                onClick={() => { if (key !== isleRegion) { setIsleRegion(key); setPurpose(blankPurpose); } }}>{label}</Chip>)}
+            </div>}
             <Input
               aria-label="New island name"
-              placeholder="Add island…"
+              placeholder="Island name"
               value={isleDraft}
               onChange={(e) => setIsleDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -791,92 +779,22 @@ export function IslandsTab({
               }}
             />
             {game === "anno1800" && REGION_NUM[isleRegion] > 0 && <details className="portPlan">
-              <summary>Island purpose{purpose.good && " · " + purpose.good}</summary>
+              <summary>Production goal (optional){purpose.good && " · " + purpose.good}</summary>
               <PurposeFields region={isleRegion} draft={purpose} change={setPurpose} />
             </details>}
             <Button variant="primary" className="linkbtn" disabled={!isleDraft.trim() || !validPurpose(purpose)} onClick={addIslandTagged}>
-              <Fa icon={faPlus} className="mr-1.5" />Add
+              Create island
             </Button>
           </div>
           </div>
-          {tradeIdeas.length > 0 && (
-            <details className="mb-2">
-            <summary className="cursor-pointer text-[13px] font-medium">
-              {tradeIdeas.length} suggested trade{tradeIdeas.length > 1 ? "s" : ""}
-            </summary>
-            <div className="trsuggest mt-2">
-              <span
-                className="muted"
-                title="Worked out from the ledgers after every link and ship route has moved its goods: an island's leftover set against another's shortfall. Press one to add the link — the ledger then routes it and the suggestion clears."
-              >
-                🧭 Suggested:
-              </span>
-              {tradeIdeas.map((s) => (
-                <Button
-                  key={`${s.good}|${s.from}|${s.to}`}
-                  className="trchip trsug"
-                  title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
-                  onClick={() => addIslandLink(s.good, s.from, s.to)}
-                >
-                  <GoodIcon name={s.good} game={game} />
-                  {s.good} {fmt(s.tpm)} · {s.from} → {s.to}
-                </Button>
-              ))}
-            </div>
-            </details>
-          )}
-          {fertGaps.length > 0 && (
-          <details className="fertsummary">
-            <summary className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
-              🌱 Region fertilities
-              {(() => {
-                const n = fertGaps.reduce((t, g) => t + g.missing.fert.length + g.missing.deposits.length, 0);
-                return n > 0 ? ` · ${n} missing` : " · full set ✓";
-              })()}
-            </summary>
-            {fertGaps.map((g) => (
-            <div
-              className={
-                "trsuggest fertgaps" +
-                (g.missing.fert.length + g.missing.deposits.length === 0 ? " fertfull" : "")
-              }
-              key={g.key}
-            >
-              {g.missing.fert.length + g.missing.deposits.length === 0 ? (
-                <span
-                  className="muted"
-                  title={`Every fertility and deposit this region can have is ticked on one of ${g.islands.join(", ")}.`}
-                >
-                  ✓ {g.label} — <b>full set ✓</b>
-                </span>
-              ) : (
-                <span
-                  className="muted"
-                  title={
-                    `From the 🌱 ticks on ${g.islands.join(", ")}: what the region can have that none of them does. Settle or seed for these.`
-                  }
-                >
-                  {g.label} lacks:
-                </span>
-              )}
-              {g.missing.fert.length + g.missing.deposits.length === 0 ? null : (
-                <>
-                  {g.missing.fert.map((n) => (
-                    <span className="trchip" key={n} title={n}>
-                      {shortFertName(n)}
-                    </span>
-                  ))}
-                  {g.missing.deposits.map((n) => (
-                    <span className="trchip fertdep" key={n} title={`${n} (deposit)`}>
-                      ⛏ {shortFertName(n)}
-                    </span>
-                  ))}
-                </>
-              )}
-            </div>
-            ))}
-          </details>
-          )}
+          {islands.length > 1 && <nav aria-label="Choose an island" className="islandStrip">
+            {islands.map(name => {
+              const n = (allLedgers[name] || []).filter(isShort).length;
+              return <Chip key={name} on={working === name && !isleShut[name]} onClick={() => reviewIsland(name)}>
+                {name}{n > 0 && <span> · {n} short</span>}
+              </Chip>;
+            })}
+          </nav>}
           {islands.length ? (
             <ItemGroup aria-label="Your islands">
             {(working ? [working, ...islands.filter(n => n !== working)] : islands).map(name => {
@@ -939,9 +857,6 @@ export function IslandsTab({
                         {shut ? "▸" : "▾"} {name}
                       </Button>
                     </h4>
-                    {current && islands.length > 1 && <Dropdown ariaLabel="Switch working island" className="w-auto max-w-44" value="" placeholder="Switch island…"
-                      options={islands.filter(n => n !== name).map(value => ({ value, label: value }))}
-                      onChange={reviewIsland} />}
                     <span className="islandRegion">{REGION_LABELS[region] || "Region unset"}</span>
                     {islandPaused(data.islandSetups?.[name]) && <small>Tasks paused</small>}
                     {shut && <span className="islandCount">{items.length
@@ -1099,7 +1014,7 @@ export function IslandsTab({
                   </div>
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
-                  {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>Work here</Button>}
+                  {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>View tasks</Button>}
                   <ResidentsBlock
                     island={name}
                     tiers={popTiers}
@@ -1108,7 +1023,7 @@ export function IslandsTab({
                     game={game}
                     housing={(current || showPop) && DATASETS[game].hasCalc && (
                       <div className="islandHousing" data-compact={!showPop} role="group" aria-label={`House counts on ${name}`}>
-                        <ResidentExtras housingOnly compact={!showPop} game={game} island={name} tiers={popTiers} pop={pops}
+                        <ResidentExtras key={JSON.stringify([game, saveId, name, region])} housingOnly compact={!showPop} game={game} island={name} tiers={popTiers} pop={pops}
                           houses={data.islandSetups?.[name]?.houses || {}}
                           setHouses={houses => setIslandSetup(name, { houses })}
                           quarters={data.islandSetups?.[name]?.quarters || {}}
@@ -1715,8 +1630,86 @@ export function IslandsTab({
             </ItemGroup>
           ) : (
             <div className="empty">
-              Choose a region and name your first island. Then enter residents or record buildings to see supply and demand.
+              Start with the island you’re playing. You can add the others later.
             </div>
+          )}
+          {tradeIdeas.length > 0 && (
+            <details className="mb-2">
+            <summary className="cursor-pointer text-[13px] font-medium">
+              {tradeIdeas.length} suggested trade{tradeIdeas.length > 1 ? "s" : ""}
+            </summary>
+            <div className="trsuggest mt-2">
+              <span
+                className="muted"
+                title="Worked out from the ledgers after every link and ship route has moved its goods: an island's leftover set against another's shortfall. Press one to add the link — the ledger then routes it and the suggestion clears."
+              >
+                🧭 Suggested:
+              </span>
+              {tradeIdeas.map((s) => (
+                <Button
+                  key={`${s.good}|${s.from}|${s.to}`}
+                  className="trchip trsug"
+                  title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
+                  onClick={() => addIslandLink(s.good, s.from, s.to)}
+                >
+                  <GoodIcon name={s.good} game={game} />
+                  {s.good} {fmt(s.tpm)} · {s.from} → {s.to}
+                </Button>
+              ))}
+            </div>
+            </details>
+          )}
+          {fertGaps.length > 0 && (
+          <details className="fertsummary">
+            <summary className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
+              🌱 Region fertilities
+              {(() => {
+                const n = fertGaps.reduce((t, g) => t + g.missing.fert.length + g.missing.deposits.length, 0);
+                return n > 0 ? ` · ${n} missing` : " · full set ✓";
+              })()}
+            </summary>
+            {fertGaps.map((g) => (
+            <div
+              className={
+                "trsuggest fertgaps" +
+                (g.missing.fert.length + g.missing.deposits.length === 0 ? " fertfull" : "")
+              }
+              key={g.key}
+            >
+              {g.missing.fert.length + g.missing.deposits.length === 0 ? (
+                <span
+                  className="muted"
+                  title={`Every fertility and deposit this region can have is ticked on one of ${g.islands.join(", ")}.`}
+                >
+                  ✓ {g.label} — <b>full set ✓</b>
+                </span>
+              ) : (
+                <span
+                  className="muted"
+                  title={
+                    `From the 🌱 ticks on ${g.islands.join(", ")}: what the region can have that none of them does. Settle or seed for these.`
+                  }
+                >
+                  {g.label} lacks:
+                </span>
+              )}
+              {g.missing.fert.length + g.missing.deposits.length === 0 ? null : (
+                <>
+                  {g.missing.fert.map((n) => (
+                    <span className="trchip" key={n} title={n}>
+                      {shortFertName(n)}
+                    </span>
+                  ))}
+                  {g.missing.deposits.map((n) => (
+                    <span className="trchip fertdep" key={n} title={`${n} (deposit)`}>
+                      ⛏ {shortFertName(n)}
+                    </span>
+                  ))}
+                </>
+              )}
+            </div>
+            ))}
+          </details>
           )}
         </div>
       </div>

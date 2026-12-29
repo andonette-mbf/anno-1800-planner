@@ -30,7 +30,9 @@ function unlockTitle(names: string[]) {
 export function growthTitle(q: Pick<QuestItem,"note">, title: string) {
   if (!q.note?.startsWith(GROW_NOTE) || !/^reach \d+ /i.test(title)) return title;
   const summary = q.note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "");
-  return unlockTitle(summary.split(", ")) + " · " + title.replace(/^reach /i, "Reach ");
+  const goal = title.replace(/^reach /i, "Reach ").replace(/^Reach 1 Workers$/, "Reach 1 Worker");
+  const result = unlockTitle(summary.split(", "));
+  return goal + (result.startsWith("Unlock ") ? " to unlock " + result.slice(7) : " · " + result);
 }
 
 export function objectives(d: CompanionData, game: Game, island: string): Objective[] {
