@@ -1268,38 +1268,40 @@ const nextJump = btn(currentBoard(), "Go to Andonville →");
 check("finishing local work suggests the next island", !!nextJump);
 await fire(nextJump, "click");
 check("jumping changes both housing and task context", !!answer("Tick off Andonville: visit the port") &&
-  !!answer("Farmers houses on Andonville") && !answer("Farmers houses on Crown Falls"));
+  !!answer("Quantity for Farmers on Andonville") && !answer("Quantity for Farmers on Crown Falls"));
 check("the island starts with direct actions and no visible task menus", !currentBoard().querySelector(".taskSections") &&
   !currentBoard().querySelector('[aria-label="Record a building"]') && !!btn(currentBoard(),"Add a task") &&
   !!btn(currentBoard(),"Record a building") && !btn(currentBoard(),"Add or upgrade houses"));
 const toggleResidents = document.querySelector(".isleblk .ipoptgl");
 check("housing is visible with the rest of Residents folded", toggleResidents.getAttribute("aria-expanded") === "false" &&
-  !answer("Farmers on Andonville") && !!answer("Farmers houses on Andonville"));
+  !answer("Farmers on Andonville") && !!answer("Quantity for Farmers on Andonville"));
 await fire(toggleResidents, "click");
 check("expanding restores headcounts", !!answer("Farmers on Andonville"));
 await fire(toggleResidents, "click");
 const housesAt = name => JSON.parse(localStorage.getItem("anno_island_setups"))[name]?.houses || {};
-const pressUp = async input => act(async () => input.dispatchEvent(
-  new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
-await pressUp(answer("Farmers houses on Andonville"));
-await fire(answer("Upgrade one house from Farmers to Workers on Andonville"), "click");
-check("arrow upgrades one house immediately on the working island only",
+const pressEnter = async input => act(async () => input.dispatchEvent(
+  new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+await pressEnter(answer("Quantity for Farmers on Andonville"));
+await fire(answer("Upgrade from Farmers to Workers on Andonville"), "click");
+check("one click upgrades one house on the working island only",
   housesAt("Andonville").workers === 1 && !housesAt("Andonville").farmers && !housesAt("Crown Falls").workers);
-await pressUp(answer("Farmers houses on Andonville"));
-check("lower tier remains available after the last house is converted", housesAt("Andonville").farmers === 1);
-const batch = answer("Houses to add or upgrade on Andonville");
+await fire(btn(document, "Show other tiers"), "click");
+await pressEnter(answer("Quantity for Farmers on Andonville"));
+check("other tiers include empty lower tiers", housesAt("Andonville").farmers === 1);
+const batch = answer("Quantity for Farmers on Andonville");
+const upgrades = answer("Quantity for Workers on Andonville");
+await typeBuilding(upgrades, "11");
 await typeBuilding(batch, "9");
-await fire(answer("Add 9 houses for Farmers on Andonville"), "click");
-check("one click adds nine to the existing total and resets the quantity",
-  housesAt("Andonville").farmers === 10 && batch.value === "1");
-await typeBuilding(batch, "11");
-await fire(answer("Upgrade 11 houses from Farmers to Workers on Andonville"), "click");
+await fire(answer("Build houses for Farmers on Andonville"), "click");
+check("one click adds nine and resets only that tier",
+  housesAt("Andonville").farmers === 10 && batch.value === "1" && upgrades.value === "11");
+await pressEnter(upgrades);
 check("an oversized batch preserves both tiers and the amount",
-  housesAt("Andonville").farmers === 10 && housesAt("Andonville").workers === 1 && batch.value === "11");
-await typeBuilding(batch, "9");
-await fire(answer("Upgrade 9 houses from Farmers to Workers on Andonville"), "click");
+  housesAt("Andonville").farmers === 10 && housesAt("Andonville").workers === 1 && upgrades.value === "11");
+await typeBuilding(upgrades, "9");
+await pressEnter(upgrades);
 check("a single upgrade transfers nine houses and resets the quantity",
-  housesAt("Andonville").farmers === 1 && housesAt("Andonville").workers === 10 && batch.value === "1");
+  housesAt("Andonville").farmers === 1 && housesAt("Andonville").workers === 10 && upgrades.value === "1");
 await fire([...currentBoard().querySelectorAll("button")].find(b => b.textContent.startsWith("All tasks")), "click");
 check("master list includes personal work and reflects local completion", !!rowFor("Check the fleet") &&
   !!rowFor("Andonville: visit the port") && !rowFor("Crown Falls: check the harbour"));
@@ -1308,8 +1310,22 @@ await fire(btn(document, "+ Add island"), "click");
 await typeBuilding(answer("New island name"), "Pennytown");
 await fire(document.querySelector("#createIsland button.linkbtn"), "click");
 check("a new island opens at the top with its own residents and tasks",
-  document.querySelector(".isleblk").id === "isle-Pennytown" && !!answer("Farmers houses on Pennytown") &&
+  document.querySelector(".isleblk").id === "isle-Pennytown" && !!answer("Quantity for Farmers on Pennytown") &&
   currentBoard()?.closest(".isleblk")?.id === "isle-Pennytown" && !answer("Tick off Andonville: visit the port"));
+const farmers = answer("Quantity for Farmers on Pennytown");
+await typeBuilding(farmers, "54");
+await pressEnter(farmers);
+const workers = answer("Quantity for Workers on Pennytown");
+await typeBuilding(workers, "20");
+await pressEnter(workers);
+const housingRows = () => [...answer("Housing on Pennytown").querySelectorAll("tbody tr")];
+check("Pennytown shows occupied tiers and Artisans only", housingRows().map(r => r.cells[0].textContent).join() === "Farmers,Workers,Artisans" &&
+  housingRows().map(r => r.cells[1].textContent).join() === "34,20,0");
+await typeBuilding(farmers, "9");
+check("typing a batch leaves the built total alone", housesAt("Pennytown").farmers === 34);
+await pressEnter(farmers);
+check("Enter takes 34 Farmer houses to 43 without moving Workers", housesAt("Pennytown").farmers === 43 &&
+  housesAt("Pennytown").workers === 20 && farmers.value === "1");
 await act(async () => navigation.unmount());
 
 let bad = 0;

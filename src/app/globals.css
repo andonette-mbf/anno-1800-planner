@@ -1063,10 +1063,6 @@ thead th{top:var(--pinned)}
 .islandManager .islandHousing .ipopedit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,202px),1fr));gap:6px 16px}
 .islandHousing .ipoptier input{margin-left:auto}
 .islandHousing .taskpopmore .ipopedit{margin-bottom:6px}
-.islandHousing[data-compact=true]{border:0;padding:0}
-.islandManager .islandHousing[data-compact=true] .ipopedit{grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:4px 10px;margin:0;padding:6px}
-.islandHousing[data-compact=true] .ipoptier{gap:3px;white-space:normal;overflow-wrap:anywhere}
-.islandHousing[data-compact=true] .ipoptier input{width:54px}
 
 .islandStrip{display:flex;gap:6px;overflow-x:auto;padding:4px 1px;scrollbar-width:thin}
 .islandStrip .chip{flex-shrink:0}
@@ -1075,10 +1071,19 @@ thead th{top:var(--pinned)}
 .islandManager .isleblk:not(.shut) .ipop:has(.islandHousing) .ipoptgl{font-size:12px}
 .islandManager .taskFilters{gap:5px}
 .islandManager .taskFilters>button{min-height:32px}
-.islandHousing[data-compact=true] .ipoptier button{padding-inline:7px;white-space:nowrap}
-.islandHousing[data-compact=true] .ipopedit{margin-top:5px}
-@media(min-width:600px){
-  .isleblk .ipop:has(.islandHousing[data-compact=true]) .ipoptgl{float:right}
-  .islandHousing[data-compact=true] .ipopedit{clear:both}
-}
 .islandManager:has(.islandStrip) .isleblk:first-child{scroll-margin-top:calc(var(--pinned) + 62px)}
+.islandHousing[data-compact=true]{display:contents}
+.houseTable{width:min(100%,480px);border-collapse:collapse;margin:4px 0;font-size:13px}
+.houseTable :is(th,td){vertical-align:middle;position:static;color:inherit;text-align:left;padding:3px 7px;white-space:normal;border-bottom:1px solid #ddd;background:transparent;letter-spacing:normal;text-transform:none}
+.houseTable thead th{background:var(--panel2);font-size:12px;padding-block:6px}
+.houseTable tbody th{font-weight:500;overflow-wrap:anywhere}
+.houseTable :is(th,td):nth-child(2){text-align:right;padding-right:20px;font-variant-numeric:tabular-nums}
+.houseTable td:last-child{width:46%}
+.houseTable input{width:64px;min-width:0;padding:4px 6px;text-align:center}
+.houseTable button{min-width:94px;white-space:nowrap;padding:5px 8px}
+@media(max-width:500px){
+  .houseTable :is(th,td){padding-inline:3px}
+  .houseTable :is(th,td):nth-child(2){padding-right:7px}
+  .houseTable input{width:48px}
+  .houseTable button{min-width:80px;padding-inline:4px}
+}

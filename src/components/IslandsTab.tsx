@@ -295,6 +295,7 @@ function ResidentsBlock({
     );
   return (
     <div className="ipop">
+      {!open && housing}
       <Button
         className="ipoptgl"
         aria-expanded={open}
@@ -310,7 +311,7 @@ function ResidentsBlock({
           ? `${fmt(total, 0)} residents${open ? " · " + tierLine : " · Edit details"}`
           : "Resident details"}
       </Button>
-      {housing}
+      {open && housing}
       {open && (
         <div className="ipopedit">
           {tiers.map((t) => (

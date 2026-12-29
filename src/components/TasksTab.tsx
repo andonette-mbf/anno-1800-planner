@@ -841,7 +841,8 @@ export function TasksTab({
         <div className="hd taskHeading">
           {scopedIsland ? <>
             <h3 className="m-0!">To do ({ready.length})</h3>
-            <Button variant="outline" onClick={openMaster}>All tasks ({master.length})</Button>
+            {(islands.length > 1 || quests.some(q => !questIsland(q.t, islands))) &&
+              <Button variant="outline" onClick={openMaster}>All tasks ({master.length})</Button>}
           </> : <>
             <h2>All tasks</h2>
             <span className="muted text-xs">{savedLabelOf(sync)}</span>

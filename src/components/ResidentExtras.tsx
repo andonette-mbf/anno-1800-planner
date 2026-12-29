@@ -124,20 +124,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       addHouses(island, tier, total - previous, previous);
     }
   };
-  const [amount, setAmount] = useState("1");
-  const count = housingOnly ? Number(amount) : 1;
-  const valid = Number.isSafeInteger(count) && count > 0 && count <= 1000000;
-  const quantity = housingOnly && <Label className="inline-flex items-center gap-2 text-sm">
-    {correcting ? "Increase by" : "Add or upgrade"}
-    <Input type="number" min={1} max={1000000} step={1} inputMode="numeric"
-      aria-label={`Houses to add or upgrade on ${island}`} className="w-16"
-      value={amount} onFocus={e => e.currentTarget.select()}
-      onChange={e => { setAmount(e.target.value); setWarning(undefined); }} />
-    {count === 1 ? "house" : "houses"}
-  </Label>;
-  const increase = (tier: string) => {
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [showAll, setShowAll] = useState(false);
+  const increase = (tier: string, count = 1) => {
     setWarning(undefined);
-    if (!valid) return;
     const source = upgradeSource(data, game, island, tier);
     if (!correcting && source && count > source.available) {
       setWarning({ scope, message: `Only ${source.available} ${source.label} houses available to upgrade.` });
@@ -154,24 +144,68 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
     } else if (source && !correcting) {
       addHouses(island, tier, count, houses[tier] || 0);
     } else editTotal(tier, (houses[tier] || 0) + count);
-    setAmount("1");
+    setAmounts(prev => ({ ...prev, [tier]: "1" }));
   };
   const arrow = ({ tid, lbl }: { tid: string; lbl: string }) => {
     const source = !correcting && upgradeSource(data, game, island, tid);
-    const units = count === 1 ? "one house" : `${count} houses`;
-    const action = source ? `Upgrade ${units} from ${source.label} to ${lbl}` : `Add ${units} for ${lbl}`;
+    const action = source ? `Upgrade one house from ${source.label} to ${lbl}` : `Add one house for ${lbl}`;
     return <Button variant="outline" title={action} aria-label={`${action} on ${island}`}
-      disabled={!valid} onClick={() => increase(tid)}>↑{valid && count > 1 && ` ${count}`}</Button>;
+      onClick={() => increase(tid)}>↑</Button>;
   };
+  if (compact) {
+    // Special residences can be occupied without advancing the regional ladder.
+    const occupied = (id: string) => houses[id] > 0 || pop[id] > 0 || quarters[id] > 0;
+    const line = game === "anno1800" ? tierLine(data, island) : tiers.map(t => t.tid);
+    const next = line[line.reduce((last, id, i) => occupied(id) ? i : last, -1) + 1];
+    const visible = tiers.filter(t => occupied(t.tid) || t.tid === next);
+    return <>
+      <table className="houseTable" aria-label={`Housing on ${island}`}>
+        <thead><tr><th>Houses</th><th>Built</th><th>Add or upgrade</th></tr></thead>
+        <tbody>
+          {(showAll ? tiers : visible).map(({ tid, lbl }) => {
+            const source = upgradeSource(data, game, island, tid);
+            const amount = amounts[tid] ?? "1";
+            const n = Number(amount);
+            const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
+            const submit = () => { if (valid) increase(tid, n); };
+            const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
+            return <tr key={tid}>
+              <th scope="row">{lbl}</th>
+              <td aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}</td>
+              <td><div className="flex items-center gap-1">
+                <Input type="number" min={1} max={1000000} step={1} inputMode="numeric"
+                  aria-label={`Quantity for ${lbl} on ${island}`} value={amount}
+                  onFocus={e => e.currentTarget.select()}
+                  onChange={e => {
+                    const value = e.target.value;
+                    setAmounts(prev => ({ ...prev, [tid]: value }));
+                    setWarning(undefined);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    if (!e.repeat) { submit(); e.currentTarget.select(); }
+                  }} />
+                <Button variant="outline" title={action} aria-label={`${action} on ${island}`}
+                  disabled={!valid} onClick={submit}>{source ? "↑ Upgrade" : "+ Build"}</Button>
+              </div></td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+      {warning?.scope === scope && <p role="alert">{warning.message}</p>}
+      {visible.length < tiers.length && <Button variant="ghost" aria-expanded={showAll}
+        onClick={() => setShowAll(v => !v)}>{showAll ? "Show fewer tiers" : "Show other tiers"}</Button>}
+    </>;
+  }
   if (game === "anno117") return <>
-    {quantity}
     {warning?.scope === scope && <p role="alert">{warning.message}</p>}
-    {!compact && <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>}
+    <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>
     <div className="ipopedit">{tiers.map(t=><div key={t.tid} className="ipoptier">{t.lbl} houses
       <Input onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); increase(t.tid); } }} aria-label={t.lbl+" houses on "+island} type="number" min={0} step={1}
         value={houses[t.tid]||""} onChange={e=>{const next={...houses};const n=Math.floor(Number(e.target.value));if(n>0)next[t.tid]=n;else delete next[t.tid];setHouses(next)}}/>
     {arrow(t)}</div>)}</div>
-    {!compact && <AddHouses island={island} tiers={tiers} />}{controls}
+    <AddHouses island={island} tiers={tiers} />{controls}
   </>;
   const lived =
     DATASETS[game].needsModel === "thresholds"
@@ -200,8 +234,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const thin = rows.filter(thinRow);
   return (
     <div className="taskpopmore">
-      {quantity}
-      {!compact && game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
+      {game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
         <Chip on={correcting} onClick={() => { setCorrection(correcting ? "" : scope); setWarning(undefined); }}>Correct totals</Chip>
         <span>{correcting ? "Editing counts only. No houses will move." :
           "Increasing a higher tier upgrades the difference from the previous tier. Press Enter or leave the box."}</span>
@@ -214,7 +247,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             key={t.tid}
             title={`A ${t.lbl.replace(/s$/, "")} house eats as if all ${full(t.tid)} lived in it, however many do`}
           >
-            {compact ? t.lbl : t.lbl.replace(/s$/, "") + " houses"}
+            {t.lbl.replace(/s$/, "")} houses
             <Input
               type="number"
               min={0}
@@ -241,7 +274,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             {arrow(t)}
           </div>
         ))}
-        {!compact && lived.filter((t) => hac(t.tid)).map((t) => (
+        {lived.filter((t) => hac(t.tid)).map((t) => (
           <Label
             className="ipoptier"
             key={`q${t.tid}`}
@@ -266,7 +299,6 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Label>
         ))}
       </div>
-      {!compact && <>
       <HousingDetails compact={housingOnly}>
       <AddHouses island={island} tiers={tiers} />
       {built && lived.filter(t => houses[t.tid] && !quarters[t.tid]).map(t => {
@@ -400,7 +432,6 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             .join(" · ")}
         </p>
       )}
-      </>}
     </div>
   );
 }
