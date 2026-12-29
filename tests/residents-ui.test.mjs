@@ -323,6 +323,18 @@ const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{fa
     islandSetups:{Port:{houses:{farmers:2,workers:31}}}},"Port",74);
   check("insufficient houses distinguish new upgrade stock from replacement Farmers", few?.before===3 && few.left===0 && few.missing===590, JSON.stringify(few));
 }
+{
+  const setup = {houses:{jornaleros:19,obreros:17},estimatedPop:{obreros:225}};
+  const island = {...testTown,islandRegions:{Port:"nw"},workforceBonus:100,
+    islandPop:{Port:{jornaleros:190,obreros:225}},islandSetups:{Port:setup},
+    islandChecks:{Port:[{t:"Tortilla Maker",done:true}]}};
+  const next = houseAddition(island,"anno1800","Port","obreros",1);
+  check("18 estimated Obrero homes at 14 reach 252 without counting bonus labour",
+    next?.residents===252 && next.increase===27 && next.perHouse===14, JSON.stringify(next));
+  const measured = {...island,islandSetups:{Port:{houses:setup.houses}}};
+  check("measured Obreros retain their existing headcount on upgrade",
+    houseAddition(measured,"anno1800","Port","obreros",1)?.residents===239);
+}
 const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
 check("partial supply keeps planned occupancy, preserving earlier residents", extra.perHouse===8 && extra.residents===800 && extra.total===100);
 check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);

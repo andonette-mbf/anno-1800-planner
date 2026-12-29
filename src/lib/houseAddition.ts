@@ -62,7 +62,14 @@ export function houseAddition(d: CompanionData, game: Game, island: string, tier
   // In that case keep the occupants of the converted homes as a starting point.
   const carried = source && !result.increase && override === undefined
     ? source.residents - (state.islandPop[island][source.tier] || 0) : 0;
-  const projected = result.residents + carried;
+  // Earlier upgrades may have been priced before a need opened. Let
+  // automatically estimated homes fill up too, preserving measured counts
+  // and mixed Hacienda totals. An upgrade must never subtract residents.
+  const setup = state.islandSetups[island];
+  const refresh = source && override === undefined && !setup?.quarters?.[tier] &&
+    setup?.houses?.[tier] === result.previous && setup?.estimatedPop?.[tier] === existing;
+  const projected = Math.max(result.residents + carried,
+    refresh ? Math.round(result.total * result.perHouse) : 0);
   const residents = firstTotal ? Math.max(existing, projected) : projected;
   return { ...result, state, carried, residents, increase: residents - existing,
     perHouse: carried ? carried / added : result.perHouse };
