@@ -1043,6 +1043,41 @@ await act(async () => legacyRoot.unmount());
   await switchSection(mixed,"overview");
   check("Overview starts with School",overview().textContent.includes("Build 1 School"));
   await act(async()=>mixed.unmount());
+  // An existing income shortage, the first Artisan and a newly planned
+  // factory. The real Plan button prices its inputs but leaves inventory alone.
+  localStorage.clear();
+  localStorage.setItem("anno_islands",JSON.stringify(["Port"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Port:"ow"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Port:{workers:750,farmers:250,artisans:1}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({Port:["Schnapps Distillery","Potato Farm","School","Lumberjack's Hut"].map(t=>({t,done:true}))}));
+  localStorage.setItem("anno_quests",JSON.stringify(["Cattle Farm","Red Pepper Farm","Artisanal Kitchen","Iron Mine","Cannery",
+    "Hop Farm","Malthouse","Brewery","Potato Farm","Schnapps Distillery"].map(build)));
+  const projects = createRoot(document.getElementById("root"));
+  await switchSection(projects,"islands");
+  const actions = () => openRows().map(r=>r.querySelector(".taskText").textContent);
+  check("existing Schnapps precedes the first Artisan's beef",actions()[0]==="Build 1 Potato Farm" && actions()[1]==="Build 1 Schnapps Distillery",actions().join("|"));
+  await more("Build 1 Cannery");
+  check("Cannery details offer to plan windows",!!btn(document,"Plan Window Makers"));
+  await fire(document.querySelector('[aria-label="Add Window Makers on Port to Tasks"]'),"click");
+  for (const view of ["islands","tasks"]) {
+    await switchSection(projects,view);
+    const titles = actions();
+    const at = name => titles.findIndex(t=>t.split(" + ")[0].endsWith(name));
+    check(view + " keeps sand, glass and windows together ahead of beef and the cannery",
+      at("Sand Mine")>=0 && at("Glassmakers")===at("Sand Mine")+1 && at("Window Makers")===at("Glassmakers")+1 &&
+      at("Window Makers")<at("Cattle Farm") && at("Cattle Farm")<at("Cannery") && at("Cannery")<at("Brewery"),titles.join("|"));
+    check(view + " shows what the glass is for",rowText(openRows()[at("Glassmakers")]).includes("Glass for Windows"));
+  }
+  check("planning windows does not record a completed factory",!JSON.parse(localStorage.getItem("anno_island_checks")).Port.some(c=>c.t==="Window Makers"));
+  await switchSection(projects,"overview");
+  check("Overview agrees on restoring Schnapps before starting beef",overview().textContent.includes("Build 1 Potato Farm"),overview().textContent.slice(0,250));
+  await switchSection(projects,"tasks");
+  for (const name of ["Potato Farm","Schnapps Distillery"]) {
+    await fire(document.querySelector(`[aria-label="Record 1 × ${name} built on Port"]`),"click");
+  }
+  check("after restoring Schnapps, Windows still precede the Cannery",
+    actions().slice(0,3).join("|")==="Build 1 Sand Mine|Build 1 Glassmakers|Build 1 Window Makers",actions().join("|"));
+  await act(async()=>projects.unmount());
   const { supplyPriorities, readyPromotion } = await import(path.join(out,"lib/taskPriority.js"));
   const needs = supplyPriorities({Port:{}},{Port:[
     {name:"Rum",cat:1,res:1,consumers:[{tier:"workers",tpm:1}]},

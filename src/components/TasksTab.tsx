@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { buildingPurpose, BrickRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
+import { buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -1336,7 +1336,7 @@ export function TasksTab({
                           : `Tick to record all ${quantity}`}</small>
                       )}
                       {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
-                      {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
+                      {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}

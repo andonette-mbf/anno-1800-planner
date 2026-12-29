@@ -1,19 +1,19 @@
 "use client";
 
-import { EXISTING_HAPPINESS, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
+import { chosenBuilding, buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
-import { itemGood } from "@/lib/ledger";
+import { lineInputs } from "@/lib/ledger";
 import { Fa, faEllipsis } from "@/lib/fa";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
-import { isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
+import { iconGoodName, isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
 
 /** The building a tick on this row records, and how many it asks for — null
@@ -60,25 +60,28 @@ export function ExistingProduction({ island, building, count }: {
 
 // One-off construction cost, never a per-minute input. A supply route
 // or a factory cannot tell us how many bricks are in the warehouse.
-function brickSource(data: CompanionData, island: string, rows: Ledgers[string]) {
-  const bricks = rows?.find(r => r.name === "Bricks");
-  return bricks?.produced || bricks?.traded || data.islandTrade?.[island]?.includes("Bricks");
+function materialSource(data: CompanionData, island: string, rows: Ledgers[string], good: string) {
+  const row = rows?.find(r => r.name === good);
+  return row?.produced || row?.traded || data.islandTrade?.[island]?.includes(good);
 }
 
-export function BrickRequirement({ island, name, n, rows }: {
+export function ConstructionRequirement({ island, name, n, rows }: {
   island: string; name: string; n: number; rows: Ledgers[string];
 }) {
   const { data, game, addQuest } = useCompanion();
-  if (game !== "anno1800" || name !== "Slaughterhouse") return null;
-  const supplied = brickSource(data, island, rows);
-  const imports = data.islandSetups?.[island]?.importOnly?.includes("Bricks");
-  const factory = !supplied && !imports && !data.islandChecks?.[island]?.some(c => c.done && c.t === "Brick Factory")
-    && buildingChoices(data, game, island).find(c => c.name === "Brick Factory");
+  if (game !== "anno1800" || (name !== "Slaughterhouse" && name !== "Cannery")) return null;
+  const windows = name === "Cannery";
+  const good = windows ? "Windows" : "Bricks";
+  const maker = windows ? "Window Makers" : "Brick Factory";
+  const supplied = materialSource(data, island, rows, good);
+  const imports = data.islandSetups?.[island]?.importOnly?.includes(good);
+  const factory = !supplied && !imports && !data.islandChecks?.[island]?.some(c => c.done && c.t === maker)
+    && buildingChoices(data, game, island).find(c => c.name === maker);
   return <small className="text-xs font-semibold">
-    Check for {5 * n} Bricks before building.
-    {!supplied && (imports ? " Import Bricks first." : " Make them from Clay or import them.")}
+    Check for {windows ? good : `${5 * n} Bricks`} before building.
+    {!supplied && imports && ` Import ${good} first.`}
     {factory && <Button variant="outline" className="ml-2" onClick={() => addQuest(factory.t, factory.note)}>
-      Plan Brick Factory
+      Plan {maker}
     </Button>}
   </small>;
 }
@@ -91,7 +94,7 @@ export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, led
   for (const task of list) {
     if (task.q.note !== BUILD_TASK_NOTE || taskBuilding(task.q.t) !== "Slaughterhouse") continue;
     const island = taskIsle(data, task.q);
-    if (!island || brickSource(data, island, ledgers[island])) continue;
+    if (!island || materialSource(data, island, ledgers[island], "Bricks")) continue;
     let before = task;
     for (const name of ["Brick Factory", "Clay Pit"]) {
       const supplier = ordered.find(({q}) => taskIsle(data, q) === island &&
@@ -113,7 +116,7 @@ export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, led
 // feeding a bread shortage is as urgent as the bakery. Keep queue order
 // within a need band and retain the original index for every action.
 export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game) {
-  const priority = game === "anno1800" ? supplyPriorities(steps, ledgers) : undefined;
+  const priority = game === "anno1800" ? supplyPriorities(steps, ledgers, data) : undefined;
   const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers) : undefined;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
@@ -129,14 +132,42 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       (priority && step?.priority !== undefined ? step.priority : shortage ? 4 : 5);
     const root = supply?.root ?? step?.root;
     const restoring = !!priority && rank === EXISTING_HAPPINESS;
-    return { q, i, island, building, step, shortage, risk, rank, root, restoring };
-  }).sort((a, b) => a.rank - b.rank);
-  if (!priority) return ranked;
-  // Keep each happiness chain together, including in saves where a newer
-  // recipe was inserted between the supplier and its final factory.
+    const planned = priority && chosenBuilding(q);
+    const product = planned ? iconGoodName(planned, game) : step?.good;
+    const inputs = planned ? lineInputs(planned, game) : [];
+    return { q, i, island, building, step, shortage, risk, rank, root, restoring, planned, product, inputs };
+  });
+  if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
+
+  // The forecast already includes an accepted factory, so its suppliers
+  // exist as shortage steps but the factory itself is a separate quest.
+  // Reconnect them using the recipe, without counting it as built.
+  for (const factory of ranked) {
+    if (!factory.planned || !factory.island) continue;
+    if (!factory.product) {
+      factory.rank = Math.min(factory.rank, PLANNED_FACTORY);
+      continue;
+    }
+    const chain = new Set([factory.product]);
+    const members = ranked.filter(x => x.island === factory.island && x.product);
+    for (const good of chain) {
+      for (const row of members) {
+        if (row.product === good) for (const input of row.inputs) chain.add(input);
+        if (row.step?.forGoods?.includes(good)) chain.add(row.product!);
+      }
+    }
+    for (const member of members) {
+      if (!chain.has(member.product!) || member.rank <= PLANNED_FACTORY) continue;
+      member.root = factory.product;
+      member.rank = PLANNED_FACTORY;
+      if (member.step) member.step = { ...member.step, root: factory.product };
+    }
+  }
+  ranked.sort((a,b) => a.rank - b.rank);
+  // Keep related suppliers together even in previously split saves.
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
-    if (!row.step || (row.rank !== 1 && row.rank !== EXISTING_HAPPINESS)) return [row];
+    if (!row.product || ![1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
     const key = JSON.stringify([row.rank, row.island, row.root]);
     const batch = groups.get(key);
     if (batch) { batch.push(row); return []; }
@@ -149,13 +180,24 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const result: typeof ranked = [];
     while (remaining.size) {
       const next = batch.find(x => remaining.has(x) &&
-        !batch.some(y => remaining.has(y) && y.step?.forGoods?.includes(x.step!.good)));
+        !batch.some(y => remaining.has(y) && y !== x &&
+          (y.step?.forGoods?.includes(x.product!) || x.inputs.includes(y.product!))));
       if (!next) break;
       remaining.delete(next);
       result.push(next);
     }
     return [...result, ...remaining];
   });
+  // Windows are a construction prerequisite, not a per-minute recipe
+  // input. Keep the whole accepted project ahead of a new cannery.
+  for (const factory of ordered.filter(x => x.planned === "Window Makers")) {
+    const first = ordered.find(x => x.island === factory.island && !x.risk &&
+      (x.root === "Canned Food" || x.building === "Cannery"));
+    if (!first || ordered.indexOf(first) > ordered.indexOf(factory)) continue;
+    const project = ordered.filter(x => x.island === factory.island && x.root === factory.root && x.rank === PLANNED_FACTORY);
+    for (const row of project) ordered.splice(ordered.indexOf(row), 1);
+    ordered.splice(ordered.indexOf(first), 0, ...project);
+  }
   return bricksFirst(ordered, data, ledgers, game);
 }
 
@@ -191,7 +233,7 @@ const purposes: Record<string, string> = {
 
 export function buildingPurpose(name: string, q: QuestItem, game: Game) {
   if (game === "anno1800" && purposes[name]) return purposes[name];
-  const good = itemGood(name, game);
+  const good = iconGoodName(name, game);
   return good ? `For ${good}` : unlockWhy(q)?.split("Unlocked at")[0].trim();
 }
 
@@ -231,7 +273,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
             </CollapsibleTrigger>
             <CollapsibleContent className="flex flex-col items-start gap-1">
               {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
-              {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
+              {build && <ConstructionRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
               {current.restoring && <small>Restores an existing supply of {current.root}</small>}

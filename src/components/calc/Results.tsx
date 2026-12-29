@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 287 · Fewer optional island prompts</span>
+      <span style={{ opacity: 0.55 }}>build 288 · Keep planned factories with their suppliers</span>
     </div>
   );
 }

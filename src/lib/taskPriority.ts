@@ -60,8 +60,10 @@ const categories = new Map(Object.entries(POP).map(([tier, pop]) =>
 
 // Between ready upgrades (0.5) and a new happiness supply (1).
 export const EXISTING_HAPPINESS = 0.75;
+export const PLANNED_FACTORY = 0.8;
+export const NEW_TIER_SUPPLY = 0.9;
 
-export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers) {
+export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers, data?: CompanionData) {
   const priorities = new Map<string, { rank: number; root: string }>();
   for (const [island, rows] of Object.entries(ledgers)) {
     const inputs = new Map<string, Set<string>>();
@@ -82,15 +84,26 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
       link(output, input);
       short.add(output);
     }
-    for (const row of rows) {
-      if (!row.res || row.traded) continue;
-      const active = (row.consumers || []).flatMap(c =>
-        c.tpm > 0 ? categories.get(c.tier)?.get(row.name) ?? [] : []);
+    const tiers = data ? tierLine(data, island) : [];
+    const needs = rows.filter(row => row.res && !row.traded).map(row => {
+      const users = (row.consumers || []).filter(c => c.tpm > 0);
+      const active = users.flatMap(c => categories.get(c.tier)?.get(row.name) ?? []);
       const cat = active.length ? Math.min(...active) : row.cat;
+      const levels = users.filter(c => categories.get(c.tier)?.get(row.name) === cat)
+        .map(c => tiers.indexOf(c.tier));
+      return { row, cat, levels };
+    });
+    // A new tier shouldn't repeatedly displace a shortage in an established
+    // lower-tier income chain. Same-tier basics and repairs keep precedence.
+    const income = needs.filter(({row,cat}) => cat === 1 && row.produced > 0 && short.has(row.name))
+      .map(n => Math.max(...n.levels)).filter(level => level >= 0);
+    for (const {row,cat,levels} of needs) {
       if (cat === undefined) continue;
       // Existing output includes deliveries. An input alone (e.g. a hop
       // farm) is not evidence that residents already receive the final good.
-      const rank = cat === 1 && row.produced > 0 ? EXISTING_HAPPINESS : cat;
+      const expansion = cat === 0 && !row.produced && levels.length > 0 &&
+        income.some(level => Math.min(...levels) > level);
+      const rank = expansion ? NEW_TIER_SUPPLY : cat === 1 && row.produced > 0 ? EXISTING_HAPPINESS : cat;
       const chain = new Set([row.name]);
       for (const good of chain) {
         const id = key(island, good);
