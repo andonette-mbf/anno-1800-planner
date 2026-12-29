@@ -3,13 +3,15 @@ import { fmt } from "@/lib/data";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
-import { shippingPlan } from "@/lib/shipping";
+import { Button } from "./ui/button";
+import { routeInstructions, shippingPlan } from "@/lib/shipping";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Input } from "./ui/input";
 import { Dropdown } from "./ui/Dropdown";
 
 interface Preview {
+  reserve?: string;
   hub: string;
   type: string;
   estimates: Record<string, string>;
@@ -22,13 +24,15 @@ function readPreview(key: string): Preview {
     if (!raw || typeof raw.hub !== "string" || typeof raw.type !== "string") return empty;
     const estimates = Object.fromEntries(Object.entries(raw.estimates || {})
       .filter((pair): pair is [string, string] => typeof pair[1] === "string"));
-    return { hub: raw.hub, type: raw.type, estimates };
+    return { hub: raw.hub, type: raw.type, estimates, reserve: typeof raw.reserve === "string" ? raw.reserve : "" };
   } catch {
     return empty;
   }
 }
 
-export function ShippingPlanner({ game, board, suggestions, ledgers }: {
+export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSetup }: {
+  setup?: boolean;
+  onSetup?: () => void;
   game: Game;
   board: RouteBoard;
   suggestions: TradeSuggestion[];
@@ -38,6 +42,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
   const { shipHolds: holds, shipUpkeep, slotTons: tons } = GAME_CONTENT[game];
   const key = gameKey(game, "anno_cargo_preview_" + saveId);
   const [preview, setPreview] = useState(() => readPreview(key));
+  const [selected, select] = useState("");
   const [failed, setFailed] = useState(false);
   const change = (patch: Partial<Preview>) => {
     const next = { ...preview, ...patch };
@@ -57,16 +62,26 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
     board, suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
   });
+  const empty = board.legs.flatMap(leg => leg.goods.filter(g => g.tpm === 0).map(g =>
+    `${leg.from} → ${leg.to} · ${g.good}`));
+  const current = plans.find(p => p.id === selected) ?? plans[0];
+  const reserve = preview.reserve?.trim();
+  const minutes = reserve && Number.isFinite(+reserve) && +reserve >= 0 ? +reserve : undefined;
   const loads = plans.flatMap(p => p.loads);
   const extra = loads.filter(l => l.kind === "extra").reduce((n, l) => n + l.count, 0);
   const idle = loads.filter(l => l.kind === "idle").length;
   const ready = plans.filter(p => p.loads.length && !p.needsEstimate).length;
   return (
     <section className="shipPlanner">
-      <header><strong>Cargo planner</strong> <span>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</span></header>
+      <header><strong>{setup ? "Route setup" : "Cargo planner"}</strong> <span>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</span></header>
+      {setup ? <p>Follow these orders in the game. Times include sailing, loading and unloading. Saved ship times take priority.</p> :
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
-        Changes here leave your routes and ships untouched.</p>
+        Changes here leave your routes and ships untouched.</p>}
       <div className="shippingTools">
+        {setup && plans.length > 1 && <div>Route
+          <Dropdown ariaLabel="Route to set up" value={current.id} onChange={select}
+            options={plans.map(p => ({ value:p.id, label:p.from + " → " + p.to }))} />
+        </div>}
         <div>New shipments
           <Dropdown value={via} onChange={hub => change({ hub })} ariaLabel="Distribution hub"
             options={[{ value: "", label: "Direct routes" }, ...data.islands.map(value =>
@@ -80,6 +95,12 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
         </div>
       </div>
       {plans.length > 0 ? <>
+        {setup ? <label className="routeReserve">Keep back
+          <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"
+            value={preview.reserve ?? ""} onChange={e => change({ reserve: e.target.valueAsNumber < 0 ? "0" : e.target.value })} />
+          minutes of local use across all routes
+          <span className="muted">{minutes === undefined ? "Auto uses the longest planned round trip for each good." : "Clear for automatic reserves."}</span>
+        </label> : <>
         <p className="muted">Each slot holds {tons} t of one good. Enter round trips including loading
           (minutes or m:ss). Saved ship times take precedence. Estimates apply to untimed and additional ships on that run.</p>
         <div className="shipTotals">
@@ -88,17 +109,22 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
           <b>{extra} extra {extra === 1 ? "ship" : "ships"}</b>
           {ready < plans.length && <span>{plans.length - ready} incomplete</span>}
         </div>
-        {plans.map(p => (
+        </>}
+        {(setup ? [current] : plans).map(p => (
           <section key={p.id} className="shipment">
             <header>
               <strong>{p.from} → {p.to}</strong>
-              <label>Est. lap
+              {!setup && onSetup && <Button variant="outline" onClick={() => { select(p.id); onSetup(); }}>Set up route</Button>}
+              <label>{setup ? "Round trip (m:ss)" : "Est. lap"}
                 <Input aria-label={`Estimated lap from ${p.from} to ${p.to}`}
                   placeholder="m:ss" value={estimates[p.id] || ""}
                   onChange={e => change({ estimates: { ...estimates, [p.id]: e.target.value } })} />
               </label>
             </header>
-            {p.goods.map(g => {
+            {setup && <div className="mt-2">{p.goods.map(g => <span key={g.good} className="mr-4">
+              <GoodIcon name={g.good} game={game} /> {g.good} · {fmt(g.rate,3)} t/min{g.proposed > 0 ? " proposed" : ""}
+            </span>)}</div>}
+            {!setup && p.goods.map(g => {
               const row = ledgers[p.to]?.find(r => r.name.toLowerCase() === g.good.toLowerCase());
               const consumption = row && Math.max(0, row.used - (row.dockOut || 0) - (row.exp || []).reduce((n, x) => n + x.tpm, 0));
               return (
@@ -117,7 +143,9 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
             {((p.needsTime && !p.estimate) || p.needsEstimate) && <p className="muted">
               Enter a lap time to size {p.loads.length ? "the remaining cargo" : "this run"}.
             </p>}
-            {p.loads.map((l, i) => (
+            {setup && p.loads.length > 0 && !p.needsEstimate &&
+              <PortOrders game={game} from={p.from} to={p.to} orders={routeInstructions(p,plans,ledgers,tons,minutes)} />}
+            {!setup && p.loads.map((l, i) => (
               <div key={i} className="shipLoad">
                 <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` :
                   `${l.kind === "idle" ? "Idle · " : ""}${l.name} · ${l.type}`}</strong>
@@ -127,12 +155,63 @@ export function ShippingPlanner({ game, board, suggestions, ledgers }: {
             ))}
           </section>
         ))}
-        <p className="muted">Suggested loads repack each run. Larger flows get first pick of idle ships.
-          Loads are per ship. {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
-      </> : <p>No shipments to size yet. Record production and demand on Islands or assign a ship in Fleet.</p>}
-      {missing.length > 0 && <details><summary>Without a matched supply · {missing.length}</summary>
+        <p className="muted">{setup ? "This preview leaves your saved routes and fleet unchanged." :
+          "Suggested loads repack each run. Larger flows get first pick of idle ships. Loads are per ship."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
+      </> : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
+      {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
+        {empty.map(text => <div key={text}>{text} · check production and export limits</div>)}
+      </details>}
+      {missing.length > 0 && <details open={setup || undefined}><summary>Without a matched supply · {missing.length}</summary>
         {missing.map(m => <div key={JSON.stringify([m.island, m.good])}>{m.island} · {m.good} · {fmt(m.rate)} t/min short</div>)}
       </details>}
     </section>
   );
+}
+
+function duration(minutes: number) {
+  const seconds = Math.max(1, Math.round(minutes * 60));
+  const m = Math.floor(seconds / 60), s = seconds % 60;
+  return [m && m + " min", s && s + " sec"].filter(Boolean).join(" ");
+}
+
+function PortOrders({ game, from, to, orders }: {
+  game: Game; from: string; to: string; orders: ReturnType<typeof routeInstructions>;
+}) {
+  const { goods, loads, ships, spacing } = orders;
+  return <div className="portOrders">
+    <p><strong>{ships} ship{ships === 1 ? "" : "s"}</strong>
+      {spacing ? ` · Stagger departures by about ${duration(spacing)}. Repeat each ship’s run every ${duration(loads[0].minutes)}.`
+        : ships === 1 ? ` · Send every ${duration(loads[0].minutes)}. Repeat continuously.`
+        : " · Repeat each ship’s run continuously at its own pace."}
+    </p>
+    <strong>Set minimum stock at each trading post</strong>
+    <div className="portPair">
+      {(["source", "destination"] as const).map(end => <div key={end}>
+        <b>{end === "source" ? from : to}</b>
+        {goods.map(g => <div className="portLine" key={g.good}>
+          <span>{g.good} <small className="muted"> · {fmt(g[end].local,3)} t/min local</small></span>
+          <strong>Keep {g[end].keep} t</strong>
+        </div>)}
+      </div>)}
+    </div>
+    {loads.length > 1 && <p>Use separate routes for different load lists. Each ship repeats its own list.</p>}
+    {loads.map((l, i) => <section key={i} className="portManifest">
+      <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` : `${l.name} · ${l.type}${l.kind === "idle" ? " (idle)" : ""}`}</strong>
+      <span> · {l.used}/{l.holds} slots{l.count > 1 ? " per ship" : ""}{!spacing && ships > 1 ? " · every " + duration(l.minutes) : ""}</span>
+      <div className="portPair">
+        {(["Load", "Unload"] as const).map(action => <div key={action}>
+          <b>{action === "Load" ? "1 · " + from : "2 · " + to}</b>
+          {l.slots.map(c => <div className="portLine" key={c.slot}>
+            <span><small className="muted">Slot {c.slot}</small> <GoodIcon name={c.good} game={game} /> {c.good}</span>
+            <strong>{action} {c.tons} t</strong>
+          </div>)}
+        </div>)}
+      </div>
+      <small>Before pickup at {from} · {l.cargo.map(c => {
+        const keep = goods.find(g => g.good === c.good)!.source.keep;
+        return `${c.good} ${keep + c.tons} t in stock`;
+      }).join(" · ")}{l.count > 1 && " for each pickup"}</small>
+    </section>)}
+    <small className="muted">Allow room for a full delivery at {to}. Return empty to {from}. Loads round up to whole tonnes.</small>
+  </div>;
 }

@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 294 · Trade Union seeds and upgrade supplies</span>
+      <span style={{ opacity: 0.55 }}>build 295 · Route setup and port reserves</span>
     </div>
   );
 }

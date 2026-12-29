@@ -213,7 +213,7 @@ export function RouteBoardCard({
         <h2>Trade routes</h2>
         <span className="muted text-[12px]!">{tally || "No routes yet"}</span>
         <Button variant="primary" aria-expanded={setup} onClick={() => setSetup(!setup)}>
-          {setup ? "Close" : "Set up route"}
+          {setup ? "Close" : "Assign a ship"}
         </Button>
       </div>
       <div className="bd doc">

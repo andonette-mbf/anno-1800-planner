@@ -10,7 +10,7 @@ import { TradeReadings } from "./TradeReadings";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
 
-type View = "fleet" | "routes" | "planner";
+type View = "fleet" | "routes" | "planner" | "setup";
 
 // The board groups deliveries by island pair. Keep the original itineraries
 // available too, including NPC stops that have no player ledger.
@@ -103,7 +103,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
     ["fleet", "Fleet " + data.ships.length],
     ["routes", "Trade routes " + board.legs.length],
   ];
-  if (shipHolds && slotTons) sections.push(["planner", "Cargo planner"]);
+  if (shipHolds && slotTons) sections.push(["setup", "Route setup"], ["planner", "Cargo planner"]);
   return (
     <section className="shipsView">
       <nav aria-label="Ships" ref={top} tabIndex={-1}>
@@ -123,8 +123,8 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
         <FleetCard game={game} savedLabel={savedLabel} focus={focus}
           onFocused={() => setFocus(null)} onReturn={back} />
       </div>
-      {shipHolds && slotTons && <div hidden={view !== "planner"}>
-        <ShippingPlanner board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
+      {shipHolds && slotTons && <div hidden={view !== "planner" && view !== "setup"}>
+        <ShippingPlanner setup={view === "setup"} onSetup={() => navigate("setup")} board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
       </div>}
     </section>
   );

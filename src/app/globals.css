@@ -1106,3 +1106,13 @@ thead th{top:var(--pinned)}
   .islandManager .taskHeading .taskFilters{margin-left:0}
   .islandManager .taskHeading .taskFilters>button{padding-inline:5px}
 }
+
+/* Two trading posts in route order, stacked on narrow screens. */
+.routeReserve,.portLine{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
+.routeReserve{margin:12px 0}
+.routeReserve input{width:76px}
+.portOrders{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.portPair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px;margin:8px 0}
+.portPair>div{background:var(--panel2);padding:10px 12px;border:1px solid var(--line);border-radius:var(--rs)}
+.portLine{justify-content:space-between;margin-top:6px}
+.portManifest{margin:14px 0 8px}

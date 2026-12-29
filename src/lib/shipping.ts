@@ -163,3 +163,39 @@ export function shippingPlan(input: Inputs) {
     });
   return { plans, missing };
 }
+
+type ShippingRun = ReturnType<typeof shippingPlan>["plans"][number];
+
+// Minimum stock belongs to a good at a port, not to a particular ship.
+// Use the longest planned return time there so different routes never
+// recommend conflicting settings. Transfers and barters aren't local use.
+export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledgers: Inputs["ledgers"],
+  slotTons: number, reserveMinutes?: number) {
+  const stock = (island: string, good: string) => {
+    const port = Object.keys(ledgers).find(n => norm(n) === norm(island));
+    const row = port && ledgers[port].find(r => norm(r.name) === norm(good));
+    const local = row ? Math.max(0, row.used - (row.dockOut || 0) -
+      (row.exp || []).reduce((sum, e) => sum + e.tpm, 0)) : 0;
+    let minutes = 0;
+    for (const p of plans) {
+      if (![norm(p.from), norm(p.to)].includes(norm(island))) continue;
+      for (const l of p.loads) if (l.cargo.some(c => norm(c.good) === norm(good)))
+        minutes = Math.max(minutes, l.minutes);
+    }
+    minutes = reserveMinutes ?? minutes;
+    return { local, minutes, keep: Math.max(0, Math.ceil(local * minutes - EPS)) };
+  };
+  const goods = run.goods.map(g => ({
+    ...g, source: stock(run.from, g.good), destination: stock(run.to, g.good),
+  }));
+  const loads = run.loads.map(load => {
+    let slot = 0;
+    const slots = load.cargo.flatMap(c => Array.from({ length: c.slots }, (_, i) => ({
+      slot: ++slot, good: c.good, tons: Math.min(slotTons, c.tons - i * slotTons),
+    })));
+    return { ...load, slots };
+  });
+  const ships = loads.reduce((sum, l) => sum + l.count, 0);
+  const common = loads.length && loads.every(l => l.minutes === loads[0].minutes) ? loads[0].minutes : undefined;
+  return { goods, loads, ships, spacing: common && ships > 1 ? common / ships : undefined };
+}

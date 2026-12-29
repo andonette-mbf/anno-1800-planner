@@ -773,7 +773,7 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
 
 // 8 Wood + 2 Wool over 10 minutes is 100 t, but 80 + 20 occupy three slots.
 {
-  const { shippingPlan, lapMinutes } = require("./build/shipping.js");
+  const { shippingPlan, lapMinutes, routeInstructions } = require("./build/shipping.js");
   const isles = { A: ["Lumberjack's Hut", "Lumberjack's Hut", "Sheep Farm"],
     B: ["Sawmill", "Sawmill", "Framework Knitters"], Hub: [] };
   const ship = { name: "Tiny", type: "Schooner", from: "A", to: "B", cargo: ["Wood","Wool"], rt: 10 };
@@ -791,6 +791,19 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const load = shippingPlan(input).plans[0].loads[0];
   if (load.name !== "Spare" || load.used !== 3 || !load.cargo.some(g => g.tons === 80 && g.slots === 2))
     fail("match idle ship to mixed cargo");
+  const sized = shippingPlan(input).plans;
+  const guide = routeInstructions(sized[0],sized,ledgers,50);
+  if (guide.loads[0].slots.map(c=>c.tons).join()!=="50,30,20" ||
+      guide.goods.find(g=>g.good==="Wood").destination.keep!==80)
+    fail("split cargo without mixing slot contents and cover local demand");
+  const big = shippingPlan({...input, fleet:[], suggestions:[{from:"A",to:"B",good:"Wood",tpm:23}]}).plans;
+  const multi = routeInstructions(big[0],big,{ A:[{name:"Wood",used:26,dockOut:1,exp:[{tpm:23}]}] },50);
+  if (multi.ships!==3 || multi.spacing!==10/3 || multi.loads[0].count!==2 || multi.loads[1].slots[0].tons!==30 ||
+      multi.goods[0].source.keep!==20) fail("stagger equal laps and exclude forwarded cargo from reserves");
+  const slower = { ...sized[0], loads: [{...load,minutes:15}] };
+  if (routeInstructions(sized[0],[...sized,slower],ledgers,50).goods.find(g=>g.good==="Wood").destination.keep!==120 ||
+      routeInstructions(sized[0],sized,ledgers,50,0).goods.some(g=>g.destination.keep))
+    fail("use the longest shared interval and allow zero reserve");
   input.hub = "Hub";
   for (const p of shippingPlan(input).plans) input.estimates[p.id] = "10";
   const via = shippingPlan(input);
@@ -798,6 +811,9 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   if (via.plans.length !== 2 || via.missing.length || loads.filter(l => l.kind === "idle").length !== 1 ||
       loads.filter(l => l.kind === "extra").length !== 2 || loads.some(l => l.used > l.holds || l.name === "Busy"))
     fail("hub needs two legs, each idle ship can serve only one");
+  const hubLeg = via.plans.find(p=>p.from==="Hub");
+  if (routeInstructions(hubLeg,via.plans,ledgers,50).goods.some(g=>g.source.keep))
+    fail("a transfer hub has no local use for transiting cargo");
   const timed = shippingPlan({...input, board: active, suggestions: [], estimates: {[direct.id]: "20"}});
   if (timed.plans[0].loads[0].minutes !== 10) fail("measured times override estimates");
   ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");

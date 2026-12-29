@@ -674,11 +674,25 @@ await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner
 await setValue(document.querySelector(".shipPlanner input"), "4:30");
 const preview = document.querySelector(".shipLoad")?.textContent || "";
 check("preview assigns the idle schooner 9 tonnes of wool", preview.includes("Spare") && preview.includes("9 t per lap"), preview);
+await fire($(".shipPlanner button").find(b => b.textContent === "Set up route"));
+const orders = () => document.querySelector(".portOrders")?.textContent || "";
+check("guided setup repeats the cargo preview at the measured interval",
+  orders().includes("Send every 4 min 30 sec") && orders().includes("Load 9 t") && orders().includes("Unload 9 t") &&
+  orders().includes("Keep 0 t") && orders().includes("Keep 9 t") && orders().includes("Wool 9 t in stock"),orders());
+await setValue(document.querySelector('input[aria-label="Reserve minutes"]'), "6");
+check("custom reserve uses destination consumption without changing the load",
+  orders().includes("Keep 12 t") && orders().includes("Load 9 t"), orders());
+await setValue(document.querySelector('input[aria-label="Estimated lap from A to B"]'), "");
+check("no invented departure time without an estimate",!orders());
+await setValue(document.querySelector('input[aria-label="Estimated lap from A to B"]'), "4:30");
 check("preview does not edit fleet or links", stored()[0].doing === "Idle" && !JSON.parse(localStorage.getItem("anno_island_links") || "[]").length);
 
 await act(async () => app.unmount());
 app = await mount();
 check("lap estimate survives returning to Ships", document.querySelector(".shipPlanner input").value === "4:30");
+
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("route setup restores the reserve and lap",orders().includes("Keep 12 t") && orders().includes("Load 9 t"),orders());
 
 // The route shortcut must never replace an existing assignment or saved time.
 await act(async () => app.unmount());
