@@ -86,6 +86,31 @@ async function click(name, parent = document) {
   await act(async () => button.click());
 }
 await render();
+{
+  const { resourcePlan } = await import(path.join(out,"lib/resourcePlan.js"));
+  const sample = { islands:["Old","New","Cape","Ice"], islandRegions:{Old:"ow",New:"nw",Cape:"ct",Ice:"ar"},
+    islandSetups:{Old:{sleep:true}}, islandChecks:{Old:[{t:"Iron Mine",done:true,n:2}]},
+    islandItems:{Old:{deposits:["Oil:4","Iron:2"],fert:["Oil"]},New:{deposits:["Oil:22"]},
+      Cape:{deposits:["Oil:0"],fert:["Grapes"]},Ice:{fert:["Gas"]}} };
+  const { deposits, crops } = resourcePlan(sample,{});
+  const [oil,gas] = deposits;
+  assert.deepEqual([oil.owned,oil.target,oil.gap,oil.unknown.length],[26,47,21,0]);
+  assert.deepEqual([gas.owned,gas.target,gas.unknown[0].island],[0,24,"Ice"]);
+  assert.equal(deposits.find(r=>r.name==="Iron").target,3);
+  assert(!crops.some(c=>c.missing.includes("Grapes")));
+  assert.equal(resourcePlan(sample,{other:0,crown:2,fuel:0,buffer:0}).deposits[0].gap,0);
+  const before = structuredClone(api.data);
+  const field = label("Crown Falls oil plants");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set.call(field,"6");
+    field.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+  });
+  assert(document.body.textContent.includes("50 oil wells"));
+  assert.equal(S.parseSaveExport(S.makeSaveExport("anno1800","Test",api.data)).data.resourceTargets.crown,6);
+  assert.deepEqual(api.data.islandPop, before.islandPop);
+  assert.deepEqual(api.data.quests, before.quests);
+  await act(async () => api.setResourceTargets({}));
+}
 const ow = "Plan Old World & Cape Trelawney";
 const policy = () => label("Population policy for Pennytown");
 const home = () => api.data.islandSetups.Pennytown;

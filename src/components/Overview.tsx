@@ -1,4 +1,5 @@
 import { SurplusPanel } from "./SurplusPanel";
+import { ResourcePlan } from "./ResourcePlan";
 import { EmpireAdvisor } from "./EmpireAdvisor";
 import { empireAdvice, isCapital, type Advice } from "@/lib/advisor";
 import { GROW_NOTE, heldGrowth } from "@/lib/progression";
@@ -110,11 +111,12 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
         )}
         {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId}>
           {visits.length > 0 && <div className="w-full" aria-label="Island visits">
-            <strong>Where to go next</strong>
+            <strong>{first?.settling ? "After the first houses" : "Where to go next"}</strong>
             {visits.slice(0, 3).map(a => showAdvice(a))}
             {visits.length > 3 && <details><summary>More visits ({visits.length - 3})</summary>
               {visits.slice(3).map(a => showAdvice(a))}</details>}
           </div>}
+          <ResourcePlan review={review} />
           <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}
         {!islands.length && (

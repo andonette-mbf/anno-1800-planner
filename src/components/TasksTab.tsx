@@ -6,7 +6,7 @@ import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
+import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
 import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
@@ -819,8 +819,9 @@ export function TasksTab({
   const urgent = elsewhere.find(x => x.risk);
   const blocker = elsewhere.find(x => x.q.id && blockers.has(x.q.id));
   // A standing growth target can stay open for hours while residents move in.
-  const onlyGrowth = ready.every(({ q }) => q.note?.startsWith(GROW_NOTE));
-  const jumpTo = urgent || blocker || (onlyGrowth && elsewhere.find(x => !x.q.note?.startsWith(GROW_NOTE)))
+  const onlyGrowth = ready.every(({ q }) => q.note?.startsWith(GROW_NOTE) &&
+    !(game === "anno1800" && scopedIsland && firstSettlement(data, scopedIsland, q)));
+  const jumpTo = urgent || blocker || (onlyGrowth && elsewhere.find(x => x.settling || !x.q.note?.startsWith(GROW_NOTE)))
     || (!ready.length ? elsewhere[0] : undefined);
   const ranked = residentFirst(visible, data, why, allLedgers, game);
   const byIndex = new Map(ranked.map(x => [x.i, x]));

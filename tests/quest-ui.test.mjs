@@ -1661,6 +1661,28 @@ check("preview follows the chosen batch", preview().includes("Farmers 59 → 50 
 await fire(workerArrow(), "click");
 check("batch upgrades conserve the 99 houses", housesAt("Pennytown").farmers === 50 && housesAt("Pennytown").workers === 49);
 await act(async () => navigation.unmount());
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  const { GROW_NOTE, firstSettlement } = await import(path.join(out,"lib/progression.js"));
+  const first = {...seed("Islas: reach 50 Jornaleros"), note:GROW_NOTE + "test"};
+  const data = {islands:["Matthew","Islas"], islandRegions:{Matthew:"nw",Islas:"nw"},
+    islandPop:{Matthew:{jornaleros:268},Islas:{jornaleros:20}},
+    quests:[{...seed("Matthew: build 1× Alpaca Farm"),note:BUILD_TASK_NOTE}, first]};
+  check("first settlement ends at 50 and respects deferral",firstSettlement(data,"Islas",first) &&
+    !firstSettlement(data,"Islas",{...first,deferredAt:2}) &&
+    !firstSettlement({...data,islandPop:{Islas:{jornaleros:50}}},"Islas",first));
+  for (const [key,value] of Object.entries(data))
+    localStorage.setItem("anno_"+key.replace(/[A-Z]/g,s=>"_"+s.toLowerCase()),JSON.stringify(value));
+  const newIsland = createRoot(document.getElementById("root"));
+  await act(async () => newIsland.render(React.createElement(S.AppProviders,null,React.createElement(Navigator))));
+  check("first 50 Jornaleros before another island’s Alpacas",!!openRows()[0]?.querySelector('[aria-label="View island Islas"]'));
+  await fire(answer("View island Islas"),"click");
+  check("stay until the first local milestone",!!answer("Mark milestone reached for "+first.t) &&
+    !btn(currentBoard(),"Go to Matthew →"));
+  await act(async () => newIsland.unmount());
+}
+
 
 {
   localStorage.clear();

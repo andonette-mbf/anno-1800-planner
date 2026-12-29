@@ -8,7 +8,7 @@ import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { chosenBuilding, buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
+import { firstSettlement, chosenBuilding, buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
 import { running } from "@/lib/islandSetup";
 import { lineInputs } from "@/lib/ledger";
@@ -138,14 +138,15 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const risk = island && step ? riskFor?.(island, step.good) : undefined;
     const supply = island && step ? priority?.(island, step.good) ?? priority?.(island, step.root) : undefined;
     const service = priority && island ? serviceNeed(q, data, island) : undefined;
-    const rank = risk ? -1 : promotion ? 0.5 : service ?? supply?.rank ?? shortage?.cat ??
+    const settling = !!(priority && island && firstSettlement(data, island, q));
+    const rank = risk ? -1 : settling ? 0 : promotion ? 0.5 : service ?? supply?.rank ?? shortage?.cat ??
       (priority && step?.priority !== undefined ? step.priority : shortage ? 4 : 5);
     const root = supply?.root ?? step?.root;
     const restoring = !!priority && rank === EXISTING_HAPPINESS;
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, level: rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, settling, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -234,7 +235,15 @@ export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible
     const row = byIndex.get(i)!;
     if (row.rank >= 0) ordered.push(row.island && row.rank <= 2 ? queues.get(row.island)!.shift()! : row);
   }
-  return ordered;
+  // Move first settlements ahead of routine island work only. Keep a
+  // personal reminder or a just-unblocked manual task in its own slot.
+  const routine = (row: typeof ranked[number]) => row.rank >= 0 &&
+    (row.rank <= 2 || row.q.note?.startsWith(GROW_NOTE));
+  const slots = ordered.filter(routine);
+  if (!slots.some(row => row.settling)) return ordered;
+  slots.sort((a,b) => Number(b.settling) - Number(a.settling));
+  let at = 0;
+  return ordered.map(row => routine(row) ? slots[at++] : row);
 }
 
 const purposes: Record<string, string> = {

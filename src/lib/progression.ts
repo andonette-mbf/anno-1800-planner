@@ -295,6 +295,17 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
 export const GROW_NOTE = "Next unlock — ";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** The first local unlock still needs houses. Later targets can wait for move-ins. */
+export function firstSettlement(d: CompanionData, island: string, q: QuestItem) {
+  if (!q.note?.startsWith(GROW_NOTE) || q.done || q.w || q.deferredAt != null) return false;
+  const setup = d.islandSetups?.[island];
+  if (setup?.hold || setup?.purpose?.output || islandPaused(setup)) return false;
+  const [tier, ...later] = track(d, island);
+  if (!tier || !POP[tier] || later.some(t => peak(d, island, t))) return false;
+  const first = steps(d, island, tier)[0];
+  return !!first && peak(d, island, tier) < first.at && q.t === `${island}: reach ${first.at} ${POP[tier].lbl}`;
+}
+
 /** The island's next milestone as a task, or null: not this game, growth
  *  paused, an industry island, or nothing left to unlock. */
 export function growthStep(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
