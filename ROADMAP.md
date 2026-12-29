@@ -1180,6 +1180,10 @@ is in CLAUDE.md.
   reserves, untimed deliveries and capitals that can cover their own needs.
   Checks clear when the current ledger, route or stock record resolves them.
   They create no tasks or trade links. Run `npm run test:priorities`.
+- [x] Build 313 added Empire Advisor phase 8. Compare buying, producing
+  locally and importing one good at a time. Preview additional buildings,
+  jobs, reserve limits and cargo needs using the settled ledgers and trial
+  trip times. Run `npm run test:comparison` for the Pennytown Rum scenario.
 
 ### M17 — Improve Anno reference data
 

@@ -1,3 +1,4 @@
+import { SupplyComparison } from "./SupplyComparison";
 import { SupplyAlerts } from "./SupplyAlerts";
 import { supplyAlerts, type RouteVisit } from "@/lib/supplyAlerts";
 import { populationRisks } from "@/lib/taskPriority";
@@ -147,6 +148,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
               {visits.slice(3).map(a => showAdvice(a))}</details>}
           </div>}
           <EmpireBalance ledgers={ledgers} review={review} />
+          <SupplyComparison ledgers={ledgers} full={fullLedgers} review={review} />
           <ResourcePlan review={review} />
           <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} firstIsland={stockView.saveId === saveId ? stockView.island : undefined} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}
