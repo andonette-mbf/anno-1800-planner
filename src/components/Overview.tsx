@@ -1,3 +1,5 @@
+import { EmpireAdvisor } from "./EmpireAdvisor";
+import { heldGrowth } from "@/lib/progression";
 import { objectives, supplyCoverage } from "@/lib/objectives";
 import { useState } from "react";
 import { SaveDrop } from "./SaveDrop";
@@ -31,7 +33,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const { islands, quests } = data;
   const steps = taskBuildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
-  const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
+  const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w && !heldGrowth(data, q) &&
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
@@ -63,6 +65,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}
+        {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId} />}
         {!islands.length && (
           <Item>
             <ItemContent className="basis-64">

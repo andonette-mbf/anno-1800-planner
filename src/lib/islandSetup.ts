@@ -33,7 +33,17 @@ export interface Growth {
   target?: Record<string, number>;
 }
 export type IslandPurpose = { output?: { good: string; tpm: number }; through?: string };
+export const responsibilities = {
+  residential: "Residential city", production: "Production", agriculture: "Agriculture",
+  industry: "Industry", workforce: "Workforce", hub: "Distribution hub",
+  trade: "Trading port", construction: "Construction site",
+};
+export type Responsibility = keyof typeof responsibilities;
+
 export interface IslandSetup {
+  capitalFor?: string;
+  hold?: boolean;
+  responsibilities?: Responsibility[];
   /** Prepare only the selected next unlock. A different milestone needs a fresh plan. */
   prepare?: string;
   /** Long-term population targets. Never used as live headcounts. */
@@ -136,7 +146,12 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       purpose.output = { good: output.good.trim(), tpm: output.tpm };
     if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
     const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
+    const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
+      Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
     result[name] = {
+      ...(typeof s.capitalFor === "string" && /^[a-z]+$/.test(s.capitalFor) && { capitalFor: s.capitalFor }),
+      ...(s.hold === true && { hold: true }),
+      ...(roles.length && { responsibilities: roles }),
       ...(typeof s.prepare === "string" && /^[a-z]+(-[0-9]+)?$/.test(s.prepare) && { prepare: s.prepare }),
       ...(Object.keys(capitalGoal).length && { capitalGoal }),
       ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),

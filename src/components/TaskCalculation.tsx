@@ -25,8 +25,10 @@ function UpgradeHousing({ island, tier, shortage, close }: { tier: "workers" | "
   const source = worker ? "Farmer" : "Worker";
   const members = poolWorkforce(data, island, game)?.members ?? [island];
   const [selected, select] = useState("");
-  const home = members.includes(selected) ? selected : members.reduce((best, next) =>
-    (data.islandSetups[next]?.houses?.[from] ?? 0) > (data.islandSetups[best]?.houses?.[from] ?? 0) ? next : best, island);
+  const growing = members.filter(name => !data.islandSetups[name]?.hold);
+  const candidates = growing.length ? growing : members;
+  const home = members.includes(selected) ? selected : candidates.reduce((best, next) =>
+    (data.islandSetups[next]?.houses?.[from] ?? 0) > (data.islandSetups[best]?.houses?.[from] ?? 0) ? next : best, candidates.includes(island) ? island : candidates[0]);
   const [amount, setAmount] = useState<string>();
   const plan = upgradeHousingPlan(data, home, tier, shortage, Number(amount));
   if (!plan) return <div>Check the island’s house counts to estimate upgrades.</div>;
@@ -41,6 +43,8 @@ function UpgradeHousing({ island, tier, shortage, close }: { tier: "workers" | "
     {members.length > 1 && <Dropdown ariaLabel="Upgrade houses on" value={home}
       onChange={name => { select(name); setAmount(undefined); }}
       options={members.map(name => ({ value: name, label: name }))} />}
+    {data.islandSetups[home]?.hold && <p role="status">{home} is on Hold. Check occupancy and idle buildings first.
+      Upgrading homes here changes the housing mix.</p>}
     <strong>Add at least {plan.upgrades} {label} house{plan.upgrades === 1 ? "" : "s"}</strong>
     <div className="flex items-center gap-2">
       <Input type="number" min={1} max={1000000} step={1} className="w-16"

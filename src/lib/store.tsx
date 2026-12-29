@@ -27,7 +27,8 @@ import React, {
   useState,
 } from "react";
 import { advancePopulation, chosenBuilding, upgradeChoice, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
-import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
+import { planningRegion, regionalPlans, type RegionalPlan } from "./empire";
+import { islandPaused, pausePatch, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
@@ -1643,6 +1644,7 @@ interface CompanionCtx {
    *  one island's. ⟳ Catch up brings back whatever is still owed. */
   clearAutoQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"]) => void;
+  applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
   removeIsland: (name: string) => void;
@@ -2593,6 +2595,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return next;
         });
       },
+      applyRegionalPlan: (before, draft) => update(d => {
+        if (game !== "anno1800" || before.group !== draft.group) return d;
+        const current = regionalPlans(d).find(p => p.group === draft.group);
+        if (!current || JSON.stringify(current) !== JSON.stringify(before)) return d;
+        if (draft.capital && (!draft.group || !current.members.some(m => m.id === draft.capital))) return d;
+        const next = { ...d, islandSetups: { ...d.islandSetups } };
+        for (const { id, name, hold } of current.members) {
+          const member = draft.members.find(m => m.id === id);
+          if (!id || !member) return d;
+          const old = d.islandSetups[name];
+          const resume = islandPaused(old) && !member.paused;
+          next.islandSetups[name] = parseSetups({ [name]: {
+            ...old, ...(resume && pausePatch(old, false)), hold: member.hold, responsibilities: member.responsibilities,
+            capitalFor: draft.capital === id ? draft.group : undefined,
+          } })[name];
+          if ((resume || hold) && !member.hold)
+            next.quests = syncGrowth(next.quests, next, game, name, !old.hidePop);
+        }
+        return next;
+      }),
       setIslandSetup: (island, patch) => update(d => {
         const old = d.islandSetups?.[island];
         let changes = patch;
@@ -2625,6 +2647,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandRegions = { ...(d.islandRegions || {}) };
           if (region) islandRegions[island] = region;
           else delete islandRegions[island];
+          const old = d.islandSetups[island];
+          if (old?.capitalFor && old.capitalFor !== planningRegion(region ?? ""))
+            return { ...d, islandRegions, islandSetups: { ...d.islandSetups, [island]: { ...old, capitalFor: undefined } } };
           return { ...d, islandRegions };
         }),
       removeIsland: (name) =>

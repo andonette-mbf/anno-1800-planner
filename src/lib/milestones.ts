@@ -41,7 +41,11 @@ export function objectives(d: CompanionData, game: Game, island: string): Object
   const live = d.islandPop[island] || {};
   const band = d.popCfg?.band ?? DEFAULT_BAND;
   if (game === "anno1800") {
-    return (populationGoal(d, island)?.upcoming || []).flatMap(s => {
+    const setup = d.islandSetups[island];
+    // Honour a project explicitly selected before Hold, without proposing the next one.
+    const upcoming = populationGoal(d, island, !!setup?.prepare)?.upcoming || [];
+    return upcoming.flatMap((s, index) => {
+      if (setup?.hold && (index !== 0 || setup.prepare !== s.tier + "-" + s.at)) return [];
       const t = tiers.find(t => t.id === s.tier);
       if (!t || s.at > t.max) return [];
       const goal = d.islandSetups[island]?.purpose?.output;

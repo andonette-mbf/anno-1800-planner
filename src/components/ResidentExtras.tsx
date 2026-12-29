@@ -99,6 +99,7 @@ function LifestyleSummary({ island, tiers, rows, cfg }: {
 export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
   const { data, game, setIslandSetup, setIslandItem } = useCompanion();
   return <>
+    {data.islandSetups?.[name]?.hold && <span className="muted text-xs">Housing on Hold · Edit in Overview</span>}
     {tierLine(data, name).length > 1 && (
       <Dropdown
         className="planlink taskpopcap"

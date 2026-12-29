@@ -6,7 +6,7 @@ import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
+import { heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
 import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
@@ -403,7 +403,7 @@ export function TasksTab({
   const quests = data.quests || [];
   // Done quests hide behind a "N completed" toggle instead of cluttering the
   // list; rows keep their index in the raw array so actions line up.
-  const indexed = quests.map((q, i) => ({ q, i }));
+  const indexed = quests.map((q, i) => ({ q, i })).filter(({ q }) => !heldGrowth(data, q));
   // Three blocks, in the order you meet them: what you can do now, what's
   // blocked (build 61 — ⏳, waiting on bricks and the like), what's finished.
   const openQuests = indexed.filter((x) => !x.q.done && !x.q.w);
@@ -1899,6 +1899,8 @@ export function TasksTab({
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
                     Paused — {name}'s tasks are out of the to-do list until you resume. Nothing is deleted.
                   </p>
+                ) : data.islandSetups[name]?.hold ? (
+                  <p className="muted taskpopnext">Holding current housing · Supply and staffing checks remain active.</p>
                 ) : next && nextLbl && (
                   <p className="muted taskpopnext text-[12px] mt-1.5 mb-3">
                     <strong>{next.names.join(", ")}</strong> · needs {fmt(next.at, 0)} {nextLbl}

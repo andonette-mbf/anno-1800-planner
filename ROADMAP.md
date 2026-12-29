@@ -1140,6 +1140,14 @@ is in CLAUDE.md.
 
 - [x] Build 218 added a separate calculator and playthrough overview
   with post-trade shortages, suggested building counts, tasks and routes.
+- [x] Build 297 added Empire Advisor phase 1 to the Anno 1800 Overview.
+  Choose one capital per planning region, assign several responsibilities
+  per island and review a handover before applying it. Old World and Cape
+  Trelawney share a development capital. Hold hides routine growth goals
+  while preserving the housing mix, task links and maintenance checks.
+  Pause tasks remains independent. Run `npm run test:empire`.
+- [ ] Empire Advisor phase 2 should use these choices to rank the next
+  action and explain when to return to an established island.
 - [ ] Add population and island totals, workforce gaps, a global goods
   balance and island comparisons. Show where each number came from.
 - [ ] Rank urgent resident shortages and overloaded routes. Link each

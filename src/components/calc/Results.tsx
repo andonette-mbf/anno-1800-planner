@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 296 · Import sources and equipped ships</span>
+      <span style={{ opacity: 0.55 }}>build 297 · Empire Advisor</span>
     </div>
   );
 }

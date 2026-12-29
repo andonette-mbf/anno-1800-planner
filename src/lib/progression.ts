@@ -233,7 +233,8 @@ export function unlockedServices(d: CompanionData, island: string) {
     .flatMap(s => s.names.filter(name => services.has(name))));
 }
 
-export function populationGoal(d: CompanionData, island: string) {
+export function populationGoal(d: CompanionData, island: string, includeHeld = false) {
+  if (!includeHeld && d.islandSetups?.[island]?.hold) return null;
   const line = track(d, island);
   if (!line.length) return null;
   const output = d.islandSetups?.[island]?.purpose?.output;
@@ -335,6 +336,13 @@ export function seedGrowth(d: CompanionData, game: Game): CompanionData {
   return out;
 }
 
+// Keep the standing task and its blockers intact while housing is held.
+export function heldGrowth(d: CompanionData, q: QuestItem) {
+  if (q.done || (q.k ? keyParts(q.k)?.kind !== "grow" : !q.note?.startsWith(GROW_NOTE))) return false;
+  const island = isleOf(d, q, n => new RegExp(`^${esc(n)}:\\s*reach \\d+ .+$`, "i").test(q.t.trim()));
+  return !!island && !!d.islandSetups?.[island]?.hold;
+}
+
 /** Where the island's open growth task sits in the list, or -1. */
 function growthAt(quests: QuestItem[], d: CompanionData, island: string): number {
   const re = new RegExp(`^${esc(island)}:\\s*reach \\d+ .+$`, "i");
@@ -345,6 +353,7 @@ function growthAt(quests: QuestItem[], d: CompanionData, island: string): number
 /** Bring the island's growth task in line with where the island is now.
  *  `add` = write one if there is none. Pure — returns the list to store. */
 export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, island: string, add: boolean): QuestItem[] {
+  if (d.islandSetups?.[island]?.hold) return quests;
   const want = growthStep(d, game, island);
   const key = (t: string) => t.trim().toLowerCase();
   const i = growthAt(quests, d, island);
