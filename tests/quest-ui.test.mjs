@@ -1436,6 +1436,34 @@ check("expanded grain details retain the figures", grainText().includes("Short b
   grainText().includes("40 Farmers covered") && grainText().includes("Sheep Farm silo (0.2 t/min)"),grainText());
 await act(async () => flourCase.unmount());
 
+{
+  localStorage.clear();
+  localStorage.setItem("anno_islands",JSON.stringify(["Pennytown","Cape"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Pennytown:"ow",Cape:"ct"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Pennytown:{farmers:1008,workers:1188,artisans:154},Cape:{farmers:150}}));
+  localStorage.setItem("anno_pop_cfg",JSON.stringify({supply:{Pennytown:{basic:true,wants:"all",lifestyle:"local"}}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({Pennytown:[{t:"Clay Pit",done:true}]}));
+  const life = createRoot(document.getElementById("root"));
+  let initialConfig;
+  for (const section of ["islands","tasks"]) {
+    await switchSection(life,section);
+    if (section === "islands") await fire($(".islandStrip button").find(b=>rowText(b).startsWith("Pennytown")),"click");
+    initialConfig ??= localStorage.getItem("anno_pop_cfg");
+    const toggle = answer("Lifestyle needs on Pennytown");
+    await fire(toggle,"click");
+    const panel = answer("Active lifestyle needs on Pennytown");
+    const tier = name => rowText(panel.querySelector('section[aria-label="'+name+'"]'));
+    check(section+" shows active local goods by consuming tier",panel.textContent.includes("Local only") &&
+      tier("Farmers").includes("Flour") && tier("Farmers").includes("Soap") && tier("Workers").includes("Beef") &&
+      !tier("Workers").includes("Soap") && tier("Artisans").includes("ClayCovered") && tier("Artisans").includes("WoolShort"),rowText(panel));
+    await fire(toggle,"click");
+  }
+  await fire(btn(answer("Island to edit"),"Cape"),"click");
+  check("Lifestyle follows the working island without changing settings",answer("Lifestyle needs on Cape").textContent.includes("Off") &&
+    !answer("Lifestyle needs on Pennytown") && localStorage.getItem("anno_pop_cfg")===initialConfig);
+  await act(async()=>life.unmount());
+}
+
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow", "Crown Falls": "ct" }));

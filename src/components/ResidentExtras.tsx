@@ -19,6 +19,9 @@ import { houseAddition, upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
+import { GoodIcon } from "./GoodIcon";
+import { isShort } from "./trackerShared";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { AddHouses } from "./AddHouses";
 import { estimatePop } from "@/lib/headcount";
 import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
@@ -49,6 +52,48 @@ function TierPortrait({ game, tier }: { game: Game; tier: string }) {
   if (!src || failed === src) return <Fa icon={tierIcons[tier] ?? faHouse} />;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} width={32} height={32} alt="" aria-hidden onError={() => setFailed(src)} />;
+}
+
+// A good can be basic for one tier and optional for another (e.g. Soap).
+// The ledger's consumers already reflect unlocks and the island selection.
+function LifestyleSummary({ island, tiers, rows, cfg }: {
+  island: string; tiers: { tid: string; lbl: string }[]; rows: LedgerRow[]; cfg: PopCfg;
+}) {
+  const mode = cfg.supply?.[island]?.lifestyle ?? (cfg.lifestyle ? "all" : []);
+  const setting = mode === "all" ? "All unlocked" : mode === "local" ? "Local only" :
+    mode.length ? "Selected goods" : "Off";
+  const ds = DATASETS.anno1800;
+  const groups = tiers.map(({tid, lbl}) => {
+    const lifestyle = new Set(Object.entries(ds.pop[tid]?.n || {})
+      .filter(([, need]) => need[1] === 2).map(([id]) => ds.goods[id]?.name));
+    const active = rows.filter(r => lifestyle.has(r.name) &&
+      r.consumers?.some(c => c.tier === tid && c.tpm > 0)).sort((a,b) => a.name.localeCompare(b.name));
+    return { tid, lbl, active };
+  });
+  const count = groups.reduce((sum, group) => sum + group.active.length, 0);
+  return <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="ghost" className="tierToggle" aria-label={`Lifestyle needs on ${island}`}>
+        Lifestyle · {setting === "Off" ? "Off" : count + " on"}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent aria-label={`Active lifestyle needs on ${island}`} collisionPadding={10}
+      className="w-80 max-w-[calc(100vw-20px)] max-h-[min(70vh,var(--radix-popover-content-available-height))] overflow-y-auto text-sm">
+      <div className="flex justify-between items-center gap-2">
+        <strong>{island} · Lifestyle</strong><span className="muted text-xs">{setting}</span>
+      </div>
+      {groups.map(({tid, lbl, active}) => <section key={tid} aria-label={lbl} className="mt-3">
+        <div className="flex items-center gap-2 font-semibold"><TierPortrait game="anno1800" tier={tid} />{lbl}</div>
+        {active.length ? active.map(row => <div key={row.name} className="flex items-center gap-2 pl-10 py-1">
+          <GoodIcon game="anno1800" name={row.name} size={18} />{row.name}
+          <span className={`ml-auto text-xs ${isShort(row) ? "font-bold" : "muted"}`}>
+            {isShort(row) ? "Short" : "Covered"}
+          </span>
+        </div>) : <div className="muted pl-10 text-xs">None on</div>}
+      </section>)}
+      <div className="mt-3 muted text-xs">Change goods under Edit details → Supply priorities and consumption on the island.</div>
+    </PopoverContent>
+  </Popover>;
 }
 
 export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
@@ -255,6 +300,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           })}
       </div>
       {warning?.scope === scope && <p role="alert">{warning.message}</p>}
+      {game === "anno1800" && tiers.some(t => occupied(t.tid)) &&
+        <LifestyleSummary island={island} tiers={tiers.filter(t => occupied(t.tid))} rows={rows} cfg={cfg} />}
       <Button className="tierToggle" variant="ghost" onClick={() => {
         setWarning(undefined);
         setTotals({});
@@ -300,6 +347,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   return (
     <div className="taskpopmore">
       {game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
+        {housingOnly && <LifestyleSummary island={island} tiers={lived} rows={rows} cfg={cfg} />}
         <Chip on={correcting} onClick={() => { setCorrection(correcting ? "" : scope); setWarning(undefined); }}>Correct totals</Chip>
         <span>{correcting ? "Editing counts only. No houses will move." :
           "Increasing a higher tier upgrades the difference from the previous tier. Press Enter or leave the box."}</span>
