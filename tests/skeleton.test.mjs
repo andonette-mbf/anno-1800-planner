@@ -15,7 +15,7 @@ const root = path.join(here, "..");
 const out = path.join(here, "build");
 
 execSync(
-  `npx tsc src/lib/store.tsx src/lib/skeleton.ts --outDir tests/build --rootDir src/lib --module commonjs ` +
+  `npx tsc src/lib/store.tsx src/lib/skeleton.ts src/lib/taskStorage.ts --outDir tests/build --rootDir src/lib --module commonjs ` +
     `--target es2020 --resolveJsonModule --esModuleInterop --skipLibCheck --jsx react-jsx`,
   { cwd: root, stdio: "inherit" }
 );
@@ -118,6 +118,25 @@ const blob = () => ({
     },
   },
 });
+{
+  const { recordPasses } = await import(path.join(out,"taskPriority.js"));
+  const { splitTasks, joinTasks } = await import(path.join(out,"taskStorage.js"));
+  const older = {t:"Cape mission",id:"tolder123",added:1000,done:false,sess:0};
+  const newer = {t:"Newer job",id:"tnewer123",added:5000,done:false,sess:0};
+  const before = {...api.data,quests:[older,newer]};
+  const next = {...before,quests:[older,{...newer,done:true}]};
+  const counted = recordPasses(before,next);
+  check("one newer completion counts once",counted.quests[0].passed===1 &&
+    recordPasses(counted,{...counted,quests:counted.quests.slice()}).quests[0].passed===1);
+  check("a parked task was not passed over",!recordPasses({...before,quests:[{...older,w:true},newer]},next).quests[0].passed);
+  const doc = blob();
+  const slot = doc.saves.anno1800;
+  slot.data[slot.cur].quests = [counted.quests[0],{...newer,deferredAt:7000}];
+  const {compact,tables} = splitTasks(doc);
+  const saved = joinTasks(JSON.parse(JSON.stringify(compact)),tables).saves.anno1800.data[slot.cur];
+  check("queue history and deferrals survive a task table round trip",
+    saved.quests.find(t=>t.id===older.id)?.passed===1 && saved.quests.find(t=>t.id===newer.id)?.deferredAt===7000);
+}
 const { table, backend } = (await import("./skeleton-memory.mjs")).memoryTables();
 
 let c = await K.compareSkeleton(backend, blob());

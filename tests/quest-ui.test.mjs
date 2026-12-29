@@ -824,9 +824,9 @@ check("personal focus changes the suggestion", highlighted().length === 1 && !!o
   await chooseFocus("Brighton");
   check("island matches the same tasks without reordering", highlighted().length === openRows().length && order === stored().join("|"));
   await chooseFocus("No focus");
-  await more(fish);
-check("the recommended step is marked without changing the manual order",
-    !!rowFor(fish)?.querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
+  await more("Brighton: buy a frigate");
+check("the earlier personal task remains the recommendation when supply is first unlocked",
+    !!openRows()[0].querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
   await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
   await pick("Personal");
   check("personal filter keeps the typed task", openRows().length === 1 && has("Brighton: buy a frigate"));
@@ -1002,7 +1002,7 @@ await act(async () => legacyRoot.unmount());
       const ranked = residentFirst(visible,data,steps,rows,"anno1800");
       return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
     };
-    check("first food and an older mission before Alpacas in both queues",order().every(x=>x==="452301"),order());
+    check("older mission and Ponchos stay ahead of newly unlocked food",order().every(x=>x==="501234"),order());
     const settled = data.islandPop;
     data.islandPop={Matthew:{jornaleros:272},Islas:{jornaleros:250},Taborime:{shepherds:160}};
     data.quests=[...quests,...[8000,10000,12000].map(added=>({...seed("Finished"),done:true,added}))];
@@ -1010,10 +1010,14 @@ await act(async () => legacyRoot.unmount());
     data.quests=quests;
     data.islandPop=settled;
     quests[5].deferredAt=6100;
-    check("deferred mission stays behind whole chains",order().every(x=>x==="423015"),order());
+    check("deferred mission stays behind whole chains",order().every(x=>x==="012345"),order());
     quests[5].deferredAt=undefined;
     quests[5].added=3500;
-    check("one production chain counts as one addition",order().every(x=>x==="423015"),order());
+    check("mission takes its place between whole chains",order().every(x=>x==="015234"),order());
+    quests[5].added=7000;
+    check("Ponchos before Goat Milk, then later tasks",order().every(x=>x==="012345"),order());
+    quests[0].added=quests[1].added=8000;
+    check("waiting Goat Milk before a newly unlocked chain",order().every(x=>x==="234501"),order());
   }
   {
     const quests = ["Matthew: build 3× Corn Farm","Matthew: build 1× Cattle Farm (New World)",
@@ -1040,6 +1044,8 @@ await act(async () => legacyRoot.unmount());
     steps.Taborime["Ship in Ponchos"]={good:"Ponchos",root:"Ponchos"};
     rows.Taborime.push({name:"Ponchos",cat:2,res:1,net:-1});
     check("the new basic chain still precedes imports",order().every(x=>x==="30124"),order());
+    quests.push({...seed("Matthew: reach 250 Obreros"),added:740001,note:GROW_NOTE+"test",passed:1});
+    check("the new population target waits for food unlocked with it",order().every(x=>x==="301245"),order());
     quests[3].deferredAt=750000;
     check("explicitly deferred production gives way",order().every(x=>x.startsWith("012")),order());
   }
@@ -1513,8 +1519,8 @@ const schnapps = createRoot(document.getElementById("root"));
 await switchSection(schnapps, "tasks");
 await fire(answer("Build houses for Farmers on Andonville"), "click");
 const titles = () => openRows().map(el => el.querySelector(".taskText").textContent);
-check("one more farmhouse puts potatoes then Schnapps ahead of earlier work",
-  titles().slice(0,4).join("|") === "Build 1 Potato Farm|Build 1 Schnapps Distillery|Check the harbour|Plan the zoo", titles().join("|"));
+check("a new Schnapps chain follows the waiting personal tasks",
+  titles().slice(0,4).join("|") === "Check the harbour|Plan the zoo|Build 1 Potato Farm|Build 1 Schnapps Distillery", titles().join("|"));
 await fire($(".catchup")[0], "click");
 const grainRow = () => openRows().find(el => el.querySelector('[aria-label="One fewer Grain Farm built"]'));
 check("Grain Farm task names the quantity without rates",
@@ -1752,6 +1758,9 @@ await act(async () => navigation.unmount());
   await fire(answer("View island Islas"),"click");
   check("stay until the first local milestone",!!answer("Mark milestone reached for "+first.t) &&
     !btn(currentBoard(),"Go to Matthew →"));
+  await fire(answer("Mark milestone reached for "+first.t),"click");
+  check("after settlement the older island gets its turn before newly unlocked food",
+    !!btn(currentBoard(),"Go to Matthew →") && currentBoard().textContent.includes("Waiting longer"),currentBoard().textContent.slice(0,170));
   await act(async () => newIsland.unmount());
 }
 

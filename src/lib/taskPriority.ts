@@ -2,7 +2,8 @@ import { BUILD_TASK_NOTE, buildSteps, settledLedgers, taskBuilding, taskIsle } f
 import { GOODS, POP } from "./data";
 import influx from "./influx-1800.json";
 import { influxFor, estimatePop } from "./headcount";
-import { GROW_NOTE, tierLine, unlockWhy } from "./progression";
+import { aboveCap, heldGrowth, GROW_NOTE, tierLine, unlockWhy } from "./progression";
+import { islandPaused } from "./islandSetup";
 import { islandWorkforce, poolWorkforce } from "./workforce";
 import type { LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
@@ -58,65 +59,37 @@ export function readyPromotion(d: CompanionData, q: QuestItem, island: string, r
 const categories = new Map(Object.entries(POP).map(([tier, pop]) =>
   [tier, new Map(Object.entries(pop.n).map(([id, need]) => [GOODS[id]?.name, need[1]]))]));
 
-// A new settlement needs the whole first supply chain before another
-// island's later unlocks. Derive the gates from the region's first tier.
-export function settlementSupply(d: CompanionData, island: string, root?: string) {
-  const [tier, ...later] = tierLine(d, island);
-  if (!root || !POP[tier]) return;
-  const reached = (t: string) => Math.max(d.islandPop?.[island]?.[t] ?? 0,
-    d.islandSetups?.[island]?.growth?.peak?.[t] ?? 0);
-  const count = reached(tier);
-  if (!count || later.some(reached)) return;
-  const basics = Object.entries(POP[tier].n)
-    .flatMap(([id,[,cat,source,at]]) => cat === 0 && source === tier && at ? [{ id, at }] : [])
-    .sort((a,b) => a.at - b.at);
-  const first = basics[0]?.at;
-  if (!first || count < first || !basics.some(({id,at}) => at === first && GOODS[id]?.name === root)) return;
-  const next = basics.find(n => n.at > first)?.at;
-  if (next && count >= next) return;
-  return count / first;
+export function queuedAt(q: QuestItem) {
+  // Automatically generated siblings can be stamped milliseconds apart.
+  // An explicit deferral always goes behind that whole set.
+  return q.deferredAt ?? (q.added > 0 ? 1 + Math.floor(q.added / 1000) * 1000 : 0);
 }
 
-// Keep the recipe order chosen within each island. Compare only the next
-// available local job on each island, so an old downstream step cannot
-// jump its supplier. Leave emergencies, settlement and imports in place.
-export function mergeIslandJobs<T>(batches: T[], job: (batch: T) => { island: string; since: number } | undefined) {
-  const queues = new Map<string, { batch: T; since: number; index: number }[]>();
-  const slots = new Set<number>();
-  batches.forEach((batch, index) => {
-    const entry = job(batch);
-    if (!entry || !entry.since) return;
-    if (!queues.has(entry.island)) queues.set(entry.island, []);
-    queues.get(entry.island)!.push({ batch, since: entry.since, index });
-    slots.add(index);
+// Count completions, never renders, incoming sync snapshots or new unlocks.
+// A changed quantity is the same job. A new growth target starts afresh.
+export function recordPasses(before: CompanionData, after: CompanionData) {
+  if (before.quests === after.quests) return after;
+  const old = new Map(before.quests.filter(q => q.id && !q.done && !q.w).map(q => [q.id, q]));
+  const completed = after.quests.filter(q => q.done && old.has(q.id)).map(q => queuedAt(old.get(q.id)!));
+  if (!completed.length) return after;
+  const steps = buildSteps(before, "anno1800");
+  let changed = false;
+  const quests = after.quests.map(q => {
+    const prev = old.get(q.id);
+    if (!prev || q.w || q.done || !queuedAt(prev) || queuedAt(q) !== queuedAt(prev) || heldGrowth(before, prev)) return q;
+    const name = taskIsle(before, prev);
+    if (name && (islandPaused(before.islandSetups?.[name]) ||
+      aboveCap(before, name, prev, steps[name]?.[taskBuilding(prev.t) ?? ""]?.root))) return q;
+    const passes = completed.filter(time => time > queuedAt(prev)).length;
+    if (!passes) return q;
+    changed = true;
+    return { ...q, passed: (q.passed ?? 0) + passes };
   });
-  if (queues.size < 2) return batches;
-  // Pull older jobs forward. Swapping their positions would send a new
-  // basic supply behind unrelated lifestyle imports.
-  const result: T[] = [];
-  const emitted = new Set<number>();
-  batches.forEach((batch,index) => {
-    if (!slots.has(index)) { result.push(batch); return; }
-    while (!emitted.has(index)) {
-      const candidates = [...queues.values()].filter(q => q.length);
-      candidates.sort(([a],[b]) => a.since - b.since || a.index - b.index);
-      const next = candidates[0].shift()!;
-      result.push(next.batch);
-      emitted.add(next.index);
-    }
-  });
-  return result;
+  return changed ? { ...after, quests } : after;
 }
 
-// Count later additions rather than wall-clock time. One edit can generate
-// several suppliers and a milestone a few milliseconds apart.
-export function waitingSince(quests: QuestItem[]) {
-  const events: number[] = [];
-  for (const time of quests.map(q => q.added).filter(t => t > 0).sort((a,b) => b-a)) {
-    if (!events.length || events[events.length-1] - time >= 1000) events.push(time);
-    if (events.length === 6) break;
-  }
-  return (since: number, rounds = 3) => since > 0 && events.length >= rounds && events[rounds-1] - since >= 1000;
+export function queueHistory(q: QuestItem) {
+  return q.passed ? `${q.passed} newer ${q.passed === 1 ? "task finished" : "tasks finished"} ahead of this one.` : null;
 }
 
 // Between ready upgrades (0.5) and a new happiness supply (1).

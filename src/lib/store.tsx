@@ -10,7 +10,7 @@ import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 import { autoPopulation } from "./autoPopulation";
 import { houseAddition } from "./houseAddition";
 import { queueUnlock } from "./unlockChain";
-import { rememberSupply, promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
+import { recordPasses, rememberSupply, promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
 import { chainTasks, deferChain, moveRecipe, recipeGroup, recipeWaits } from "./taskChains";
 import { parseTradeSample, type TradeSample } from "./tradeHistory";
 import { mergeFleet } from "./a7sFleet";
@@ -169,6 +169,7 @@ export interface IslandPlan {
 export interface QuestItem {
   t: string;
   done: boolean;
+  passed?: number; // newer tasks completed while this one was ready
   deferredAt?: number; // manual move within equally urgent supply chains
   added: number; // epoch ms when tracked; 0 = unknown (pre-build-28 items)
   sess: number; // play-session counter value when tracked
@@ -678,7 +679,7 @@ function tidyTasks(d: CompanionData, was?: CompanionData): CompanionData {
 /** A task's fields in the one order a loaded task has them (`parseQuests`),
  *  whichever edits added them — so the same list is the same bytes on every
  *  device, and a save that comes back from a file compares equal. */
-const QUEST_FIELDS = ["t", "done", "added", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
+const QUEST_FIELDS = ["t", "done", "added", "passed", "deferredAt", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
 function fieldOrder(quests: QuestItem[]): QuestItem[] {
   let hit = false;
   const out = quests.map((q) => {
@@ -831,6 +832,7 @@ export function availableBlockers(quests: QuestItem[], i: number): string[] {
 // the waiting block now, and these fields only mean anything in there.
 function clearWait(q: QuestItem, why: "timer" | "deps"): QuestItem {
   const n = { ...q, wr: why };
+  delete n.deferredAt;
   delete n.w;
   delete n.wt;
   delete n.wb;
@@ -1135,6 +1137,7 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
       t: String(x?.t ?? ""),
       done: !!x?.done,
       added: Number(x?.added) || 0,
+      ...(Number.isSafeInteger(x?.passed) && x.passed > 0 ? { passed: x.passed } : {}),
       ...(Number.isSafeInteger(x?.deferredAt) ? { deferredAt: x.deferredAt } : {}),
       // Items from before session-aging start aging from now.
       sess: Number.isFinite(Number(x?.sess)) ? Number(x.sess) : sessions,
@@ -1971,7 +1974,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
         const ordered = growthLast(was, pierChanged(was, edited, game));
         const tracked = game === "anno1800" ? rememberSupply(was, promotionOrder(was, ordered)) : ordered;
-        const one = refreshAudit(was, tidyTasks(tracked, was));
+        const counted = game === "anno1800" && !auto ? recordPasses(was, tracked) : tracked;
+        const one = refreshAudit(was, tidyTasks(counted, was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },

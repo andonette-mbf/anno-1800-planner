@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { skeletonOf, type Tables, type TaskRow } from "./skeleton";
 import { orderKeys } from "./taskKey";
 
-type Quest = { id?: string; p?: string; t: string; done?: boolean; w?: boolean; wb?: string[]; wq?: string[] };
-type Slot = { quests?: Quest[] };
+type QueueInfo = { passed?: number; deferredAt?: number };
+type Quest = QueueInfo & { id?: string; p?: string; t: string; done?: boolean; w?: boolean; wb?: string[]; wq?: string[] };
+type Slot = { quests?: Quest[]; queueInfo?: Record<string, QueueInfo> };
 type GameSlots = { list: { id: string; name: string }[]; cur: string; data: Record<string, Slot> };
 type Document = Slot & { g117?: Slot; saves?: Record<string, GameSlots>; taskStorage?: string };
 
@@ -67,7 +68,14 @@ export function splitTasks(data: unknown) {
   // skeletonOf tolerates a legacy task with no id for diagnostics. Dropping
   // it when removing the original arrays would be irreversible.
   if (tables.tasks.length !== count) throw new InvalidSave("Missing or duplicate task id or text");
-  for (const slot of all.values()) delete slot.quests;
+  // Keep optional queue history in the save alongside the task tables.
+  for (const slot of all.values()) {
+    const info = Object.fromEntries((slot.quests ?? []).flatMap(q =>
+      q.id && (q.passed || q.deferredAt) ? [[q.id, { passed: q.passed, deferredAt: q.deferredAt }]] : []));
+    if (Object.keys(info).length) slot.queueInfo = info;
+    else delete slot.queueInfo;
+    delete slot.quests;
+  }
   delete compact.quests;
   if (compact.g117) delete compact.g117.quests;
   compact.taskStorage = FORMAT;
@@ -104,8 +112,11 @@ export function joinTasks(data: unknown, tables: Pick<Tables, "tasks" | "links">
   for (const t of [...tables.tasks].sort((a, b) => a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : 0)) {
     const slot = all.get(t.saveId);
     if (!slot) throw new InvalidSave("Task belongs to an unknown save");
-    slot.quests!.push(quest(t, deps.get(t.id)));
+    const info = slot.queueInfo?.[t.id];
+    slot.quests!.push({ ...quest(t, deps.get(t.id)), ...(info?.passed && { passed: info.passed }),
+      ...(info?.deferredAt && { deferredAt: info.deferredAt }) });
   }
+  for (const slot of all.values()) delete slot.queueInfo;
   const mirror = (g: GameSlots) => (g.data[""] ?? g.data[g.cur]).quests;
   if (doc.saves?.anno1800) doc.quests = mirror(doc.saves.anno1800);
   if (doc.g117 && doc.saves?.anno117) doc.g117.quests = mirror(doc.saves.anno117);

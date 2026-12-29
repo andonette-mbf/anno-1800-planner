@@ -391,7 +391,7 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
   if (key(old.t) === key(want.t) || old.w) return out;
   const [moved] = out.splice(i, 1);
   const pos = openEnd(out);
-  out.splice(pos, 0, { ...moved, added: Date.now(), deferredAt: undefined });
+  out.splice(pos, 0, { ...moved, added: Date.now(), deferredAt: undefined, passed: undefined });
   return out;
 }
 

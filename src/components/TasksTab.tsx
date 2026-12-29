@@ -20,6 +20,7 @@ import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { SupplyPickup } from "./SupplyPickup";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
+import { queuedAt, queueHistory } from "@/lib/taskPriority";
 import { IslandPause } from "./IslandPause";
 import { islandPaused, commutes, pier, running } from "@/lib/islandSetup";
 import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
@@ -810,27 +811,29 @@ export function TasksTab({
     .sort((a, b) => Number(b.island === focus.island) - Number(a.island === focus.island)),
     [data, game, islands, effFilter, focus.island, why]);
   if (!active) return null;
-  // Only suggest leaving for a real risk, a dependency, or when local work runs out.
+  // Compare the same ready queue as Overview before narrowing to this island.
   const master = openQuests.filter(({ q }) => !overCap(q) && !pausedIsles.has(questIsland(q.t, islands) || ""));
-  const elsewhere = scopedIsland ? residentFirst(master.filter(({ q }) => {
-    const name = questIsland(q.t, islands);
-    return name && name !== scopedIsland;
-  }), data, why, allLedgers, game) : [];
+  const globalOrder = scopedIsland ? residentFirst(master, data, why, allLedgers, game) : [];
+  const elsewhere = globalOrder.filter(x => x.island && x.island !== scopedIsland);
+  const local = globalOrder.find(x => x.island === scopedIsland);
+  const first = globalOrder[0];
+  const older = game === "anno1800" && local && !local.settling && !local.risk && first?.island &&
+    first.island !== scopedIsland && queuedAt(first.q) < queuedAt(local.q) ? first : undefined;
   const blockers = new Set(visWait.flatMap(({ q }) => blockersOf(q)));
   const urgent = elsewhere.find(x => x.risk);
   const blocker = elsewhere.find(x => x.q.id && blockers.has(x.q.id));
   // A standing growth target can stay open for hours while residents move in.
   const onlyGrowth = ready.every(({ q }) => q.note?.startsWith(GROW_NOTE) &&
     !(game === "anno1800" && scopedIsland && firstSettlement(data, scopedIsland, q)));
-  const jumpTo = urgent || blocker || (onlyGrowth && elsewhere.find(x => x.settling || !x.q.note?.startsWith(GROW_NOTE)))
+  const jumpTo = urgent || blocker || older || (onlyGrowth && elsewhere.find(x => x.settling || !x.q.note?.startsWith(GROW_NOTE)))
     || (!ready.length ? elsewhere[0] : undefined);
   const ranked = residentFirst(visible, data, why, allLedgers, game);
   const byIndex = new Map(ranked.map(x => [x.i, x]));
   const visOpen = game === "anno1800" ? bricksFirst(checklistOrder(ranked, visible), data, allLedgers, game) : visible;
-  const pinned = ranked.filter(x => x.rank < 0).length;
+  const pinned = ranked.filter(x => x.risk).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const suggested = ranked.find(x => x.rank < 0 || highlighted.has(x.i));
+  const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const materials = choices.filter(c => construction.has(c.name));
   if (game === "anno1800" && !windowSource(data))
@@ -890,7 +893,7 @@ export function TasksTab({
         </div>
         <div className="bd doc">
           {scopedIsland && pausedIsles.has(scopedIsland) ? <p>Paused · These tasks are hidden from All tasks. Production and resources still count.</p> : jumpTo && jumpTo.island && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
-            <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : "Next island"}</strong>
+            <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : older ? "Waiting longer" : "Next island"}</strong>
             <Button variant="outline" onClick={() => { if (jumpTo.island) reviewIsland?.(jumpTo.island); }}>
               Go to {jumpTo.island} →
             </Button>
@@ -1250,7 +1253,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { risk, step, restoring, root, building, firstWindows, aged } = byIndex.get(i)!;
+                const { risk, step, restoring, root, building, firstWindows } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1332,7 +1335,7 @@ export function TasksTab({
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
-                      {aged && <small>Moved up after waiting for other tasks.</small>}
+                      {q.passed ? <small>{queueHistory(q)}</small> : null}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {restoring && <small>Restores an existing supply of {root}</small>}
                       {suggested?.i === i && ready.length > 1 && <small className="taskPriority">Do this next</small>}

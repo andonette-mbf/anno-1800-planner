@@ -1,7 +1,7 @@
 "use client";
 
 import { isCapital } from "@/lib/advisor";
-import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, mergeIslandJobs, settlementSupply, waitingSince, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, queuedAt, queueHistory, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
@@ -68,7 +68,7 @@ function materialSource(data: CompanionData, island: string, rows: Ledgers[strin
   return row?.produced || row?.traded || data.islandTrade?.[island]?.includes(good);
 }
 
-const FIRST_WINDOWS = -2;
+const FIRST_WINDOWS = -0.5;
 export function windowSource(data: CompanionData) {
   return data.islands.find(name => running(data.islandChecks?.[name] || [], "Window Makers"));
 }
@@ -142,13 +142,11 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const rank = risk ? -1 : settling ? 0 : promotion ? 0.5 : service ?? supply?.rank ?? shortage?.cat ??
       (priority && step?.priority !== undefined ? step.priority : shortage ? 4 : 5);
     const root = supply?.root ?? step?.root;
-    const startup = rank === 0 && island && priority && !q.deferredAt
-      ? settlementSupply(data, island, root) : undefined;
     const restoring = !!priority && rank === EXISTING_HAPPINESS;
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, settling, startup, crossIsland: false, aged: false, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -192,12 +190,11 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const id = key(row);
     if (row.product === row.root || !ages.has(id)) ages.set(id, row.q.deferredAt ?? row.q.added);
   }
-  const stage = (row: typeof ranked[number]) => row.settling ? 0 : row.startup ?? Infinity;
-  ranked.sort((a,b) => a.rank - b.rank || stage(a) - stage(b) || a.level - b.level ||
+  ranked.sort((a,b) => a.rank - b.rank || a.level - b.level ||
     (ages.get(key(a)) ?? 0) - (ages.get(key(b)) ?? 0));
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
-    if (!row.root || !row.product || ![FIRST_WINDOWS, 0, 1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
+    if (!row.root || !row.product || ![FIRST_WINDOWS, 0, 1, 2, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
     const id = key(row);
     const batch = groups.get(id);
     if (batch) { batch.push(row); return []; }
@@ -220,55 +217,39 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     }
     ordered.push(row);
   }
-  // Alternate older work with current work at chain boundaries. Never
-  // interrupt an emergency or split a recipe to make room for a reminder.
-  const waited = waitingSince(data.quests ?? []);
-  const original = batches.filter(batch => batch.length);
-  const since = (batch: typeof ranked) => Math.max(...batch.map(x => x.q.deferredAt ?? x.q.added));
-  const pending = mergeIslandJobs(original, batch => {
-    const head = batch[0];
-    if (!head.island || head.rank < 0 || head.startup != null || head.settling ||
-      !batch.some(x => x.planned || (x.building && !x.building.startsWith(SHIP_IN)))) return;
-    const final = batch.find(x => x.product === x.root);
-    return { island: head.island, since: final ? final.q.deferredAt ?? final.q.added : since(batch) };
+  // Queue whole chains by the final job's arrival. An input added later
+  // belongs to that job. Only an actual population loss bypasses the queue.
+  const cannery = first && ranked.find(x => x.building === "Cannery" && x.island === first.island);
+  const pending = batches.filter(batch => batch.length).map(batch => {
+    const end = batch.find(x => x.root && x.product === x.root) ?? batch[0];
+    // The manually requested first Windows supply is a prerequisite for
+    // the waiting Cannery, so keep it with that job.
+    const since = end.firstWindows && cannery ? Math.min(queuedAt(end.q), queuedAt(cannery.q)) : queuedAt(end.q);
+    // Reaching a milestone unlocks both supplies and another population
+    // target. Let the supplies from that same edit support the next target.
+    const growth = end.rank === 5 && !!end.q.note?.startsWith(GROW_NOTE);
+    // A player-set dependency is one job too. Finish the task they just
+    // unblocked before moving on, unless residents are at risk.
+    const resume = batch.some(x => x.q.wr === "deps" && !x.q.deferredAt && x.i === ready[0]?.i);
+    return { batch, risk: batch.some(x => !!x.risk), since, growth, resume,
+      passed: (end.firstWindows && cannery ? cannery.q : end.q).passed ?? 0 };
   });
-  if (pending !== original) {
-    for (const row of ranked) row.crossIsland = true;
+  const dated = pending.filter(b => b.since > 0);
+  const chronological = (new Set(dated.map(b => b.since)).size > 1 || pending.some(b => b.passed))
+    && ranked.some(x => x.building || x.planned || x.q.note?.startsWith(GROW_NOTE) || unlockWhy(x.q));
+  if (chronological) {
+    for (const row of ranked) row.chronological = true;
+    pending.sort((a,b) => Number(b.risk) - Number(a.risk) || Number(b.resume) - Number(a.resume) ||
+      (a.since || Infinity) - (b.since || Infinity) || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
   }
-  const older = pending.filter(batch => {
-    const head = batch[0];
-    if (head.rank < 0 || head.settling || head.startup != null || !waited(since(batch))) return false;
-    // Population targets cannot advance while their island is missing basics.
-    return !head.q.note?.startsWith(GROW_NOTE) ||
-      !ranked.some(x => x.island === head.island && x.rank <= 0);
-  }).sort((a,b) => since(a) - since(b));
-  let at = 0;
-  const takeOlder = () => {
-    while (older[at]?.every(x => seen.has(x.i))) at++;
-    const next = older[at++];
-    if (!next) return;
-    next.forEach(x => { if (!seen.has(x.i)) x.aged = true; });
-    next.forEach(emit);
-  };
-  // After a second round of waiting, let the oldest job lead even if
-  // another routine shortage has just appeared.
-  let firstRoutine = true;
-  for (const batch of pending) {
-    if (batch.every(x => seen.has(x.i))) continue;
-    if (batch[0].rank < 0 || batch[0].settling) { batch.forEach(emit); continue; }
-    if (firstRoutine && batch[0].startup == null && older[0] && waited(since(older[0]), 6)) takeOlder();
-    firstRoutine = false;
-    if (batch.every(x => seen.has(x.i))) continue;
-    batch.forEach(emit);
-    takeOlder();
-  }
+  for (const job of pending) job.batch.forEach(emit);
   return bricksFirst(ordered, data, ledgers, game);
 }
 
 // Apply the same ranking in the checklist without moving personal tasks,
 // mixing islands or rewriting stored indices. Repairs still lead globally.
 export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible: Ready[]) {
-  if (ranked.some(x => x.crossIsland || x.aged || x.startup != null)) return ranked;
+  if (ranked.some(x => x.chronological)) return ranked;
   const byIndex = new Map(ranked.map(row => [row.i, row]));
   const queues = new Map<string, typeof ranked>();
   for (const row of ranked) {
@@ -351,7 +332,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
               {build && <ConstructionRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
-              {current.aged && <small>Moved up after waiting for other tasks.</small>}
+              {q.passed ? <small>{queueHistory(q)}</small> : null}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
               {current.restoring && <small>Restores an existing supply of {current.root}</small>}
               {reason && <div className="text-sm text-muted-foreground">{reason}</div>}

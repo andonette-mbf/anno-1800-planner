@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 304 · Island production priorities</span>
+      <span style={{ opacity: 0.55 }}>build 305 · Oldest ready jobs first</span>
     </div>
   );
 }

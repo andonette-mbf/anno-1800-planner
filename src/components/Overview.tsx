@@ -40,14 +40,14 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
-  const queue = tasks.filter(x => x.rank < 0 || focus.matches(x));
+  const queue = tasks.filter(x => x.risk || focus.matches(x));
   const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
   const [stockView, viewStock] = useState({ good: "", visit: 0, saveId });
   const [later, defer] = useState("");
   // Capital status breaks ties between routine growth goals only. Keep
   // resident-first chains, personal positions and the saved task order intact.
   const growth = queue.filter(x => x.q.note?.startsWith(GROW_NOTE) && x.rank === 5);
-  if (game === "anno1800" && growth.length > 1 && !queue.some(x => x.aged)) {
+  if (game === "anno1800" && growth.length > 1 && !queue.some(x => x.chronological)) {
     const ordered = [...growth].sort((a,b) =>
       Number(!!b.island && isCapital(data,b.island)) - Number(!!a.island && isCapital(data,a.island)));
     const positions = growth.map(t => queue.indexOf(t));
@@ -58,7 +58,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const token = JSON.stringify([saveId, top?.island, top?.title, top?.why]);
   // Personal tasks and urgent chain repairs keep their controls. A visit
   // can replace a routine growth prompt, never a player's explicit focus.
-  const routine = first?.rank === 5 && !first.aged && first.q.note?.startsWith(GROW_NOTE);
+  const routine = first?.rank === 5 && !first.chronological && first.q.note?.startsWith(GROW_NOTE);
   const lead = !focus.value && later !== token && (!first || routine) ? top : undefined;
   const visits = advice.filter(a => a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
   const showAdvice = (a: Advice, primary = false) => (
