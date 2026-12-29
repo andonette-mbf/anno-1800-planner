@@ -50,7 +50,8 @@ function HubDelivery({hub}: {hub:string}) {
   </div>;
 }
 
-export function CentralDistribution({ ledgers, suggestions }: {
+export function CentralDistribution({ ledgers, suggestions, manual = true }: {
+  manual?: boolean;
   ledgers: Record<string, LedgerRow[]>;
   suggestions: TradeSuggestion[];
 }) {
@@ -96,7 +97,7 @@ export function CentralDistribution({ ledgers, suggestions }: {
           onClick={() => setDistribution(hub, extras.filter(x => x !== g))}>{g} ×</Button>)}
         </> : <span>Includes raw materials and construction goods</span>}
       </div>
-      <HubDelivery key={hub} hub={hub} />
+      {manual && <HubDelivery key={hub} hub={hub} />}
       {data.islandLinks.filter(l => l.make && l.from === hub && included(l.good)).map(l =>
         <div key={JSON.stringify([l.good,l.to])} className="flex flex-wrap items-center gap-2">
           <span>{l.good} for {l.to} currently requires production at {hub}.</span>

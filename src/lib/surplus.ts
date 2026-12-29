@@ -15,11 +15,19 @@ export function stockFor(d: Snapshot, name: string, good: string): Stock | undef
   return stock?.policy ? stock : { ...stock, policy: "share" };
 }
 
+// Net includes deliveries. Only the hub relays incoming cargo to other islands.
+export function localSurplus(row: LedgerRow) {
+  const incoming = (row.imp ?? []).reduce((n,x) => n + x.tpm, row.dockIn ?? 0);
+  return row.traded ? 0 : Math.max(0,row.net - incoming);
+}
+
 // A policy default alone is not a recorded stock plan with unknown sales.
 export function shareableRate(d: Snapshot, island: string, row: LedgerRow) {
   const s = stockFor(d, island, row.name);
   if ((s?.policy ?? defaultPolicy(row.name)) !== "share") return 0;
-  return spareRate(row, d.islandSetups[island]?.stocks?.[row.name] ? s : undefined);
+  const hub = destination(d,row.name);
+  const supply = hub && island !== hub ? { ...row, net: localSurplus(row) } : row;
+  return spareRate(supply, d.islandSetups[island]?.stocks?.[row.name] ? s : undefined);
 }
 
 // Recurring rates feed the existing matching engine. Keep negative balances
