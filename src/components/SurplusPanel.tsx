@@ -102,7 +102,7 @@ function Editor({ island, good, row, original, close }: {
   </div>;
 }
 
-export function SurplusPanel({ ledgers, initial, island }: { ledgers: Ledgers; initial?: string; island?: string }) {
+export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstIsland?: string; ledgers: Ledgers; initial?: string; island?: string }) {
   const { data } = useCompanion();
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -111,7 +111,8 @@ export function SurplusPanel({ ledgers, initial, island }: { ledgers: Ledgers; i
   const [open, toggle] = useState(!!initial);
   const [choice, select] = useState(initial ?? "");
   const [editing, edit] = useState("");
-  const names = island ? [island] : data.islands;
+  const names = island ? [island] : firstIsland && data.islands.includes(firstIsland) ?
+    [firstIsland,...data.islands.filter(n=>n!==firstIsland)] : data.islands;
   const tracked = names.flatMap(n => Object.keys(data.islandSetups[n]?.stocks ?? {}));
   const spare = names.flatMap(n => (ledgers[n] ?? []).filter(r => r.net > 1e-9).map(r => r.name));
   const goods = [...new Set([...tracked, ...materials.filter(g => spare.includes(g)), ...spare.sort()])];

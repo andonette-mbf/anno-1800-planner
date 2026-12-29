@@ -49,6 +49,43 @@ const rows = {A:[need("Bread",-1,1),need("Fish",-3,10),need("Beer",-2,2,1),
 const leg = {from:"C",to:"a",needed:8,capacity:5,untimed:[],goods:[{good:"fish",urgency:"pop"}],
   notes:[{kind:"short",text:"3 short"},{kind:"overloaded",text:"Too many goods"}]};
 const board = {legs:[leg,{...leg,to:"B"},{...leg,notes:[{kind:"merge",idea:true}]}]};
+const { repairAdvice, returnVisits } = await import("./build/lib/returnVisits.js");
+const d = {islands:["Port","Capital"],islandRegions:{Port:"ow",Capital:"ct"},
+  islandSetups:{Port:{hold:true,stocks:{Fish:{stock:8,reserve:10,committed:0,sales:"harbour",harbour:1}}},
+    Capital:{capitalFor:"ow"}}};
+const shipment = {from:"Port",to:"Capital",goods:[{good:"Fish",ships:["Swift"]}],
+  ships:[{name:"Swift",goods:["Fish"],rt:5}],notes:[{kind:"covered"}],untimed:[]};
+const supply = {Port:[{name:"Fish",net:0.5,produced:3,used:2.5}],
+  Capital:[{name:"Fish",net:1,used:2,produced:3,imp:[{from:"Port",tpm:1}]}]};
+const review = ()=>returnVisits(d,supply,{legs:[shipment]});
+assert.match(review()[0].text,/8 t.*10 t/);
+assert.equal(review()[1].leg,shipment);
+d.islandSetups.Port.stocks.Fish.stock=30;
+assert.match(review()[0].text,/0.5 t\/min/);
+d.islandSetups.Port.sleep=true;
+assert.equal(review().length,1);
+supply.Capital[0].dockIn=1;
+assert.equal(review().length,0,"Docklands cannot be counted as local production");
+const deficit = need("Fish",-0.45,2);
+supply.Capital[0]=deficit;
+const advice = (staffed=deficit)=>repairAdvice(d,"Capital",deficit,staffed,{legs:[shipment]},[]);
+assert.match(advice().text,/another 3 t of Fish/);
+assert.match(advice({...deficit,net:0}).text,/staffing/);
+shipment.untimed=["Swift"];
+delete shipment.ships[0].rt;
+assert.match(review()[0].text,/Time a round trip/);
+assert.doesNotMatch(advice().text,/another 3 t/);
+shipment.notes=[{kind:"short"}];
+assert.equal(review().length,0);
+const matches=[{good:"Fish",from:"Port",to:"Capital",tpm:0.45}];
+const suggest = ()=>repairAdvice(d,"Capital",deficit,deficit,{legs:[]},matches);
+assert(!suggest().stock,"A paused supplier stays out of repair advice");
+d.islandSetups.Port.sleep=false;
+assert.match(suggest().text,/Leave 10 t/);
+d.islandSetups.Port.stocks.Fish.sales="none";
+assert.equal(review().length,0,"The reminder clears once sales stop draining stock");
+console.log("Verified stock protection, timed deliveries, capital handover and resolved visits");
+
 const ranked = supplyAlerts(sample,rows,board,(n,g)=>g==="Sausages" ? g : undefined);
 assert.deepEqual(ranked.map(a=>a.row?.name ?? a.kind),["Sausages","Bread","Fish","route","Beer"]);
 assert.equal(ranked[3].reasons.length,2);
@@ -92,7 +129,10 @@ const active = api.data.islands.filter(n=>!islandPaused(api.data.islandSetups[n]
 const gaps = active.flatMap(n=>ledgers[n].filter(row=>row.res && !row.traded && row.net < -1e-9)
   .map(row=>n+" · "+row.name+" · "));
 const panel = ()=>label("Supply priorities");
+assert(!document.body.textContent.includes("Population risks come first"));
+if (gaps.length) assert(panel().textContent.includes("How much do they need?"));
 for (const name of gaps) assert(panel()?.textContent.includes(name),name);
+console.log(panel()?.querySelector("p")?.textContent);
 console.log("Resident gaps",gaps.length,"on",active.join(", "),panel()?.querySelector("strong")?.textContent);
 const task = [...(panel()?.querySelectorAll("button") ?? [])].find(b=>b.textContent==="Review task");
 if (task) {
@@ -113,7 +153,8 @@ await act(async()=>r.unmount());
 // route, its exact ship and a live task on an unpaused island.
 localStorage.clear();
 seed({ islands:["North","South"],islandRegions:{North:"ow",South:"ow"},
-  islandPop:{South:{farmers:600}},islandChecks:{},islandSetups:{},
+  islandPop:{South:{farmers:600}},islandChecks:{},
+  islandSetups:{South:{stocks:{Sails:{sales:"harbour",harbour:1,stock:8,reserve:10,committed:0}}}},
   quests:[{t:"South: build 1× Fishery",note:BUILD_TASK_NOTE,done:false}],
   ships:[{name:"Kestrel",doing:"Trade route",type:"Schooner",from:"North",to:"South",
     cargo:["Wood","Timber","Bricks"]}] });
@@ -129,6 +170,12 @@ assert(!document.querySelector(".routeleg"));
 await click("Cargo planner");
 await render();
 assert.match(panel().textContent,/Kestrel carries/);
+assert.match(panel().textContent,/Build one Fishery on South/);
+assert.match(label("Return visits").textContent,/last count was 8 t/);
+await click("Review stock",label("Return visits"));
+assert(label("Manage surplus good").textContent.includes("Sails"));
+assert.equal(document.querySelector('[aria-label^="Edit Sails on "]').getAttribute("aria-label"),"Edit Sails on South");
+assert.equal(JSON.stringify(api.data),saved);
 await click("Review task",panel());
 assert.match(panel().querySelector(".focusContent").textContent,/Fishery/);
 await click("Review route",panel());

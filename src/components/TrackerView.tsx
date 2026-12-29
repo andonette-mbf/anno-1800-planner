@@ -101,7 +101,7 @@ export function TrackerView({
   return (
     <div className="docwrap">
       {section === "overview" && go && (
-        <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
+        <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
           review={reviewIsland} reviewRoute={({from,to,ship})=>{
             visitRoute({key:selectionKey,leg:{from,to,ship}});
             go("ships");

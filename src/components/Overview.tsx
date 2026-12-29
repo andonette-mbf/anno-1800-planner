@@ -16,7 +16,8 @@ import { supplySteps } from "./BuildList";
 import { GAME_CONTENT } from "@/lib/games";
 import { DATASETS } from "@/lib/dataset";
 import { islandPaused } from "@/lib/islandSetup";
-import type { LedgerRow } from "@/lib/ledger";
+import { returnVisits } from "@/lib/returnVisits";
+import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { questIsland, taskAboveCap } from "./TasksTab";
@@ -26,7 +27,8 @@ import { TaskFocus, type Focus } from "./TaskFocus";
 import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
 import { Button } from "./ui/button";
 
-export function Overview({ focus, ledgers, fullLedgers, routes, go, review, reviewRoute }: {
+export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go, review, reviewRoute }: {
+  suggestions: TradeSuggestion[];
   reviewRoute: (leg: RouteVisit)=>void;
   focus: Focus;
   review: (island: string, panel?: Advice["panel"]) => void;
@@ -48,7 +50,9 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review, revi
   const queue = tasks.filter(x => x.risk || focus.matches(x));
   const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
   const alerts = game === "anno1800" ? supplyAlerts(data,ledgers,routes,populationRisks(data,steps,ledgers)) : [];
-  const [stockView, viewStock] = useState({ good: "", visit: 0, saveId });
+  const [stockView, viewStock] = useState({ good: "", island: "", visit: 0, saveId });
+  const reviewStock = (good:string, island = "") => viewStock({good, island, visit:stockView.visit+1, saveId});
+  const checks = game === "anno1800" ? returnVisits(data,ledgers,routes) : [];
   const [later, defer] = useState("");
   // Capital status breaks ties between routine growth goals only. Keep
   // resident-first chains, personal positions and the saved task order intact.
@@ -69,6 +73,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review, revi
   // The detailed supply list already covers every resident gap and capacity
   // warning, including ones a single visit per island would hide.
   const visits = advice.filter(a => a.priority !== 0 &&
+    !checks.some(c=>c.island === a.island && (c.leg ? c.leg === a.leg : c.good === a.stockGood)) &&
     !(a.leg && alerts.some(alert=>alert.kind === "route" && alert.leg === a.leg)) && a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
   const showAdvice = (a: Advice, primary = false) => (
     <div key={a.island} className="flex flex-wrap items-center gap-3 py-2">
@@ -82,7 +87,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review, revi
         {a.target && <p>Preview {a.target.good} at {a.target.tpm} t/min in Island purpose. Check staffing before committing.</p>}
       </div>
       <Button variant={primary ? "primary" : "outline"} onClick={() => {
-        if (a.stockGood) viewStock({ good: a.stockGood, visit: stockView.visit + 1, saveId });
+        if (a.stockGood) reviewStock(a.stockGood);
         else if (a.leg) reviewRoute(a.leg);
         else if (a.ships) go("ships");
         else review(a.island, a.panel);
@@ -121,7 +126,20 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review, revi
         )}
         {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId}>
           <SupplyAlerts alerts={alerts} tasks={tasks} ledgers={ledgers} fullLedgers={fullLedgers} review={review}
+            routes={routes} suggestions={suggestions} reviewStock={reviewStock}
             reviewRoute={reviewRoute} complete={milestone.complete} />
+          {!!checks.length && <section aria-label="Return visits" className="w-full text-sm">
+            <h4>Where to check back</h4>
+            {checks.map(({island,good,text,leg})=><div key={JSON.stringify([island,good,leg?.from])}
+              className="flex flex-wrap items-center gap-2 border-t border-neutral-300 py-2">
+              <div className="min-w-0 flex-1 basis-56">
+                <strong>{island} · {good}</strong>
+                <p>{text}</p>
+              </div>
+              {leg ? <Button variant="outline" onClick={()=>reviewRoute(leg)}>Review route</Button> :
+                <Button variant="outline" onClick={()=>reviewStock(good,island)}>Review stock</Button>}
+            </div>)}
+          </section>}
           {visits.length > 0 && <div className="w-full" aria-label="Island visits">
             <strong>{first?.settling ? "After the first houses" : "Where to go next"}</strong>
             {visits.slice(0, 3).map(a => showAdvice(a))}
@@ -130,7 +148,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review, revi
           </div>}
           <EmpireBalance ledgers={ledgers} review={review} />
           <ResourcePlan review={review} />
-          <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} initial={stockView.saveId === saveId ? stockView.good : undefined} />
+          <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} firstIsland={stockView.saveId === saveId ? stockView.island : undefined} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}
         {!islands.length && (
           <Item>

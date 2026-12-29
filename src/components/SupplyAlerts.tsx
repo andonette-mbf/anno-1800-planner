@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { fmt, POP } from "@/lib/data";
-import type { LedgerRow } from "@/lib/ledger";
+import { repairAdvice } from "@/lib/returnVisits";
+import { useCompanion } from "@/lib/store";
+import type { RouteBoard } from "@/lib/routes";
+import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteVisit, SupplyAlert } from "@/lib/supplyAlerts";
-import { NextAction, type residentFirst } from "./NextAction";
+import { NextAction, buildTitle, taskConstruction, type residentFirst } from "./NextAction";
 import { shortRate } from "./trackerShared";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 
 type Props = {
   alerts: SupplyAlert[];
+  routes: RouteBoard;
+  suggestions: TradeSuggestion[];
+  reviewStock: (good:string,island?:string)=>void;
   tasks: ReturnType<typeof residentFirst>;
   ledgers: Record<string,LedgerRow[]>;
   fullLedgers: Record<string,LedgerRow[]>;
@@ -17,7 +23,8 @@ type Props = {
   complete: (index:number)=>void;
 };
 
-export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRoute,complete}: Props) {
+export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRoute,complete,routes,suggestions,reviewStock}: Props) {
+  const {data} = useCompanion();
   const [opened,setOpened] = useState("");
   if (!alerts.length) return null;
   function item(alert: SupplyAlert) {
@@ -34,7 +41,7 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
             onClick={()=>reviewRoute({from:leg.from,to:leg.to,ship:{idx,name}})}>Open {name}</Button>)}
         </div>
         {reasons.map((r,i)=><p key={i}>{r}</p>)}
-        {leg.untimed.length > 0 && <p>Time a full lap for {leg.untimed.join(", ")} to check throughput.</p>}
+        {leg.untimed.length > 0 && <p>Time a round trip for {leg.untimed.join(", ")}. Include loading and unloading so you can tell whether the deliveries will keep up.</p>}
       </div>;
     }
     const {row,risk} = alert;
@@ -42,6 +49,9 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
     const task = tasks.find(t=>t.island === island && t.step &&
       (t.root === row.name || t.step.root === row.name || t.step.good === row.name || t.step.forGoods?.includes(row.name)));
     const staffed = fullLedgers[island]?.find(r=>r.name === row.name);
+    const work = task && taskConstruction(task.q,island);
+    const build = work ? buildTitle(work.name,work.n,task?.step?.newSilos).replace(/^Build 1 /,"Build one ") : undefined;
+    const repair = repairAdvice(data,island,row,staffed,routes,suggestions,build,risk);
     const consumers = row.consumers?.filter(c=>c.tpm > 0).map(c=>POP[c.tier]?.lbl ?? c.tier);
     return <div key={id} className="grid gap-2 border-t border-neutral-300 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -49,13 +59,16 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
         <strong>{island} · {row.name} · {shortRate(row)} t/min short</strong>
         <span>{risk ? "Population at risk" : ["Basic need","Happiness","Lifestyle"][row.cat ?? -1] ?? "Resident supply"}</span>
       </div>
-      <p>{consumers?.join(", ") || "Residents"} need {fmt(row.res!,3)} t/min.
-        {" "}Total use {fmt(row.used,3)} · Supply after trade {fmt(row.produced,3)} t/min.</p>
-      {staffed && staffed.net > row.net + 1e-9 &&
-        <p>Check staffing first. At full staffing {staffed.net >= -1e-9 ? "this gap closes" :
-          shortRate(staffed) + " t/min would still be missing"}.</p>}
-      {!!(row.exp?.length || row.dockOut) && <p>Review exports before adding production.</p>}
+      <p>{repair.text}</p>
+      <details>
+        <summary className="cursor-pointer">How much do they need?</summary>
+        <p>{consumers?.join(", ") || "Residents"} need {fmt(row.res!,3)} t/min.
+          {Math.abs(row.res! - row.used) > 1e-9 && " The whole island uses "+fmt(row.used,3)+" t/min."}
+          {" "}Local production and deliveries provide {fmt(row.produced,3)} t/min.</p>
+      </details>
       <div className="flex flex-wrap items-center gap-2">
+        {repair.leg && <Button variant="outline" onClick={()=>reviewRoute(repair.leg!)}>Review delivery</Button>}
+        {repair.stock && <Button variant="outline" onClick={()=>reviewStock(row.name,repair.stock)}>Check stock on {repair.stock}</Button>}
         {task && <Button variant="outline" aria-expanded={opened === id}
           onClick={()=>setOpened(opened === id ? "" : id)}>{opened === id ? "Hide task" : "Review task"}</Button>}
         <Button variant="outline" onClick={()=>review(island,"ledger")}>Review production on {island}</Button>
@@ -68,8 +81,6 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
   }
   return <section aria-label="Supply priorities" className="w-full min-w-0 text-sm">
     <h4>Supply priorities · {alerts.length}</h4>
-    <p>Population risks come first, then basic needs, happiness and lifestyle.
-      Within each group, check current gaps before route capacity.</p>
     {alerts.slice(0,2).map(item)}
     {alerts.length > 2 && <details><summary className="cursor-pointer">More supply priorities ({alerts.length-2})</summary>
       {alerts.slice(2).map(item)}</details>}

@@ -1175,6 +1175,11 @@ is in CLAUDE.md.
   It respects paused islands, compares full staffing, and opens an existing
   repair task, the production ledger, the exact run or an assigned ship.
   Run `npm run test:priorities` for ranking and navigation checks.
+- [x] Build 312 added Empire Advisor phase 7. Supply priorities gives a
+  specific repair or an optional choice. Where to check back flags threatened
+  reserves, untimed deliveries and capitals that can cover their own needs.
+  Checks clear when the current ledger, route or stock record resolves them.
+  They create no tasks or trade links. Run `npm run test:priorities`.
 
 ### M17 — Improve Anno reference data
 
