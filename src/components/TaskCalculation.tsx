@@ -99,18 +99,17 @@ const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3)
 // difference between spare grain today and the capacity a new mill reserves.
 export function supplyReason(data: CompanionData, game: Game, island: string, step: BuildWhy) {
   if (game !== "anno1800") return;
-  if (step.grainUses) {
-    const grain = taskBalance(data, game, island, "Grain");
+  if (step.grainUses?.length) {
+    const net = taskBalance(data, game, island, "Grain")?.net ?? 0;
     const planned = step.grainUses.filter(u => u.planned);
-    if (!grain || grain.net <= 0 || planned.length !== 1) return;
-    const [next] = planned;
-    const gap = next.tpm - grain.net;
-    if (next.count !== 1 || gap <= 0 || Math.ceil(gap - 1e-9) !== step.count) return;
-    const current = step.grainUses.filter(u => !u.planned).map(u =>
-      (u.count > 1 ? u.count + " × " : "") + u.building + (u.silo ? " silo" : ""));
-    const after = current.length ? " after supplying your " + new Intl.ListFormat("en").format(current) : "";
-    const target = next.building + (next.silo ? " silo" : "");
-    return `You have ${fmt(grain.net)} t/min of grain spare${after}. The new ${target} needs ${fmt(next.tpm)} t/min at full speed, leaving a gap of ${fmt(gap)} t/min.`;
+    const gap = planned.reduce((sum, u) => sum + u.tpm, 0) - net;
+    // Name only new consumers if the island already covers existing demand.
+    const uses = net >= 0 && planned.length ? planned : step.grainUses;
+    const names = [...new Set(uses.map(u => u.silo ? "silos" : u.building))];
+    const target = names.length === 1 && uses.length === 1 && uses[0].count === 1 && !uses[0].silo
+      ? (uses[0].planned ? "the new " : "the ") + names[0]
+      : new Intl.ListFormat("en").format(names);
+    return `For ${target}` + (gap > 0 ? ` · ${gap < 0.005 ? "<0.01" : fmt(gap)} t/min short` : "");
   }
   if (step.good !== "Flour" || step.shared || step.tpm) return;
   const flour = taskBalance(data, game, island, "Flour");

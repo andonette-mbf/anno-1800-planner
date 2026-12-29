@@ -587,7 +587,10 @@ export function TasksTab({
     const w = isle && b ? why[isle]?.[b] : undefined;
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     if (!w || !isle) return "";
-    if (w.grainUses) return grainSupply(w);
+    if (w.grainUses) {
+      const spare = taskBalance(data, game, isle, "Grain")?.net ?? 0;
+      return (spare > 0 ? `${fmt(spare)} t/min spare before new buildings. ` : "") + grainSupply(w);
+    }
     if (w.shared) return w.good + " · " + sharedSupply(w, game);
     const deficit = taskBalance(data, game, isle, w.root);
     const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
@@ -1293,10 +1296,7 @@ export function TasksTab({
                       {!risk && step?.shared && <small className="font-semibold text-xs">
                         {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
                       </small>}
-                      {reason && <small className="w-full text-[13px] leading-snug">{reason}</small>}
-                      {!reason && step?.grainUses && <small className="text-xs tabular-nums">
-                        {grainSupply(step)}
-                      </small>}
+                      {reason && <small className={step?.grainUses ? "text-xs" : "w-full text-[13px] leading-snug"}>{reason}</small>}
                       {!reason && !risk && !step?.shared && !step?.grainUses && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         {scopedIsland ? `Residents need ${shortRate(shortage)} t/min more ${shortage.name}` : `⚠ Supply ${shortage.name}`}
                       </small>}

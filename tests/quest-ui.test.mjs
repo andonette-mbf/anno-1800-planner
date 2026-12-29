@@ -1230,10 +1230,10 @@ check("one more farmhouse puts potatoes then Schnapps ahead of earlier work",
   titles().slice(0,4).join("|") === "Build 1 Potato Farm|Build 1 Schnapps Distillery|Check the harbour|Plan the zoo", titles().join("|"));
 await fire($(".catchup")[0], "click");
 const grainRow = () => openRows().find(el => el.querySelector('[aria-label="One fewer Grain Farm built"]'));
-check("Grain Farm task names the quantity and the effect of the tick",
-  rowText(grainRow()).includes("Build 2 Grain Farms") && rowText(grainRow()).includes("Tick to record all 2"));
+check("Grain Farm task names the quantity and the shortage",
+  rowText(grainRow()).includes("Build 2 Grain Farms") && rowText(grainRow()).includes("2 t/min short"));
 check("grain names the running mill without inventing beer demand",
-  rowText(grainRow()).includes("Built · Flour Mill (2 t/min)") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
+  rowText(grainRow()).includes("For the Flour Mill") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
 await fire(grainRow().querySelector('[aria-label="One fewer Grain Farm built"]'), "click");
 check("partial count previews what will remain", rowText(grainRow()).includes("Build 1 Grain Farm") &&
   rowText(grainRow()).includes("Tick to record 1 · 1 left to build"));
@@ -1255,11 +1255,14 @@ check("before the Brewery joins the list the standing grain task excludes beer",
   rowText(grainRow()).includes("Build 3 Grain Farms") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
 await fire($(".catchup")[0], "click");
 const grainText = () => rowText(grainRow());
-check("five farms show the standing mill, planned malt and both silos on the task",
+check("shared grain names consumers without a list of rates",
+  ["Flour Mill", "Malthouse", "silos", "4.4 t/min short"].every(t=>grainText().includes(t)) && !grainText().includes("Planned ·"), grainText());
+await fire(answer("More for Andonville: build 5× Grain Farm"),"click");
+check("grain details show the standing mill, planned malt and both silos",
   ["Build 5 Grain Farms", "Grain use 4.4 t/min", "Built · Flour Mill (2 t/min)", "Planned · Malthouse (2 t/min)", "Pig Farm silo (0.2 t/min)", "Sheep Farm silo (0.2 t/min)"]
     .every(label => grainText().includes(label)), grainText());
 await switchSection(grain, "islands");
-check("island tasks share the grain breakdown", grainText().includes("Grain use 4.4 t/min"), grainText());
+check("island tasks share the grain breakdown", grainText().includes("4.4 t/min short"), grainText());
 await act(async () => grain.unmount());
 
 // The three existing farms cover the running mill and both silos. The
@@ -1280,14 +1283,14 @@ for (const view of ["islands","tasks"]) {
   await switchSection(flourCase, view);
   const flourText = rowText(record("Flour Mill").closest(".questrow"));
   check(view + " explains the extra grain without repeating the inventory",
-    ["0.6 t/min", "new Flour Mill", "2 t/min at full speed", "1.4 t/min"].every(t=>grainText().includes(t)) &&
+    grainText().includes("For the new Flour Mill · 1.4 t/min short") && !grainText().includes("spare") &&
     !/already built|Farmers covered/.test(grainText()), grainText());
   check(view + " distinguishes the bakery from optional lifestyle flour",
     ["2 t/min of flour", "Baking bread uses 1", "Farmers want 1.3 for lifestyle needs", "0.3 t/min short"]
       .every(t=>flourText.includes(t)), flourText);
 }
 await fire(answer("More for Andonville: build 2× Grain Farm"),"click");
-check("expanded grain details retain the figures", grainText().includes("3 already built") &&
+check("expanded grain details retain the figures", grainText().includes("0.6 t/min spare") && grainText().includes("3 already built") &&
   grainText().includes("40 Farmers covered") && grainText().includes("Sheep Farm silo (0.2 t/min)"),grainText());
 await act(async () => flourCase.unmount());
 
