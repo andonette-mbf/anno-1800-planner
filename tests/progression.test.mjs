@@ -792,6 +792,22 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
     JSON.stringify(soap()));
 }
 
+{
+  const island = "Watch";
+  await act(async () => api.addIsland(island, [], "ow"));
+  await act(async () => api.setIslandSetup(island, { houses:{farmers:8, workers:120} }));
+  await set(island, "workers", 500);
+  const snapshot = () => JSON.stringify([api.data.islandPop[island],
+    openFor(island).filter(t => !t.includes("Police Station"))]);
+  const before = snapshot();
+  await accept(island, "Police Station");
+  check("planning Police Station leaves existing tasks alone", snapshot() === before && has("Watch: Build Police Station"));
+  await tick("Watch: Build Police Station");
+  check("recording Police Station preserves corrected totals and unrelated jobs",
+    snapshot() === before && api.data.islandChecks[island].some(c => c.done && c.t === "Police Station"),
+    before + " -> " + snapshot());
+}
+
 let bad = 0;
 for (const t of results) {
   console.log(`${t.ok ? "ok  " : "FAIL"} - ${t.name}${t.ok || !t.detail ? "" : ` (${t.detail})`}`);

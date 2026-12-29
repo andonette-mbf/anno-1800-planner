@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { BrickRequirement, bricksFirst, buildTitle, residentFirst, taskConstruction } from "./NextAction";
+import { BrickRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -1209,7 +1209,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { shortage, risk, step, older } = byIndex.get(i)!;
+                const { shortage, risk, step, older, building } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1239,6 +1239,7 @@ export function TasksTab({
                           ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
                           : `Tick to record all ${quantity}`}</small>
                       )}
+                      {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}

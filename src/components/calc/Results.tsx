@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 270 · Bricks before Slaughterhouses</span>
+      <span style={{ opacity: 0.55 }}>build 271 · Show existing production buildings</span>
     </div>
   );
 }

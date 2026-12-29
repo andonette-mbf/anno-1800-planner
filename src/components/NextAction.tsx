@@ -39,6 +39,22 @@ export function buildTitle(name: string, n: number, silos = 0): string {
 type Ready = { q: QuestItem; i: number };
 type Steps = ReturnType<typeof buildSteps>;
 
+// The requested count is incremental. Read the inventory, since a completed
+// task can represent several buildings and completed history can be cleared.
+export function ExistingProduction({ island, building, count }: {
+  island: string; building: string; count: number;
+}) {
+  const { data } = useCompanion();
+  if (building.startsWith(SHIP_IN)) return null;
+  const silo = building.startsWith("Silo on ");
+  const name = building.replace(/^Silo on /, "").toLowerCase();
+  const existing = (data.islandChecks[island] || []).reduce((sum, c) =>
+    c.done && c.t.trim().toLowerCase() === name ? sum + (silo ? c.s || 0 : c.n || 1) : sum, 0);
+  return existing ? <small className="text-xs font-semibold">
+    {existing} already built · {count} more needed · {existing + count} total
+  </small> : null;
+}
+
 // One-off construction cost, never a per-minute input. A supply route
 // or a factory cannot tell us how many bricks are in the warehouse.
 function brickSource(data: CompanionData, island: string, rows: Ledgers[string]) {
@@ -162,6 +178,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
           {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
           {build && <BuildStaffing {...build} />}
           {current.risk && <strong>Population at risk · {current.risk}</strong>}

@@ -5,12 +5,25 @@ import { growthLines } from "./productionPlan";
 import { advancePopulation, syncLeave } from "./progression";
 import { settledLedgers } from "./settlement";
 
+// Emergency services change neither household occupancy nor goods supply.
+// Recording one must not replace a corrected headcount with an estimate.
+const emergency = new Set(["police station", "fire station", "hospital"]);
+function supplyChanged(before: CompanionData, after: CompanionData, island: string) {
+  if (before.islandChecks[island] === after.islandChecks[island]) return false;
+  const relevant = (d: CompanionData) => (d.islandChecks[island] || [])
+    .filter(c => !emergency.has(c.t.trim().toLowerCase()));
+  const a = relevant(before), b = relevant(after);
+  return a.length !== b.length || a.some((c, i) => c !== b[i]);
+}
+
 // Reprice ordinary homes when supply changes. Never copy the reduced output
 // of understaffed buildings back into workforce: that would compound a shortage.
 export function autoPopulation(before: CompanionData, edited: CompanionData, game: Game) {
   if (game !== "anno1800" || before === edited) return edited;
   const routes = before.islandLinks !== edited.islandLinks || before.ships !== edited.ships;
-  const network = routes || (before.islandChecks !== edited.islandChecks &&
+  const changedSupply = new Set(before.islandChecks === edited.islandChecks ? [] :
+    edited.islands.filter(island => supplyChanged(before, edited, island)));
+  const network = routes || (changedSupply.size &&
     (edited.islandLinks.length || edited.ships.some(s => s.from && s.to)));
   if (!network && before.islandChecks === edited.islandChecks && before.islandTrade === edited.islandTrade &&
       before.popCfg === edited.popCfg && before.islandSetups === edited.islandSetups) return edited;
@@ -19,7 +32,7 @@ export function autoPopulation(before: CompanionData, edited: CompanionData, gam
     const line = growthLines[edited.islandRegions[island] || "ow"] || [];
     const old = before.islandSetups[island];
     if (!setup?.houses || !old || setup.id !== old.id) return [];
-    const supply = network || before.islandChecks[island] !== edited.islandChecks[island] ||
+    const supply = network || changedSupply.has(island) ||
       before.islandTrade?.[island] !== edited.islandTrade?.[island] || before.popCfg !== edited.popCfg;
     const built = (edited.islandChecks[island] || []).filter(c => c.done && !c.off).map(c => c.t);
     return Object.entries(setup.houses).flatMap(([tier, count]) => {

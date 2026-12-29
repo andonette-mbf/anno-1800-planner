@@ -1088,6 +1088,8 @@ await act(async () => legacyRoot.unmount());
   check("partial farm order shows one silo",rowText(cattleRow()).includes("Build 1 Cattle Farm + 1 silo"));
   const builtCattle = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.find(c => c.t === "Cattle Farm");
   await fire(cattleRow().querySelector(".recordTask"),"click");
+  check("remaining work distinguishes the existing farm from the extra one",
+    rowText(cattleRow()).includes("1 already built · 1 more needed · 2 total"));
   check("partial tick installs one silo on one farm",builtCattle()?.n === 1 && builtCattle()?.s === 1);
   await fire(cattleRow().querySelector(".recordTask"),"click");
   check("second tick leaves two farms and two silos",builtCattle()?.n === 2 && builtCattle()?.s === 2);
