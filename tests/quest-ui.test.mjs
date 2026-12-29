@@ -1814,6 +1814,36 @@ await act(async () => navigation.unmount());
   await act(async()=>root.unmount());
 }
 
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  localStorage.setItem("anno_islands",JSON.stringify(["Taborime","Queen Anne","St Matthew"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Taborime:"en","Queen Anne":"ct","St Matthew":"nw"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Taborime:{shepherds:300},"St Matthew":{jornaleros:260}}));
+  localStorage.setItem("anno_pop_cfg",JSON.stringify({supply:{Taborime:{basic:true,wants:"all",lifestyle:"all"}}}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({"Queen Anne":{sleep:true},Taborime:{houses:{shepherds:26}}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({"St Matthew":[{t:"Poncho Darner",done:true,n:3}]}));
+  localStorage.setItem("anno_quests",JSON.stringify([{...seed("Taborime: ship in Ponchos"),note:BUILD_TASK_NOTE}]));
+  const root = createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  await fire(answer("Set hub and link Ponchos to Taborime"),"click");
+  await fire($(".ddpop .ddopt").find(el=>el.textContent.trim()==="Queen Anne"),"click");
+  const links = () => JSON.parse(localStorage.getItem("anno_island_links") || "[]");
+  check("ship in Ponchos can select an empty Queen Anne as hub directly on the task",
+    links().some(l=>l.from==="Queen Anne" && l.to==="Taborime" && l.good==="Ponchos" && !l.make),links());
+  const feeder = answer("Link Ponchos from Queen Anne to Taborime");
+  check("the open import shows pooled supply at the empty hub",feeder &&
+    feeder.closest(".questrow").textContent.includes("St Matthew → Queen Anne") &&
+    feeder.closest(".questrow").textContent.includes("0.832 t/min available"),document.querySelector("#questList")?.textContent);
+  if (feeder) {
+    await fire(feeder,"click");
+    check("the feeder covers the import without ordering production at Queen Anne",
+      links().some(l=>l.from==="St Matthew" && l.to==="Queen Anne" && l.good==="Ponchos") &&
+      !answer("Link Ponchos from Queen Anne to Taborime"),links());
+  }
+  await act(async()=>root.unmount());
+}
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

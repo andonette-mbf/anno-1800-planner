@@ -1,5 +1,5 @@
 "use client";
-import { destination } from "./distribution";
+import { configuredHub, destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
 // now — the retired Playbook/Session fields (openq, focus, shutdown,
@@ -1671,7 +1671,7 @@ interface CompanionCtx {
   clearAutoQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"], roles?: IslandSetup["responsibilities"]) => void;
   applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
-  setDistribution: (hub: string, extras: string[], enabled?: boolean) => void;
+  setDistribution: (hub: string, extras: string[], enabled?: boolean, selective?: boolean) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
   removeIsland: (name: string) => void;
@@ -2645,13 +2645,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
         return next;
       }),
-      setDistribution: (hub, extras, enabled = true) => update(d => {
+      setDistribution: (hub, extras, enabled = true, limited) => update(d => {
+        const selective = limited ?? d.islandSetups[configuredHub(d) ?? ""]?.distribution?.selective;
         if (game !== "anno1800" || (hub && !d.islands.includes(hub))) return d;
         const islandSetups = { ...d.islandSetups };
         for (const name of d.islands) {
           if (islandSetups[name]?.distribution == null && name !== hub) continue;
           islandSetups[name] = { ...islandSetups[name] };
-          if (name === hub) islandSetups[name].distribution = { enabled, extras: [...new Set(extras)] };
+          if (name === hub) islandSetups[name].distribution = { enabled, extras: [...new Set(extras)], ...(selective && { selective: true }) };
           else delete islandSetups[name].distribution;
         }
         return { ...d, islandSetups };

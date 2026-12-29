@@ -57,6 +57,7 @@ export function CentralDistribution({ ledgers, suggestions }: {
   const { data, setDistribution, addIslandLink, removeIslandLink, makeOn } = useCompanion();
   const hub = centralHub(data);
   const extras = hub ? data.islandSetups[hub].distribution!.extras : [];
+  const selective = !!hub && !!data.islandSetups[hub].distribution?.selective;
   const included = (g: string) => !!destination(data,g);
   const feeders = suggestions.filter(s => hub && s.to === hub && included(s.good));
   const needs = data.islands.flatMap(to => (ledgers[to] ?? [])
@@ -74,7 +75,7 @@ export function CentralDistribution({ ledgers, suggestions }: {
   }).sort((a,b) => b.gap - a.gap || b.demand - a.demand || a.good.localeCompare(b.good));
   const links = data.islandLinks.filter(l => !l.make && included(l.good) && (l.from === hub || l.to === hub));
   return <section className="shipPlanner grid gap-3 text-sm">
-    <p>Choosing a hub switches on central distribution for resident goods and goods marked import only. Link the routes you run in game.
+    <p>Central dist plans all spare exports through your hub by default. Local demand, reserves and explicit stock policies still apply. Link the routes you run in game.
       Changing the hub leaves recorded links and ships in place.</p>
     <details>
       <summary className="cursor-pointer font-medium">{residentGoods.size} resident goods · all regions and tiers, including locked needs</summary>
@@ -85,11 +86,15 @@ export function CentralDistribution({ ledgers, suggestions }: {
     </details>
     {hub && <>
       <div className="flex flex-wrap items-center gap-2">
+        <Chip on={!selective} onClick={() => setDistribution(hub,extras,true,!selective)}>All surplus</Chip>
+        {selective ? <>
+        <span>Resident goods, import-only goods and selected extras</span>
         <Dropdown ariaLabel="Add distribution good" placeholder="Add another good…" value=""
           onChange={g => g && setDistribution(hub, [...extras, g])}
           options={optionalGoods.filter(g => !extras.includes(g)).map(value => ({ value, label: value }))} />
         {extras.map(g => <Button key={g} variant="outline" aria-label={"Remove " + g + " from distribution"}
           onClick={() => setDistribution(hub, extras.filter(x => x !== g))}>{g} ×</Button>)}
+        </> : <span>Includes raw materials and construction goods</span>}
       </div>
       <HubDelivery key={hub} hub={hub} />
       {data.islandLinks.filter(l => l.make && l.from === hub && included(l.good)).map(l =>

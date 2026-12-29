@@ -55,7 +55,8 @@ import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
 import { siloLabel, savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
-import type { Ledgers } from "./trackerShared";
+import { centralHub, configuredHub, distributes } from "@/lib/distribution";
+import type { Ledgers, TradeIdea } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
 // quest list isn't feasible — these are just high-confidence quest givers and
@@ -340,10 +341,52 @@ function countdown(ms: number) {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
+// Transfers are available even when the hub has no producer or stock row.
+// Keep an unmet import actionable after linking it to an empty hub.
+function TaskTransfer({ island, good, all, suggestions }: {
+  island: string; good: string; all: Ledgers; suggestions: TradeIdea[];
+}) {
+  const { data, setDistribution, makeOn, addIslandLink } = useCompanion();
+  const hub = centralHub(data);
+  if (!hub) {
+    const saved = configuredHub(data);
+    const extras = saved ? data.islandSetups[saved].distribution!.extras : [];
+    if (data.islands.length < 2 || (saved && !distributes(data,saved,good))) return null;
+    return <Dropdown className="w-auto! text-xs!" value="" placeholder="Set hub & link…"
+      ariaLabel={`Set hub and link ${good} to ${island}`}
+      title="Enable central distribution for this save and link this delivery"
+      options={data.islands.filter(n => n !== island).map(value => ({value,label:value}))}
+      onChange={name => {
+        setDistribution(name,extras);
+        makeOn(good,name,island);
+      }} />;
+  }
+  if (hub === island || !distributes(data,hub,good)) return null;
+  const receipt = all[island]?.find(r => r.name === good)?.imp?.find(i => i.from === hub);
+  const linked = receipt || data.islandLinks.some(l => !l.make && l.from === hub && l.to === island && l.good === good);
+  const feeders = suggestions.filter(s => s.to === hub && s.good === good && s.from !== island);
+  const pooled = suggestions.find(s => s.from === hub && s.to === island && s.good === good)?.tpm ?? 0;
+  const link = () => {
+    if (!linked) makeOn(good,hub,island);
+    for (const s of feeders)
+      addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined);
+  };
+  return <span className="inline-flex flex-wrap items-center gap-1 text-xs">
+    {linked && <span>From {hub} · {fmt(receipt?.tpm ?? 0,3)} t/min</span>}
+    {feeders.length > 0 && <span>{feeders.map(s=>s.from).join(" + ")} → {hub}</span>}
+    {pooled > 0 && <span>{fmt(pooled,3)} t/min available for {island}</span>}
+    {(!linked || feeders.length > 0) ?
+      <Button variant="outline" aria-label={`Link ${good} from ${hub} to ${island}`} onClick={link}>
+        {feeders.length ? `Link pooled supply from ${hub}` : `From ${hub}`}
+      </Button> : <span>Check incoming supply and route limits</span>}
+  </span>;
+}
+
 export function TasksTab({
   focus,
   active,
   allLedgers,
+  suggestions = [],
   scopedIsland, working, choose,
   masterVisit,
   openMaster,
@@ -354,6 +397,7 @@ export function TasksTab({
   active: boolean;
   /** Every island's settled ledger, worked out once in TrackerView. */
   allLedgers: Ledgers;
+  suggestions?: TradeIdea[];
   scopedIsland?: string;
   working?: string;
   choose?: (name: string) => void;
@@ -1285,6 +1329,8 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
+                      {game === "anno1800" && shipIn && here && <TaskTransfer island={here}
+                        good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
                       {purpose && <small className="muted text-[13px]">{purpose}</small>}
                     </span>

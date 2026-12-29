@@ -407,6 +407,7 @@ export function IslandsTab({
   openMaster,
   allLedgers,
   fullLedgers,
+  taskRoutes,
   suggestions,
   routes,
 }: {
@@ -422,6 +423,7 @@ export function IslandsTab({
   openMaster: () => void;
   allLedgers: Ledgers;
   fullLedgers: Ledgers;
+  taskRoutes: TradeIdea[];
   suggestions: TradeIdea[];
   routes: RouteBoard;
 }) {
@@ -1031,7 +1033,7 @@ export function IslandsTab({
                     {GAME_CONTENT[game].populationGoals && <GrowthControls name={name} tiers={GROWTH_TIERS} />}
                   </div>}
                   {current && <div className="clear-both pt-2">
-                    <TasksTab key={JSON.stringify([game, saveId, name])} active scopedIsland={name}
+                    <TasksTab suggestions={taskRoutes} key={JSON.stringify([game, saveId, name])} active scopedIsland={name}
                       focus={focus} allLedgers={allLedgers} reviewIsland={reviewIsland} openMaster={openMaster} />
                   </div>}
                   {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&

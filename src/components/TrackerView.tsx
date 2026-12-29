@@ -5,7 +5,7 @@ import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
-import { surplusTrades } from "@/lib/surplus";
+import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
 import { ShipsView } from "./ShipsView";
@@ -76,6 +76,7 @@ export function TrackerView({
   // are already subtracted and a spent surplus isn't offered twice. With the
   // selected island open, only its arrivals/departures show.
   const suggestions = game === "anno1800" ? surplusTrades(data, allLedgers, flows) : suggestTrades(allLedgers, flows);
+  const taskRoutes = game === "anno1800" ? projectedCargo(data, allLedgers, suggestions) : suggestions;
   // The route board (build 133) — the same links and ships `flows` was built
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
   // island rows' import/export chips rather than a second opinion.
@@ -107,7 +108,7 @@ export function TrackerView({
             go("ships");
           }} />
       )}
-      <TasksTab working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      <TasksTab suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab
         working={working} choose={choose}
         active={section === "islands"}
@@ -120,6 +121,7 @@ export function TrackerView({
         openMaster={() => { setMasterVisit(v => v + 1); go?.("tasks"); }}
         allLedgers={allLedgers}
         fullLedgers={fullLedgers}
+        taskRoutes={taskRoutes}
         suggestions={suggestions}
         routes={routes}
       />

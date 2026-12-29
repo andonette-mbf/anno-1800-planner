@@ -17,8 +17,13 @@ export function centralHub(data: Ports) {
   return hub && data.islandSetups[hub].distribution?.enabled ? hub : undefined;
 }
 
+export function distributes(data: Ports, hub: string, good: string) {
+  const rule = data.islandSetups[hub]?.distribution;
+  return !rule?.selective || residentGoods.has(good) || rule.extras.includes(good)
+    || data.islands.some(n => data.islandSetups[n]?.importOnly?.includes(good));
+}
+
 export function destination(data: Ports, good: string) {
   const hub = centralHub(data);
-  return hub && (residentGoods.has(good) || data.islandSetups[hub].distribution?.extras.includes(good)
-    || data.islands.some(n => data.islandSetups[n]?.importOnly?.includes(good))) ? hub : undefined;
+  return hub && distributes(data, hub, good) ? hub : undefined;
 }

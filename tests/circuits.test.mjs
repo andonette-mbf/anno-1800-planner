@@ -171,6 +171,9 @@ if (!process.argv.includes("--stdin")) {
   assert(!residentGoods.has("Wood"));
   await act(async()=>api.makeOn("Grain","Taborime","Pennytown"));
   await pick("Central distribution island","St Matthew");
+  assert.equal(destination(api.data,"Timber"),"St Matthew");
+  assert.equal(destination(api.data,"Wood"),"St Matthew");
+  await click("All surplus");
   await pick("Add distribution good","Wood");
   assert.equal(destination(api.data,"Wood"),"St Matthew");
   assert.equal(destination(api.data,"Timber"),undefined);
@@ -181,7 +184,7 @@ if (!process.argv.includes("--stdin")) {
   await pick("Central distribution island","Taborime");
   assert.equal(destination(api.data,"Wood"),"Taborime");
   assert.equal(api.data.islandSetups["St Matthew"].distribution,undefined);
-  assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.distribution,{enabled:true,extras:["Wood"]});
+  assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.distribution,{enabled:true,extras:["Wood"],selective:true});
   await click("Remove Wood from distribution");
   assert.equal(destination(api.data,"Wood"),undefined);
   await click("Transfer Grain through Taborime to Pennytown");
@@ -228,6 +231,12 @@ if (!process.argv.includes("--stdin")) {
   const cargo = projectedCargo(d,settledLedgers(d,"anno1800",true),suggestions);
   assert.equal(cargo.find(s=>s.from==="Taborime" && s.to==="Pennytown" && s.good==="Fish").tpm,gap);
   assert.equal(row(d,"Pennytown").net,-gap);
+  const pool = {...d,islandLinks:[],islandSetups:{Taborime:{distribution:{enabled:true,extras:[]}}}};
+  const wood = net => [{name:"Wood",net,produced:Math.max(net,0),used:Math.max(-net,0)}];
+  const shortages = { Pennytown:wood(3), "St Matthew":wood(2), Taborime:wood(-1), "Isla Del Islas":wood(-7) };
+  const pooled = projectedCargo(pool,shortages,surplusTrades(pool,shortages,[]));
+  assert.deepEqual(pooled.filter(s=>s.from==="Taborime"),[{good:"Wood",from:"Taborime",to:"Isla Del Islas",tpm:4}]);
+  assert.equal(pooled.filter(s=>s.to==="Taborime").length,2);
   console.log("Verified saved central distribution, feeder order, caps, no phantom supply and retained stock");
 }
 await act(async()=>r.unmount());
