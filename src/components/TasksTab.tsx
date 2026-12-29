@@ -337,7 +337,9 @@ function countdown(ms: number) {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
-// Suggest construction materials up front. Keep other unlocks in the optional catalogue.
+// Keep repeatable and site-specific choices in the master catalogue.
+// On an island, population alone only prompts major one-off projects.
+const islandProjects = new Set(["World's Fair", "Grand Stadium"]);
 const construction = new Set(["Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House",
   "Steelworks", "Window Makers", "Concrete Factory"]);
 
@@ -832,7 +834,7 @@ export function TasksTab({
   const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const materials = choices.filter(c => construction.has(c.name));
-  const optional = choices.filter(c => !construction.has(c.name));
+  const optional = choices.filter(c => scopedIsland ? islandProjects.has(c.name) : !construction.has(c.name));
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
       <strong>{name}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>

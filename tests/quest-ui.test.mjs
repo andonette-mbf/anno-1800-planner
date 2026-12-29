@@ -1022,6 +1022,20 @@ await act(async () => legacyRoot.unmount());
   const mixed = createRoot(document.getElementById("root"));
   for (const view of ["tasks","islands"]) {
     await switchSection(mixed,view);
+    const offer = name => document.querySelector(`[aria-label="Add ${name} on Port to Tasks"]`);
+    const contextual = ["Trade Union","Weapon Factory","Harbourmaster's Office","Sailing Shipyard","Police Station"];
+    check(view + " keeps location-specific choices in the master catalogue only",
+      contextual.every(name => !!offer(name) === (view === "tasks")),contextual.filter(offer).join(", "));
+    check(view + " keeps construction materials",!!offer("Brick Factory"));
+    if (view === "islands") {
+      check("no empty optional section on the island",!$("summary").some(el=>rowText(el).startsWith("Optional buildings")));
+      await fire(btn(document,"Record a building"),"click");
+      const input = document.querySelector('[aria-label="Record a building"] [aria-label="Add building"]');
+      for (const name of contextual.slice(0,3)) {
+        check(name + " can still be recorded on the island",(await suggested(input,name)).includes(name));
+      }
+      await fire(btn(document,"Record a building"),"click");
+    }
     const titles = openRows().map(r=>r.querySelector(".taskText").textContent);
     check(view + " keeps School, Schnapps and Beer in order with real production",
       titles.slice(0,6).join("|") === "Build 1 School|Build 1 Potato Farm|Build 1 Schnapps Distillery|Build 2 Hop Farms|Build 1 Malthouse|Build 1 Brewery",titles.join("|"));
