@@ -92,6 +92,11 @@ export function preparedSlice(d: Slice, game: Game): Slice {
     out = { ...future, forecastBand: d.forecastBand, prepareBands: game === "anno117"
       ? { ...out.prepareBands, [name]: goal.band } : undefined };
   }
+  if (game === "anno1800" && out.islands.some(name => {
+    const supply = out.popCfg?.supply?.[name];
+    const broad = supply ? !Array.isArray(supply.lifestyle) : out.popCfg?.lifestyle;
+    return broad && Object.values(out.islandSetups?.[name]?.houses || {}).includes(1);
+  })) out = { ...out, deferFirstHouseLifestyle: true };
   const planned = factories(d, game);
   if (!planned.length) return out;
   const islandChecks = { ...out.islandChecks };
@@ -177,7 +182,10 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
         ? { ...had, count: had.count + step.count }
         : { grainUses, newSilos: step.newSilos, feed: step.feed, priority: step.priority, forGoods: step.forGoods, count: step.count, good: step.good, root: rootOf(step.good) };
     }
-    if (Object.keys(need).length) out[n] = need;
+    // Include an empty scope so reconciliation can withdraw the last
+    // optional task on an otherwise supplied island.
+    if (Object.keys(need).length || (d.deferFirstHouseLifestyle &&
+        Object.values(d.islandSetups?.[n]?.houses || {}).includes(1))) out[n] = need;
   }
   return out;
 }

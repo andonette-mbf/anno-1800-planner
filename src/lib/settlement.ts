@@ -22,6 +22,7 @@ export type Slice = Pick<
   | "islandTrade"
 > & Partial<Pick<CompanionData, "islandItems" | "quests">> & {
   /** A read-only scenario can change one capital's band without changing its suppliers. */
+  deferFirstHouseLifestyle?: boolean;
   prepareBands?: Record<string,number>;
   forecastBand?: { island: string; band: number };
 };
@@ -97,6 +98,7 @@ function settle(
         d.popCfg?.supply?.[n],
         d.islandSetups?.[n]?.houses,
         {
+          deferFirstHouseLifestyle: d.deferFirstHouseLifestyle,
           through: needLimit(purpose?.through), empire, region: regions[n], flatOut, extra: extra[n],
           quarters: d.islandSetups?.[n]?.quarters,
           swap: placedSwaps(game, d.islandItems?.[n]),

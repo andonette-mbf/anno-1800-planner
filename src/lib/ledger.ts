@@ -829,6 +829,8 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  /** Task forecasts only. Live demand still includes every enabled need. */
+  deferFirstHouseLifestyle?: boolean;
   through?: { tier: string; at: number };
   /** Build 186: good display name → t/min another island has asked this one
    *  to make for it ("make it on…"). Counts as wanted here, like a resident. */
@@ -918,6 +920,10 @@ export function residentUse(
         ? !localGood(game, name, ctx?.region || 0)
         : supply.lifestyle !== "all" && !supply.lifestyle.includes(name))) return false;
     }
+    // A broad lifestyle setting shouldn't commission an entire production
+    // chain for the first house. Honour individually selected goods.
+    if (category === 2 && ctx?.deferFirstHouseLifestyle && houses?.[cur] === 1 &&
+        !ctx.quarters?.[cur] && !Array.isArray(supply?.lifestyle)) return false;
     if (category === 2 && cur && ctx?.empire && !lifestyleOpen(game, cur, name, ctx.empire)) return false;
     priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
     return true;

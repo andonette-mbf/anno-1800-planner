@@ -124,6 +124,10 @@ export function taskPurpose(data: CompanionData, game: Game, island: string, ste
   if (buyers.length) return `${step.good} for ${buyers.length > 3 ? "residents" : list.format(buyers)}`;
   if (row?.exp?.length) return `${step.good} for ${list.format(row.exp.map(e => e.to))}`;
   if (step.forGoods?.length) return `${step.good} for ${list.format(step.forGoods)}`;
+  if (row && row.used > 0) {
+    const outputs = settledLedgers(data, game, true)[island]?.filter(r => r.inputs?.includes(step.good)).map(r => r.name);
+    if (outputs?.length) return `${step.good} for ${list.format(outputs)}`;
+  }
   return `For ${step.good}`;
 }
 
@@ -202,7 +206,7 @@ export function TaskCalculation({ island, step, review }: {
       <div className="mt-2 space-y-1 tabular-nums">
         {feedLine}
         {goal && <div>Includes staffing for {goal.tpm} t/min of {goal.good}.</div>}
-        {taskScenario(data, game) !== data && <div>Includes planned growth.</div>}
+        {taskScenario(data, game).islandPop[island] !== data.islandPop[island] && <div>Includes planned growth.</div>}
         {row.consumers?.map(({ tier, count, tpm }) => {
           const now = data.islandPop[island]?.[tier] || 0;
           return <div key={tier}>{count} {DATASETS[game].pop[tier].lbl}

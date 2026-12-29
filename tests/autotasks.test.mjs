@@ -40,6 +40,28 @@ const A = await import(path.join(out, "lib/autotasks.js"));
 const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 
+// One Artisan residence can tip an exactly balanced wool supply over
+// capacity. Only defer the optional part, never the running knitters.
+{
+  const town = (houses, wool = 2, lifestyle = "all") => ({
+    islands:["Port"], islandRegions:{Port:"ow"}, islandPop:{Port:{workers:750,farmers:250,artisans:20}},
+    islandSetups:{Port:{houses:{artisans:houses}}}, ships:[], islandLinks:[], islandTrade:{},
+    islandChecks:{Port:[{t:"Framework Knitters",n:2,done:true},{t:"Sheep Farm",n:wool,done:true}]},
+    popCfg:{supply:{Port:{basic:true,wants:"all",lifestyle}}}, quests:[]
+  });
+  const woolPlan = d => Object.values(A.taskBuildSteps(d,"anno1800").Port || {}).find(s=>s.good==="Wool");
+  const one = town(1);
+  const live = A.settledLedgers(one,"anno1800",true).Port.find(r=>r.name==="Wool");
+  check("one house keeps optional Wool in the ledger without a build task",
+    Math.abs(live.res - 0.06)<1e-8 && !woolPlan(one) && !woolPlan(town(1,2,"local")));
+  check("one house still needs the knitters' wool",!!woolPlan(town(1,1)));
+  check("specific Wool selection and a second house both allow a task",
+    !!woolPlan(town(1,2,["Wool"])) && !!woolPlan(town(2)));
+  const old = {t:"Port: build 1× Silo on Sheep Farm",note:A.BUILD_TASK_NOTE,done:false};
+  const stale = A.staleBuildTasks({...one,quests:[old,{...old,note:"Personal"}]},"anno1800");
+  check("withdraws only the old automatic silo suggestion",stale.drop.length===1 && stale.drop[0]===old && !stale.done.length);
+}
+
 // --- the pure plan -----------------------------------------------------------
 {
   const q = (t, extra = {}) => ({ t, done: false, added: 0, sess: 0, ...extra });
