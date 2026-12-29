@@ -1050,8 +1050,9 @@ await act(async () => legacyRoot.unmount());
   localStorage.setItem("anno_island_regions",JSON.stringify({Port:"ow"}));
   localStorage.setItem("anno_island_pop",JSON.stringify({Port:{workers:750,farmers:250,artisans:1}}));
   localStorage.setItem("anno_island_checks",JSON.stringify({Port:["Schnapps Distillery","Potato Farm","School","Lumberjack's Hut"].map(t=>({t,done:true}))}));
-  localStorage.setItem("anno_quests",JSON.stringify(["Cattle Farm","Red Pepper Farm","Artisanal Kitchen","Iron Mine","Cannery",
-    "Hop Farm","Malthouse","Brewery","Potato Farm","Schnapps Distillery"].map(build)));
+  const voyage = {...seed("Port: Prepare New World expedition"), note:"1 Artisans · New World expedition"};
+  localStorage.setItem("anno_quests",JSON.stringify([build("Cattle Farm"),build("Red Pepper Farm"),voyage,...["Artisanal Kitchen","Iron Mine","Cannery",
+    "Hop Farm","Malthouse","Brewery","Potato Farm","Schnapps Distillery"].map(build)]));
   const projects = createRoot(document.getElementById("root"));
   await switchSection(projects,"islands");
   const actions = () => openRows().map(r=>r.querySelector(".taskText").textContent);
@@ -1068,6 +1069,14 @@ await act(async () => legacyRoot.unmount());
       at("Window Makers")<at("Cattle Farm") && at("Cattle Farm")<at("Cannery") && at("Cannery")<at("Brewery"),titles.join("|"));
     check(view + " shows what the glass is for",rowText(openRows()[at("Glassmakers")]).includes("Glass for Windows"));
   }
+  const later = document.querySelector('[aria-label="Move Port: Prepare New World expedition to the end"]');
+  await fire(later,"click");
+  const activeAfterMove = JSON.parse(localStorage.getItem("anno_quests")).filter(q=>!q.done && !q.w);
+  check("move to end puts New World last even when the last stored factory is pinned first",
+    activeAfterMove.at(-1)?.t === voyage.t && actions().at(-1)==="Prepare New World expedition",actions().join("|"));
+  await switchSection(projects,"islands");
+  check("New World stays open at the end on the island", actions().at(-1)==="Prepare New World expedition" &&
+    actions().filter(t=>t==="Prepare New World expedition").length===1,actions().join("|"));
   check("planning windows does not record a completed factory",!JSON.parse(localStorage.getItem("anno_island_checks")).Port.some(c=>c.t==="Window Makers"));
   await switchSection(projects,"overview");
   check("Overview leads with the first Windows supplier",overview().textContent.includes("Build 1 Sand Mine"));

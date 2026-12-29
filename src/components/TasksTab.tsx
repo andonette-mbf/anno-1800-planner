@@ -1305,7 +1305,9 @@ export function TasksTab({
                       aria-label={`Move ${q.t} to the end`}
                       disabled={firstWindows || !!risk || k === visOpen.length - 1}
                       onClick={() => {
-                        moveQuestAfter(i, visOpen[visOpen.length - 1].i);
+                        // The store inserts after a saved index. Priority can put
+                        // the last saved task first on screen (e.g. Windows).
+                        moveQuestAfter(i, visible[visible.length - 1].i);
                       }}
                     >
                       <Fa icon={faAnglesDown} />
