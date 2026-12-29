@@ -7,7 +7,13 @@
 //     "Supply priorities" on the island card);
 //   · which residents' goods are short, and which are only just covered.
 // Threshold games (1800) only: that is where the per-house rule comes from.
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import {
+  Fa, faArrowUp, faPlus, faHouse, faWheatAwn, faHammer, faPalette, faGears, faCoins,
+  faGraduationCap, faSuitcaseRolling, faSeedling, faIndustry, faMasksTheater, faCompass,
+  faScrewdriverWrench, faPaw, faScroll, faLeaf, faWater, faUsers, faFire, faHorse,
+  faScaleBalanced, faLandmark, faShip, faCrown,
+} from "@/lib/fa";
 import { houseAddition, upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
@@ -24,6 +30,15 @@ import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+
+const tierIcons: Record<string, typeof faHouse> = {
+  farmers: faWheatAwn, workers: faHammer, artisans: faPalette, engineers: faGears,
+  investors: faCoins, scholars: faGraduationCap, tourists: faSuitcaseRolling,
+  jornaleros: faSeedling, obreros: faIndustry, artista: faMasksTheater,
+  explorers: faCompass, technicians: faScrewdriverWrench, shepherds: faPaw, elders: faScroll,
+  liberti: faLeaf, waders: faWater, plebeians: faUsers, smiths: faFire, equites: faHorse,
+  aldermen: faScaleBalanced, patricians: faLandmark, mercators: faShip, nobles: faCrown,
+};
 
 export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
   const { data, game, setIslandSetup, setIslandItem } = useCompanion();
@@ -94,6 +109,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   built?: string[];
 }) {
   const { data, saveId, addHouses } = useCompanion();
+  const housingId = useId();
   const scope = JSON.stringify([game, saveId, island]);
   const [correction, setCorrection] = useState("");
   const correcting = !compact && correction === scope;
@@ -192,15 +208,19 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       <div className="houseStrip" role="group" aria-label={`Housing on ${island}`}>
           {(showAll ? tiers : visible).map(({ tid, lbl }) => {
             const source = upgradeSource(data, game, island, tid);
+            const inputId = housingId + "-" + tid;
             const amount = amounts[tid] ?? "1";
             const n = Number(amount);
             const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
             const submit = () => { if (valid) increase(tid, n); };
             const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
             return <div className="houseTier" key={tid}>
-                <span className="houseName">{lbl}</span>
-                <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)} built</span>
-                <Input className="w-14! shrink-0 px-1! py-1!" type="number" min={1} max={1000000} step={1} inputMode="numeric"
+                <label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>
+                  <Fa icon={tierIcons[tid] ?? faHouse} />
+                  <span className="houseName">{lbl}</span>
+                  <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}<span className="sr-only"> built</span></span>
+                </label>
+                <Input id={inputId} title={action + " · Type a quantity and press Enter"} className="w-10! shrink-0 px-1! py-1! text-center" type="number" min={1} max={1000000} step={1} inputMode="numeric"
                   aria-label={`Quantity for ${lbl} on ${island}`} value={amount}
                   onFocus={e => e.currentTarget.select()}
                   onChange={e => {
@@ -213,8 +233,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
                     e.preventDefault();
                     if (!e.repeat) { submit(); e.currentTarget.select(); }
                   }} />
-                <Button variant="outline" className="whitespace-nowrap px-2! py-1!" title={action} aria-label={`${action} on ${island}`}
-                  disabled={!valid} onClick={submit}>{source ? "↑ Upgrade" : "+ Build"}</Button>
+                <Button variant="step" className="size-[30px]! text-[14px]!" title={action} aria-label={`${action} on ${island}`}
+                  disabled={!valid} onClick={submit}><Fa icon={source ? faArrowUp : faPlus} /></Button>
               </div>;
           })}
       </div>

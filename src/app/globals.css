@@ -1081,9 +1081,13 @@ thead th{top:var(--pinned)}
 .taskHousing{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;margin-bottom:8px}
 .taskHousing .tierToggle{font-size:12px;padding:4px 0}
 .houseStrip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:13px}
-.houseTier{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
-.houseName{font-weight:600}
-.houseCount{font-size:12px;color:var(--dim);white-space:nowrap}
+.houseTier{display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+.houseLabel{display:grid;grid-template-columns:20px auto;column-gap:5px;align-items:center;line-height:1.1;margin-right:4px;cursor:text}
+.houseLabel svg{grid-row:1/3;font-size:17px;justify-self:center}
+.houseName{grid-column:2;grid-row:2;font-size:11px;color:var(--dim)}
+.houseCount{grid-column:2;grid-row:1;font-size:14px;font-weight:650}
+.houseTier input{height:30px;box-sizing:border-box;appearance:textfield}
+.houseTier input::-webkit-inner-spin-button,.houseTier input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .islandManager .isleblk:not(.shut) .ipop:has(.houseStrip) :is(.tierToggle,.ipoptgl){font-size:12px;padding:4px 0}
 .islandManager .taskBoard .taskHeading{padding:5px 10px;gap:6px 12px}
 .islandManager .taskHeading h3{font-size:15px}
@@ -1092,9 +1096,9 @@ thead th{top:var(--pinned)}
 .islandManager .taskBoard>.bd.doc{padding:5px 10px 10px}
 @media(max-width:680px){
   .houseStrip{width:100%}
-  .houseTier{width:100%}
+  .houseTier{flex:1 1 150px;max-width:195px}
   .houseTier input{margin-left:auto}
-  .houseTier button{min-width:85px}
+  .houseTier button,.houseTier input{min-height:36px;min-width:36px}
   .islandManager .taskHeading .taskFilters{margin-left:0}
   .islandManager .taskHeading .taskFilters>button{padding-inline:5px}
 }
