@@ -5,10 +5,10 @@ import { upgradeHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
-import { buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { buildingWorkforce, buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
-import { describeGoals, exportGoals } from "@/lib/islandSetup";
+import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
 import { productionPlan } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
@@ -66,7 +66,7 @@ function UpgradeHousing({ island, tier, shortage, close }: { tier: "workers" | "
 function HousingGap({ island, tier, shortage, detail, text }: {
   island: string; tier: string; shortage: number; detail: string; text: string;
 }) {
-  const { game } = useCompanion();
+  const { game, data, setIslandOff } = useCompanion();
   const [open, setOpen] = useState(false);
   if (game !== "anno1800" || (tier !== "workers" && tier !== "artisans"))
     return <small className="text-xs font-semibold" title={detail}>{text}</small>;
@@ -79,6 +79,19 @@ function HousingGap({ island, tier, shortage, detail, text }: {
     <PopoverContent aria-label={tier === "workers" ? "Worker housing plan" : "Artisan housing plan"} collisionPadding={10}
       className="flex w-80 max-w-[calc(100vw-20px)] flex-col gap-3 text-sm tabular-nums">
       <small>{detail}</small>
+      {open && (poolWorkforce(data, island, game)?.members ?? [island]).map(name =>
+        data.islandChecks[name]?.map((line, i) => {
+          if (!line.done || line.off || line.t !== "Sailing Shipyard") return null;
+          const job = buildingWorkforce(line.t, data.islandRegions[name], game);
+          if (job?.tier !== tier) return null;
+          const jobs = job.n * (line.n || 1);
+          return <div key={JSON.stringify([name,i])}>
+            <small>{name} · {jobs} Workers counted for shipbuilding. Resume in Inventory when building ships.</small>
+            <Button variant="outline" onClick={() => { setIslandOff(name, i, true); setOpen(false); }}>
+              Mark {line.n && line.n > 1 ? "all shipyards" : "shipyard"} idle
+            </Button>
+          </div>;
+        }))}
       <UpgradeHousing island={island} tier={tier} shortage={shortage} close={() => setOpen(false)} />
     </PopoverContent>
   </Popover>;
@@ -257,7 +270,9 @@ export function StaffingCheck({ filter, review, compact }: {
   const gaps = [];
   let tracked = false;
   for (const island of data.islands) {
-    if ((filter && filter !== island) || seen.has(island)) continue;
+    // Match the queue: a paused island is visible only when explicitly
+    // selected. Active neighbours still use the whole commuter pool.
+    if (seen.has(island) || (filter ? filter !== island : islandPaused(data.islandSetups?.[island]))) continue;
     const pool = poolWorkforce(data, island, game);
     const members = pool?.members ?? [island];
     members.forEach(m => seen.add(m));

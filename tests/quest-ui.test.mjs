@@ -1149,6 +1149,36 @@ await act(async () => legacyRoot.unmount());
   check("Artisan housing converts Worker houses and clears the current gap",count>0 &&
     totals.artisans===9+count && totals.workers===50-count && !document.body.textContent.includes("102 Artisans short"),JSON.stringify(totals));
   await act(async()=>staffing.unmount());
+  for (const active of [true,false]) {
+    localStorage.clear();
+    localStorage.setItem("anno_islands", JSON.stringify(["Pennytown","Cape"]));
+    localStorage.setItem("anno_island_regions", JSON.stringify({Pennytown:"ow",Cape:"ct"}));
+    localStorage.setItem("anno_island_setups", JSON.stringify({Pennytown:active ? {sleep:true} : {growth:{paused:true}}}));
+    localStorage.setItem("anno_island_pop", JSON.stringify({Pennytown:{workers:48},Cape:{workers:40}}));
+    localStorage.setItem("anno_island_checks", JSON.stringify({
+      Pennytown:[{t:"Sailing Shipyard",done:true},{t:"Clay Pit",done:true}],
+      Cape:[{t:"Clay Pit",done:true}],
+    }));
+    localStorage.setItem("anno_quests", JSON.stringify([seed("Pennytown: visit port"),seed("Pennytown: check sails"),
+      ...(active ? [seed("Cape: review harbour")] : [])]));
+    const paused = createRoot(document.getElementById("root"));
+    await switchSection(paused,"tasks");
+    const warnings = $("button").filter(b=>b.textContent.includes("Workers short")).map(rowText);
+    check((active ? "busy" : "empty")+" queue hides paused shipyard staffing and keeps active gaps",
+      $(".qpaused").some(el=>el.textContent.includes("2 hidden")) && warnings.some(t=>t.includes("10 Workers short")) &&
+      !warnings.some(t=>t.includes("102 Workers short")),warnings.join("|"));
+    if (active) {
+      const show = document.querySelector(`[title="Only Pennytown's quests"]`);
+      if (!show) await fire($("button").find(b => /^(Search & tools|Filters)/.test(rowText(b))),"click");
+      await fire(document.querySelector(`[title="Only Pennytown's quests"]`),"click");
+      await fire($("button").find(b=>b.textContent.includes("102 Workers short")),"click");
+      await fire(btn(document,"Mark shipyard idle"),"click");
+      const yard = JSON.parse(localStorage.getItem("anno_island_checks")).Pennytown[0];
+      check("viewing a paused island allows marking the shipyard idle without adding homes",
+        yard.done && yard.off && $("button").some(b=>b.textContent.includes("2 Workers short") && !b.textContent.includes("102 Workers short")));
+    }
+    await act(async()=>paused.unmount());
+  }
   const { supplyPriorities, readyPromotion } = await import(path.join(out,"lib/taskPriority.js"));
   const needs = supplyPriorities({Port:{}},{Port:[
     {name:"Rum",cat:1,res:1,consumers:[{tier:"workers",tpm:1}]},
