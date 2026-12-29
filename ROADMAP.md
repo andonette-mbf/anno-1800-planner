@@ -1195,6 +1195,12 @@ is in CLAUDE.md.
   feeders and deliveries in either order. The hub distributes available
   rates against demand and keeps leftovers. Run `npm run test:circuits`.
 
+- [x] Build 317 added Empire Advisor phase 10. Compare population growth
+  checks resources on each supplier, totals known construction materials
+  and lets the player add selected tasks. Free stock trials stay in the
+  preview. Refresh regional costs with `node scripts/extract-construction.mjs`.
+  Run `npm run test:expansion` for shopping lists and duplicate prevention.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,
@@ -1220,7 +1226,7 @@ is in CLAUDE.md.
   Compare the current and proposed plans, reusing spare capacity and
   available imports. Include housing, resident demand, production chains,
   workforce, trade capacity, extra ships and maintenance where known.
-- [ ] Compare possible islands using fertility, deposits, labour and
+- [x] Compare possible islands using fertility, deposits, labour and
   supply. Produce a construction shopping list by island, highlighting
   materials to ship. Preview without changing the save, then let the
   player create selected tasks without duplicating existing ones.

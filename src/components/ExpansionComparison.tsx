@@ -6,6 +6,7 @@ import { islandPaused } from "@/lib/islandSetup";
 import { lapMinutes } from "@/lib/shipping";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
 
@@ -13,7 +14,7 @@ const rate = (n:number) => n > 0 && n < 0.0005 ? "<0.001" : fmt(n,3);
 const cargo = (n?:number) => n==null ? "unknown" : rate(n);
 const count = (n:number,word:string) => fmt(n,0)+" "+word+(n===1 ? "" : "s");
 
-export function ExpansionComparison({review}:{review:(name:string,panel:"ledger")=>void}) {
+export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"|"resources")=>void}) {
   const {data} = useCompanion();
   const [open,toggle] = useState(false);
   const [choice,select] = useState("");
@@ -40,6 +41,7 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
         {options.map(o=>{
           const h=o.housing, setup=data.islandSetups[o.name];
           const imports=o.changes.flatMap(c=>c.additions).filter(a=>a.imported).length;
+          const checks=o.construction.reduce((sum,c)=>sum+c.warnings.length,0);
           return <details key={JSON.stringify([o.name,tier.value,extra])} className="rounded-md bg-muted p-3">
             <summary className="cursor-pointer">
               <strong>{o.name}</strong> · {fmt(h.now,0)} → {fmt(h.target,0)} {tier.label}
@@ -47,6 +49,7 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
               <span className="block mt-1">
                 {h.per ? count(h.count,"house")+" total" : "Check housing"} · {count(o.builds,"extra build")}
                 {imports>0 && " · "+count(imports,"import")+" to arrange"}
+                {checks>0 && " · "+count(checks,"resource check")}
                 {o.short>0 && " · "+fmt(o.short,0)+" jobs unfilled"}
                 {o.runs.length>0 && " · "+count(o.runs.length,"route")+" affected"}
                 {o.demand.some(r=>r.bought && r.gap>1e-9) && " · Buy more"}
@@ -75,6 +78,7 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
                 </div>)}
                 <p>These figures allow for existing jobs. Set aside workers for any buildings already on your list.</p>
               </div>}
+              <Construction option={o} review={name=>review(name,"resources")}/>
               {!!o.runs.length && <Freight option={o}/>}
               <div><Button variant="outline" onClick={()=>review(o.name,"ledger")}>Review {o.name} ledger</Button></div>
             </div>
@@ -109,5 +113,62 @@ function Freight({option:o}:{option:GrowthOption}) {
       <p>Extra ships across the fleet · {before} now → {after} after growth.
         {" "}Upkeep for those ships · {fmt(before*price,0)} → {fmt(after*price,0)} gold/min.</p>}
     <p>Recorded times take priority. The trial time applies to all other ships, including idle ships. Imports without a route are excluded.</p>
+  </div>;
+}
+
+function Construction({option,review}:{option:GrowthOption;review:(name:string)=>void}) {
+  const {addQuest}=useCompanion();
+  const [selected,setSelected]=useState<string[]>([]);
+  const [added,setAdded]=useState(0);
+  const plans=option.construction;
+  const tasks=plans.flatMap(p=>p.tasks);
+  const chosen=tasks.filter(t=>!t.existing && selected.includes(t.text));
+  if (!tasks.length && !plans.some(p=>p.missing.length)) return null;
+
+  return <section className="grid gap-2 border-t border-neutral-300 pt-2">
+    <strong>Construction shopping list</strong>
+    {plans.map(p=><div key={p.name} className="grid gap-1">
+      <b>{p.name}</b>
+      {p.resources.length>0 && <div>{p.resources.join(" · ")}</div>}
+      {p.warnings.map(w=><div key={w}>{w}</div>)}
+      {p.warnings.length>0 && <div><Button variant="outline" onClick={()=>review(p.name)}>Check fertilities and deposits</Button></div>}
+      {p.materials.map(m=><Material key={m.good} island={p.name} {...m}/>)}
+      {p.missing.length>0 && <div>Excluded from totals · {p.missing.join(", ")}. Check quantities in game.</div>}
+    </div>)}
+    {plans.some(p=>p.materials.length>0) &&
+      <p>Allow for new homes and upgrades. If stock is unknown, enter what’s free after reserves, commitments and trader loads. Trial amounts stay here.</p>}
+    {tasks.length>0 && <details>
+      <summary className="cursor-pointer">Choose tasks for this expansion</summary>
+      <div className="grid gap-2 pt-2">
+        {tasks.map(t=>t.existing ? <div key={t.text}>Already open · {t.existing}</div> :
+          <label className="flex items-center gap-2" key={t.text}>
+            <Checkbox aria-label={t.text} checked={selected.includes(t.text)}
+              onCheckedChange={on=>{
+                setAdded(0);
+                setSelected(prev=>on ? [...prev,t.text] : prev.filter(x=>x!==t.text));
+              }}/>
+            {t.text}
+          </label>)}
+        <div><Button disabled={!chosen.length} variant="primary" onClick={()=>{
+          for (const t of chosen) addQuest(t.text,t.note);
+          setAdded(chosen.length);
+          setSelected([]);
+        }}>Add selected tasks ({chosen.length})</Button></div>
+        {added>0 && <p role="status">Added {count(added,"task")}. Population and buildings are unchanged.</p>}
+      </div>
+    </details>}
+  </section>;
+}
+
+function Material({island,good,required,available}:{island:string;good:string;required:number;available?:number}) {
+  const [trial,set]=useState("");
+  const free=available ?? (trial && Number.isSafeInteger(+trial) && +trial>=0 ? +trial : undefined);
+  return <div className="flex flex-wrap items-center gap-2">
+    <span>{good} · {fmt(required,0)} t needed</span>
+    {available==null ? <label>Free stock <Input type="number" min={0} step={1} value={trial}
+      placeholder="Unknown" aria-label={island+" free "+good} className="w-24!" onChange={e=>set(e.target.value)}/> t</label> :
+      <span>{fmt(available,0)} t free</span>}
+    {free==null ? trial && <span role="alert">Enter whole tonnes from zero up.</span> :
+      free>=required ? <span>Covered by stock</span> : <strong>Make or ship {fmt(required-free,0)} t more</strong>}
   </div>;
 }

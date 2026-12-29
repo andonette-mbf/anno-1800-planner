@@ -204,14 +204,14 @@ export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledger
     let minutes = 0;
     for (const p of plans) {
       if (![norm(p.from), norm(p.to)].includes(norm(island))) continue;
-      for (const l of p.loads) if ([...l.cargo,...l.returnCargo].some(c => norm(c.good) === norm(good)))
+      for (const l of p.loads) if ([...l.cargo,...(l.returnCargo ?? [])].some(c => norm(c.good) === norm(good)))
         minutes = Math.max(minutes, l.minutes);
     }
     minutes = reserveMinutes ?? minutes;
     const saved = port ? setups?.[port]?.stocks?.[good] : undefined;
     return { local, minutes, keep: protectedStock(saved ?? {}, Math.max(0, Math.ceil(local * minutes - EPS))) };
   };
-  const goods = [...run.goods,...run.returns].map(g => ({
+  const goods = [...run.goods,...(run.returns ?? [])].map(g => ({
     ...g, source: stock(run.from, g.good), destination: stock(run.to, g.good),
   }));
   function split(cargo: Manifest) {
@@ -220,7 +220,7 @@ export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledger
       slot: ++slot, good: c.good, tons: Math.min(slotTons, c.tons - i * slotTons),
     })));
   }
-  const loads = run.loads.map(load => ({ ...load, slots: split(load.cargo), returnSlots: split(load.returnCargo) }));
+  const loads = run.loads.map(load => ({ ...load, slots: split(load.cargo), returnSlots: split(load.returnCargo ?? []) }));
   const ships = loads.reduce((sum, l) => sum + l.count, 0);
   const common = loads.length && loads.every(l => l.minutes === loads[0].minutes) ? loads[0].minutes : undefined;
   return { goods, loads, ships, spacing: common && ships > 1 ? common / ships : undefined };

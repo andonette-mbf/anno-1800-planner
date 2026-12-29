@@ -314,7 +314,7 @@ function taskRe(isle: string, building: string): RegExp {
 }
 /** The open task for this island + building: the one carrying its key, or —
  *  for a task with no key at all — the one worded like it. */
-function findTask(quests: QuestItem[], isle: string, building: string, key?: string): number {
+export function findTask(quests: QuestItem[], isle: string, building: string, key?: string): number {
   const re = taskRe(isle, building);
   return quests.findIndex((q) => !q.done && (q.k ? q.k === key : re.test(q.t.trim())));
 }

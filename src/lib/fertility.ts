@@ -212,6 +212,10 @@ const MINES: Partial<Record<Game, Record<string, string[]>>> = {
   },
 };
 
+export function depositForBuilding(game: Game, building: string) {
+  return Object.entries(MINES[game] || {}).find(([, names]) => names.includes(building))?.[0];
+}
+
 interface Built { t: string; n?: number; done?: boolean }
 
 export interface DepositUse { name: string; total: number; used: number; capped: boolean }

@@ -80,6 +80,26 @@ assert.equal(options[2].builds,5);
 assert.equal(options[2].before.ledgers,options[1].before.ledgers);
 assert.equal(compareGrowth(d,"farmers",1.25).length,0);
 assert.equal(compareGrowth(d,"farmers",10000001).length,0);
+// Thirteen new homes plus five buildings, each costing two Timber.
+const queen=options[2].construction[0];
+assert.deepEqual(queen.materials,[{good:"Timber",required:36,available:undefined}]);
+assert(options[0].construction[0].missing.includes("housing for Farmers"));
+const stocked={...d,islandItems:{...d.islandItems,"Queen Anne":{fert:["Potatoes"]}},
+  islandSetups:{...d.islandSetups,"Queen Anne":{stocks:{Timber:{
+    stock:21,reserve:4,committed:2,sales:"trader",trader:3,lap:10}}}},
+  quests:[{t:"Queen Anne: build 3× Fishery",done:false},{t:"Queen Anne: Build Potato Farm",done:false}]};
+const priced=compareGrowth(stocked,"farmers",100)[2].construction[0];
+assert.equal(priced.materials[0].available,12);
+assert(priced.resources.includes("Potatoes fertility"));
+assert(priced.tasks.some(t=>t.existing==="Queen Anne: build 3× Fishery"));
+assert(priced.tasks.some(t=>t.existing==="Queen Anne: Build Potato Farm"));
+const unclear={...stocked,islandItems:{...stocked.islandItems,"Queen Anne":{}}};
+assert(compareGrowth(unclear,"farmers",100)[2].construction[0].warnings.some(w=>w.includes("Potatoes")));
+const mines={...d,islandLinks:[],islandItems:{"Queen Anne":{deposits:["Iron:0","Coal:5"]}},islandChecks:{}};
+const industry=compareGrowth(mines,"artisans",2000).find(o=>o.name==="Queen Anne").construction[0];
+assert(industry.warnings.includes("No free deposit for Iron."));
+assert(industry.resources.some(x=>x.startsWith("Coal · 5 free")));
+console.log("Construction preview",options.map(o=>[o.name,JSON.stringify(o.construction[0].materials)]));
 const limited={...d,islandSetups:{...d.islandSetups,"Queen Anne":{role:"industry"}}};
 assert(!compareGrowth(limited,"farmers",100).some(o=>o.name==="Queen Anne"));
 const rum=compareGrowth(d,"artisans",100).find(o=>o.name==="Pennytown").demand.find(g=>g.good==="Rum");
@@ -98,6 +118,9 @@ async function input(el,value) {
 const amount=label("Additional residents");
 assert.match(panel.textContent,/Queen Anne/);
 assert.match(panel.textContent,/Tasks paused/);
+await input(label("Queen Anne free Timber"),"12");
+assert.match(panel.textContent,/Make or ship 24 t more/);
+assert.equal(JSON.stringify(api.data),original);
 await input(amount,"-1");
 assert(panel.querySelector('[role="alert"]'));
 assert.equal(panel.querySelectorAll("details").length,0);
@@ -106,6 +129,22 @@ await click("Resident tier to compare");
 await act(async()=>[...document.querySelectorAll(".ddopt")].find(e=>e.textContent==="Artisans").click());
 assert.match(panel.textContent,/Rum · residents use .* · buy another/);
 assert.equal(JSON.stringify(api.data),original);
+// Only the isolated jsdom provider receives the selected tasks.
+await click("Resident tier to compare");
+await act(async()=>[...document.querySelectorAll(".ddopt")].find(e=>e.textContent==="Farmers").click());
+const choose=["Queen Anne: build 1× Sheep Farm","Queen Anne: build 1× Framework Knitters"];
+const box=label(choose[0]).closest("details");
+for (const text of choose) await click(text,box);
+assert.equal(JSON.stringify(api.data),original);
+await click("Add selected tasks (2)",box);
+assert.equal(api.data.quests.length,d.quests.length+2);
+for (const text of choose) {
+  assert.equal(api.data.quests.filter(q=>q.t===text).length,1);
+  assert(!label(text));
+}
+assert(box.querySelector("button:not([role=checkbox])").disabled);
+for (const k of ["islandPop","islandChecks","islandSetups","islandLinks","ships"])
+  assert.deepEqual(api.data[k],d[k]);
 await act(async()=>r.unmount());
 
 // A separate make-to-order route. At 5 t/min a 30 minute lap needs

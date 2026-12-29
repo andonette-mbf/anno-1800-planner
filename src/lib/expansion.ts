@@ -1,3 +1,4 @@
+import { constructionPlan } from "./construction";
 import { GAME_CONTENT } from "./games";
 import { growthImpact } from "./lookAhead";
 import { forecastTiers, projectGrowth } from "./projection";
@@ -55,7 +56,8 @@ export function compareGrowth(d: CompanionData, tier: string, extra: number) {
       });
       return goods.length ? [{ from:leg.from, to:leg.to, goods }] : [];
     });
-    return [{ name, housing:p.housing[0], builds, short, demand, runs, before, after,
+    const construction = constructionPlan(d, p.future, name, impact);
+    return [{ name, construction, housing:p.housing[0], builds, short, demand, runs, before, after,
       changes:impact.changes, labour:impact.labour }];
   });
 }
