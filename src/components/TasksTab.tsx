@@ -884,15 +884,16 @@ export function TasksTab({
     materials.sort((a,b) => Number(b.name === "Window Makers") - Number(a.name === "Window Makers"));
   const optional = choices.filter(c => !construction.has(c.name) && showSuggestion(c.name));
   const compactMaterials = !!effFilter || islands.length === 1;
+  const materialLabel = (name:string) => name === "Steelworks" ? "Steel Beams · Steelworks" : name === "Window Makers" ? "Windows · Window Makers" : name;
   const askBuild = ({ island, name, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
       {!(compactMaterials && construction.has(name)) && <>
-        <strong>{name === "Steelworks" ? "Steel Beams · Steelworks" : name}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>
+        <strong>{materialLabel(name)}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>
         <BuildStaffing island={island} name={name} n={1} />
       </>}
       <Button variant="outline" aria-label={`Add ${name} on ${island} to Tasks`}
         onClick={() => addQuest(t, note)}>
-        {compactMaterials && construction.has(name) ? "+ " + (name === "Steelworks" ? "Steel Beams · Steelworks" : name) : "Plan this building"}
+        {compactMaterials && construction.has(name) ? "+ " + materialLabel(name) : "Plan this building"}
       </Button>
       <Button variant="ghost" aria-label={`Hide ${name} on ${island}`} onClick={() => {
         const growth = data.islandSetups?.[island]?.growth;

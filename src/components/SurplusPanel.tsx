@@ -3,6 +3,9 @@ import { fmt, GOODS } from "@/lib/data";
 import type { LedgerRow } from "@/lib/ledger";
 import { balance, materials, policies, sales, type Stock } from "@/lib/stock";
 import { allocateStock, stockFor, warning } from "@/lib/surplus";
+import { buildingChoices, construction } from "@/lib/progression";
+import { taskBuildSteps } from "@/lib/autotasks";
+import { iconGoodName } from "./trackerShared";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
 import { Dropdown } from "./ui/Dropdown";
@@ -22,8 +25,8 @@ const hints = {
 };
 
 type Field = Exclude<keyof Stock, "policy" | "sales" | "observed">;
-function Editor({ island, good, row, original, close }: {
-  island: string; good: string; row?: LedgerRow; original?: Stock; close: () => void;
+function Editor({ island, good, row, original, hasPlan, close }: {
+  island: string; good: string; row?: LedgerRow; original?: Stock; hasPlan:boolean; close: () => void;
 }) {
   const { data, setIslandSetup } = useCompanion();
   const [draft, set] = useState<Stock>(original ?? {});
@@ -34,7 +37,7 @@ function Editor({ island, good, row, original, close }: {
     (!Number.isFinite(v) || v < 0 || v > 1e9 || (k !== "lap" && k !== "harbour" && !Number.isInteger(v)) ||
      ((k === "priority" || k === "lap") && !v)));
   const over = draft.capacity != null && (draft.stock ?? 0) > draft.capacity;
-  const field = (k: Field, label: string) => <label className="grid gap-1 text-xs">
+  const field = (k: Field, label: string) => <label className="flex min-w-0 flex-col gap-1 text-xs">
     {label}
     <Input type="number" step={k === "lap" || k === "harbour" ? "any" : 1} min={k === "priority" ? 1 : 0}
       placeholder="Unknown" className="w-full min-w-0" aria-label={label + " on " + island}
@@ -56,7 +59,7 @@ function Editor({ island, good, row, original, close }: {
     setIslandSetup(island, { stocks });
     close();
   }
-  return <div className="grid gap-3 rounded-md bg-muted p-3">
+  return <div className="flex min-w-0 flex-col gap-3 rounded-md bg-muted p-3">
     <div className="flex flex-wrap items-center gap-2">
       <strong>{island} · {good}</strong>
       <Dropdown ariaLabel={"Surplus policy on " + island} value={b.policy}
@@ -97,13 +100,13 @@ function Editor({ island, good, row, original, close }: {
     <div className="flex flex-wrap gap-2">
       <Button variant="primary" disabled={bad || over} onClick={() => save()}>Save stock plan</Button>
       <Button variant="outline" onClick={close}>Cancel</Button>
-      {original && <Button variant="ghost" onClick={() => save(true)}>Clear {good} plan</Button>}
+      {hasPlan && <Button variant="ghost" onClick={() => save(true)}>Clear {good} plan</Button>}
     </div>
   </div>;
 }
 
 export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstIsland?: string; ledgers: Ledgers; initial?: string; island?: string }) {
-  const { data } = useCompanion();
+  const { data, addQuest } = useCompanion();
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (initial) panel.current?.scrollIntoView({ block: "start" });
@@ -118,31 +121,44 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
   const goods = [...new Set([...tracked, ...materials.filter(g => spare.includes(g)), ...spare.sort()])];
   const good = choice || goods[0] || "Timber";
   const offers = open ? allocateStock(data, ledgers, good).filter(o => !island || o.from === island || o.to === island) : [];
+  const maker = open && island && materials.includes(good)
+    ? [...construction].find(b => iconGoodName(b,"anno1800") === good) : undefined;
+  const plan = island && maker && !taskBuildSteps(data,"anno1800")[island]?.[maker]
+    ? buildingChoices(data,"anno1800",island).find(c => c.name === maker) : undefined;
   const pick = (value: string) => { select(value); edit(""); };
   return <details ref={panel} className="w-full min-w-0 text-sm" open={open} onToggle={e => {
     if (e.target === e.currentTarget) toggle(e.currentTarget.open);
   }}>
     <summary className="cursor-pointer py-2"><strong>Surplus management</strong> · {new Set(spare).size} goods with spare output · {tracked.length} stock plans</summary>
-    {open && <div className="grid min-w-0 gap-3 py-2">
+    {open && <div className="flex min-w-0 flex-col gap-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
+        <strong>Good</strong>
         <GoodIcon name={good} game="anno1800" size={26} />
-        <Dropdown ariaLabel="Manage surplus good" value={good} onChange={pick}
+        <Dropdown className="w-auto! max-w-full" ariaLabel="Manage surplus good" value={good} onChange={pick}
           options={[{ group: "Tracked and spare", options: goods.map(value => ({value, label:value})) },
             { group: "Other goods", options: allGoods.filter(g => !goods.includes(g)).map(value => ({ value, label:value })) }]} />
-        <span className="muted">Recorded stock stays fixed until you update it.</span>
+        {materials.filter(g=>g!==good).map(g=><Button key={g} variant="outline" aria-label={"Show "+g+" stock"} onClick={()=>pick(g)}>
+          <GoodIcon name={g} game="anno1800" size={18}/>{g}
+        </Button>)}
       </div>
       {names.map(name => {
+        const recorded = data.islandSetups[name]?.stocks?.[good];
         const s = stockFor(data, name, good);
         const row = ledgers[name]?.find(r => r.name === good);
         const b = balance(good, row, s);
         const alert = s && warning(good, row, s);
         const missing = [s?.stock == null && "stock", s?.reserve == null && "reserve",
           s?.committed == null && "commitments", b.sold == null && "sales"].filter(Boolean);
-        return <div key={name} className="grid gap-2 border-t border-neutral-300 pt-3">
+        return <div key={name} className="flex min-w-0 flex-col gap-2 border-t border-neutral-300 pt-3">
           <div className="overviewHeading">
-            <strong>{name} · {policies[b.policy]}</strong>
-            <Button variant="outline" aria-label={"Edit " + good + " on " + name} onClick={() => edit(name)}>
-              {s ? "Edit stock plan" : "Record stock"}</Button>
+            <strong>{name} · {b.policy === "share" ? "Share spare goods with other islands" : policies[b.policy]}</strong>
+            <div className="flex flex-wrap items-center gap-2">
+            {plan && <Button variant="outline" onClick={()=>addQuest(plan.t,plan.note)}>Plan {good} production</Button>}
+            {maker && island && data.quests.some(q=>!q.done && q.t===island+": Build "+maker) &&
+              <span role="status">{maker} is in Tasks</span>}
+            <Button variant="primary" aria-label={"Edit " + good + " on " + name} onClick={() => edit(name)}>
+              {recorded ? "Edit stock plan" : "Record stock"}</Button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 tabular-nums sm:grid-cols-4">
             <div>After trade<br/><b>{row ? perMinute(b.net) : "No production recorded"}</b></div>
@@ -150,14 +166,16 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
             <div>In storage<br/><b>{tonnes(s?.stock)}</b></div>
             <div>Above reserve<br/><b>{tonnes(b.available)}</b></div>
           </div>
-          {s && <p>Known commitments and reserves · {tonnes(b.keep)} · Free space · {tonnes(b.free)}
-            {s.target != null && " · Target " + tonnes(s.target)}{s.priority && " · Priority " + s.priority}
-            {s.observed && " · Counted " + new Date(s.observed).toLocaleString()}</p>}
+          {recorded && <p>Known commitments and reserves · {tonnes(b.keep)} · Free space · {tonnes(b.free)}
+            {recorded.target != null && " · Target " + tonnes(recorded.target)}{recorded.priority && " · Priority " + recorded.priority}
+            {recorded.observed && " · Counted " + new Date(recorded.observed).toLocaleString()}</p>}
           {alert && <strong className="surplus-warn">{alert}</strong>}
-          {!alert && missing.length > 0 && <p>Check {missing.join(", ")} before releasing stock.</p>}
+          {!alert && missing.length > 0 && editing !== name && <p>{recorded ?
+            "Check "+missing.join(", ")+" before loading." :
+            "Use Record stock to enter the tonnes in your warehouse. Update this count after deliveries."}</p>}
           {!alert && b.available != null && b.available > 0 && b.policy === "sell" &&
             <p>Check harbour sales above {tonnes(b.keep)}. Confirm storage before selling.</p>}
-          {editing === name && <Editor key={JSON.stringify([name,good,s])} island={name} good={good} row={row} original={s} close={() => edit("")} />}
+          {editing === name && <Editor key={JSON.stringify([name,good,s])} island={name} good={good} row={row} original={s} hasPlan={!!recorded} close={() => edit("")} />}
         </div>;
       })}
       <div className="rounded-md bg-muted p-3">
@@ -165,12 +183,11 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
         {offers.map(o => <div key={JSON.stringify([o.from,o.to])} className="mt-2">
           <b>{o.from} → {o.to} · {o.tons == null ? "Check before loading" : "Up to " + tonnes(o.tons)}</b>
           <p>{o.reason} · {o.room == null ? "Check destination stock and capacity first." :
-            tonnes(o.room) + " to fill, " + tonnes(o.free) + " physical space."}
-            {o.tons == null && " Pass on only what remains after earlier stops."}</p>
+            tonnes(o.room) + " to fill, " + tonnes(o.free) + " physical space."}</p>
         </div>)}
         {!offers.length && <p>No new delivery suggested. Check protected stock, local policies and destination needs.
           A construction site can receive materials without steady demand.</p>}
-        {!!offers.length && <p>One stock count, before cargo limits. Keep any remainder at source. Update counts after a delivery. This preview creates no routes.</p>}
+        {!!offers.length && <p>This estimate excludes ship capacity. Record the shipment in Distribution.</p>}
       </div>
       {!island && <details>
         <summary className="cursor-pointer py-2"><b>Compare routes and hubs · {good}</b></summary>

@@ -1182,7 +1182,14 @@ await act(async () => legacyRoot.unmount());
   check("existing Schnapps precedes the first Artisan's beef",actions()[0]==="Build 1 Potato Farm" && actions()[1]==="Build 1 Schnapps Distillery",actions().join("|"));
   await more("Build 1 Cannery");
   check("Cannery details offer to plan windows",!!btn(document,"Plan Window Makers"));
-  await fire(document.querySelector('[aria-label="Add Window Makers on Port to Tasks"]'),"click");
+  const stockPanel = [...document.querySelectorAll("summary")].find(el=>el.textContent.includes("Surplus management")).parentElement;
+  await act(async()=>{stockPanel.open=true;stockPanel.dispatchEvent(new dom.window.Event("toggle"));});
+  await fire(btn(stockPanel,"Windows"),"click");
+  check("Windows offers stock and planning separately",!!btn(stockPanel,"Record stock") && !!btn(stockPanel,"Plan Windows production") &&
+    !!btn(document,"+ Windows · Window Makers"));
+  await fire(btn(stockPanel,"Plan Windows production"),"click");
+  check("planning Windows adds a task without recording stock or offering a duplicate",
+    !!btn(stockPanel,"Record stock") && !btn(stockPanel,"Plan Windows production") && stockPanel.textContent.includes("Window Makers is in Tasks"));
   for (const view of ["islands","tasks"]) {
     await switchSection(projects,view);
     const titles = actions();
