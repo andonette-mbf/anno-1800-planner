@@ -1063,3 +1063,7 @@ thead th{top:var(--pinned)}
 .islandManager .islandHousing .ipopedit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,202px),1fr));gap:6px 16px}
 .islandHousing .ipoptier input{margin-left:auto}
 .islandHousing .taskpopmore .ipopedit{margin-bottom:6px}
+.islandHousing[data-compact=true]{border:0;padding:0}
+.islandManager .islandHousing[data-compact=true] .ipopedit{grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:4px 10px;margin:0;padding:6px}
+.islandHousing[data-compact=true] .ipoptier{gap:3px;white-space:normal;overflow-wrap:anywhere}
+.islandHousing[data-compact=true] .ipoptier input{width:54px}

@@ -1581,13 +1581,10 @@ export function TasksTab({
             )}
             {visDone.length > 0 && (
               <div className="doneblk" id="completedTasks">
-                <Button variant="outline" aria-expanded={showDone} className="linkbtn" onClick={() => setShowDone((v) => !v)}>
+                <Button variant="outline" aria-expanded={showDone} className="linkbtn" onClick={() => { setArmClear(false); setShowDone(v => !v); }}>
                   {showDone ? "▾" : "▸"} {visDone.length} completed
                 </Button>
-                {/* Clearing used to be inside the fold, so you had to open it
-                    to find it — and it was missing entirely under an island
-                    filter (build 78). It takes two taps: the list is history
-                    you can't get back, and it now sits in easy reach. */}
+                {showDone && <>
                 <Button variant="outline"
                   className={"linkbtn" + (armClear ? " arm" : "")}
                   title={
@@ -1605,7 +1602,8 @@ export function TasksTab({
                     ? `✕ Really clear ${visDone.length}?`
                     : `✕ Clear ${visDone.length} completed${effFilter ? ` on ${effFilter}` : ""}`}
                 </Button>
-                {showDone && <p className="muted text-xs">Untick to reopen a task. Recorded buildings and residents stay in place. Reopening a trader purchase removes its bought-in mark.</p>}
+                <p className="muted text-xs">Clearing deletes completed entries permanently. Buildings and residents stay recorded. Untick to reopen a task instead. Reopening a trader purchase removes its bought-in mark.</p>
+                </>}
                 {showDone &&
                   visDone.map(({ q, i }) => (
                     <div className="plitem questrow done" key={q.id ?? `${i}:${q.t}`}>

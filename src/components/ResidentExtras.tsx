@@ -66,7 +66,8 @@ export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: st
   </>;
 }
 
-export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, housingOnly }: {
+export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, housingOnly, compact = false }: {
+  compact?: boolean;
   housingOnly?: boolean;
   game: Game;
   island: string;
@@ -95,7 +96,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const { data, saveId, addHouses } = useCompanion();
   const scope = JSON.stringify([game, saveId, island]);
   const [correction, setCorrection] = useState("");
-  const correcting = correction === scope;
+  const correcting = !compact && correction === scope;
   const [draft, setDraft] = useState<{ scope: string; tier: string; value: string }>();
   const [warning, setWarning] = useState<{ scope: string; message: string }>();
   const editTotal = (tier: string, n: number) => {
@@ -150,12 +151,12 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   };
   if (game === "anno117") return <>
     {warning?.scope === scope && <p role="alert">{warning.message}</p>}
-    <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>
-    {tiers.map(t=><div key={t.tid} className="ipoptier">{t.lbl} houses
+    {!compact && <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>}
+    <div className="ipopedit">{tiers.map(t=><div key={t.tid} className="ipoptier">{t.lbl} houses
       <Input onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); increase(t.tid); } }} aria-label={t.lbl+" houses on "+island} type="number" min={0} step={1}
         value={houses[t.tid]||""} onChange={e=>{const next={...houses};const n=Math.floor(Number(e.target.value));if(n>0)next[t.tid]=n;else delete next[t.tid];setHouses(next)}}/>
-    {arrow(t)}</div>)}
-    <AddHouses island={island} tiers={tiers} />{controls}
+    {arrow(t)}</div>)}</div>
+    {!compact && <AddHouses island={island} tiers={tiers} />}{controls}
   </>;
   const lived =
     DATASETS[game].needsModel === "thresholds"
@@ -184,7 +185,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   const thin = rows.filter(thinRow);
   return (
     <div className="taskpopmore">
-      {game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
+      {!compact && game === "anno1800" && <div className="flex flex-wrap items-center gap-2 text-xs">
         <Chip on={correcting} onClick={() => { setCorrection(correcting ? "" : scope); setWarning(undefined); }}>Correct totals</Chip>
         <span>{correcting ? "Editing counts only. No houses will move." :
           "Increasing a higher tier upgrades the difference from the previous tier. Press Enter or leave the box."}</span>
@@ -197,7 +198,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             key={t.tid}
             title={`A ${t.lbl.replace(/s$/, "")} house eats as if all ${full(t.tid)} lived in it, however many do`}
           >
-            {t.lbl.replace(/s$/, "")} houses
+            {compact ? t.lbl : t.lbl.replace(/s$/, "") + " houses"}
             <Input
               type="number"
               min={0}
@@ -224,7 +225,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             {arrow(t)}
           </div>
         ))}
-        {lived.filter((t) => hac(t.tid)).map((t) => (
+        {!compact && lived.filter((t) => hac(t.tid)).map((t) => (
           <Label
             className="ipoptier"
             key={`q${t.tid}`}
@@ -249,6 +250,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Label>
         ))}
       </div>
+      {!compact && <>
       <HousingDetails compact={housingOnly}>
       <AddHouses island={island} tiers={tiers} />
       {built && lived.filter(t => houses[t.tid] && !quarters[t.tid]).map(t => {
@@ -382,6 +384,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             .join(" · ")}
         </p>
       )}
+      </>}
     </div>
   );
 }

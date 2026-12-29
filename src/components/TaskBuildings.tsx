@@ -1,3 +1,6 @@
+import { GAME_CONTENT } from "@/lib/games";
+import { houseAddition, upgradeSource } from "@/lib/houseAddition";
+import { growthTiers } from "./trackerShared";
 import { IslandName } from "./IslandName";
 import { useEffect, useMemo, useState } from "react";
 import { useCompanion, type CheckItem } from "@/lib/store";
@@ -9,27 +12,53 @@ import { Suggest } from "./ui/Suggest";
 
 const normalize = (name: string) => name.toLowerCase().replace(/[\s’'-]/g, "");
 
-function FarmerHouses({ island }: { island: string }) {
-  const { data, addHouses } = useCompanion();
+function QuickHouses({ island }: { island: string }) {
+  const { data, game, addHouses } = useCompanion();
+  const [selected, select] = useState("");
   const [amount, setAmount] = useState("1");
-  const count = data.islandSetups[island]?.houses?.farmers;
+  const [warning, warn] = useState("");
+  const region = GAME_CONTENT[game].regionNum[data.islandRegions[island] || ""];
+  const tiers = growthTiers(game, data.popCfg?.romePacks).filter(t => !region || t.region === region);
+  const tier = tiers.find(t => t.tid === selected) || tiers[0];
+  if (!tier) return null;
+  const setup = data.islandSetups[island];
+  const source = upgradeSource(data, game, island, tier.tid);
+  const label = tier.lbl.replace(/s$/, "");
   const n = Number(amount);
   const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
+  const short = source && n > source.available;
   const add = () => {
-    if (!valid) return;
-    addHouses(island, "farmers", n);
+    if (!valid || short) return;
+    if (setup?.quarters?.[tier.tid] && !setup.houses?.[tier.tid]) {
+      warn("Enter the existing ordinary house count under Residents first.");
+      return;
+    }
+    const preview = houseAddition(data, game, island, tier.tid, n);
+    if (!preview?.increase) {
+      warn("Check occupancy and supply under Residents before adding houses.");
+      return;
+    }
+    addHouses(island, tier.tid, n);
     setAmount("1");
+    warn("");
   };
-  return <span className="inline-flex items-center gap-1">
-    <strong aria-live="polite">Farmer houses{count != null && ` · ${count}`}</strong>
+  return <span className="inline-flex flex-wrap items-center gap-1">
+    <Dropdown ariaLabel={`Quick housing tier on ${island}`} className="w-auto max-w-52"
+      value={tier.tid} onChange={value => { select(value); setAmount("1"); warn(""); }}
+      options={tiers.map(t => ({
+        value: t.tid, label: `${t.lbl} · ${setup?.houses?.[t.tid] ?? "—"} houses`,
+      }))} />
     <Input type="number" min={1} max={1000000} step={1} className="w-16"
-      aria-label={`Farmer houses to add on ${island}`} value={amount}
-      onFocus={e => e.currentTarget.select()} onChange={e => setAmount(e.target.value)}
+      aria-label={`${label} houses to add on ${island}`} value={amount}
+      onFocus={e => e.currentTarget.select()} onChange={e => { setAmount(e.target.value); warn(""); }}
       onKeyDown={e => {
         if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) add(); }
       }} />
-    <Button variant="outline" disabled={!valid} aria-label={`Add Farmer houses on ${island}`}
-      onClick={add}>+ Add</Button>
+    <Button variant="outline" disabled={!valid || !!short}
+      aria-label={`${source ? "Upgrade to" : "Add"} ${label} houses on ${island}`}
+      onClick={add}>{source ? `Upgrade from ${source.label}` : "+ Add"}</Button>
+    {short && <small role="status">Only {source.available} available to upgrade.</small>}
+    {warning && <small role="alert">{warning}</small>}
   </span>;
 }
 
@@ -62,11 +91,11 @@ export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; p
   const matches = options.filter(name => normalize(name).includes(q))
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
   return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
-    <strong>Add building on</strong>
-    {fixed || data.islands.length === 1 ? <IslandName name={island} review={review} /> :
+    {!fixed && <><strong>On</strong>
+    {data.islands.length === 1 ? <IslandName name={island} review={review} /> :
       <Dropdown ariaLabel="Record building on island" value={island} placeholder="Choose island"
         className="max-w-44" options={data.islands.map(name => ({ value:name, label:name }))}
-        onChange={name => { choose(name); setLast(undefined); search(""); }} />}
+        onChange={name => { choose(name); setLast(undefined); search(""); }} />}</>}
     <Suggest filter={false} options={matches} value={query} disabled={!island}
       className="max-w-52" onChange={e => search(e.target.value)} onPick={add}
       onKeyDown={e => {
@@ -76,8 +105,7 @@ export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; p
         }
       }}
       aria-label="Add building" placeholder="Find building…" empty="No matching building" />
-    {!fixed && island && game === "anno1800" && (!region || region === "ow" || region === "ct") &&
-      <FarmerHouses key={island} island={island} />}
+    {island && <QuickHouses key={island} island={island} />}
     {last && items && last.after === items && <span role="status" className="inline-flex items-center gap-2">
       {last.name} × {count(last.name)}
       <Button variant="ghost" aria-label={`Add another ${last.name} on ${island}`}

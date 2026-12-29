@@ -565,13 +565,14 @@ check(
 );
 
 // --- clearing the completed fold (build 78) -------------------------------
-// The button lives on the header line now, so it can be found without opening
-// the fold — and it takes two taps, because the list doesn't come back.
+// History cleanup stays inside the fold and requires confirmation.
 const doneBtns = () => [...document.querySelectorAll(".doneblk .linkbtn")];
 const clearBtn = () => doneBtns().find((el) => /clear/i.test(el.textContent || ""));
 const doneCount = () =>
   JSON.parse(localStorage.getItem("anno_quests") || "[]").filter((q) => q.done).length;
-check("clear is on show without opening the fold", !!clearBtn(), doneBtns().map((el) => el.textContent).join(" | "));
+check("clear stays hidden until completed history is opened", !clearBtn());
+await fire(doneBtns()[0], "click");
+check("history explains what clearing removes", !!clearBtn() && rowText(document.querySelector(".doneblk")).includes("permanently"));
 const hadDone = doneCount();
 check("there is something to clear", hadDone > 0, String(hadDone));
 await fire(clearBtn(), "click");
@@ -1196,6 +1197,14 @@ await typeBuilding(workerQty, "3");
 await fire(upgrade, "click");
 check("recording the edited quantity converts exactly three houses and closes the box",
   homes().farmers === 42 && homes().workers === 13 && !answer("Worker housing plan"), JSON.stringify(homes()));
+await fire(answer("Quick housing tier on Andonville"), "click");
+await fire($(".ddpop .ddopt").find(el => el.textContent.startsWith("Workers")), "click");
+const quickUpgrade = answer("Upgrade to Worker houses on Andonville");
+await typeBuilding(answer("Worker houses to add on Andonville"), "43");
+check("quick menu blocks upgrading more than the available Farmers", quickUpgrade.disabled);
+await typeBuilding(answer("Worker houses to add on Andonville"), "2");
+await fire(quickUpgrade, "click");
+check("quick menu upgrades the chosen tier", homes().farmers === 40 && homes().workers === 15);
 await act(async () => housing.unmount());
 
 // The 61st farmhouse pushes Schnapps over 2 t/min. Existing tasks stay
@@ -1258,6 +1267,12 @@ check("finishing local work suggests the next island", !!nextJump);
 await fire(nextJump, "click");
 check("jumping changes both housing and task context", !!answer("Tick off Andonville: visit the port") &&
   !!answer("Farmers houses on Andonville") && !answer("Farmers houses on Crown Falls"));
+const toggleResidents = document.querySelector(".isleblk .ipoptgl");
+check("housing is visible with the rest of Residents folded", toggleResidents.getAttribute("aria-expanded") === "false" &&
+  !answer("Farmers on Andonville") && !!answer("Farmers houses on Andonville"));
+await fire(toggleResidents, "click");
+check("expanding restores headcounts", !!answer("Farmers on Andonville"));
+await fire(toggleResidents, "click");
 const housesAt = name => JSON.parse(localStorage.getItem("anno_island_setups"))[name]?.houses || {};
 const pressUp = async input => act(async () => input.dispatchEvent(
   new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
