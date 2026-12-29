@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { SILO_FEED } from "@/lib/data";
+import type { LedgerRow } from "@/lib/ledger";
+import { fmt, SILO_FEED } from "@/lib/data";
 import { workerHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -53,14 +54,14 @@ function WorkerHousing({ island, shortage, close }: { island: string; shortage: 
   </>;
 }
 
-export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
+export function BuildStaffing({ island, name, n, shortagesOnly }: { island: string; name: string; n: number; shortagesOnly?: boolean }) {
   const { data, game } = useCompanion();
   const [open, setOpen] = useState(false);
   const w = buildStaffing(data, island, name, n, game);
   // Depot has no jobs in any region (wiki rev 26491). Other missing
   // workforce figures may simply be unknown.
   if (!w && game === "anno1800" && name === "Depot") return <small className="text-xs muted">No workforce required</small>;
-  if (!w) return null;
+  if (!w || (shortagesOnly && !w.extra)) return null;
   const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
   if (w.tier === "workers" && w.extra > 0) return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
@@ -93,6 +94,39 @@ export function taskBalance(data: CompanionData, game: Game, island: string, roo
 }
 
 const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3));
+
+// Use the same full-staffing balances as the build order. Explain the
+// difference between spare grain today and the capacity a new mill reserves.
+export function supplyReason(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+  if (game !== "anno1800") return;
+  if (step.grainUses) {
+    const grain = taskBalance(data, game, island, "Grain");
+    const planned = step.grainUses.filter(u => u.planned);
+    if (!grain || grain.net <= 0 || planned.length !== 1) return;
+    const [next] = planned;
+    const gap = next.tpm - grain.net;
+    if (next.count !== 1 || gap <= 0 || Math.ceil(gap - 1e-9) !== step.count) return;
+    const current = step.grainUses.filter(u => !u.planned).map(u =>
+      (u.count > 1 ? u.count + " × " : "") + u.building + (u.silo ? " silo" : ""));
+    const after = current.length ? " after supplying your " + new Intl.ListFormat("en").format(current) : "";
+    const target = next.building + (next.silo ? " silo" : "");
+    return `You have ${fmt(grain.net)} t/min of grain spare${after}. The new ${target} needs ${fmt(next.tpm)} t/min at full speed, leaving a gap of ${fmt(gap)} t/min.`;
+  }
+  if (step.good !== "Flour" || step.shared || step.tpm) return;
+  const flour = taskBalance(data, game, island, "Flour");
+  if (!flour || flour.net >= 0 || !flour.res || !flour.produced || flour.imp?.length || flour.dockIn) return;
+  const bread = taskBalance(data, game, island, "Bread");
+  const factory = flour.used - flour.res;
+  const bakery = bread?.inputs?.includes("Flour") && Math.abs(bread.produced - factory) < 1e-9;
+  return flourReason(flour, bakery ? "Baking bread" : "Other production", factory);
+}
+
+function flourReason(flour: LedgerRow, activity: string, factory: number) {
+  const residents = flour.consumers?.length === 1 && flour.consumers[0].tier === "farmers" ? "Farmers" : "Residents";
+  const lifestyle = flour.cat === 2 ? " for lifestyle needs" : "";
+  const other = factory > 0 ? `${activity} uses ${fmt(factory)}. ` : "";
+  return `You make ${fmt(flour.produced)} t/min of flour. ${other}${residents} want ${fmt(flour.res!)}${lifestyle}, leaving you ${shortRate(flour)} t/min short.`;
+}
 
 export function grainSupply(step: BuildWhy) {
   if (!step.grainUses?.length) return "";

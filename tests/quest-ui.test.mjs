@@ -1258,6 +1258,35 @@ await switchSection(grain, "islands");
 check("island tasks share the grain breakdown", grainText().includes("Grain use 4.4 t/min"), grainText());
 await act(async () => grain.unmount());
 
+// The three existing farms cover the running mill and both silos. The
+// extra two are only needed if the new mill runs at full speed.
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Andonville: { farmers: 594, workers: 432 } }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Andonville: { houses: { farmers: 54, workers: 27 } } }));
+localStorage.setItem("anno_pop_cfg", JSON.stringify({lifestyle:true}));
+localStorage.setItem("anno_island_checks", JSON.stringify({ Andonville: [
+  {t:"Grain Farm",n:3}, {t:"Flour Mill"}, {t:"Bakery"}, {t:"Pig Farm",n:2,s:1}, {t:"Sheep Farm",s:1}
+].map(c=>({...c,done:true})) }));
+localStorage.setItem("anno_quests", JSON.stringify(["build 2× Grain Farm","build 1× Flour Mill"]
+  .map(t=>({...seed("Andonville: "+t),note:grainNote}))));
+const flourCase = createRoot(document.getElementById("root"));
+for (const view of ["islands","tasks"]) {
+  await switchSection(flourCase, view);
+  const flourText = rowText(record("Flour Mill").closest(".questrow"));
+  check(view + " explains the extra grain without repeating the inventory",
+    ["0.6 t/min", "new Flour Mill", "2 t/min at full speed", "1.4 t/min"].every(t=>grainText().includes(t)) &&
+    !/already built|Farmers covered/.test(grainText()), grainText());
+  check(view + " distinguishes the bakery from optional lifestyle flour",
+    ["2 t/min of flour", "Baking bread uses 1", "Farmers want 1.3 for lifestyle needs", "0.3 t/min short"]
+      .every(t=>flourText.includes(t)), flourText);
+}
+await fire(answer("More for Andonville: build 2× Grain Farm"),"click");
+check("expanded grain details retain the figures", grainText().includes("3 already built") &&
+  grainText().includes("40 Farmers covered") && grainText().includes("Sheep Farm silo (0.2 t/min)"),grainText());
+await act(async () => flourCase.unmount());
+
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow", "Crown Falls": "ct" }));

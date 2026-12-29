@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, sharedSupply, taskBalance } from "./TaskCalculation";
+import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, supplyReason, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -1255,6 +1255,7 @@ export function TasksTab({
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
+                const reason = here && step && build ? supplyReason(data, game, here, step) : undefined;
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // Only the display changes. Timers and dependencies use the stored wording.
@@ -1269,9 +1270,9 @@ export function TasksTab({
                     {shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
                         onClick={() => setMoreTask(expanded ? null : id)}>Choose source</Button>
-                    ) : scopedIsland && (build || q.note?.startsWith(GROW_NOTE)) ? (
+                    ) : scopedIsland && q.note?.startsWith(GROW_NOTE) ? (
                       <Button variant="outline" aria-label={record} title={record}
-                        onClick={() => complete(i, q)}>{build ? "Built" : "Reached"}</Button>
+                        onClick={() => complete(i, q)}>Reached</Button>
                     ) : (
                       <Checkbox className={build ? "recordTask" : undefined} checked={false}
                         title={record} aria-label={record} onCheckedChange={() => complete(i, q)} />
@@ -1279,23 +1280,24 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
-                      {!scopedIsland && build && quantity && (build.n > 1 || quantity > 1) && (
+                      {build && quantity && (quantity !== build.n || (!scopedIsland && !reason && quantity > 1)) && (
                         <small className="muted text-xs">{quantity < build.n
                           ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
                           : `Tick to record all ${quantity}`}</small>
                       )}
-                      {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
+                      {!reason && here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
-                      {build && quantity && <BuildStaffing {...build} n={quantity} />}
+                      {build && quantity && <BuildStaffing {...build} n={quantity} shortagesOnly={!!reason && !expanded} />}
                       {dependencyCount(q)}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {!risk && step?.shared && <small className="font-semibold text-xs">
                         {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
                       </small>}
-                      {step?.grainUses && <small className="text-xs tabular-nums">
+                      {reason && <small className="w-full text-[13px] leading-snug">{reason}</small>}
+                      {!reason && step?.grainUses && <small className="text-xs tabular-nums">
                         {grainSupply(step)}
                       </small>}
-                      {!risk && !step?.shared && !step?.grainUses && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
+                      {!reason && !risk && !step?.shared && !step?.grainUses && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         {scopedIsland ? `Residents need ${shortRate(shortage)} t/min more ${shortage.name}` : `⚠ Supply ${shortage.name}`}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (
@@ -1340,6 +1342,7 @@ export function TasksTab({
                     </CollapsibleTrigger>
                   </ItemActions>
                   <CollapsibleContent className="taskDetail">
+                    {reason && here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                     {questBody(q, false)}
                     {expanded && here && q.note === BUILD_TASK_NOTE && (() => {
                       const step = why[here]?.[taskBuilding(q.t) || ""];
