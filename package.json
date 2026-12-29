@@ -11,6 +11,7 @@
     "test:empire": "node tests/empire.test.mjs",
     "test:circuits": "node tests/circuits.test.mjs",
     "test:priorities": "node tests/priorities.test.mjs",
+    "test:expansion": "node tests/expansion.test.mjs",
     "test:comparison": "node tests/comparison.test.mjs",
     "test:balance": "node tests/balance.test.mjs",
     "test:surplus": "node tests/surplus.test.mjs",

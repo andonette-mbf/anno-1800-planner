@@ -1,3 +1,4 @@
+import { ExpansionComparison } from "./ExpansionComparison";
 import { SupplyComparison } from "./SupplyComparison";
 import { SupplyAlerts } from "./SupplyAlerts";
 import { supplyAlerts, type RouteVisit } from "@/lib/supplyAlerts";
@@ -149,6 +150,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
           </div>}
           <EmpireBalance ledgers={ledgers} review={review} />
           <SupplyComparison ledgers={ledgers} full={fullLedgers} review={review} />
+          <ExpansionComparison key={saveId} review={review} />
           <ResourcePlan review={review} />
           <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} firstIsland={stockView.saveId === saveId ? stockView.island : undefined} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}

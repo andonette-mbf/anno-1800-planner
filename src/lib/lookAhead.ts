@@ -10,6 +10,11 @@ export { forecastTiers, nextForecast } from "./projection";
 export function lookAhead(d: CompanionData, game: Game, island: string, targets: Record<string, number>, percent = 100, band = d.popCfg?.band ?? DEFAULT_BAND) {
   const projection = projectGrowth(d, game, island, targets, percent, band);
   if (!projection) return;
+  return growthImpact(d, game, island, projection);
+}
+
+export function growthImpact(d: CompanionData, game: Game, island: string,
+  projection: NonNullable<ReturnType<typeof projectGrowth>>) {
   const { future, housing } = projection;
   const current = settledLedgers(d, game);
   const next = settledLedgers(future, game);

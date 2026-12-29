@@ -1184,6 +1184,10 @@ is in CLAUDE.md.
   locally and importing one good at a time. Preview additional buildings,
   jobs, reserve limits and cargo needs using the settled ledgers and trial
   trip times. Run `npm run test:comparison` for the Pennytown Rum scenario.
+- [x] Build 314 added Empire Advisor phase 9. Compare the same population
+  increase across eligible islands in Overview. Preview housing, demand,
+  additional builds, jobs and deliveries without changing goals or tasks.
+  Run `npm run test:expansion` for growth and fleet estimates.
 
 ### M17 — Improve Anno reference data
 
@@ -1206,7 +1210,7 @@ is in CLAUDE.md.
 
 ### M18 — Preview an expansion before committing
 
-- [ ] Pick an island and a population increase, such as 2,000 Engineers.
+- [x] Pick an island and a population increase, such as 2,000 Engineers.
   Compare the current and proposed plans, reusing spare capacity and
   available imports. Include housing, resident demand, production chains,
   workforce, trade capacity, extra ships and maintenance where known.
