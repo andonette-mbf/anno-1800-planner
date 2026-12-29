@@ -1,7 +1,7 @@
 "use client";
 
 import { isCapital } from "@/lib/advisor";
-import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, queuedAt, queueHistory, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, queueHistory, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
@@ -146,7 +146,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -231,16 +231,30 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     // A player-set dependency is one job too. Finish the task they just
     // unblocked before moving on, unless residents are at risk.
     const resume = batch.some(x => x.q.wr === "deps" && !x.q.deferredAt && x.i === ready[0]?.i);
+    // A supplier and its factory often have the same history. Credit the
+    // most skipped step once, so longer recipes get no automatic advantage.
+    const passed = Math.max(...batch.map(x => x.q.passed ?? 0),
+      end.firstWindows && cannery ? cannery.q.passed ?? 0 : 0);
     return { batch, risk: batch.some(x => !!x.risk), since, growth, resume,
-      passed: (end.firstWindows && cannery ? cannery.q : end.q).passed ?? 0 };
+      island: end.island, passed, priority: priorityTime(since, passed) };
   });
   const dated = pending.filter(b => b.since > 0);
-  const chronological = (new Set(dated.map(b => b.since)).size > 1 || pending.some(b => b.passed))
-    && ranked.some(x => x.building || x.planned || x.q.note?.startsWith(GROW_NOTE) || unlockWhy(x.q));
+  const chronological = pending.some(b => b.passed) || (new Set(dated.map(b => b.since)).size > 1
+    && ranked.some(x => x.building || x.planned || x.q.note?.startsWith(GROW_NOTE) || unlockWhy(x.q)));
   if (chronological) {
-    for (const row of ranked) row.chronological = true;
+    // A boosted population goal still needs supplies unlocked alongside it.
+    for (const goal of pending.filter(b => b.growth && b.passed)) {
+      for (const job of pending) {
+        if (job.island === goal.island && job.since === goal.since && job.batch[0].step)
+          job.priority = Math.min(job.priority, goal.priority);
+      }
+    }
+    for (const job of pending) for (const row of job.batch) {
+      row.chronological = true;
+      row.priorityTime = job.priority;
+    }
     pending.sort((a,b) => Number(b.risk) - Number(a.risk) || Number(b.resume) - Number(a.resume) ||
-      (a.since || Infinity) - (b.since || Infinity) || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
+      a.priority - b.priority || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
   }
   for (const job of pending) job.batch.forEach(emit);
   return bricksFirst(ordered, data, ledgers, game);

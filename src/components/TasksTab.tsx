@@ -817,15 +817,15 @@ export function TasksTab({
   const elsewhere = globalOrder.filter(x => x.island && x.island !== scopedIsland);
   const local = globalOrder.find(x => x.island === scopedIsland);
   const first = globalOrder[0];
-  const older = game === "anno1800" && local && !local.settling && !local.risk && first?.island &&
-    first.island !== scopedIsland && queuedAt(first.q) < queuedAt(local.q) ? first : undefined;
+  const ahead = game === "anno1800" && local && !local.settling && !local.risk && first?.island &&
+    first.island !== scopedIsland && first.priorityTime < local.priorityTime ? first : undefined;
   const blockers = new Set(visWait.flatMap(({ q }) => blockersOf(q)));
   const urgent = elsewhere.find(x => x.risk);
   const blocker = elsewhere.find(x => x.q.id && blockers.has(x.q.id));
   // A standing growth target can stay open for hours while residents move in.
   const onlyGrowth = ready.every(({ q }) => q.note?.startsWith(GROW_NOTE) &&
     !(game === "anno1800" && scopedIsland && firstSettlement(data, scopedIsland, q)));
-  const jumpTo = urgent || blocker || older || (onlyGrowth && elsewhere.find(x => x.settling || !x.q.note?.startsWith(GROW_NOTE)))
+  const jumpTo = urgent || blocker || ahead || (onlyGrowth && elsewhere.find(x => x.settling || !x.q.note?.startsWith(GROW_NOTE)))
     || (!ready.length ? elsewhere[0] : undefined);
   const ranked = residentFirst(visible, data, why, allLedgers, game);
   const byIndex = new Map(ranked.map(x => [x.i, x]));
@@ -893,7 +893,7 @@ export function TasksTab({
         </div>
         <div className="bd doc">
           {scopedIsland && pausedIsles.has(scopedIsland) ? <p>Paused · These tasks are hidden from All tasks. Production and resources still count.</p> : jumpTo && jumpTo.island && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
-            <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : older ? "Waiting longer" : "Next island"}</strong>
+            <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : ahead && local ? (queuedAt(ahead.q) < queuedAt(local.q) ? "Waiting longer" : "Moved up after waiting") : "Next island"}</strong>
             <Button variant="outline" onClick={() => { if (jumpTo.island) reviewIsland?.(jumpTo.island); }}>
               Go to {jumpTo.island} →
             </Button>

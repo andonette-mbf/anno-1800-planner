@@ -1040,12 +1040,20 @@ await act(async () => legacyRoot.unmount());
       return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
     };
     check("waiting Wanza before corn for one Obrero in both queues",order().every(x=>x==="3012"),order());
+    quests[2].passed=2;
+    check("two passes still leave a twelve-minute lead intact",order().every(x=>x==="3012"),order());
+    quests[0].passed=2;
+    check("shared overtakes count once per chain",order().every(x=>x==="3012"),order());
+    quests[2].passed=3;
+    check("three passes move the whole newer chain up",order().every(x=>x==="0123"),order());
+    delete quests[2].passed;
+    delete quests[0].passed;
     quests.push({...seed("Taborime: ship in Ponchos"),added:740000,note:BUILD_TASK_NOTE});
     steps.Taborime["Ship in Ponchos"]={good:"Ponchos",root:"Ponchos"};
     rows.Taborime.push({name:"Ponchos",cat:2,res:1,net:-1});
     check("the new basic chain still precedes imports",order().every(x=>x==="30124"),order());
     quests.push({...seed("Matthew: reach 250 Obreros"),added:740001,note:GROW_NOTE+"test",passed:1});
-    check("the new population target waits for food unlocked with it",order().every(x=>x==="301245"),order());
+    check("boosted growth follows its food chain and passes an unrelated import",order().every(x=>x==="301254"),order());
     quests[3].deferredAt=750000;
     check("explicitly deferred production gives way",order().every(x=>x.startsWith("012")),order());
   }
@@ -1330,7 +1338,7 @@ await act(async () => legacyRoot.unmount());
   localStorage.setItem("anno_island_pop", JSON.stringify({Andonville:{farmers:900}}));
   localStorage.setItem("anno_island_setups", JSON.stringify({Andonville:{servedNeeds:{"farmers|Fish":900},growth:{target:{farmers:900}}}}));
   localStorage.setItem("anno_island_checks", JSON.stringify({Andonville:[{t:"Fishery",done:true}]}));
-  localStorage.setItem("anno_quests", JSON.stringify([seed("Plan the zoo"),
+  localStorage.setItem("anno_quests", JSON.stringify([{...seed("Plan the zoo"),passed:100},
     {...seed("Andonville: build 1× Fishery"),note},
     ...Array.from({length:4},(_,i) => ({...seed("Past " + i),note,done:true}))]));
   const repairs = createRoot(document.getElementById("root"));
