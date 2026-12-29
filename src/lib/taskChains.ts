@@ -149,7 +149,8 @@ export function deferChain(d: CompanionData, game: Game, from: number, to: numbe
   for (const parent of moving) for (const child of children.get(parent) || []) moving.add(child);
   const order = ordered(moving, children);
   const ready: QuestItem[] = [], waiting: QuestItem[] = [];
-  for (const i of order) (qs[i].w ? waiting : ready).push(qs[i]);
+  const deferredAt = Date.now();
+  for (const i of order) (qs[i].w ? waiting : ready).push({ ...qs[i], deferredAt });
   const rest = qs.filter((_, i) => !moving.has(i));
   const at = qs.slice(0, to + 1).filter((_, i) => !moving.has(i)).length;
   rest.splice(at, 0, ...ready);

@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 292 · Lifestyle needs by island and tier</span>
+      <span style={{ opacity: 0.55 }}>build 293 · Workforce gaps and production priorities</span>
     </div>
   );
 }

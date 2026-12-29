@@ -133,20 +133,25 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
 // Preview an ordinary Worker upgrade without changing the island or its tasks.
 // The shortage is already net of spare Workers across the commuter network.
 export function workerHousingPlan(d: CompanionData, island: string, shortage: number, quantity = 0) {
+  const plan = upgradeHousingPlan(d, island, "workers", shortage, quantity);
+  return plan && { ...plan, farmerJobs: plan.sourceJobs };
+}
+
+export function upgradeHousingPlan(d: CompanionData, island: string, tier: "workers" | "artisans", shortage: number, quantity = 0) {
   const game = "anno1800";
-  const source = upgradeSource(d, game, island, "workers");
-  if (!source || source.tier !== "farmers" || shortage <= 0) return;
+  const source = upgradeSource(d, game, island, tier);
+  if (!source || shortage <= 0) return;
   const pool = poolWorkforce(d, island, game);
   const rows = pool?.rows ?? islandWorkforce(d.islandChecks[island] || [],
     d.islandPop[island] || {}, d.islandRegions[island] || "", game);
-  const farmerJobs = rows.find(row => row.tier === "farmers")?.need ?? 0;
-  const farmers = pool?.have.farmers ?? source.residents;
+  const sourceJobs = rows.find(row => row.tier === source.tier)?.need ?? 0;
+  const available = pool?.have[source.tier] ?? source.residents;
 
   // Price a whole batch again if it crosses a population unlock. Where there
   // are too few existing houses, the balance must be built before upgrading.
   const preview = (n: number) => n <= source.available
-    ? houseAddition(d, game, island, "workers", n)
-    : priceAddition(d, game, island, "workers", n);
+    ? houseAddition(d, game, island, tier, n)
+    : priceAddition(d, game, island, tier, n);
   const first = preview(1);
   if (!first?.increase) return;
   let upgrades = Math.ceil(shortage / first.increase);
@@ -167,10 +172,10 @@ export function workerHousingPlan(d: CompanionData, island: string, shortage: nu
   const remaining = source.available
     ? Math.round(source.residents * (source.available - converted) / source.available) : 0;
   const lost = source.residents - remaining;
-  const left = farmers - lost;
-  const missing = Math.max(0, farmerJobs - left);
-  const newFarm = missing && houseAddition(d, game, island, "farmers", 1);
-  return { upgrades, gain: batch.increase, perHouse: batch.perHouse, lost, left, farmerJobs, missing,
+  const left = available - lost;
+  const missing = Math.max(0, sourceJobs - left);
+  const newFarm = source.tier === "farmers" && missing && houseAddition(d, game, island, "farmers", 1);
+  return { upgrades, gain: batch.increase, perHouse: batch.perHouse, lost, left, sourceJobs, missing,
     inferred: source.inferred, before: selected - converted,
     replacements: newFarm && newFarm.increase > 0 ? Math.ceil(missing / newFarm.increase) : 0 };
 }

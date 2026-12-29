@@ -106,6 +106,8 @@ export function openEnd(quests: QuestItem[]): number {
 // Resident services stay automatic. Production for resident needs comes
 // from the ledger. Offer infrastructure and industry separately, once per island.
 const placed = new Set(["Trade Union", "Town Hall", "Arctic Lodge"]);
+// Keep accepted quests readable, but retire these choices even in old saves.
+const retiredSuggestions = new Set(["Quay", "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty"]);
 const optional = new Set([
   ...placed, "Fire Station", "Police Station", "Hospital", "Ranger Station",
   "Fire Department", "Police Headquarters", "City Hospital", "Zoo", "Museum",
@@ -118,6 +120,14 @@ const optional = new Set([
   "Limestone Quarry", "Concrete Factory", "Oil Refinery", "Oil Harbour", "Oil Store",
   "Oil Power Plant", "Power Station", "Arctic Gas Mine", "Radio Tower",
 ]);
+// The unlock catalogue also supports old planned tasks. Only offer projects
+// and construction materials automatically, in either task view.
+export const construction = new Set(["Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House",
+  "Steelworks", "Window Makers", "Concrete Factory"]);
+export function showSuggestion(name: string) {
+  return !retiredSuggestions.has(name) && (!optional.has(name) || construction.has(name) ||
+    name === "World's Fair" || name === "Grand Stadium");
+}
 const oldChoice = " · Optional building · ";
 const choiceMark = " · Planned building · ";
 // Pre-chain choices get one planning edit. Once converted, deleted supplier
@@ -204,7 +214,7 @@ export function buildingChoices(d: CompanionData, game: Game, island: string) {
     for (const s of steps(d, island, tier).reverse()) {
       if (s.at > reached) continue;
       for (const name of s.names) {
-        if (!optional.has(name) || built.has(name.toLowerCase()) || (setup?.purpose && !services.has(name))) continue;
+        if (retiredSuggestions.has(name) || !optional.has(name) || built.has(name.toLowerCase()) || (setup?.purpose && !services.has(name))) continue;
         const t = island + ": Build " + name;
         if (taken.has(t.toLowerCase())) continue;
         taken.add(t.toLowerCase());

@@ -167,6 +167,7 @@ export interface IslandPlan {
 export interface QuestItem {
   t: string;
   done: boolean;
+  deferredAt?: number; // manual move within equally urgent supply chains
   added: number; // epoch ms when tracked; 0 = unknown (pre-build-28 items)
   sess: number; // play-session counter value when tracked
   note?: string; // context line (storyline picker entries)
@@ -1123,6 +1124,7 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
       t: String(x?.t ?? ""),
       done: !!x?.done,
       added: Number(x?.added) || 0,
+      ...(Number.isSafeInteger(x?.deferredAt) ? { deferredAt: x.deferredAt } : {}),
       // Items from before session-aging start aging from now.
       sess: Number.isFinite(Number(x?.sess)) ? Number(x.sess) : sessions,
       ...(x?.note ? { note: String(x.note) } : {}),

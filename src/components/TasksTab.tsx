@@ -6,7 +6,7 @@ import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
-import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
+import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
 import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
@@ -337,12 +337,6 @@ function countdown(ms: number) {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
-// Keep repeatable and site-specific choices in the master catalogue.
-// On an island, population alone only prompts major one-off projects.
-const islandProjects = new Set(["World's Fair", "Grand Stadium"]);
-const construction = new Set(["Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House",
-  "Steelworks", "Window Makers", "Concrete Factory"]);
-
 export function TasksTab({
   focus,
   active,
@@ -509,8 +503,10 @@ export function TasksTab({
     setBuiltN({});
   }, [game, saveId]);
   useEffect(() => setArmAuto(false), [effFilter, quests]);
+  const restorable = (name: string) => (data.islandSetups?.[name]?.growth?.off || [])
+    .filter(item => showSuggestion(item));
   const skipped = islands.filter(name => !effFilter || name === effFilter).flatMap(name =>
-    (data.islandSetups?.[name]?.growth?.off || []).map(good => ({ name, good })));
+    restorable(name).map(good => ({ name, good })));
   const restoreSuggestion = (name: string, good: string) => {
     const growth = data.islandSetups?.[name]?.growth;
     setIslandSetup(name, { growth: { ...growth, off: (growth?.off || []).filter(x => x !== good) } });
@@ -836,14 +832,18 @@ export function TasksTab({
   const materials = choices.filter(c => construction.has(c.name));
   if (game === "anno1800" && !windowSource(data))
     materials.sort((a,b) => Number(b.name === "Window Makers") - Number(a.name === "Window Makers"));
-  const optional = choices.filter(c => scopedIsland ? islandProjects.has(c.name) : !construction.has(c.name));
-  const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
+  const optional = choices.filter(c => !construction.has(c.name) && showSuggestion(c.name));
+  const compactMaterials = !!effFilter || islands.length === 1;
+  const askBuild = ({ island, name, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
-      <strong>{name}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>
-      <span className="muted text-xs">Unlocked at {at.replace(/^1 Workers$/, "1 Worker")}</span>
-      <BuildStaffing island={island} name={name} n={1} />
+      {!(compactMaterials && construction.has(name)) && <>
+        <strong>{name === "Steelworks" ? "Steel Beams · Steelworks" : name}{!scopedIsland && <> · <IslandName name={island} review={reviewIsland} /></>}</strong>
+        <BuildStaffing island={island} name={name} n={1} />
+      </>}
       <Button variant="outline" aria-label={`Add ${name} on ${island} to Tasks`}
-        onClick={() => addQuest(t, note)}>Plan this building</Button>
+        onClick={() => addQuest(t, note)}>
+        {compactMaterials && construction.has(name) ? "+ " + (name === "Steelworks" ? "Steel Beams · Steelworks" : name) : "Plan this building"}
+      </Button>
       <Button variant="ghost" aria-label={`Hide ${name} on ${island}`} onClick={() => {
         const growth = data.islandSetups?.[island]?.growth;
         setIslandSetup(island, { growth: { ...growth, off: [...(growth?.off || []), name] } });
@@ -1258,6 +1258,11 @@ export function TasksTab({
               )}
             </p>
           )}
+          {compactMaterials && !!materials.length && <section aria-label="Construction materials" className="flex flex-wrap items-center gap-3">
+            <strong className="text-sm">Plan materials</strong>
+            {materials.map(askBuild)}
+          </section>}
+          {!!visOpen.length && <StaffingCheck compact filter={effFilter} />}
           <div id="questList">
             {visOpen.length ? (
               <ItemGroup aria-label="To do">
@@ -1294,6 +1299,7 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
+                      {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
                       {purpose && <small className="muted text-[13px]">{purpose}</small>}
                     </span>
                   </div>
@@ -1654,7 +1660,7 @@ export function TasksTab({
               </div>
             )}
           </div>
-          {!!materials.length && <section aria-label="Construction materials">
+          {!compactMaterials && !!materials.length && <section aria-label="Construction materials">
             <strong className="text-sm">Plan construction materials</strong>
             {askBuild(materials[0])}
             {materials.length > 1 && <details><summary>More materials ({materials.length - 1})</summary>
@@ -1870,10 +1876,10 @@ export function TasksTab({
                 />
                 {/* Build 163: what you've skipped on it, one press to bring back. */}
                 {GAME_CONTENT[game].populationGoals &&
-                  (data.islandSetups?.[name]?.growth?.off || []).length > 0 && (
+                  restorable(name).length > 0 && (
                   <div className="chips taskpopskip mt-1.5 items-center">
                     <span className="muted text-[12px]">Suggestions off</span>
-                    {(data.islandSetups?.[name]?.growth?.off || []).map((x) => (
+                    {restorable(name).map((x) => (
                       <Chip
                         key={x}
                         lit

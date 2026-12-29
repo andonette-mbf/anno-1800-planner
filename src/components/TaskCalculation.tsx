@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LedgerRow } from "@/lib/ledger";
 import { fmt, SILO_FEED } from "@/lib/data";
-import { workerHousingPlan } from "@/lib/houseAddition";
+import { upgradeHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
@@ -17,66 +17,80 @@ import { Button } from "./ui/button";
 
 const farmhouses = (n: number) => `${n} Farmer house${n === 1 ? "" : "s"}`;
 
-function WorkerHousing({ island, shortage, close }: { island: string; shortage: number; close: () => void }) {
+function UpgradeHousing({ island, tier, shortage, close }: { tier: "workers" | "artisans"; island: string; shortage: number; close: () => void }) {
   const { data, game, addHouses } = useCompanion();
+  const worker = tier === "workers";
+  const from = worker ? "farmers" : "workers";
+  const label = worker ? "Worker" : "Artisan";
+  const source = worker ? "Farmer" : "Worker";
   const members = poolWorkforce(data, island, game)?.members ?? [island];
   const [selected, select] = useState("");
   const home = members.includes(selected) ? selected : members.reduce((best, next) =>
-    (data.islandSetups[next]?.houses?.farmers ?? 0) > (data.islandSetups[best]?.houses?.farmers ?? 0) ? next : best, island);
+    (data.islandSetups[next]?.houses?.[from] ?? 0) > (data.islandSetups[best]?.houses?.[from] ?? 0) ? next : best, island);
   const [amount, setAmount] = useState<string>();
-  const plan = workerHousingPlan(data, home, shortage, Number(amount));
+  const plan = upgradeHousingPlan(data, home, tier, shortage, Number(amount));
   if (!plan) return <div>Check the island’s house counts to estimate upgrades.</div>;
   const n = Number(amount ?? plan.upgrades);
   const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
   const upgrade = () => {
     if (!valid || plan.before) return;
-    addHouses(home, "workers", n);
+    addHouses(home, tier, n);
     close();
   };
   return <>
     {members.length > 1 && <Dropdown ariaLabel="Upgrade houses on" value={home}
       onChange={name => { select(name); setAmount(undefined); }}
       options={members.map(name => ({ value: name, label: name }))} />}
-    <strong>Add at least {plan.upgrades} Worker house{plan.upgrades === 1 ? "" : "s"}</strong>
+    <strong>Add at least {plan.upgrades} {label} house{plan.upgrades === 1 ? "" : "s"}</strong>
     <div className="flex items-center gap-2">
       <Input type="number" min={1} max={1000000} step={1} className="w-16"
-        aria-label={`Worker houses to add on ${home}`} value={amount ?? String(plan.upgrades)}
+        aria-label={`${label} houses to add on ${home}`} value={amount ?? String(plan.upgrades)}
         onFocus={e => e.currentTarget.select()} onChange={e => setAmount(e.target.value)}
         onKeyDown={e => {
           if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) upgrade(); }
         }} />
-      <Button variant="outline" disabled={!valid || !!plan.before} onClick={upgrade}>Upgrade Farmer houses</Button>
+      <Button variant="outline" disabled={!valid || !!plan.before} onClick={upgrade}>Upgrade {source} houses</Button>
     </div>
-    {valid && plan.before > 0 && <Button variant="outline" onClick={() => addHouses(home, "farmers", plan.before)}>
+    {valid && plan.before > 0 && (worker ? <Button variant="outline" onClick={() => addHouses(home, "farmers", plan.before)}>
       First add {farmhouses(plan.before)}
-    </Button>}
-    {valid && plan.missing > 0 && <small>After upgrading, {plan.missing} Farmers short{plan.replacements > 0 && ` · add ${farmhouses(plan.replacements)}`}.</small>}
+    </Button> : <small>Upgrade {plan.before} more Farmer houses to Workers first.</small>)}
+    {valid && plan.missing > 0 && <small>After upgrading, {plan.missing} {source}s short{plan.replacements > 0 && ` · add ${farmhouses(plan.replacements)}`}.</small>}
   </>;
 }
 
-export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
-  const { data, game } = useCompanion();
+function HousingGap({ island, tier, shortage, detail, text }: {
+  island: string; tier: string; shortage: number; detail: string; text: string;
+}) {
+  const { game } = useCompanion();
   const [open, setOpen] = useState(false);
+  if (game !== "anno1800" || (tier !== "workers" && tier !== "artisans"))
+    return <small className="text-xs font-semibold" title={detail}>{text}</small>;
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button type="button" className="text-xs font-semibold underline underline-offset-4" title={detail}>
+        {text} · Houses ▾
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent aria-label={tier === "workers" ? "Worker housing plan" : "Artisan housing plan"} collisionPadding={10}
+      className="flex w-80 max-w-[calc(100vw-20px)] flex-col gap-3 text-sm tabular-nums">
+      <small>{detail}</small>
+      <UpgradeHousing island={island} tier={tier} shortage={shortage} close={() => setOpen(false)} />
+    </PopoverContent>
+  </Popover>;
+}
+
+export function BuildStaffing({ island, name, n, compact }: { island: string; name: string; n: number; compact?: boolean }) {
+  const { data, game } = useCompanion();
   const w = buildStaffing(data, island, name, n, game);
+  if (compact && !w?.extra) return null;
   // Depot has no jobs in any region (wiki rev 26491). Other missing
   // workforce figures may simply be unknown.
   if (!w && game === "anno1800" && name === "Depot") return <small className="text-xs muted">No workforce required</small>;
   if (!w) return null;
   const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
-  if (w.tier === "workers" && w.extra > 0) return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild>
-      <Button type="button" className="text-xs font-semibold underline underline-offset-4" title={detail}>
-        Need {w.extra} more Workers · Houses ▾
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent aria-label="Worker housing plan" collisionPadding={10}
-      className="flex w-80 max-w-[calc(100vw-20px)] flex-col gap-3 text-sm tabular-nums">
-      <WorkerHousing island={island} shortage={w.extra} close={() => setOpen(false)} />
-    </PopoverContent>
-  </Popover>;
-  return <small className={w.extra ? "text-xs font-semibold" : "text-xs muted"} title={detail}>
-    {w.extra ? `Need ${w.extra} more ${w.label}` : `${w.jobs} ${w.label} covered`}
-  </small>;
+  if (w.extra) return <HousingGap island={island} tier={w.tier} shortage={w.extra} detail={detail}
+    text={compact ? `${w.extra} ${w.label} short if built` : `Need ${w.extra} more ${w.label}`} />;
+  return <small className="text-xs muted" title={detail}>{w.jobs} {w.label} covered</small>;
 }
 
 // Read the same full-staffing scenario as buildSteps, including future homes.
@@ -228,7 +242,8 @@ export function TaskCalculation({ island, step, review }: {
 }
 
 // A cleared queue can still have staffing gaps, e.g. after a manual cap.
-export function StaffingCheck({ filter, review }: {
+export function StaffingCheck({ filter, review, compact }: {
+  compact?: boolean;
   filter?: string | null; review?: (island: string) => void;
 }) {
   const { data, game } = useCompanion();
@@ -246,11 +261,15 @@ export function StaffingCheck({ filter, review }: {
     const missing = rows.filter(w => w.need > w.have);
     if (missing.length) gaps.push(
       <div key={island}>
-        {members.map((name, i) => <span key={name}>{i > 0 && " + "}<IslandName name={name} review={review} /></span>)} · {missing.map(w => `${w.need - w.have} ${w.lbl} short`).join(" · ")}
+        {members.map((name, i) => <span key={name}>{i > 0 && " + "}<IslandName name={name} review={review} /></span>)} · {missing.map(w => <span key={w.tier} className="mr-2">
+          <HousingGap island={island} tier={w.tier} shortage={w.need - w.have}
+            text={`${w.need - w.have} ${w.lbl} short`} detail={`${w.need} jobs · ${w.have} ${w.lbl} available`} />
+        </span>)}
         {review && <Button variant="ghost" onClick={() => review(island)}>Review staffing</Button>}
       </div>
     );
   }
+  if (compact) return gaps.length ? <div className="text-sm">{gaps}</div> : null;
   if (!tracked) return null;
   return <div className="mt-2 text-sm">{gaps.length ? <><strong>Check workforce counts</strong>{gaps}</> :
     "All recorded jobs are staffed at standard workforce rates."}</div>;

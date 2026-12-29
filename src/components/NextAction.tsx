@@ -178,31 +178,42 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       if (member.step) member.step = { ...member.step, root: factory.product };
     }
   }
-  ranked.sort((a,b) => a.rank - b.rank);
-  // Keep related suppliers together even in previously split saves.
+  // A newly unlocked basic need can be prepended in storage. Keep older
+  // chains first within the same priority, respecting explicit deferrals.
+  const key = (row: typeof ranked[number]) => JSON.stringify([row.rank, row.island, row.root]);
+  const ages = new Map<string, number>();
+  for (const row of ranked) {
+    if (!row.root || !row.product || (row.rank !== 0 && row.rank !== NEW_TIER_SUPPLY)) continue;
+    const id = key(row);
+    if (row.product === row.root || !ages.has(id)) ages.set(id, row.q.deferredAt ?? row.q.added);
+  }
+  ranked.sort((a,b) => a.rank - b.rank || (ages.get(key(a)) ?? 0) - (ages.get(key(b)) ?? 0));
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
-    if (!row.product || ![FIRST_WINDOWS, 1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
-    const key = JSON.stringify([row.rank, row.island, row.root]);
-    const batch = groups.get(key);
+    if (!row.root || !row.product || ![FIRST_WINDOWS, 0, 1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
+    const id = key(row);
+    const batch = groups.get(id);
     if (batch) { batch.push(row); return []; }
     const first = [row];
-    groups.set(key, first);
+    groups.set(id, first);
     return first;
   });
-  const ordered = batches.flatMap(batch => {
-    const remaining = new Set(batch);
-    const result: typeof ranked = [];
-    while (remaining.size) {
-      const next = batch.find(x => remaining.has(x) &&
-        !batch.some(y => remaining.has(y) && y !== x &&
-          (y.step?.forGoods?.includes(x.product!) || x.inputs.includes(y.product!))));
-      if (!next) break;
-      remaining.delete(next);
-      result.push(next);
+  // An input such as Iron can belong to two chains. Emit it once, before
+  // the first consumer, without pulling the other factory forward.
+  const ordered: typeof ranked = [];
+  const seen = new Set<number>();
+  function emit(row: typeof ranked[number]) {
+    if (seen.has(row.i)) return;
+    seen.add(row.i);
+    if (row.product && groups.has(key(row))) {
+      for (const supplier of ranked) {
+        if (supplier.rank !== row.rank || supplier.island !== row.island || !supplier.product) continue;
+        if (supplier.step?.forGoods?.includes(row.product) || row.inputs.includes(supplier.product)) emit(supplier);
+      }
     }
-    return [...result, ...remaining];
-  });
+    ordered.push(row);
+  }
+  for (const batch of batches) batch.forEach(emit);
   return bricksFirst(ordered, data, ledgers, game);
 }
 

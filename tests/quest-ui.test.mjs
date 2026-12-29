@@ -994,6 +994,22 @@ await act(async () => legacyRoot.unmount());
   check("School before Beer, then Artisan upgrades", next(school,[]) === school &&
     next(artisan,[]) === beer && next(artisan,["School"]) === artisan);
   const build = name => ({...seed("Port: build " + (name === "Hop Farm" ? 2 : 1) + "× " + name), note:BUILD_TASK_NOTE});
+  const factories = ["Sewing Machine Factory","Furnace","Cannery","Iron Mine"].map((name,i) =>
+    ({...build(name),added:i<2 ? 2 : 1}));
+  const factoryOrder = () => {
+    const visible = factories.map((q,i)=>({q,i}));
+    const data = {islands:["Port"],quests:factories,islandPop:{Port:{artisans:264}}};
+    const steps = {Port:{
+      "Sewing Machine Factory":{good:"Sewing Machines",root:"Sewing Machines"},
+      Furnace:{good:"Steel",root:"Sewing Machines",forGoods:["Sewing Machines"]},
+      Cannery:{good:"Canned Food",root:"Canned Food"},
+      "Iron Mine":{good:"Iron",root:"Canned Food",forGoods:["Steel","Canned Food"]}}};
+    const ledger = {Port:["Canned Food","Sewing Machines"].map(name=>({name,cat:0,res:1,net:-1}))};
+    return checklistOrder(residentFirst(visible,data,steps,ledger,"anno1800"),visible).map(x=>x.i).join("");
+  };
+  check("older canned food stays ahead of newly unlocked sewing machines",factoryOrder()==="3210",factoryOrder());
+  factories[2].deferredAt=3;
+  check("deferring cans keeps shared iron ahead of the furnace",factoryOrder()==="3102",factoryOrder());
   const example = [build("Potato Farm"),school,build("Hop Farm"),build("Malthouse"),beer,build("Schnapps Distillery")];
   const plan = {Port:{...steps.Port,
     "Hop Farm":{good:"Hops",root:"Beer",forGoods:["Beer"]},
@@ -1018,15 +1034,19 @@ await act(async () => legacyRoot.unmount());
   localStorage.setItem("anno_island_regions",JSON.stringify({Port:"ow"}));
   localStorage.setItem("anno_island_pop",JSON.stringify({Port:{workers:750,farmers:200}}));
   localStorage.setItem("anno_island_checks",JSON.stringify({Port:["Schnapps Distillery","Potato Farm"].map(t=>({t,done:true}))}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({Port:{growth:{off:["Quay","Mounted Guns","Cannon Tower","Repair Crane","Pier"]}}}));
   localStorage.setItem("anno_quests",JSON.stringify(example));
   const mixed = createRoot(document.getElementById("root"));
   for (const view of ["tasks","islands"]) {
     await switchSection(mixed,view);
     const offer = name => document.querySelector(`[aria-label="Add ${name} on Port to Tasks"]`);
-    const contextual = ["Trade Union","Weapon Factory","Harbourmaster's Office","Sailing Shipyard","Police Station"];
-    check(view + " keeps location-specific choices in the master catalogue only",
-      contextual.every(name => !!offer(name) === (view === "tasks")),contextual.filter(offer).join(", "));
-    check(view + " keeps construction materials",!!offer("Brick Factory"));
+    const contextual = ["Trade Union","Weapon Factory","Harbourmaster's Office","Sailing Shipyard","Police Station","Fire Station"];
+    check(view + " leaves location-specific choices to manual entry",
+      contextual.every(name => !offer(name)),contextual.filter(offer).join(", "));
+    check(view + " keeps construction materials above tasks",!!offer("Brick Factory") &&
+      offer("Steelworks")?.textContent.includes("Steel Beams") &&
+      !!(offer("Steelworks").compareDocumentPosition(document.getElementById("questList")) & 4));
+    check(view + " omits obsolete restores",!document.body.textContent.includes("Suggestions turned off"));
     if (view === "islands") {
       check("no empty optional section on the island",!$("summary").some(el=>rowText(el).startsWith("Optional buildings")));
       await fire(btn(document,"Record a building"),"click");
@@ -1094,6 +1114,27 @@ await act(async () => legacyRoot.unmount());
   check("an existing Window Makers on another island leaves Schnapps first",
     residentFirst(active,already,plan,demand,"anno1800")[0].q===example[5]);
   await act(async()=>projects.unmount());
+  localStorage.clear();
+  localStorage.setItem("anno_islands",JSON.stringify(["Port"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Port:"ow"}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({Port:{houses:{workers:50,artisans:9}}}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Port:{workers:1000,artisans:198}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({Port:[
+    {t:"Window Makers",n:2,done:true},{t:"Glassmakers",done:true}]}));
+  localStorage.setItem("anno_quests",JSON.stringify([build("Cannery")]));
+  const staffing = createRoot(document.getElementById("root"));
+  await switchSection(staffing,"tasks");
+  const gap = $("button").find(el=>el.textContent.includes("102 Artisans short"));
+  check("existing jobs and new jobs show separate Artisan gaps",gap &&
+    openRows().some(el=>rowText(el).includes("177 Artisans short if built")),openRows().map(rowText).join("|"));
+  await fire(gap,"click");
+  const preview = document.querySelector('[aria-label="Artisan housing plan"]');
+  const count = Number(preview.querySelector("input").value);
+  await fire(btn(preview,"Upgrade Worker houses"),"click");
+  const totals = JSON.parse(localStorage.getItem("anno_island_setups")).Port.houses;
+  check("Artisan housing converts Worker houses and clears the current gap",count>0 &&
+    totals.artisans===9+count && totals.workers===50-count && !document.body.textContent.includes("102 Artisans short"),JSON.stringify(totals));
+  await act(async()=>staffing.unmount());
   const { supplyPriorities, readyPromotion } = await import(path.join(out,"lib/taskPriority.js"));
   const needs = supplyPriorities({Port:{}},{Port:[
     {name:"Rum",cat:1,res:1,consumers:[{tier:"workers",tpm:1}]},
@@ -1282,15 +1323,13 @@ await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydo
 check("Enter records one more Clay Pit", pits()[0].n === 2);
 await reach(150);
 const answer = label => document.querySelector('[aria-label="' + label + '"]');
-await fire(answer("Hide Fire Station on Andonville"), "click");
+check("fire protection is a local decision",!answer("Hide Fire Station on Andonville"));
 for (const n of [1,150]) await fire(answer("Mark milestone reached for Andonville: reach " + n + " Workers"), "click");
-check("Trade Union stays in a closed catalogue and bricks are visible",
-  answer("Add Trade Union on Andonville to Tasks")?.closest("details:not([open])") &&
+check("Trade Union stays out of suggestions and bricks are visible",
+  !answer("Add Trade Union on Andonville to Tasks") &&
   answer("Add Brick Factory on Andonville to Tasks")?.closest('[aria-label="Construction materials"]'));
-const shipyard = () => answer("Add Sailing Shipyard on Andonville to Tasks");
-const shipyards = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Sailing Shipyard");
-check("150 Workers offers the shipyard without repeating declined or built choices", !!shipyard() &&
-  !answer("Hide Fire Station on Andonville") && !answer("Hide Clay Pit on Andonville") && !record("Sailing Shipyard"));
+check("shipyards and existing clay pits are not suggested", !answer("Add Sailing Shipyard on Andonville to Tasks") &&
+  !answer("Hide Clay Pit on Andonville") && !record("Sailing Shipyard"));
 check("Quay and Depot are absent from one-off choices",
   !answer("Add Depot on Andonville to Tasks") && !answer("Add Quay on Andonville to Tasks"));
 await typeBuilding(building, "Depot");
@@ -1298,13 +1337,14 @@ await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydo
 await fire(answer("Add another Depot on Andonville"), "click");
 const depots = JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c=>c.done && c.t==="Depot");
 check("depots accumulate as they are built", depots.length === 1 && depots[0].n === 2);
-check("two clay pits leave only 50 Workers for the yard", rowText(shipyard().parentElement).includes("Need 50 more Workers"), rowText(shipyard().parentElement));
-await fire(shipyard(), "click");
-check("Add task creates a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);
-await fire(record("Sailing Shipyard"), "click");
-check("ticking records the shipyard once", !shipyard() && !record("Sailing Shipyard") && shipyards().length === 1);
-await fire(btn(document, "Restore Fire Station on Andonville"), "click");
-check("a declined choice can be restored", !!answer("Hide Fire Station on Andonville"));
+await fire(answer("Hide Brick Factory on Andonville"), "click");
+await fire(btn(document, "Restore Brick Factory on Andonville"), "click");
+check("a declined material can be restored", !!answer("Hide Brick Factory on Andonville"));
+await fire(answer("Add Brick Factory on Andonville to Tasks"), "click");
+check("planning leaves inventory untouched", !!record("Brick Factory"));
+await fire(record("Brick Factory"), "click");
+check("completion records the factory", !record("Brick Factory") &&
+  JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.some(c => c.done && c.t === "Brick Factory"));
 await act(async () => starter.unmount());
 
 localStorage.clear();
