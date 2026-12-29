@@ -1332,6 +1332,7 @@ export function TasksTab({
                       {game === "anno1800" && shipIn && here && <TaskTransfer island={here}
                         good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
+                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {purpose && <small className="muted text-[13px]">{purpose}</small>}
                     </span>
                   </div>
@@ -1339,9 +1340,9 @@ export function TasksTab({
                     {builtCounter(q)}
                     <Button variant="ghost"
                       className="plx qmove taskLater"
-                      title={firstWindows ? "First Windows supply. Use Wait for… to pause this task." : risk ? "Pinned while residents are at risk. Use Wait for… to block this task." : "Move this task and its dependent steps to the end"}
+                      title={firstWindows ? "First Windows supply. Use Wait for… to pause this task." : risk ? "Defer this repair and its dependent steps despite the risk to residents." : "Move this task and its dependent steps to the end"}
                       aria-label={`Move ${q.t} to the end`}
-                      disabled={firstWindows || !!risk || k === visOpen.length - 1}
+                      disabled={firstWindows || k === visOpen.length - 1}
                       onClick={() => {
                         // The store inserts after a saved index. Priority can put
                         // the last saved task first on screen (e.g. Windows).
@@ -1382,7 +1383,6 @@ export function TasksTab({
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
                       {q.passed ? <small>{queueHistory(q)}</small> : null}
-                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {restoring && <small>Restores an existing supply of {root}</small>}
                       {suggested?.i === i && ready.length > 1 && <small className="taskPriority">Do this next</small>}
                     </div>

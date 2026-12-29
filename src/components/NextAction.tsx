@@ -127,7 +127,7 @@ export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, led
 // within a need band and retain the original index for every action.
 export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game) {
   const priority = game === "anno1800" ? supplyPriorities(steps, ledgers, data) : undefined;
-  const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers) : undefined;
+  const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers, "residents") : undefined;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
     const building = q.note === BUILD_TASK_NOTE ? taskBuilding(q.t) : null;
@@ -135,7 +135,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const shortage = island && step ? ledgers[island]?.find(r =>
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
     const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
-    const risk = island && step ? riskFor?.(island, step.good) : undefined;
+    const risk = island && step && q.deferredAt == null ? riskFor?.(island, step.good) : undefined;
     const supply = island && step ? priority?.(island, step.good) ?? priority?.(island, step.root) : undefined;
     const service = priority && island ? serviceNeed(q, data, island) : undefined;
     const settling = !!(priority && island && firstSettlement(data, island, q));
@@ -146,7 +146,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : risk || rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -194,7 +194,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     (ages.get(key(a)) ?? 0) - (ages.get(key(b)) ?? 0));
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
-    if (!row.root || !row.product || ![FIRST_WINDOWS, 0, 1, 2, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
+    if (!row.root || !row.product || ![-1, FIRST_WINDOWS, 0, 1, 2, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
     const id = key(row);
     const batch = groups.get(id);
     if (batch) { batch.push(row); return []; }
@@ -218,7 +218,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     ordered.push(row);
   }
   // Queue whole chains by the final job's arrival. An input added later
-  // belongs to that job. Only an actual population loss bypasses the queue.
+  // belongs to that job. Protect previously covered demand before expansion.
   const cannery = first && ranked.find(x => x.building === "Cannery" && x.island === first.island);
   const pending = batches.filter(batch => batch.length).map(batch => {
     const end = batch.find(x => x.root && x.product === x.root) ?? batch[0];
@@ -239,7 +239,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       island: end.island, passed, priority: priorityTime(since, passed) };
   });
   const dated = pending.filter(b => b.since > 0);
-  const chronological = pending.some(b => b.passed) || (new Set(dated.map(b => b.since)).size > 1
+  const chronological = pending.some(b => b.passed || b.batch.some(x => x.q.deferredAt != null)) || (new Set(dated.map(b => b.since)).size > 1
     && ranked.some(x => x.building || x.planned || x.q.note?.startsWith(GROW_NOTE) || unlockWhy(x.q)));
   if (chronological) {
     // A boosted population goal still needs supplies unlocked alongside it.
@@ -253,7 +253,8 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       row.chronological = true;
       row.priorityTime = job.priority;
     }
-    pending.sort((a,b) => Number(b.risk) - Number(a.risk) || Number(b.resume) - Number(a.resume) ||
+    pending.sort((a,b) => Number(b.risk) - Number(a.risk) ||
+      (a.risk && b.risk ? a.batch[0].level - b.batch[0].level : 0) || Number(b.resume) - Number(a.resume) ||
       a.priority - b.priority || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
     // Waiting credit must not put a new happiness chain before a basic
     // service on the same island. Reorder only their slots, keeping other

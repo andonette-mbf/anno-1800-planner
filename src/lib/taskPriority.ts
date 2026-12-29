@@ -251,7 +251,10 @@ export function rememberSupply(before: CompanionData, after: CompanionData) {
   return setups === after.islandSetups ? after : { ...after, islandSetups: setups };
 }
 
-export function populationRisks(d: CompanionData, steps: ReturnType<typeof buildSteps>, ledgers: Ledgers) {
+// The task queue protects established residents before a workforce or goal
+// threshold is crossed. The supply alert escalation still uses that threshold.
+export function populationRisks(d: CompanionData, steps: ReturnType<typeof buildSteps>, ledgers: Ledgers,
+  scope: "workforce" | "residents" = "workforce") {
   const rows = new Map<string, LedgerRow>();
   const queue = new Map<string, { island: string; need: string }>();
   const risks = new Map<string, string>();
@@ -276,6 +279,10 @@ export function populationRisks(d: CompanionData, steps: ReturnType<typeof build
     }
   }
   for (const { island, tier, loss, needs } of losses.values()) {
+    if (scope === "residents") {
+      for (const need of needs) queue.set(key(island, need), { island, need });
+      continue;
+    }
     const pop = d.islandPop?.[island] || {};
     const count = pop[tier] || 0;
     const target = d.islandSetups[island]?.growth?.target?.[tier] || 0;

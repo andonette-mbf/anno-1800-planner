@@ -1333,6 +1333,37 @@ await act(async () => legacyRoot.unmount());
   check("losing 30 of 100 Farmers threatens 80 jobs but leaves 60 covered",
     riskFor(jobs(4),"Fish")==="Fish" && !riskFor(jobs(3),"Fish"));
 
+  {
+    const {residentFirst,checklistOrder} = await import(path.join(out,"components/NextAction.js"));
+    const build = (b,added) => ({...seed("Port: build 1× "+b),added,note});
+    const quests = [{...build("Brewery",1000),passed:100},
+      {...seed("Port: Build School"),added:2000,note:"750 Workers · School"},
+      build("Slaughterhouse",4000),build("Fishery",5000)];
+    const state = {...save,quests,islandChecks:{Port:[]},islandPop:{Port:{farmers:600,workers:880}},
+      islandSetups:{Port:{servedNeeds:{"farmers|Fish":500,"workers|Sausages":800}}}};
+    const demand = (name,tier,produced,used) => ({name,cat:0,produced,used,net:produced-used,res:used,
+      consumers:[{tier,tpm:used,count:state.islandPop.Port[tier]}]});
+    const ledger = {Port:[demand("Fish","farmers",4,4.35),demand("Sausages","workers",1,1.1),
+      {...demand("Beer","workers",0,1),cat:1}]};
+    const steps = {Port:{Fishery:{good:"Fish",root:"Fish"},Slaughterhouse:{good:"Sausages",root:"Sausages"},
+      Brewery:{good:"Beer",root:"Beer"}}};
+    const order = () => {
+      const visible = quests.map((q,i)=>({q,i}));
+      const ranked = residentFirst(visible,state,steps,ledger,"anno1800");
+      return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
+    };
+    check("Fish and Sausages protect residents before School and older Beer even with spare workers",
+      order().every(x=>x==="3210"),order());
+    quests[3].deferredAt=6000;
+    check("explicitly deferred Fish gives way while Sausages stay urgent",order().every(x=>x==="2103"),order());
+    check("previously supplied lifestyle goods count even with workforce to spare",
+      populationRisks(goal(28),{},settledLedgers(goal(28),"anno1800"),"residents")("Port","Clay")==="Clay");
+    check("a first-time lifestyle unlock is not a loss",
+      !populationRisks(clay,{},settledLedgers(clay,"anno1800"),"residents")("Port","Clay"));
+    check("upstream shortages inherit the resident repair",
+      populationRisks({...d,islandSetups:{Port:{servedNeeds:{"workers|Bread":300}}}}, {}, {Port:live},"residents")("Port","Grain")==="Bread");
+  }
+
   const pier = {t:"Commuter Pier",done:true};
   const network = spare => ({...fish,islands:["Port","Town"],islandRegions:{Port:"ow",Town:"ow"},
     islandChecks:{Port:[pier],Town:[pier,{t:"Potato Farm",done:true,n:4}]},
