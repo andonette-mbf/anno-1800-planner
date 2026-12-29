@@ -94,6 +94,25 @@ export function taskBalance(data: CompanionData, game: Game, island: string, roo
 
 const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3));
 
+export function grainSupply(step: BuildWhy) {
+  if (!step.grainUses?.length) return "";
+  const groups = [false, true].map(() => new Map<string, { count: number; tpm: number }>());
+  for (const { building, count, tpm, silo, planned } of step.grainUses) {
+    const group = groups[planned ? 1 : 0];
+    const name = silo ? building + " silo" : building;
+    const prev = group.get(name);
+    group.set(name, { count: (prev?.count || 0) + count, tpm: (prev?.tpm || 0) + tpm });
+  }
+  const total = step.grainUses.reduce((sum, use) => sum + use.tpm, 0);
+  const breakdown = groups.map((group, i) => {
+    if (!group.size) return "";
+    const uses = [...group].sort((a, b) => b[1].tpm - a[1].tpm)
+      .map(([name, use]) => (use.count > 1 ? use.count + " × " : "") + name + " (" + rate(use.tpm) + " t/min)");
+    return (i ? "Planned" : "Built") + " · " + uses.join(" · ");
+  }).filter(Boolean).join(" | ");
+  return `Grain use ${rate(total)} t/min · ${breakdown}`;
+}
+
 export function sharedSupply(step: BuildWhy, game: Game) {
   const split = step.shared;
   if (!split) return;

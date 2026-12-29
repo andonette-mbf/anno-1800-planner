@@ -1228,6 +1228,8 @@ await fire($(".catchup")[0], "click");
 const grainRow = () => openRows().find(el => el.querySelector('[aria-label="One fewer Grain Farm built"]'));
 check("Grain Farm task names the quantity and the effect of the tick",
   rowText(grainRow()).includes("Build 2 Grain Farms") && rowText(grainRow()).includes("Tick to record all 2"));
+check("grain names the running mill without inventing beer demand",
+  rowText(grainRow()).includes("Built · Flour Mill (2 t/min)") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
 await fire(grainRow().querySelector('[aria-label="One fewer Grain Farm built"]'), "click");
 check("partial count previews what will remain", rowText(grainRow()).includes("Build 1 Grain Farm") &&
   rowText(grainRow()).includes("Tick to record 1 · 1 left to build"));
@@ -1235,6 +1237,26 @@ await fire(record("Grain Farm"), "click");
 check("one farm is recorded and one remains", !!record("Grain Farm") &&
   JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.find(c => c.t === "Grain Farm")?.n === 1);
 await act(async () => schnapps.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Andonville"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow" }));
+localStorage.setItem("anno_island_pop", JSON.stringify({ Andonville: { farmers: 260, workers: 500 } }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ Andonville: [{t:"Flour Mill", done:true}] }));
+const { BUILD_TASK_NOTE: grainNote } = await import(path.join(out, "lib/autotasks.js"));
+localStorage.setItem("anno_quests", JSON.stringify([{...seed("Andonville: build 5× Grain Farm"), note:grainNote}]));
+const grain = createRoot(document.getElementById("root"));
+await switchSection(grain, "tasks");
+check("before the Brewery joins the list the standing grain task excludes beer",
+  rowText(grainRow()).includes("Build 3 Grain Farms") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
+await fire($(".catchup")[0], "click");
+const grainText = () => rowText(grainRow());
+check("five farms show the standing mill, planned malt and both silos on the task",
+  ["Build 5 Grain Farms", "Grain use 4.4 t/min", "Built · Flour Mill (2 t/min)", "Planned · Malthouse (2 t/min)", "Pig Farm silo (0.2 t/min)", "Sheep Farm silo (0.2 t/min)"]
+    .every(label => grainText().includes(label)), grainText());
+await switchSection(grain, "islands");
+check("island tasks share the grain breakdown", grainText().includes("Grain use 4.4 t/min"), grainText());
+await act(async () => grain.unmount());
 
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));

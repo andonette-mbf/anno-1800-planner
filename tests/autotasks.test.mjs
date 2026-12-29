@@ -309,6 +309,22 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   const need = A.buildNeeds(d, "anno1800").Hopton;
   check("beer for 29 houses: 1 Brewery, 2 Hop Farms, 1 Malthouse and 5 Grain Farms including Flour and silo feed",
     need.Brewery === 1 && need["Hop Farm"] === 2 && need.Malthouse === 1 && need["Grain Farm"] === 5, JSON.stringify(need));
+  const later = { ...d, quests: [...d.quests.slice(0,-1), {t:"Hopton: build 5× Grain Farm", done:false, note:A.BUILD_TASK_NOTE}] };
+  const parked = { ...later, quests:[...later.quests,{ ...d.quests.at(-1), w:true }] };
+  const ready = { ...later, quests:[...later.quests,d.quests.at(-1)] };
+  const grain = save => A.taskBuildSteps(save,"anno1800").Hopton["Grain Farm"];
+  check("unlisted or waiting Brewery contributes no extra grain", grain(later).count === 3 && grain(parked).count === 3 &&
+    !grain(later).grainUses.some(u => u.building === "Malthouse"));
+  check("an old shared grain count is corrected without beer", A.staleBuildTasks(later,"anno1800").retext.some(r=>r.to==="Hopton: build 3× Grain Farm"));
+  check("resuming beer restores the full grain order", grain(ready).count === 5 &&
+    A.buildTaskPlan({...parked,quests:[{...parked.quests.at(-2),t:"Hopton: build 3× Grain Farm"},parked.quests.at(-1)]},
+      {...ready,quests:[{...ready.quests.at(-2),t:"Hopton: build 3× Grain Farm"},ready.quests.at(-1)]},"anno1800")?.retext.some(r=>r.to==="Hopton: build 5× Grain Farm"));
+  const built = {...later,islandChecks:{Hopton:[{t:"Malthouse",done:true}]}};
+  check("a running Malthouse still uses grain", grain(built).count === 5 && grain(built).grainUses.some(u=>u.building==="Malthouse" && !u.planned));
+  const lifestyle = {...later,islandPop:{Hopton:{farmers:510,workers:340}},islandSetups:{},popCfg:{...d.popCfg,lifestyle:true}};
+  check("five farms with one Bakery and no beer can feed two mills and silos", grain(lifestyle).count === 5 &&
+    grain(lifestyle).grainUses.some(u=>u.building==="Flour Mill" && u.count===2 && u.tpm===4) &&
+    !grain(lifestyle).grainUses.some(u=>u.building==="Malthouse"));
   const plan = A.staleBuildTasks(d, "anno1800");
   check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 2× Hop Farm", JSON.stringify(plan));
   check("a task nothing asks for is taken back", plan.drop.map((x) => x.t).join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));

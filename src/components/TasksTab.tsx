@@ -4,10 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, SHIP_IN, buildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { BuildStaffing, StaffingCheck, TaskCalculation, sharedSupply, taskBalance } from "./TaskCalculation";
+import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -231,7 +231,7 @@ export function questIsland(t: string, islands: string[]): string | null {
   return islands.find((n) => n.toLowerCase() === p) || null;
 }
 
-export function taskAboveCap(data: ReturnType<typeof useCompanion>["data"], why: ReturnType<typeof buildSteps>, q: QuestItem) {
+export function taskAboveCap(data: ReturnType<typeof useCompanion>["data"], why: ReturnType<typeof taskBuildSteps>, q: QuestItem) {
   const isle = questIsland(q.t, data.islands);
   if (!isle || !q.note) return false;
   const b = taskBuilding(q.t);
@@ -439,7 +439,7 @@ export function TasksTab({
   // with waiting ones counted separately — the point of the number is "how
   // much can I get on with here".
   const [isleFilter, setIsleFilter] = useState<string | null>(null);
-  const why = useMemo(() => buildSteps(data, game), [data, game]);
+  const why = useMemo(() => taskBuildSteps(data, game), [data, game]);
   const overCap = (q: QuestItem) => taskAboveCap(data, why, q);
   const openCounts = new Map<string, number>();
   const waitCounts = new Map<string, number>();
@@ -587,6 +587,7 @@ export function TasksTab({
     const w = isle && b ? why[isle]?.[b] : undefined;
     if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     if (!w || !isle) return "";
+    if (w.grainUses) return grainSupply(w);
     if (w.shared) return w.good + " · " + sharedSupply(w, game);
     const deficit = taskBalance(data, game, isle, w.root);
     const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
@@ -1291,7 +1292,10 @@ export function TasksTab({
                       {!risk && step?.shared && <small className="font-semibold text-xs">
                         {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
                       </small>}
-                      {!risk && !step?.shared && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
+                      {step?.grainUses && <small className="text-xs tabular-nums">
+                        {grainSupply(step)}
+                      </small>}
+                      {!risk && !step?.shared && !step?.grainUses && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
                         {scopedIsland ? `Residents need ${shortRate(shortage)} t/min more ${shortage.name}` : `⚠ Supply ${shortage.name}`}
                       </small>}
                       {suggested?.i === i && ready.length > 1 && (

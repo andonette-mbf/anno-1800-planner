@@ -616,7 +616,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
     if (line?.done && built === undefined) return d;
     return recordConstruction(d, island, name, (line?.done ? line.n || 1 : 0) + Math.max(1, built ?? 1));
   }
-  for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
+  for (const [island, needs] of Object.entries(buildNeeds(d, game, true))) {
     for (const [building, asked] of Object.entries(needs)) {
       // The app's own task for this island + building: by its key, or — one
       // from before keys — by saying exactly what is still asked for.

@@ -522,7 +522,10 @@ export function itemGood(itemName: string, game: Game = "anno1800"): string | nu
   return ix(game).variants.get(itemName.trim().toLowerCase())?.good ?? null;
 }
 
+export type GrainUse = { building: string; count: number; tpm: number; silo?: boolean; planned?: boolean };
+
 export interface LedgerRow {
+  grainUses?: GrainUse[];
   /** Actual production inputs after specialist substitutions, including silo feed. */
   inputs?: string[];
   dockIn?: number;
@@ -1052,6 +1055,7 @@ export function islandLedger(
   ctx?: ResidentCtx
 ): LedgerRow[] {
   const I = ix(game);
+  const grainUses: GrainUse[] = [];
   const produced: Record<string, number> = {};
   const used: Record<string, number> = {};
   // Display names of end-product goods seen on this island. Kept by name, not
@@ -1135,11 +1139,15 @@ export function islandLedger(
       const nm = I.goodName(inp.good);
       const to = swapped?.[nm.toLowerCase()];
       line.inputs.push({ nm: to ?? nm, q: inp.qty });
+      if (game === "anno1800" && (to ?? nm) === "Grain" && out > 0)
+        grainUses.push({ building: c.t, count: n, tpm: out * inp.qty });
       if (!to) note(inp.good, nm);
     }
     if (sc > 0 && feedGood) {
       const nm = I.goodName(feedGood);
       used[nm] = (used[nm] || 0) + sc * I.siloFeedRate;
+      if (game === "anno1800" && nm === "Grain")
+        grainUses.push({ building: c.t.replace(/ \(silo\)$/i, ""), count: sc, tpm: sc * I.siloFeedRate, silo: true });
       note(feedGood, nm);
     }
     if (game === "anno1800" && out > 0 && (line.inputs.length || sc)) {
@@ -1203,6 +1211,7 @@ export function islandLedger(
       const p = produced[name] || 0;
       const u = used[name] || 0;
       const row: LedgerRow = { name, produced: p, used: u, net: p - u };
+      if (name === "Grain" && grainUses.length) row.grainUses = grainUses;
       if (inputs.has(name)) row.inputs = [...inputs.get(name)!];
       if (resUse[name]) row.res = resUse[name];
       if (consumers[name]) row.consumers = consumers[name];
@@ -1248,6 +1257,7 @@ export function siloRoom(
 }
 
 export interface BuildStep {
+  grainUses?: GrainUse[];
   /** Additional t/min used by planned production, beyond the standing ledger. */
   plannedUse?: number;
   good: string;
@@ -1300,6 +1310,12 @@ export function constructionSteps(
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
   const steps = new Map<string, BuildStep>();
   const plannedUse = new Map<string, number>();
+  // Record demand even when a previous whole farm already covers it.
+  const grainUses: GrainUse[] = [];
+  const grainFor = (name: string, building: string, tpm: number, count: number, silo = false) => {
+    if (game === "anno1800" && name === "Grain" && tpm > 0)
+      grainUses.push({ building, count, tpm, silo, planned: true });
+  };
   const visiting = new Set<string>();
   function cover(good: string, priority: number, parent?: string) {
     if (external.has(good.toLowerCase()) || visiting.has(good)) return;
@@ -1334,6 +1350,7 @@ export function constructionSteps(
           const d = net - (before.get(name) || 0);
           if (Math.abs(d) < 1e-9) continue;
           balances.set(name, (balances.get(name) || 0) + d);
+          grainFor(name, fix.building, -d, k, true);
           if (name !== good && (balances.get(name) || 0) < -1e-9) cover(name, priority, good);
         }
         visiting.delete(good);
@@ -1359,6 +1376,7 @@ export function constructionSteps(
           const d = r.net < 0 ? r.net * share : r.net;
           balances.set(r.name, (balances.get(r.name) || 0) + d);
           if (d < 0) {
+            grainFor(r.name, building, -d, n);
             if (game === "anno1800") plannedUse.set(r.name, (plannedUse.get(r.name) || 0) - d);
             cover(r.name, priority, good);
           }
@@ -1383,6 +1401,7 @@ export function constructionSteps(
           if (extra) {
             const name = index.goodName(feed);
             step.feed = name;
+            grainFor(name, fix.building, extra * index.siloFeedRate, extra, true);
             balances.set(name, (balances.get(name) || 0) - extra * index.siloFeedRate);
             visiting.add(good);
             cover(name, priority, good);
@@ -1420,6 +1439,10 @@ export function constructionSteps(
     if (row.net < -1e-9) cover(row.name, rank(row));
   }
   for (const step of steps.values()) {
+    if (step.good === "Grain" && step.building && game === "anno1800") {
+      const standing = rows.find(r => r.name === step.good)?.grainUses ?? [];
+      if (standing.length || grainUses.length) step.grainUses = [...standing, ...grainUses];
+    }
     const extra = plannedUse.get(step.good);
     if (extra) step.plannedUse = extra;
   }
