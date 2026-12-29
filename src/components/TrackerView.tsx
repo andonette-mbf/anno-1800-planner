@@ -110,6 +110,7 @@ export function TrackerView({
           }} />
       )}
       {section === "distribution" && game === "anno1800" && <DistributionView board={routes} key={selectionKey}
+        review={go && (leg => {visitRoute({key:selectionKey,leg}); go("ships");})}
         ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
       <TasksTab suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab

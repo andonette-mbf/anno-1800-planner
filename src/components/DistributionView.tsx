@@ -9,6 +9,8 @@ import { useCompanion } from "@/lib/store";
 import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
 import { DistributionStrategy } from "./DistributionStrategy";
 import type { RouteBoard } from "@/lib/routes";
+import { RecordedShipments } from "./RecordedShipments";
+import type { RouteVisit } from "@/lib/supplyAlerts";
 import { QuickShipment } from "./QuickShipment";
 import { GoodIcon } from "./GoodIcon";
 import type { Ledgers, TradeIdea } from "./trackerShared";
@@ -21,7 +23,8 @@ import { Segmented } from "./ui/Segmented";
 const rate = (value: number) => value > 0 && value < 0.001 ? "<0.001" : fmt(value,3);
 type Filter = "all" | "spare" | "short" | "custom";
 
-export function DistributionView({ ledgers, full, suggestions, working, board }: {
+export function DistributionView({ ledgers, full, suggestions, working, board, review }: {
+  review?: (leg:RouteVisit)=>void;
   ledgers: Ledgers; full: Ledgers; suggestions: TradeIdea[]; working: string; board: RouteBoard;
 }) {
   const { data, setIslandSetup } = useCompanion();
@@ -55,18 +58,21 @@ export function DistributionView({ ledgers, full, suggestions, working, board }:
     });
   }
   return <section className="overview">
-    {data.islands.length>1 && <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>}
-    <h2>Island goods</h2>
-    <div className="card p-4">
-      <DistributionSwitch />
-      {data.islands.length < 2 ? <p>Add at least two islands to plan transfers.</p> : !hub ?
-        <p>Choose a hub to compare island surpluses before planning new buildings. With central distribution off, construction advice uses local supply and recorded deliveries.</p> :
-        <>
-          <div className="my-3 flex flex-wrap items-center gap-2">
-            <Dropdown ariaLabel="Island goods" value={island} onChange={select}
-              options={data.islands.map(value => ({value,label:value}))} />
-          </div>
-          <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} />
+    <h2>Distribution</h2>
+    {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
+      <RecordedShipments board={board} review={review} />
+      <div className="card my-4 p-4">
+        <h3>Record a shipment</h3>
+        <p>Use this for a route you run in game. Saving it updates your fleet and both islands’ goods.</p>
+        <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} selectFrom={select} />
+      </div>
+      <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
+      <details className="card my-4 p-4">
+        <summary className="cursor-pointer font-semibold">Hub settings and suggested deliveries{hub && " · "+hub}</summary>
+        <div className="mt-3"><DistributionSwitch /></div>
+        {!hub ? <p>Choose a hub to plan deliveries between islands.</p> : <>
+          <h3>Suggestions for {island}</h3>
+          <p>Change the departure island above to see another island. These checkboxes only control suggestions. Use Record a shipment to assign cargo.</p>
           <details className="my-2">
             <summary className="cursor-pointer">Filter island goods</summary>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -81,7 +87,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board }:
             <table className="w-full text-left text-sm tabular-nums [&_th]:static! [&_td]:whitespace-normal! [&_th]:text-center! [&_td]:text-center! [&_td:first-child]:text-left! [&_th:first-child]:text-left!" aria-label={island+" goods"}>
               <thead className="sticky top-0 z-10 bg-background">
                 <tr><th className="p-2">Good · {matches.length}</th>
-                  <th className="p-2">Action</th>
+                  <th className="p-2">Allow suggestions</th>
                 </tr>
               </thead>
               <tbody>
@@ -121,12 +127,11 @@ export function DistributionView({ ledgers, full, suggestions, working, board }:
               </tbody>
             </table>
           </div>
-          <p>Rates reflect current staffing. Construction plans assume full staffing and include inputs for proposed buildings. Ticking a box changes suggestions only.</p>
+          <p>Rates reflect current staffing. Construction plans assume full staffing and include inputs for proposed buildings.</p>
+          <h3>Shipments without a ship · {hub}</h3>
+          <CentralDistribution key={hub} ledgers={ledgers} suggestions={suggestions} manual={false} />
         </>}
-    </div>
-    {hub && <>
-      <h2>Hub routes · {hub}</h2>
-      <CentralDistribution key={hub} ledgers={ledgers} suggestions={suggestions} manual={false} />
+      </details>
     </>}
   </section>;
 }

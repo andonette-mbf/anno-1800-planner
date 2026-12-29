@@ -285,7 +285,8 @@ if (!process.argv.includes("--stdin")) {
   assert(!label("Export surplus Fish from Pennytown"));
   // One save creates both the ship and its route, even before stock arrives.
   const priorLinks = JSON.stringify(api.data.islandLinks);
-  await pick("Choose ship","+ New ship");
+  assert(label("Load Wood") || label("Find cargo"));
+  await click("+ Add ship");
   await input("Shipment ship name","Swift");
   await input("Find cargo","Wood");
   await click("Load Wood");
@@ -308,6 +309,10 @@ if (!process.argv.includes("--stdin")) {
   await click("Send to St Matthew");
   assert.deepEqual(api.data.ships.find(s=>s.name==="Gull"),{name:"Gull",type:"Schooner",doing:"Trade route",from:"Pennytown",to:"St Matthew",cargo:["Bricks","Sails"]});
   assert.deepEqual(api.data.ships.find(s=>s.name==="Swift"),swift);
+  const recorded = label("Recorded shipments").textContent;
+  assert.match(recorded,/Pennytown → Taborime.*Swift.*Wood.*Schnapps/);
+  assert.match(recorded,/Pennytown → St Matthew.*Gull.*Bricks.*Sails/);
+  assert(recorded.includes("Estimated per minute"));
   console.log("Verified checkbox cargo, slot limits, new and existing ships and destination changes");
   console.log("Verified a delivery removes the covered shortage");
   console.log("Verified island policies, existing routes and separate saves");

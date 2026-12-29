@@ -15,7 +15,7 @@ import { Label } from "./ui/label";
 
 const {shipTypes, shipHolds} = GAME_CONTENT.anno1800;
 
-export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; ledgers:Ledgers}) {
+export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(name:string)=>void; from:string; hub?:string; ledgers:Ledgers}) {
   const {data, addShip, setShip} = useCompanion();
   const [choice, choose] = useState("");
   const [name, rename] = useState("");
@@ -55,10 +55,20 @@ export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; l
   }
   return <section className="my-3 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">
     <div className="flex flex-wrap items-center gap-2">
-      <strong>Ship from {from}</strong>
+      <strong>1. From</strong>
+      <Dropdown className="w-auto! max-w-full" ariaLabel="Island goods" value={from} onChange={selectFrom}
+        options={data.islands.map(value=>({value,label:value}))} />
+      <strong>to</strong>
+      <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment destination" value={to} onChange={setTarget}
+        options={destinations.map(value=>({value,label:value}))} />
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <strong>2. Ship</strong>
       <Dropdown className="w-auto! max-w-full" ariaLabel="Choose ship" placeholder="Choose ship…" value={ship || creating ? choice : ""}
         options={[...free.map(s => ({value:"ship:"+s.name,label:s.name})),{value:"new",label:"+ New ship"}]}
         onChange={v => {choose(v); report("");}} />
+      {!creating && <Button variant={free.length ? "outline" : "primary"} onClick={()=>{choose("new");report("");}}>+ Add ship</Button>}
+      {!creating && !free.length && <small>No idle ships. Add one here or edit a recorded ship.</small>}
       {creating && <>
         <Input aria-label="Shipment ship name" className="w-40!" placeholder="Ship name" value={name} onChange={e=>rename(e.target.value)} />
         <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment ship type" value={type} onChange={setType}
@@ -66,11 +76,12 @@ export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; l
       </>}
       {duplicate && <span role="alert">That ship already exists. Edit its route in Fleet.</span>}
     </div>
-    {ship || creating ? <>
+
       <div className="flex flex-wrap items-center gap-2">
-        <b>Cargo · {cargo.length}{slots ? " / "+slots : ""}</b>
-        <Input type="search" className="min-w-32 flex-1" aria-label="Find cargo" placeholder="Search all cargo…" value={query} onChange={e=>search(e.target.value)} />
+        <b>3. Tick cargo · {cargo.length}{slots ? " / "+slots : ""} selected</b>
+        <Input type="search" className="min-w-32 flex-1" aria-label="Find cargo" placeholder="Find any good, even with none spare…" value={query} onChange={e=>search(e.target.value)} />
       </div>
+      <span>Spare goods at {from} after local use and recorded shipments</span>
       <div className="shipmentCargo max-h-60 overflow-y-auto">
         {goods.map(g => <Label key={g} className="flex min-w-0 cursor-pointer items-center gap-2 rounded bg-background px-2 py-1.5">
           <Checkbox aria-label={"Load "+g} checked={cargo.includes(g)} disabled={!!slots && cargo.length >= slots && !cargo.includes(g)}
@@ -81,12 +92,13 @@ export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; l
         {!goods.length && <span>{q ? "No matching goods." : "Nothing spare yet. Search to add cargo."}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment destination" value={to} onChange={setTarget}
-          options={destinations.map(value=>({value,label:value}))} />
-        <Button variant="outline" disabled={!ready} onClick={send}>Send to {to}</Button>
-        <Button variant="ghost" onClick={reset}>Cancel</Button>
+        <Button variant="primary" className="disabled:opacity-50" disabled={!ready} onClick={send}>Send to {to}</Button>
+        {(choice || cargo.length > 0 || query) && <Button variant="ghost" onClick={reset}>Cancel</Button>}
+        <span role="status">{saved && !choice && !cargo.length ? saved :
+          !creating && !ship ? "Choose a ship or add one." : !vessel ? "Enter the ship’s name." :
+          duplicate ? "" : !cargo.length ? "Tick the goods this ship carries." :
+          slots && cargo.length > slots ? "Untick goods to fit the ship." :
+          vessel+" · "+from+" → "+to+" · "+cargo.join(", ")}</span>
       </div>
-
-    </> : saved && <small role="status">{saved}</small>}
   </section>;
 }

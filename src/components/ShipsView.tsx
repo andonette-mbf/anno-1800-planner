@@ -82,8 +82,9 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
   const [chosen, setView] = useState<View | null>(null);
   const view = visit ? "routes" : chosen ?? (board.issues ? "routes" : "fleet");
   useEffect(() => {
-    if (!chosen && (data.ships.length || board.legs.length)) setView(view);
-  }, [chosen, view, data.ships.length, board.legs.length]);
+    // An incoming ship visit selects its own editor, including on first mount.
+    if (!visit && !chosen && (data.ships.length || board.legs.length)) setView(view);
+  }, [visit, chosen, view, data.ships.length, board.legs.length]);
   const [focus, setFocus] = useState<number | null>(null);
   const top = useRef<HTMLElement>(null);
   const origin = useRef<HTMLElement | null>(null);
