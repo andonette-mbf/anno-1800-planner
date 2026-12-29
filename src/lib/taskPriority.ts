@@ -77,6 +77,37 @@ export function settlementSupply(d: CompanionData, island: string, root?: string
   return count / first;
 }
 
+// Keep the recipe order chosen within each island. Compare only the next
+// available local job on each island, so an old downstream step cannot
+// jump its supplier. Leave emergencies, settlement and imports in place.
+export function mergeIslandJobs<T>(batches: T[], job: (batch: T) => { island: string; since: number } | undefined) {
+  const queues = new Map<string, { batch: T; since: number; index: number }[]>();
+  const slots = new Set<number>();
+  batches.forEach((batch, index) => {
+    const entry = job(batch);
+    if (!entry || !entry.since) return;
+    if (!queues.has(entry.island)) queues.set(entry.island, []);
+    queues.get(entry.island)!.push({ batch, since: entry.since, index });
+    slots.add(index);
+  });
+  if (queues.size < 2) return batches;
+  // Pull older jobs forward. Swapping their positions would send a new
+  // basic supply behind unrelated lifestyle imports.
+  const result: T[] = [];
+  const emitted = new Set<number>();
+  batches.forEach((batch,index) => {
+    if (!slots.has(index)) { result.push(batch); return; }
+    while (!emitted.has(index)) {
+      const candidates = [...queues.values()].filter(q => q.length);
+      candidates.sort(([a],[b]) => a.since - b.since || a.index - b.index);
+      const next = candidates[0].shift()!;
+      result.push(next.batch);
+      emitted.add(next.index);
+    }
+  });
+  return result;
+}
+
 // Count later additions rather than wall-clock time. One edit can generate
 // several suppliers and a milestone a few milliseconds apart.
 export function waitingSince(quests: QuestItem[]) {

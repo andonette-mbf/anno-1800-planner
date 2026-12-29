@@ -1,7 +1,7 @@
 "use client";
 
 import { isCapital } from "@/lib/advisor";
-import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, settlementSupply, waitingSince, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, mergeIslandJobs, settlementSupply, waitingSince, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
@@ -148,7 +148,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, settling, startup, aged: false, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, settling, startup, crossIsland: false, aged: false, level: settling ? -1 : rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -223,8 +223,18 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   // Alternate older work with current work at chain boundaries. Never
   // interrupt an emergency or split a recipe to make room for a reminder.
   const waited = waitingSince(data.quests ?? []);
-  const pending = batches.filter(batch => batch.length);
+  const original = batches.filter(batch => batch.length);
   const since = (batch: typeof ranked) => Math.max(...batch.map(x => x.q.deferredAt ?? x.q.added));
+  const pending = mergeIslandJobs(original, batch => {
+    const head = batch[0];
+    if (!head.island || head.rank < 0 || head.startup != null || head.settling ||
+      !batch.some(x => x.planned || (x.building && !x.building.startsWith(SHIP_IN)))) return;
+    const final = batch.find(x => x.product === x.root);
+    return { island: head.island, since: final ? final.q.deferredAt ?? final.q.added : since(batch) };
+  });
+  if (pending !== original) {
+    for (const row of ranked) row.crossIsland = true;
+  }
   const older = pending.filter(batch => {
     const head = batch[0];
     if (head.rank < 0 || head.settling || head.startup != null || !waited(since(batch))) return false;
@@ -258,7 +268,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
 // Apply the same ranking in the checklist without moving personal tasks,
 // mixing islands or rewriting stored indices. Repairs still lead globally.
 export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible: Ready[]) {
-  if (ranked.some(x => x.aged || x.startup != null)) return ranked;
+  if (ranked.some(x => x.crossIsland || x.aged || x.startup != null)) return ranked;
   const byIndex = new Map(ranked.map(row => [row.i, row]));
   const queues = new Map<string, typeof ranked>();
   for (const row of ranked) {

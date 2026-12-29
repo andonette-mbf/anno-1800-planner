@@ -1015,6 +1015,34 @@ await act(async () => legacyRoot.unmount());
     quests[5].added=3500;
     check("one production chain counts as one addition",order().every(x=>x==="423015"),order());
   }
+  {
+    const quests = ["Matthew: build 3× Corn Farm","Matthew: build 1× Cattle Farm (New World)",
+      "Matthew: build 1× Tortilla Maker","Taborime: build 1× Wanza Woodcutter"]
+      .map((t,i)=>({...seed(t),added:i===3?1000:740000,note:BUILD_TASK_NOTE}));
+    const data = {islands:["Matthew","Taborime"],quests,islandRegions:{Matthew:"nw",Taborime:"en"},
+      islandPop:{Matthew:{obreros:1,jornaleros:340},Taborime:{shepherds:108}}};
+    const steps = {Matthew:{
+      "Corn Farm":{good:"Corn",root:"Tortillas",forGoods:["Beef","Tortillas"]},
+      "Cattle Farm (New World)":{good:"Beef",root:"Tortillas",forGoods:["Tortillas"]},
+      "Tortilla Maker":{good:"Tortillas",root:"Tortillas"}},
+      Taborime:{"Wanza Woodcutter":{good:"Wanza Timber",root:"Wanza Timber"}}};
+    const rows = {Matthew:[{name:"Tortillas",cat:0,produced:0,res:0.0014,net:-0.0014,
+      consumers:[{tier:"obreros",count:1,tpm:0.0014}]}],
+      Taborime:[{name:"Wanza Timber",cat:2,produced:0,res:0.72,net:-0.72,
+        consumers:[{tier:"shepherds",count:108,tpm:0.72}]}]};
+    const order = () => {
+      const visible = quests.map((q,i)=>({q,i}));
+      const ranked = residentFirst(visible,data,steps,rows,"anno1800");
+      return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
+    };
+    check("waiting Wanza before corn for one Obrero in both queues",order().every(x=>x==="3012"),order());
+    quests.push({...seed("Taborime: ship in Ponchos"),added:740000,note:BUILD_TASK_NOTE});
+    steps.Taborime["Ship in Ponchos"]={good:"Ponchos",root:"Ponchos"};
+    rows.Taborime.push({name:"Ponchos",cat:2,res:1,net:-1});
+    check("the new basic chain still precedes imports",order().every(x=>x==="30124"),order());
+    quests[3].deferredAt=750000;
+    check("explicitly deferred production gives way",order().every(x=>x.startsWith("012")),order());
+  }
   const beer = { ...seed("Port: build 1× Brewery"), note:BUILD_TASK_NOTE };
   const school = { ...seed("Port: Build School"), note:"750 Workers · School" };
   const grow = t => ({ ...seed("Port: reach " + t), note:GROW_NOTE + "test" });
