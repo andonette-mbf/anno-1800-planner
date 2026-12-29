@@ -29,6 +29,7 @@ interface Run {
   goods: Cargo[];
   unknown: string[];
 }
+type Manifest = { good: string; tons: number; slots: number }[];
 interface Load {
   name: string;
   type: string;
@@ -37,7 +38,9 @@ interface Load {
   holds: number;
   used: number;
   count: number;
-  cargo: { good: string; tons: number; slots: number }[];
+  cargo: Manifest;
+  returnCargo: Manifest;
+  returnUsed: number;
 }
 
 interface Inputs {
@@ -87,7 +90,12 @@ export function shippingPlan(input: Inputs) {
     const r = run(leg.from, leg.to);
     r.ships = leg.ships;
     for (const g of leg.goods) {
-      if (g.tpm == null) r.unknown.push(g.good);
+      if (g.tpm == null) {
+        // A recorded zero receipt at an empty hub's destination is known.
+        const receipt = ledgers[leg.to]?.find(x => norm(x.name) === norm(g.good))?.imp?.find(i => norm(i.from) === norm(leg.from));
+        if (!receipt) r.unknown.push(g.good);
+        else add(r,g.good,receipt.tpm,leg.to,false);
+      }
       else add(r, g.good, g.tpm, leg.to, false);
     }
   }
@@ -105,31 +113,51 @@ export function shippingPlan(input: Inputs) {
     return rate > EPS ? [{ island, good: row.name, rate }] : [];
   }));
 
-  // Largest flows first. A ship is reserved at most once across the network.
+  // Pair opposite legs before allocating hulls. A slot can be reused only
+  // after unloading, so each direction has an independent slot budget.
   const volume = (r: Run) => r.goods.reduce((n, g) => n + g.rate, 0);
+  const paired = new Set<string>();
   const plans = [...runs.values()].filter(r => r.goods.length || r.unknown.length)
-    .sort((a, b) => volume(b) - volume(a) || a.id.localeCompare(b.id))
+    .flatMap(r => {
+      if (paired.has(r.id)) return [];
+      const reverseId = JSON.stringify([norm(r.to), norm(r.from)]);
+      const back = reverseId !== r.id ? runs.get(reverseId) : undefined;
+      paired.add(reverseId);
+      const ships = [...r.ships, ...(back?.ships ?? [])];
+      return [{ ...r, ships, reverseId, returns: back?.goods ?? [],
+        unknown: [...r.unknown,...(back?.unknown ?? [])], volume: volume(r) + (back ? volume(back) : 0) }];
+    })
+    .sort((a, b) => b.volume - a.volume || a.id.localeCompare(b.id))
     .map(r => {
       const loads: Load[] = [];
-      const estimate = lapMinutes(estimates[r.id] || "");
-      const pending = r.goods.slice().sort((a, b) => a.rank - b.rank || b.rate - a.rate)
+      const estimateText = estimates[r.id] ?? estimates[r.reverseId] ?? "";
+      const estimate = lapMinutes(estimateText);
+      const queue = (goods: Cargo[]) => goods.slice().sort((a, b) => a.rank - b.rank || b.rate - a.rate)
         .map(g => ({ ...g }));
+      const outbound = queue(r.goods), inbound = queue(r.returns);
       const unsized = r.ships.filter(s => !s.holds).map(s => s.name);
       const needsTime = r.ships.some(s => !s.rt);
       function fill(name: string, type: string, kind: Load["kind"], minutes: number, size: number, count = 1) {
-        const load: Load = { name, type, kind, minutes, holds: size, used: 0, count, cargo: [] };
-        for (const g of pending) {
-          if (g.rate <= EPS || load.used >= size) continue;
-          const slots = Math.min(size - load.used, cargoSlots(g.rate, minutes, tons));
-          const amount = Math.min(slots * tons, g.rate * minutes);
-          load.cargo.push({ good: g.good, tons: Math.ceil(amount - EPS), slots });
-          g.rate -= amount / minutes;
-          load.used += slots;
+        function pack(pending: Cargo[]) {
+          const cargo: Manifest = [];
+          let used = 0;
+          for (const g of pending) {
+            if (g.rate <= EPS || used >= size) continue;
+            const slots = Math.min(size - used, cargoSlots(g.rate, minutes, tons));
+            const amount = Math.min(slots * tons, g.rate * minutes);
+            cargo.push({ good: g.good, tons: Math.ceil(amount - EPS), slots });
+            g.rate -= count * amount / minutes;
+            used += slots;
+          }
+          return { cargo, used };
         }
-        if (load.used) loads.push(load);
+        const out = pack(outbound), back = pack(inbound);
+        if (out.used || back.used) loads.push({ name, type, kind, minutes, holds: size, count, ...out,
+          returnUsed: back.used, returnCargo: back.cargo });
       }
-      const slotsLeft = () => estimate ? pending.reduce((sum, g) =>
-        sum + cargoSlots(g.rate, estimate, tons), 0) : 0;
+      const slots = (pending: Cargo[]) => estimate ? pending.reduce((sum, g) =>
+        sum + (g.rate > EPS ? cargoSlots(g.rate, estimate, tons) : 0), 0) : 0;
+      const slotsLeft = () => Math.max(slots(outbound), slots(inbound));
       const blocked = !!(unsized.length || r.unknown.length || (needsTime && !estimate));
       if (!blocked) {
         const time = (s: RouteShipRef) => s.rt || estimate!;
@@ -145,22 +173,18 @@ export function shippingPlan(input: Inputs) {
         }
         const extra = sizes.get(norm(extraType));
         if (slotsLeft() && extra) {
-          // Group identical full ships without looping over arbitrary quantities.
-          // The remaining mixed loads each have their own per-ship manifest.
-          const full = extra * tons;
-          for (const g of pending) {
-            const count = Math.floor(g.rate * estimate! / full);
-            if (count <= 0) continue;
-            loads.push({ name: extraType, type: extraType, kind: "extra", minutes: estimate!,
-              holds: extra, used: extra, count, cargo: [{ good: g.good, tons: full, slots: extra }] });
-            g.rate -= count * full / estimate!;
+          // Batch only identical full manifests. Stop at the first cargo
+          // change on either side, including a partially filled return.
+          while (slotsLeft()) {
+            const repeats = [outbound, inbound].map(q => q.find(g => g.rate > EPS))
+              .filter((g): g is Cargo => !!g)
+              .map(g => Math.floor(g.rate * estimate! / (extra * tons)));
+            fill(extraType, extraType, "extra", estimate!, extra, Math.max(1, Math.min(...repeats)));
           }
-          const remaining = Math.ceil(slotsLeft() / extra);
-          for (let i = 0; i < remaining; i++) fill(extraType, extraType, "extra", estimate!, extra);
         }
       }
-      return { ...r, loads, unsized, needsTime, estimate,
-        needsEstimate: !blocked && pending.some(g => g.rate > EPS) && !estimate };
+      return { ...r, loads, unsized, needsTime, estimate, estimateText,
+        needsEstimate: !blocked && [...outbound,...inbound].some(g => g.rate > EPS) && !estimate };
     });
   return { plans, missing };
 }
@@ -180,23 +204,23 @@ export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledger
     let minutes = 0;
     for (const p of plans) {
       if (![norm(p.from), norm(p.to)].includes(norm(island))) continue;
-      for (const l of p.loads) if (l.cargo.some(c => norm(c.good) === norm(good)))
+      for (const l of p.loads) if ([...l.cargo,...l.returnCargo].some(c => norm(c.good) === norm(good)))
         minutes = Math.max(minutes, l.minutes);
     }
     minutes = reserveMinutes ?? minutes;
     const saved = port ? setups?.[port]?.stocks?.[good] : undefined;
     return { local, minutes, keep: protectedStock(saved ?? {}, Math.max(0, Math.ceil(local * minutes - EPS))) };
   };
-  const goods = run.goods.map(g => ({
+  const goods = [...run.goods,...run.returns].map(g => ({
     ...g, source: stock(run.from, g.good), destination: stock(run.to, g.good),
   }));
-  const loads = run.loads.map(load => {
+  function split(cargo: Manifest) {
     let slot = 0;
-    const slots = load.cargo.flatMap(c => Array.from({ length: c.slots }, (_, i) => ({
+    return cargo.flatMap(c => Array.from({ length: c.slots }, (_, i) => ({
       slot: ++slot, good: c.good, tons: Math.min(slotTons, c.tons - i * slotTons),
     })));
-    return { ...load, slots };
-  });
+  }
+  const loads = run.loads.map(load => ({ ...load, slots: split(load.cargo), returnSlots: split(load.returnCargo) }));
   const ships = loads.reduce((sum, l) => sum + l.count, 0);
   const common = loads.length && loads.every(l => l.minutes === loads[0].minutes) ? loads[0].minutes : undefined;
   return { goods, loads, ships, spacing: common && ships > 1 ? common / ships : undefined };

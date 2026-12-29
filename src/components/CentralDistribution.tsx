@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Chip } from "./ui/Chip";
 import { centralHub, configuredHub, destination, optionalGoods, residentGoods } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
@@ -10,14 +11,52 @@ import { GoodIcon } from "./GoodIcon";
 
 const rate = (n: number) => n > 1e-9 && n < 0.001 ? "<0.001" : fmt(n, 3);
 
+export function DistributionSwitch() {
+  const {data, setDistribution} = useCompanion();
+  const selected = configuredHub(data);
+  const hub = centralHub(data);
+  const extras = selected ? data.islandSetups[selected].distribution!.extras : [];
+  if (data.islands.length < 2) return null;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <strong>Central distribution</strong>
+      <Dropdown ariaLabel="Central distribution island" value={selected ?? ""} placeholder="Choose hub…"
+        onChange={name => setDistribution(name, extras)}
+        options={data.islands.map(value => ({ value, label: value }))} />
+      {selected && <Chip on={!!hub} onClick={() => setDistribution(selected,extras,!hub)}>
+        Central dist · {hub ? "On" : "Off"}
+      </Chip>}
+      <span className="muted">{hub ? "Manage goods and links in Distribution circuits." : "Choose an island to enable Central dist."}</span>
+    </div>
+  );
+}
+
+function HubDelivery({hub}: {hub:string}) {
+  const {data,makeOn} = useCompanion();
+  const [good,setGood] = useState("");
+  const [to,setTo] = useState("");
+  const goods = [...residentGoods,...optionalGoods.filter(g => destination(data,g))].sort();
+  const linked = data.islandLinks.some(l => !l.make && l.good === good && l.from === hub && l.to === to);
+  const replaces = data.islandTrade?.[to]?.includes(good) ||
+    data.islandLinks.some(l => l.make && l.to === to && l.good === good);
+  return <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted p-3">
+    <b>From {hub}</b>
+    <Dropdown ariaLabel="Goods from hub" placeholder="Choose cargo…" value={good} onChange={setGood}
+      options={goods.map(value => ({value,label:value}))} />
+    <Dropdown ariaLabel="Hub delivery destination" placeholder="Choose destination…" value={to} onChange={setTo}
+      options={data.islands.filter(n => n !== hub).map(value => ({value,label:value}))} />
+    <Button variant="outline" disabled={!goods.includes(good) || !data.islands.includes(to) || linked}
+      onClick={() => makeOn(good,hub,to)}>{linked ? "Linked" : replaces ? "Replace supply with hub" : "Link delivery"}</Button>
+  </div>;
+}
+
 export function CentralDistribution({ ledgers, suggestions }: {
   ledgers: Record<string, LedgerRow[]>;
   suggestions: TradeSuggestion[];
 }) {
-  const { data, setDistribution, addIslandLink, removeIslandLink } = useCompanion();
+  const { data, setDistribution, addIslandLink, removeIslandLink, makeOn } = useCompanion();
   const hub = centralHub(data);
-  const selected = configuredHub(data);
-  const extras = selected ? data.islandSetups[selected].distribution!.extras : [];
+  const extras = hub ? data.islandSetups[hub].distribution!.extras : [];
   const included = (g: string) => !!destination(data,g);
   const feeders = suggestions.filter(s => hub && s.to === hub && included(s.good));
   const needs = data.islands.flatMap(to => (ledgers[to] ?? [])
@@ -35,15 +74,6 @@ export function CentralDistribution({ ledgers, suggestions }: {
   }).sort((a,b) => b.gap - a.gap || b.demand - a.demand || a.good.localeCompare(b.good));
   const links = data.islandLinks.filter(l => !l.make && included(l.good) && (l.from === hub || l.to === hub));
   return <section className="shipPlanner grid gap-3 text-sm">
-    <div className="flex flex-wrap items-center gap-2">
-      <strong>Central distribution</strong>
-      <Dropdown ariaLabel="Central distribution island" value={selected ?? ""} placeholder="Choose hub…"
-        onChange={name => setDistribution(name, extras)}
-        options={data.islands.map(value => ({ value, label: value }))} />
-      {selected && <Chip on={!!hub} onClick={() => setDistribution(selected,extras,!hub)}>
-        Central dist · {hub ? "On" : "Off"}
-      </Chip>}
-    </div>
     <p>Choosing a hub switches on central distribution for resident goods and goods marked import only. Link the routes you run in game.
       Changing the hub leaves recorded links and ships in place.</p>
     <details>
@@ -61,6 +91,13 @@ export function CentralDistribution({ ledgers, suggestions }: {
         {extras.map(g => <Button key={g} variant="outline" aria-label={"Remove " + g + " from distribution"}
           onClick={() => setDistribution(hub, extras.filter(x => x !== g))}>{g} ×</Button>)}
       </div>
+      <HubDelivery key={hub} hub={hub} />
+      {data.islandLinks.filter(l => l.make && l.from === hub && included(l.good)).map(l =>
+        <div key={JSON.stringify([l.good,l.to])} className="flex flex-wrap items-center gap-2">
+          <span>{l.good} for {l.to} currently requires production at {hub}.</span>
+          <Button variant="outline" aria-label={`Transfer ${l.good} through ${hub} to ${l.to}`}
+            onClick={() => makeOn(l.good,hub,l.to)}>Switch to transfer</Button>
+        </div>)}
       <p>Link deliveries from {hub} even at zero supply. Only incoming rates and local surplus cover demand.
         Check stored cargo separately in the trip preview.</p>
       <strong>{needs.length} shortages · {feeders.length} available feeder routes</strong>

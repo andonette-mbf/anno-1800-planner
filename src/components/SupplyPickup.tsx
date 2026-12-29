@@ -46,9 +46,10 @@ export function SupplyPickup(props: Props) {
 }
 
 function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
-  const {data,game,saveId,makeOn,addIslandLink,toggleIslandTrade} = useCompanion();
-  const key = gameKey(game,"anno_pickup_" + JSON.stringify([saveId,data.islandSetups[island]?.id || island,good]));
+  const {data,game,saveId,makeOn,toggleIslandTrade} = useCompanion();
   const hub = game === "anno1800" ? destination(data,good) : undefined;
+  const key = gameKey(game,"anno_pickup_" + JSON.stringify([saveId,data.islandSetups[island]?.id || island,good])) +
+    (hub ? ":hub:" + (data.islandSetups[hub]?.id || hub) : "");
   const [draft,set] = useState(() => {
     return read(key, hub && hub !== island && !data.islandTrade?.[island]?.includes(good)
       ? {...blank,source:hub} : blank);
@@ -143,10 +144,7 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
     </div>}
     <small>{failed ? "Preview could not be saved." : "Preview saved on this device. Fleet assignments stay unchanged."}</small>
     {source ? <Button variant="primary" onClick={()=>{
-      if (source.name === hub) {
-        if (bought) toggleIslandTrade(island,good);
-        addIslandLink(good,source.name,island);
-      } else makeOn(good,source.name,island);
+      makeOn(good,source.name,island);
       close();
     }}>Plan supply from {from}</Button>
       : bought ? <Button variant="outline" onClick={()=>{toggleIslandTrade(island,good);close();}}>Stop buying {good}</Button>

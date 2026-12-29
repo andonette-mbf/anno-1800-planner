@@ -1,4 +1,5 @@
 "use client";
+import { destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
 // now — the retired Playbook/Session fields (openq, focus, shutdown,
@@ -3084,8 +3085,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandTrade = { ...(d.islandTrade || {}) };
           if (kept.length) islandTrade[to] = kept;
           else delete islandTrade[to];
+          // A hub transfers available cargo. Preserve any existing cap and
+          // never turn the destination's gap into a factory order there.
+          const relay = game === "anno1800" && destination(d,good) === from;
           return { ...d, islandTrade: kept.length === cur.length ? d.islandTrade : islandTrade,
-            islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
+            islandLinks: parseLinks(relay ? [...rest, { good, from, to }] : [{ good, from, to, make: true }, ...rest]) };
         }),
       addIslandLink: (good, from, to, tpm) =>
         update((d) => ({

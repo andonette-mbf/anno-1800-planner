@@ -121,3 +121,39 @@ export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offe
   }
   return offers;
 }
+
+// Cargo preview only. Allocate potential feeder arrivals once, after the
+// hub's own deficit and sales. Existing deliveries are already in the ledger.
+export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, ledgers: Ledgers, suggestions: ReturnType<typeof surplusTrades>) {
+  const hub = centralHub(d);
+  if (!hub) return suggestions;
+  const result = [...suggestions];
+  const supply = new Map<string, number>();
+  for (const s of suggestions) {
+    if (s.to === hub && destination(d,s.good)) supply.set(s.good,(supply.get(s.good) ?? 0) + s.tpm);
+  }
+  for (const [good, incoming] of supply) {
+    const row = ledgers[hub]?.find(r => r.name === good);
+    const stock = d.islandSetups[hub]?.stocks?.[good];
+    const b = balance(good,row,stockFor(d,hub,good));
+    if (b.low || b.policy !== "share" || (stock && b.sold == null)) continue;
+    let left = incoming + Math.min(0,b.net - (b.sold ?? 0));
+    const gaps = d.islands.flatMap(to => {
+      const r = ledgers[to]?.find(x => x.name === good);
+      if (!r || r.traded || r.net >= -1e-9 || to === hub || r.exp?.some(e => e.to === hub)) return [];
+      const linked = r.imp?.find(i => i.from === hub);
+      const limit = d.islandLinks.find(l => l.good === good && l.from === hub && l.to === to)?.tpm;
+      const proposed = result.find(s => s.from === hub && s.to === to && s.good === good);
+      const gap = Math.min(-r.net,(limit ?? Infinity) - (linked?.tpm ?? 0)) - (proposed?.tpm ?? 0);
+      return [{to, gap, linked, proposed}];
+    }).sort((a,b) => Number(!!b.linked) - Number(!!a.linked) || b.gap - a.gap);
+    for (const {to, gap, proposed} of gaps) {
+      const tpm = Math.min(gap,left);
+      if (tpm <= 1e-9) continue;
+      if (proposed) result[result.indexOf(proposed)] = {...proposed,tpm:proposed.tpm + tpm};
+      else result.push({from:hub,to,good,tpm});
+      left -= tpm;
+    }
+  }
+  return result;
+}

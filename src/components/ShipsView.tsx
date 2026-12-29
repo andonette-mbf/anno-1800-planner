@@ -8,7 +8,7 @@ import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { FleetCard, RouteBoardCard } from "./FleetCard";
 import { TradeReadings } from "./TradeReadings";
-import { CentralDistribution } from "./CentralDistribution";
+import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
 import { CircuitPlanner } from "./CircuitPlanner";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
@@ -119,6 +119,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
   if (game === "anno1800") sections.push(["circuits", "Distribution circuits"]);
   return (
     <section className="shipsView">
+      {game === "anno1800" && <DistributionSwitch />}
       <nav aria-label="Ships" ref={top} tabIndex={-1}>
         {sections.map(([id, label]) => (
           <Button key={id} variant="nav" aria-current={view === id ? "location" : undefined}

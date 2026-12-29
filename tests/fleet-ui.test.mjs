@@ -694,6 +694,25 @@ check("lap estimate survives returning to Ships", document.querySelector(".shipP
 await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
 check("route setup restores the reserve and lap",orders().includes("Keep 12 t") && orders().includes("Load 9 t"),orders());
 
+// Reuse the same schooner on the way home. At 4:30, 4 Wood/min
+// takes 18 t and the opposite 2 Wool/min takes 9 t.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  A: [{t:"Sheep Farm",done:true},{t:"Sawmill",done:true}],
+  B: [{t:"Framework Knitters",done:true},{t:"Lumberjack's Hut",done:true}],
+}));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+const round = document.querySelector(".shipLoad")?.textContent || "";
+check("one ship carries both directions", $(".shipLoad").length===1 && round.includes("9 t per lap") &&
+  round.includes("18 t per lap") && round.includes("Return"),round);
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("both ports unload before reloading",orders().includes("Unload 9 t") && orders().includes("Load 18 t") &&
+  orders().includes("Unload 18 t") && orders().includes("Load 9 t") && !orders().includes("Return empty"),orders());
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  A: [{ t: "Sheep Farm", done: true }], B: [{ t: "Framework Knitters", done: true }],
+}));
+
 // The route shortcut must never replace an existing assignment or saved time.
 await act(async () => app.unmount());
 localStorage.setItem("anno_island_links", JSON.stringify([{ from: "A", to: "B", good: "Wool" }]));

@@ -816,6 +816,24 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
     fail("a transfer hub has no local use for transiting cargo");
   const timed = shippingPlan({...input, board: active, suggestions: [], estimates: {[direct.id]: "20"}});
   if (timed.plans[0].loads[0].minutes !== 10) fail("measured times override estimates");
+  const both = [...input.suggestions,{from:"B",to:"A",good:"Fish",tpm:6},{from:"B",to:"A",good:"Beer",tpm:1}];
+  const round = shippingPlan({...input,hub:"",suggestions:both});
+  const trip = round.plans[0];
+  const instructions = routeInstructions(trip,round.plans,ledgers,50);
+  if (round.plans.length!==1 || trip.loads.length!==1 || trip.loads[0].name!=="Spare" ||
+      trip.loads[0].used!==3 || trip.loads[0].returnUsed!==3 ||
+      instructions.loads[0].returnSlots.map(x=>x.tons).join()!=="50,10,10")
+    fail("reuse the same clipper and its three slots after unloading");
+  const heavy = shippingPlan({...input,hub:"",fleet:[],suggestions:[
+    {from:"A",to:"B",good:"Wood",tpm:23},{from:"B",to:"A",good:"Fish",tpm:31}]});
+  const trips = heavy.plans[0].loads;
+  if (trips.reduce((n,l)=>n+l.count,0)!==4 || trips[0].count!==2 ||
+      trips.reduce((n,l)=>n+l.count*l.returnCargo.reduce((a,c)=>a+c.tons,0),0)!==310 ||
+      trips[2].used!==0 || trips[2].returnUsed!==1)
+    fail("larger return determines fleet and grouped loads preserve tonnage");
+  const assigned = shippingPlan({...input,hub:"",board:active,suggestions:[{from:"B",to:"A",good:"Fish",tpm:2}]});
+  if (assigned.plans[0].loads[0].returnCargo[0]?.tons!==20 ||
+      assigned.plans[0].loads[0].name!=="Tiny") fail("reuse a measured assigned ship before hiring");
   ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");
 }
 

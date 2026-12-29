@@ -169,6 +169,7 @@ if (!process.argv.includes("--stdin")) {
   const { parseSetups } = await import("./build/lib/islandSetup.js");
   for (const good of ["Fish","Hot Sauce","Clay","Grain","Wool","Beer","Work Clothes"]) assert(residentGoods.has(good));
   assert(!residentGoods.has("Wood"));
+  await act(async()=>api.makeOn("Grain","Taborime","Pennytown"));
   await pick("Central distribution island","St Matthew");
   await pick("Add distribution good","Wood");
   assert.equal(destination(api.data,"Wood"),"St Matthew");
@@ -183,6 +184,13 @@ if (!process.argv.includes("--stdin")) {
   assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.distribution,{enabled:true,extras:["Wood"]});
   await click("Remove Wood from distribution");
   assert.equal(destination(api.data,"Wood"),undefined);
+  await click("Transfer Grain through Taborime to Pennytown");
+  assert(!api.data.islandLinks.find(l=>l.good==="Grain").make);
+  await pick("Goods from hub","Ponchos");
+  await pick("Hub delivery destination","Pennytown");
+  await click("Link delivery");
+  const ponchos = api.data.islandLinks.find(l=>l.good==="Ponchos");
+  assert.deepEqual(ponchos,{good:"Ponchos",from:"Taborime",to:"Pennytown"});
   await click("Link Fish from Taborime to Pennytown");
   const row = (d,n) => settledLedgers(d,"anno1800",true)[n].find(r=>r.name==="Fish");
   assert(row(api.data,"Pennytown").net < 0);
@@ -216,6 +224,10 @@ if (!process.argv.includes("--stdin")) {
     assert.equal(row(full,"Taborime").net,20-gap);
     assert.equal(row(full,"St Matthew").net,0);
   }
+  const { projectedCargo } = await import("./build/lib/surplus.js");
+  const cargo = projectedCargo(d,settledLedgers(d,"anno1800",true),suggestions);
+  assert.equal(cargo.find(s=>s.from==="Taborime" && s.to==="Pennytown" && s.good==="Fish").tpm,gap);
+  assert.equal(row(d,"Pennytown").net,-gap);
   console.log("Verified saved central distribution, feeder order, caps, no phantom supply and retained stock");
 }
 await act(async()=>r.unmount());
