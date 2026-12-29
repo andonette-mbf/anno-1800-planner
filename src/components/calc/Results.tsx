@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 302 · Task priorities and island pause</span>
+      <span style={{ opacity: 0.55 }}>build 303 · Distribution hubs and cascading routes</span>
     </div>
   );
 }

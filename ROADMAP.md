@@ -1157,8 +1157,13 @@ is in CLAUDE.md.
   counts, reserves and committed loads. Preview one-off deliveries by priority,
   destination target and physical space. Recount after deliveries. The preview
   creates no links or ships. Run `npm run test:surplus`.
-- [ ] Phase 4 will compare direct deliveries and hubs, with ordered stops,
-  cargo slots and onward loads for cascading routes.
+- [x] Build 303 added Empire Advisor phase 4. Compare direct, producer
+  and transfer circuits per good in Ships or Surplus management. Preview
+  one pass in ship order, with measured laps, shared warehouse limits and
+  independent slot returns. Only confirmed hub stock can go onward.
+  One hub preference per save stays on this device across goods. The planned
+  industrial island in Cape Trelawney carries no stock and creates no island.
+  Trip inputs are temporary. Run `npm run test:circuits` for slot and UI checks.
 - [ ] Add population and island totals, workforce gaps, a global goods
   balance and island comparisons. Show where each number came from.
 - [ ] Rank urgent resident shortages and overloaded routes. Link each

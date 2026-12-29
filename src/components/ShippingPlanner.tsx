@@ -108,6 +108,8 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
               .map(([value, n]) => ({ value, label: `${value} · ${n} slots` }))} />
         </div>
       </div>}
+      {via && game === "anno1800" && <p>This preview routes all new matches through {via} where possible.
+        Use Distribution circuits to compare one good at a time.</p>}
       {plans.length > 0 ? <>
         {setup ? <label className="routeReserve">Keep back
           <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"

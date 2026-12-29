@@ -7,6 +7,7 @@ import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
 import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
+import { CircuitPlanner } from "./CircuitPlanner";
 import { GoodIcon } from "./GoodIcon";
 
 type Ledgers = Record<string, LedgerRow[]>;
@@ -170,6 +171,10 @@ export function SurplusPanel({ ledgers, initial, island }: { ledgers: Ledgers; i
           A construction site can receive materials without steady demand.</p>}
         {!!offers.length && <p>One stock count, before cargo limits. Keep any remainder at source. Update counts after a delivery. This preview creates no routes.</p>}
       </div>
+      {!island && <details>
+        <summary className="cursor-pointer py-2"><b>Compare routes and hubs · {good}</b></summary>
+        <CircuitPlanner key={good} ledgers={ledgers} initial={good} />
+      </details>}
     </div>}
   </details>;
 }

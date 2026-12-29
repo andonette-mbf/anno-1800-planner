@@ -7,10 +7,11 @@ import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { FleetCard, RouteBoardCard } from "./FleetCard";
 import { TradeReadings } from "./TradeReadings";
+import { CircuitPlanner } from "./CircuitPlanner";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
 
-type View = "fleet" | "routes" | "planner" | "setup";
+type View = "fleet" | "routes" | "planner" | "setup" | "circuits";
 
 // The board groups deliveries by island pair. Keep the original itineraries
 // available too, including NPC stops that have no player ledger.
@@ -104,6 +105,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
     ["routes", "Trade routes " + board.legs.length],
   ];
   if (shipHolds && slotTons) sections.push(["setup", "Route setup"], ["planner", "Cargo planner"]);
+  if (game === "anno1800") sections.push(["circuits", "Distribution circuits"]);
   return (
     <section className="shipsView">
       <nav aria-label="Ships" ref={top} tabIndex={-1}>
@@ -112,6 +114,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
             aria-pressed={view === id} onClick={() => navigate(id)}>{label}</Button>
         ))}
       </nav>
+      {game === "anno1800" && view === "circuits" && <CircuitPlanner ledgers={ledgers} />}
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
         <ImportedRoutes open={openShip} />

@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { JSDOM } from "jsdom";
+import Module from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const out = path.join(here, "build");
+
+execSync("npx tsc -p tests/tsconfig.quests.json", { cwd: root, stdio: "inherit" });
+
+const resolve = Module._resolveFilename;
+Module._resolveFilename = function (req, ...rest) {
+  return resolve.call(this, req.startsWith("@/") ? path.join(out, req.slice(2)) : req, ...rest);
+};
+
+const dom = new JSDOM("<!doctype html><div id=root></div>", { url: "https://x.test/" });
+global.IS_REACT_ACT_ENVIRONMENT = true;
+dom.window.Element.prototype.scrollIntoView = function () {};
+(await import("./radix-env.mjs")).radixEnv(dom);
+global.window = dom.window;
+global.document = dom.window.document;
+Object.defineProperty(global, "navigator", {
+  value: dom.window.navigator,
+  configurable: true,
+});
+global.localStorage = dom.window.localStorage;
+dom.window.fetch = () => Promise.reject(new Error("no server"));
+global.fetch = dom.window.fetch;
+const React = (await import("react")).default;
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const S = await import(path.join(out, "lib/store.js"));
+const E = await import(path.join(out, "lib/engine.js"));
+const TV = await import(path.join(out, "components/TrackerView.js"));
+const TrackerView = TV.TrackerView ?? TV.default?.TrackerView;
+const { circuit, measured, distributionAdvice, pickup, staging } = await import("./build/lib/circuits.js");
+const fleet = {ships:1, slots:1, tons:50, lap:15, interval:5};
+const calls = ["Crown Falls","Full port","Project"].map((name,i)=>({name,free:[30,0,12][i],demand:0}));
+assert.match(distributionAdvice("Pennytown","Bricks",[]),/Keep Bricks at Pennytown/);
+assert.match(distributionAdvice("Pennytown","Bricks",calls.slice(0,1)),/direct run/);
+assert.match(distributionAdvice("Pennytown","Bricks",calls),/visiting the stops in order/);
+const pass = circuit(fleet,100,calls);
+assert.deepEqual(pass.trips[0][0],{aboard:0,load:50,drops:[30,0,12],left:8,topUp:42});
+assert.equal(pass.needed,3);
+assert.equal(pass.efficiency,42/15);
+assert.equal(circuit(fleet,100,calls,[8]).trips[0][0].load,42);
+const three = circuit({...fleet,ships:3},200,calls);
+assert.equal(three.ceiling,10);
+assert.equal(three.gap,5);
+assert.equal(three.delivered,42);
+assert.equal(three.trips[2][0].left,50);
+const limited = circuit({...fleet,ships:2,slots:2},64,
+  [{name:"A",free:200,limit:20,demand:9},{name:"B",free:100,demand:9,targetRoom:10}],[50,8,0,12]);
+assert.equal(limited.stock,0);
+assert.equal(limited.trips[0][0].load,0);
+assert.equal(limited.trips[0][1].load,42);
+assert.equal(limited.trips[1][0].load,22);
+assert.equal(limited.trips[1][1].load,0);
+assert.equal(limited.stops[0].delivered,40);
+assert.equal(limited.stops[1].delivered,94);
+assert(limited.stops[1].exposed && limited.stops[1].overTarget);
+assert.equal(circuit(fleet,undefined,calls).delivered,undefined);
+assert.equal(circuit(fleet,50,[{...calls[0],free:undefined},calls[2]]).stops[1].delivered,undefined);
+const stock = {stock:110,reserve:10,sales:"trader",trader:10,lap:10,committed:10};
+const row = {used:2,net:4,name:"Bricks"};
+assert.equal(pickup("Bricks",row,stock,15).available,60);
+assert.equal(pickup("Bricks",row,stock).available,undefined);
+assert.equal(measured(pickup("Bricks",row,{stock:40,reserve:15},15),100).available,10);
+assert.equal(measured(staging("Bricks",row,{stock:0},15),100).available,0);
+assert.equal(pickup("Soap",row,stock,15).available,0);
+assert.equal(staging("Bricks",row,{...stock,target:80},15).available,30);
+assert.equal(staging("Bricks",row,{...stock,stock:undefined},15).available,undefined);
+assert.equal(staging("Bricks",row,{...stock,stock:0},15).available,0);
+console.log("Verified full, partial, unknown and capped calls, independent ship slots, hub protection and fleet sizing");
+// The replay receives a read-only snapshot on stdin. Even the UI exercise
+// runs entirely against local jsdom storage with network calls disabled.
+const source = process.argv.includes("--stdin") ? JSON.parse(readFileSync(0,"utf8")) : {
+  islands: ["Pennytown", "St Matthew", "Isla Del Islas", "Taborime"],
+  islandRegions: { Pennytown:"ow", "St Matthew":"nw", "Isla Del Islas":"nw", Taborime:"en" },
+  islandSetups: { Pennytown: { id:"ipenny123", sleep:true, growth:{paused:true} } },
+  islandChecks: { Pennytown: [{ t:"Brick Factory", done:true, n:4 }] },
+  islandPop: { Pennytown: { farmers:1320, workers:1804, artisans:700 } },
+};
+for (const [key, value] of Object.entries(source))
+  localStorage.setItem("anno_" + key.replace(/[A-Z]/g, s => "_" + s.toLowerCase()), JSON.stringify(value));
+let api;
+function Probe({ section }) {
+  api = S.useCompanion();
+  return React.createElement(TrackerView, { calcState: E.DEFAULT_STATE, section, go: () => {} });
+}
+let r = createRoot(document.getElementById("root"));
+const render = (section = "overview") => act(async () => {
+  r.render(React.createElement(S.AppProviders, null, React.createElement(Probe, { section })));
+});
+const label = name => document.querySelector('[aria-label="' + name + '"]');
+async function click(name, parent = document) {
+  const button = [...parent.querySelectorAll("button")].find(el =>
+    el.getAttribute("aria-label") === name || el.textContent === name);
+  assert(button && !button.disabled, "Missing control " + name);
+  await act(async () => button.click());
+}
+async function pick(name, text) {
+  await click(name);
+  const el = [...document.querySelectorAll(".ddopt")].find(o => o.textContent.trim() === text);
+  assert(el, text);
+  await act(async () => el.dispatchEvent(new dom.window.MouseEvent("click",{ bubbles:true })));
+}
+async function input(name, n) {
+  const el = label(name);
+  assert(el,name);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set.call(el,String(n));
+    el.dispatchEvent(new dom.window.Event("input", { bubbles:true }));
+  });
+}
+dom.window.requestAnimationFrame = global.requestAnimationFrame = cb=>setTimeout(cb,0);
+await render("ships");
+const initial = JSON.stringify(api.data);
+await click("Distribution circuits");
+assert.match(document.body.textContent,/Planned hub · Cape Trelawney/);
+assert(!api.data.islands.includes("Future industrial island · Cape Trelawney"));
+const intake = [...document.querySelectorAll("summary")].find(el=>el.textContent.includes("What should go to the hub?"));
+assert(intake);
+console.log(intake.textContent);
+await pick("Circuit good","Bricks");
+await pick("Circuit producer","Pennytown");
+for (const name of ["St Matthew","Isla Del Islas","Taborime"]) await pick("Add circuit stop",name);
+const ui = () => document.querySelector(".shipsView").textContent;
+assert.match(ui(),/Check first/);
+await input("Pennytown available after reserves and sales (t)",100);
+await input("St Matthew free space override (t)",30);
+await input("Isla Del Islas free space override (t)",0);
+await input("Taborime free space override (t)",12);
+await input("Producer circuit lap (min)",15);
+await input("Desired visit gap (min)",5);
+assert.match(ui(),/Return 8 t · Next pickup space 42 t/);
+assert.match(ui(),/space 3 ships evenly/);
+await input("Ships (default 1)",3);
+assert.match(ui(),/Fleet ceiling10 t\/min/);
+assert.match(ui(),/Outbound loads wait for settlement/);
+assert.match(ui(),/at Future industrial island · Cape Trelawney · Available Check first/);
+await pick("Circuit hub","St Matthew");
+await input("Feeder lap (min)",20);
+await input("Hub circuit lap (min)",5);
+assert.match(ui(),/Can unload now 30 t/);
+assert.match(ui(),/at St Matthew · Available Check first/);
+await input("St Matthew confirmed stock after protection (t)",20);
+assert.match(ui(),/at St Matthew · Available 20 t/);
+await click("Move Taborime earlier");
+assert.match(ui(),/Pennytown → St Matthew → Taborime → Isla Del Islas → Pennytown/);
+assert.equal(label("Producer circuit lap (min)").value,"");
+await pick("Circuit good","Timber");
+assert.match(label("Circuit hub").textContent,/St Matthew/);
+await pick("Circuit producer","St Matthew");
+assert.match(ui(),/without a feeder/);
+await pick("Circuit hub","Future industrial island · Cape Trelawney");
+await click("Cargo planner");
+await click("Distribution circuits");
+assert.match(ui(),/Planned hub · Cape Trelawney/);
+assert.equal(JSON.stringify(api.data),initial);
+await act(async()=>r.unmount());
+console.log("Verified producer, hub, manual counts, reordering and unchanged save in Ships");
