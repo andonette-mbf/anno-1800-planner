@@ -1,7 +1,7 @@
 import { plannedSeeds } from "./seeds";
 // Shared settlement for the live ledger and hypothetical staffing plans.
 import { exportGoals, applyContracts, harbour, running } from "./islandSetup";
-import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
+import { buildingWorkforce, labourPool, poolWorkforce, staffing } from "./workforce";
 import { GAME_CONTENT, type Game } from "./games";
 import { placedSwaps } from "./items";
 import { policyCut } from "./policies";
@@ -15,6 +15,7 @@ export type Slice = Pick<
   | "islands"
   | "islandChecks"
   | "islandRegions"
+  | "workforceBonus"
   | "islandPop"
   | "popCfg"
   | "islandLinks"
@@ -88,7 +89,7 @@ function settle(
       ]);
       const purpose = d.islandSetups?.[n]?.purpose;
       for (const goal of exportGoals(purpose)) flatOut.add(goal.good.toLowerCase());
-      const ratio = full ? {} : staffing(items, (d.islandPop || {})[n] || {}, rkey, game, poolWorkforce(d, n, game)?.rows);
+      const ratio = full ? {} : staffing(items, labourPool(d, n, game), rkey, game, poolWorkforce(d, n, game)?.rows);
       ledgers[n] = islandLedger(
         items,
         game,

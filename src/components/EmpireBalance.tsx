@@ -7,6 +7,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
+import { Segmented } from "./ui/Segmented";
 import { Dropdown } from "./ui/Dropdown";
 
 const count = (n:number) => n.toLocaleString("en-GB");
@@ -18,7 +19,7 @@ export function EmpireBalance({ledgers,review}:{
   ledgers:Record<string,LedgerRow[]>;
   review:(island:string,panel?:"resources")=>void;
 }) {
-  const {data} = useCompanion();
+  const {data, setWorkforceBonus} = useCompanion();
   const [choice,choose] = useState("");
   const [open,toggle] = useState(false);
   const {islands,tiers,population,gap,unchecked,goods} = empireBalance(data,ledgers);
@@ -27,8 +28,19 @@ export function EmpireBalance({ledgers,review}:{
   return <details className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm" open={open}
     onToggle={e=>{if(e.target === e.currentTarget) toggle(e.currentTarget.open);}}>
     <summary className="cursor-pointer"><strong>Empire balance</strong> · {islands.length} islands · {count(population)} recorded residents · {count(gap)} unfilled jobs
+      {!!data.workforceBonus && " · Workforce +"+data.workforceBonus}
       {!!unchecked && " · Check staffing counts"}</summary>
     {open && <div className="grid min-w-0 gap-3 pt-3">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <strong>Expansion workforce bonus</strong>
+          <Segmented aria-label="Expansion workforce bonus" value={String(data.workforceBonus ?? 0)}
+            options={["0","50","100","200"].map(value=>({value,label:value==="0"?"Off":"+"+value}))}
+            onPick={value=>setWorkforceBonus(Number(value))} />
+        </div>
+        <p>Applies to each workforce tier on every Old World, New World and Cape Trelawney island in this save.
+          Resident counts and unlocks stay the same.</p>
+      </div>
       <div className="rounded-md bg-muted p-3">
         <strong>Population by tier</strong>
         <p>{tiers.map(([id,n])=>count(n)+" "+tierName(id)).join(" · ") || "No residents recorded"}</p>
@@ -47,7 +59,7 @@ export function EmpireBalance({ledgers,review}:{
         <p>{i.pop.map(([id,n])=>count(n)+" "+tierName(id)).join(" · ")}</p>
         {i.members.length > 1 && <p>Shared workforce · {i.members.join(", ")}</p>}
         {i.staffing.map(w=><p key={w.tier}>{w.lbl} · {count(w.need)} jobs · {w.missing == null ?
-          "Check resident count" : count(w.have)+" residents · "+count(w.missing)+" short"}</p>)}
+          "Check resident count" : count(w.have)+" available · "+count(w.missing)+" short"}</p>)}
         {!i.staffing.length && <p>No staffed jobs recorded.</p>}
         {!!i.shortages.length && <p>Short after trade · {i.shortages.join(", ")}</p>}
         <div className="flex flex-wrap gap-2 pt-2">

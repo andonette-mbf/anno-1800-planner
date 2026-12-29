@@ -8,7 +8,7 @@ import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
-import { buildingWorkforce, islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { buildingWorkforce, labourPool, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { productionPlan } from "@/lib/productionPlan";
 import { madeFor } from "@/lib/autotasks";
 import { isShort, shortRate, siloLabel } from "./trackerShared";
@@ -64,13 +64,13 @@ export function BuildList({ island, game, region, rows, all }: {
   // "here" is the whole network, added up.
   const regionKey = data.islandRegions?.[island] || "";
   const pool = poolWorkforce(data, island, game);
-  const work = pool ? pool.rows : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game);
+  const work = pool ? pool.rows : localWorkforce(data, island, game);
   const spare: Record<string, number> = {};
   for (const w of work) spare[w.tier] = w.have - w.need;
   const staff = (building: string | undefined, count: number, silo?: boolean) => {
     const w = building && !silo ? buildingWorkforce(building, regionKey, game) : null;
     if (!w) return null;
-    const have = spare[w.tier] ?? (pool ? pool.have[w.tier] || 0 : data.islandPop?.[island]?.[w.tier] || 0);
+    const have = spare[w.tier] ?? (pool ? pool.have[w.tier] || 0 : labourPool(data, island, game)[w.tier] || 0);
     const need = w.n * count;
     return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: need > have, have: Math.max(0, have) };
   };

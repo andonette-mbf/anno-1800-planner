@@ -4,13 +4,13 @@ import { growthSources } from "./rome";
 import type { Game } from "./games";
 import { unlockedServices } from "./progression";
 import type { CompanionData } from "./store";
-import { islandWorkforce, poolWorkforce } from "./workforce";
+import { localWorkforce, poolWorkforce } from "./workforce";
 export { objectives, growthTitle } from "./milestones";
 
 export function currentWork(d: CompanionData, game: Game, island: string) {
   const items = d.islandChecks[island] || [];
   const live = d.islandPop[island] || {};
-  const staff = poolWorkforce(d, island, game)?.rows || islandWorkforce(items, live, d.islandRegions[island], game);
+  const staff = poolWorkforce(d, island, game)?.rows || localWorkforce(d, island, game);
   const gaps = (settledLedgers(d, game)[island] || []).filter(r => !r.traded && r.net < -1e-9)
     .sort((a,b) => Number(!!b.res) - Number(!!a.res) || a.net - b.net);
   const steps = Object.entries(buildSteps(d, game)[island] || {});

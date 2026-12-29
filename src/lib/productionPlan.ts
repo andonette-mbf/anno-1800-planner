@@ -2,7 +2,7 @@ import { plannedSeeds } from "./seeds";
 import { GOODS, POP } from "./data";
 import { GAME_CONTENT, type Game } from "./games";
 import { constructionSteps, QUARTERS, siloRoom, type LedgerRow, type BuildStep } from "./ledger";
-import { islandWorkforce, poolWorkforce, buildingWorkforce } from "./workforce";
+import { labourPool, islandWorkforce, poolWorkforce, buildingWorkforce } from "./workforce";
 import { empirePop } from "./lifestyle";
 import { placedSwaps } from "./items";
 import { depositRoom } from "./fertility";
@@ -70,6 +70,7 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
   const current = d.islandPop[name] || {};
   const pop = { ...current };
   const pool = poolWorkforce(d, name, game);
+  const available = pool?.have ?? labourPool(d, name, game);
   const existing = islandWorkforce(items, current, region, game);
   const empire = empirePop(d.islandPop);
   const warnings = new Set<string>();
@@ -116,7 +117,7 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
     staff = jobs.map(({ tier, need, have }) => {
       const shared = pool?.rows.find(w => w.tier === tier);
       const own = existing.find(w => w.tier === tier)?.need || 0;
-      const local = Math.max(0, need + (shared?.need ?? own) - own - ((pool?.have[tier] ?? have) - have));
+      const local = Math.max(0, need + (shared?.need ?? own) - own - ((available[tier] ?? have) - have));
       const blocked = setup.role === "industry" || (cap && tiers.includes(cap) && tiers.indexOf(tier) > tiers.indexOf(cap));
       const target = Math.min(local, blocked ? 0 : limit?.tier === tier ? limit.next - 1 : Infinity);
       if (local > Math.max(target, have))

@@ -512,7 +512,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       {!!work?.length && (
         <p
           className="taskpopwork text-[12px] mt-1.5 mb-0"
-          title="Workers your running buildings need, beside who lives here (one resident is one worker). Items and tractor barns that change workforce are not counted."
+          title="Jobs at running buildings and available workforce, including any expansion bonus. Items and tractor barns that change workforce are not counted."
         >
           {shared?.length ? `Workforce, shared with ${shared.join(", ")}: ` : "Workforce: "}
           {work.map((w, i) => {

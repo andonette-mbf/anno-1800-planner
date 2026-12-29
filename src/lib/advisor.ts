@@ -10,7 +10,7 @@ import type { LedgerRow } from "./ledger";
 import type { RouteBoard } from "./routes";
 import { madeFor, settledLedgers, skipped } from "./settlement";
 import type { CompanionData } from "./store";
-import { islandWorkforce, poolWorkforce } from "./workforce";
+import { localWorkforce, poolWorkforce } from "./workforce";
 
 type Ledgers = Record<string, LedgerRow[]>;
 type Goal = { title: string; why: string; target?: ExportGoal };
@@ -112,7 +112,7 @@ export function empireAdvice(d: CompanionData, ledgers: Ledgers, routes: RouteBo
     const roles = setup?.responsibilities ?? [];
     const rows = ledgers[island] ?? [];
     const pool = poolWorkforce(d, island, "anno1800");
-    const jobs = pool?.rows ?? islandWorkforce(d.islandChecks[island] ?? [], d.islandPop[island] ?? {}, region, "anno1800");
+    const jobs = pool?.rows ?? localWorkforce(d, island, "anno1800");
     const gap = jobs.filter(w => w.need > w.have).sort((a,b) => b.need-b.have-(a.need-a.have))[0];
     const deficit = rows.filter(short).sort((a,b) => Number(!!b.res)-Number(!!a.res) ||
       (a.cat ?? 4)-(b.cat ?? 4) || a.net-b.net)[0];
@@ -193,7 +193,7 @@ export function roleGoals(d: CompanionData, name: string, roles: Responsibility[
   const rows = settledLedgers(d, "anno1800")[name] ?? [];
   const region = d.islandRegions[name];
   const jobs = poolWorkforce(d, name, "anno1800")?.rows ??
-    islandWorkforce(d.islandChecks[name] ?? [], d.islandPop[name] ?? {}, region, "anno1800");
+    localWorkforce(d, name, "anno1800");
   const crops = regionFertility("anno1800", region)?.fert ?? [];
   const recorded = (d.islandItems[name]?.fert ?? []).filter(c => crops.includes(c));
   const setup = d.islandSetups[name];

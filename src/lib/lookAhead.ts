@@ -3,7 +3,7 @@ import { DEFAULT_BAND } from "./dataset";
 import type { Game } from "./games";
 import { SILO_ON } from "./ledger";
 import type { CompanionData } from "./store";
-import { buildingWorkforce, islandWorkforce, poolWorkforce } from "./workforce";
+import { buildingWorkforce, labourPool, localWorkforce, poolWorkforce } from "./workforce";
 import { projectGrowth } from "./projection";
 export { forecastTiers, nextForecast } from "./projection";
 
@@ -49,10 +49,10 @@ export function lookAhead(d: CompanionData, game: Game, island: string, targets:
   for (const { name, jobs } of changes) {
     const pool = poolWorkforce(future, name, game);
     const members = pool?.members || [name];
-    const rows = pool?.rows || islandWorkforce(d.islandChecks[name] || [], future.islandPop[name] || {}, d.islandRegions[name], game);
+    const rows = pool?.rows || localWorkforce(future, name, game);
     for (const [tier, n] of jobs) {
       const key = JSON.stringify([members, tier]);
-      const have = (pool?.have || future.islandPop[name])?.[tier] || 0;
+      const have = (pool?.have || labourPool(future, name, game))?.[tier] || 0;
       const available = have - (rows.find(r => r.tier === tier)?.need || 0);
       pools.set(key, { members, tier, available, jobs: n + (pools.get(key)?.jobs || 0) });
     }

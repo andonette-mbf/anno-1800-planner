@@ -5,7 +5,7 @@ import { upgradeHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
-import { buildingWorkforce, buildStaffing, islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
@@ -276,7 +276,7 @@ export function StaffingCheck({ filter, review, compact }: {
     const pool = poolWorkforce(data, island, game);
     const members = pool?.members ?? [island];
     members.forEach(m => seen.add(m));
-    const rows = pool?.rows ?? islandWorkforce(data.islandChecks[island] || [], data.islandPop[island] || {}, data.islandRegions[island], game);
+    const rows = pool?.rows ?? localWorkforce(data, island, game);
     if (!rows.length) continue;
     tracked = true;
     const missing = rows.filter(w => w.need > w.have);

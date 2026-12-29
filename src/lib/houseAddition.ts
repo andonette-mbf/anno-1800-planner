@@ -1,4 +1,4 @@
-import { islandWorkforce, poolWorkforce } from "./workforce";
+import { labourPool, localWorkforce, poolWorkforce } from "./workforce";
 import { DATASETS, DEFAULT_BAND, datasetFor } from "./dataset";
 import { growthSources, trackerPlan } from "./rome";
 import type { Game } from "./games";
@@ -142,10 +142,9 @@ export function upgradeHousingPlan(d: CompanionData, island: string, tier: "work
   const source = upgradeSource(d, game, island, tier);
   if (!source || shortage <= 0) return;
   const pool = poolWorkforce(d, island, game);
-  const rows = pool?.rows ?? islandWorkforce(d.islandChecks[island] || [],
-    d.islandPop[island] || {}, d.islandRegions[island] || "", game);
+  const rows = pool?.rows ?? localWorkforce(d, island, game);
   const sourceJobs = rows.find(row => row.tier === source.tier)?.need ?? 0;
-  const available = pool?.have[source.tier] ?? source.residents;
+  const available = pool?.have[source.tier] ?? labourPool(d, island, game)[source.tier] ?? source.residents;
 
   // Price a whole batch again if it crosses a population unlock. Where there
   // are too few existing houses, the balance must be built before upgrading.

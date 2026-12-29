@@ -6,7 +6,7 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { empirePop } from "@/lib/lifestyle";
-import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { TasksTab } from "./TasksTab";
 import type { Focus } from "./TaskFocus";
 import {
@@ -1007,7 +1007,7 @@ export function IslandsTab({
                           quarters={data.islandSetups?.[name]?.quarters || {}}
                           setQuarters={quarters => setIslandSetup(name, { quarters })}
                           cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={ledger}
-                          work={showPop ? pool?.rows || islandWorkforce(items, pops, region, game) : undefined}
+                          work={showPop ? pool?.rows || localWorkforce(data, name, game) : undefined}
                           shared={pool?.members.filter(n => n !== name)}
                           built={items.filter(c => c.done && !c.off).map(c => c.t)} />
                       </div>

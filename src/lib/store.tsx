@@ -439,6 +439,7 @@ export interface CompanionData {
   islandSetups: Record<string, IslandSetup>;
   // Survey targets must not trigger a recalculation of housing occupancy.
   resourceTargets?: Record<string, number>;
+  workforceBonus?: number;
   // The consumption knobs residents are fed at (M8) — ONE setting per save,
   // like the calculator's: 1800's lifestyle toggle + consumption %, 117's
   // needs band. Fields the game doesn't use just sit unread.
@@ -1062,6 +1063,10 @@ function parseIslandPop(raw: unknown): Record<string, Record<string, number>> {
   return out;
 }
 
+function parseWorkforceBonus(value: unknown) {
+  return value === 50 || value === 100 || value === 200 ? value : undefined;
+}
+
 function parseResourceTargets(raw: unknown): Record<string, number> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
   const entries = Object.entries(raw).filter(([, n]) =>
@@ -1257,6 +1262,7 @@ function loadLocal(game: Game = "anno1800", id = ""): CompanionData {
     islandPop,
     islandSetups: parseSetups(safeJSON(ls.get(k("anno_island_setups")))),
     islandTrade,
+    workforceBonus: parseWorkforceBonus(safeJSON(ls.get(k("anno_workforce_bonus")))),
     resourceTargets: parseResourceTargets(safeJSON(ls.get(k("anno_resource_targets")))),
     popCfg,
     ships,
@@ -1282,6 +1288,7 @@ function saveLocal(d: CompanionData, game: Game = "anno1800", id = "") {
   ls.set(k("anno_island_pop"), JSON.stringify(d.islandPop || {}));
   ls.set(k("anno_island_setups"), JSON.stringify(d.islandSetups || {}));
   ls.set(k("anno_island_trade"), JSON.stringify(d.islandTrade || {}));
+  ls.set(k("anno_workforce_bonus"), JSON.stringify(d.workforceBonus ?? 0));
   ls.set(k("anno_resource_targets"), JSON.stringify(d.resourceTargets ?? {}));
   ls.set(k("anno_pop_cfg"), JSON.stringify(d.popCfg || DEFAULT_POP_CFG));
   ls.set(k("anno_ships"), JSON.stringify(d.ships || []));
@@ -1407,6 +1414,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     islandPop: parseIslandPop(d.islandPop),
     islandSetups: parseSetups(d.islandSetups),
     islandTrade: parseIslandGoods(d.islandTrade),
+    workforceBonus: parseWorkforceBonus(d.workforceBonus),
     resourceTargets: parseResourceTargets(d.resourceTargets),
     popCfg: parsePopCfg(d.popCfg),
     ships: parseShips(d.ships),
@@ -1546,6 +1554,7 @@ function parseSaveData(raw: unknown): CompanionData {
     islandPop: parseIslandPop(o.islandPop),
     islandSetups: parseSetups(o.islandSetups),
     islandTrade: parseIslandGoods(o.islandTrade),
+    workforceBonus: parseWorkforceBonus(o.workforceBonus),
     resourceTargets: parseResourceTargets(o.resourceTargets),
     popCfg: parsePopCfg(o.popCfg),
     ships: parseShips(o.ships),
@@ -1701,6 +1710,7 @@ interface CompanionCtx {
   setIslandPop: (island: string, tid: string, count: number) => void;
   /** Build 154: queue the shortfalls and passed unlocks that predate the watching. */
   catchUp: (island?: string | null) => void;
+  setWorkforceBonus: (value: number) => void;
   setResourceTargets: (values: Record<string, number>) => void;
   /** Adjust the save-wide consumption knobs residents are fed at (M8). */
   setPopCfg: (patch: Partial<PopCfg>) => void;
@@ -2968,6 +2978,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return syncLeave(advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n), game, island);
         }),
       catchUp: (island) => update((d) => applyTaskPlan(d, catchUpPlan(d, game, island))),
+      setWorkforceBonus: value => update(d => ({ ...d, workforceBonus: parseWorkforceBonus(value) })),
       setResourceTargets: (values) => update(d => ({ ...d, resourceTargets: parseResourceTargets(values) })),
       setPopCfg: (patch) =>
         update((d) => ({

@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 308 · Empire balance and island fertilities</span>
+      <span style={{ opacity: 0.55 }}>build 309 · Expansion workforce bonus</span>
     </div>
   );
 }

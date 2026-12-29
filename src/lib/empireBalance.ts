@@ -1,9 +1,9 @@
 import type { LedgerRow } from "./ledger";
 import { saleRate } from "./stock";
 import type { CompanionData } from "./store";
-import { islandWorkforce, poolWorkforce } from "./workforce";
+import { localWorkforce, poolWorkforce } from "./workforce";
 
-type Snapshot = Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop" | "islandSetups">;
+type Snapshot = Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop" | "workforceBonus" | "islandSetups">;
 type Contribution = {
   island: string;
   row?: LedgerRow;
@@ -31,9 +31,9 @@ export function empireBalance(d: Snapshot, ledgers: Record<string,LedgerRow[]>) 
     const region = d.islandRegions[island] ?? "";
     const pool = poolWorkforce(d,island,"anno1800");
     const members = pool?.members ?? [island];
-    const jobs = pool?.rows ?? islandWorkforce(d.islandChecks[island] ?? [],d.islandPop[island] ?? {},region,"anno1800");
+    const jobs = pool?.rows ?? localWorkforce(d, island, "anno1800");
     const staffing = jobs.map(job => {
-      const recorded = members.some(name => d.islandPop[name]?.[job.tier] != null);
+      const recorded = job.have > 0 || members.some(name => d.islandPop[name]?.[job.tier] != null);
       const missing = recorded ? Math.max(0,job.need-job.have) : undefined;
       if (members[0] === island) {
         gap += missing ?? 0;

@@ -47,6 +47,16 @@ const sample = {
   islandPop:{A:{farmers:30},B:{farmers:15}},
   islandSetups:{A:{sleep:true,stocks:{Fish:{sales:"harbour",harbour:1},Bread:{sales:"trader",trader:20}}}},
 };
+const { labourPool, buildStaffing, poolWorkforce } = await import("./build/lib/workforce.js");
+const bonus = { ...sample, workforceBonus:100, islandRegions:{...sample.islandRegions,N:"nw",E:"en",I:"ar"} };
+assert.equal(poolWorkforce(bonus,"A","anno1800").have.farmers,245);
+assert.equal(buildStaffing(bonus,"C","Fishery",4,"anno1800").extra,25);
+assert.equal(buildStaffing(bonus,"A","Furnace",2,"anno1800").extra,0);
+assert.deepEqual(labourPool(bonus,"N","anno1800"),{jornaleros:100,obreros:100,artista:100});
+for (const island of ["E","I","Unknown"]) assert.deepEqual(labourPool(bonus,island,"anno1800"),{});
+assert.deepEqual(labourPool(bonus,"A","anno117"),{farmers:30});
+assert.equal(empireBalance(bonus,{}).population,45);
+assert.equal(empireBalance(bonus,{}).gap,0);
 const report = empireBalance(sample,{
   A:[{name:"Fish",produced:10,used:6,net:4,exp:[{to:"B",tpm:4}]}],
   B:[{name:"Fish",produced:4,used:6,net:-2,imp:[{from:"A",tpm:4}]}],
@@ -122,6 +132,18 @@ assert([...document.querySelectorAll("button")].some(b=>b.textContent==="Edit Ta
 console.log(result.islands.flatMap(i=>i.staffing.filter(w=>w.missing && i.members[0]===i.island)
   .map(w=>[i.members.join(", "),w.lbl,w.missing])));
 assert.equal(JSON.stringify(api.data),before);
+const originalPop = structuredClone(api.data.islandPop);
+await click("+100",label("Expansion workforce bonus"));
+assert.equal(api.data.workforceBonus,100);
+assert(summary.textContent.includes("Workforce +100"));
+await click("+200",label("Expansion workforce bonus"));
+assert.equal(api.data.workforceBonus,200);
+assert.equal(S.parseSaveExport(S.makeSaveExport("anno1800","Bonus",api.data)).data.workforceBonus,200);
+assert.deepEqual(api.data.islandPop,originalPop);
+assert.equal(empireBalance(api.data,settledLedgers(api.data,"anno1800")).population,residents);
+await click("Off",label("Expansion workforce bonus"));
+assert(!api.data.workforceBonus);
+await click("+100",label("Expansion workforce bonus"));
 const link = label("Record fertilities on Taborime");
 assert(link);
 await act(async()=>{link.closest("details").open = true;});
@@ -144,6 +166,7 @@ assert.equal(api.data.islandItems.Taborime.fert.includes("Teff"),!was);
 await act(async()=>r.unmount());
 await act(async()=>{r=createRoot(document.getElementById("root"));});
 await render();
+assert.equal(api.data.workforceBonus,100);
 assert.equal(api.data.islandItems.Taborime.fert.includes("Teff"),!was);
 await act(async()=>r.unmount());
 console.log("Verified Taborime navigation, seven Enbesa fertilities, Clay, edit and isolated reload");

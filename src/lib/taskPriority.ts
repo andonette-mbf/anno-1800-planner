@@ -4,7 +4,7 @@ import influx from "./influx-1800.json";
 import { influxFor, estimatePop } from "./headcount";
 import { aboveCap, heldGrowth, GROW_NOTE, tierLine, unlockWhy } from "./progression";
 import { islandPaused } from "./islandSetup";
-import { islandWorkforce, poolWorkforce } from "./workforce";
+import { localWorkforce, poolWorkforce } from "./workforce";
 import type { LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
 
@@ -280,7 +280,7 @@ export function populationRisks(d: CompanionData, steps: ReturnType<typeof build
     const count = pop[tier] || 0;
     const target = d.islandSetups[island]?.growth?.target?.[tier] || 0;
     const pool = poolWorkforce(d, island, "anno1800");
-    const work = pool?.rows ?? islandWorkforce(d.islandChecks[island] || [], pop, d.islandRegions[island], "anno1800");
+    const work = pool?.rows ?? localWorkforce(d, island, "anno1800");
     const jobs = work.find(w => w.tier === tier);
     const totalLoss = pool ? pool.members.reduce((sum, name) =>
       sum + (losses.get(key(name, tier))?.loss || 0), 0) : loss;
