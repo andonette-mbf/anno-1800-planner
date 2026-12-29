@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 306 · Priority for repeatedly skipped tasks</span>
+      <span style={{ opacity: 0.55 }}>build 307 · 90 seconds per overtake</span>
     </div>
   );
 }

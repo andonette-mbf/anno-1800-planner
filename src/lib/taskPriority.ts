@@ -90,7 +90,7 @@ export function recordPasses(before: CompanionData, after: CompanionData) {
 
 // Give repeatedly skipped work a head start without backdating the task.
 // The real timestamp still determines which completions count as overtakes.
-const minutesPerPass = 5;
+const minutesPerPass = 1.5; // One typical task takes 1–2 minutes.
 export function priorityTime(since: number, passed: number) {
   return since > 0 ? since - passed * minutesPerPass * 60_000 : Infinity;
 }
