@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 279 · Explain grain and flour shortages</span>
+      <span style={{ opacity: 0.55 }}>build 280 · Remove Quay and one-off Depot prompts</span>
     </div>
   );
 }

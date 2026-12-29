@@ -44,6 +44,7 @@ check(
   TABLE.every((r) => typeof r[0] === "string" && r[1] >= 1 && typeof r[2] === "string" && r[3] > 0)
 );
 const row = (tier, name) => TABLE.find((r) => r[0] === tier && r[2] === name);
+check("Quay is absent from every region's building unlocks", !TABLE.some(r=>r[2]==="Quay"));
 check("Pub unlocks at 150 Farmers", row("farmers", "Pub")?.[1] === 150);
 check("Fire Station unlocks at 150 Farmers", row("farmers", "Fire Station")?.[1] === 150);
 check("Sailing Shipyard opens at 150 Workers or 100 Jornaleros",
@@ -112,6 +113,9 @@ check("…but never the Trade Union — where it goes is your call", !has("Ditch
 {
   // One an earlier build queued is withdrawn on load; a typed one is left.
   const old = { t: "Ditchwater: Build Town Hall", note: "1 Artisans · Town Hall", done: false, added: 1, sess: 0 };
+  const quay = {...old, t:"Ditchwater: Build Quay",note:"150 Workers · Planned building · Quay"};
+  const retired = P.placedTasks({ quests:[quay,{...quay,done:true},{...quay,note:"My reminder"}] });
+  check("only the unfinished planner-generated Quay is withdrawn", retired.length === 1 && retired[0] === quay);
   check("an old Town Hall unlock task is spotted", P.placedTasks({ quests: [old, { t: "Ditchwater: Build Town Hall", done: false }] }).length === 1);
 }
 check("…but not the School (750)", !has("Ditchwater: Build School"));

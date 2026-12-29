@@ -1154,9 +1154,13 @@ const shipyard = () => answer("Add Sailing Shipyard on Andonville to Tasks");
 const shipyards = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Sailing Shipyard");
 check("150 Workers offers the shipyard without repeating declined or built choices", !!shipyard() &&
   !answer("Hide Fire Station on Andonville") && !answer("Hide Clay Pit on Andonville") && !record("Sailing Shipyard"));
-const depotPrompt = rowText(answer("Add Depot on Andonville to Tasks").parentElement);
-check("Depot separates its unlock threshold from staffing", depotPrompt.includes("Unlocked at 150 Workers") &&
-  depotPrompt.includes("No workforce required") && !depotPrompt.includes("more Workers"), depotPrompt);
+check("Quay and Depot are absent from one-off choices",
+  !answer("Add Depot on Andonville to Tasks") && !answer("Add Quay on Andonville to Tasks"));
+await typeBuilding(building, "Depot");
+await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+await fire(answer("Add another Depot on Andonville"), "click");
+const depots = JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c=>c.done && c.t==="Depot");
+check("depots accumulate as they are built", depots.length === 1 && depots[0].n === 2);
 check("two clay pits leave only 50 Workers for the yard", rowText(shipyard().parentElement).includes("Need 50 more Workers"), rowText(shipyard().parentElement));
 await fire(shipyard(), "click");
 check("Add task creates a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);

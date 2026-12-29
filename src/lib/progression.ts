@@ -87,7 +87,9 @@ export function aboveCap(d: CompanionData, island: string, q: { t: string; note?
 export function unlockWhy(q: { t: string; note?: string }): string | null {
   const at = /^(\d+ [^·]+?) · /.exec(q.note || "")?.[1];
   const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-  if (!at || !name || !(services.has(name) || optional.has(name))) return null;
+  // Keep previously accepted Depot tasks usable. New depots are recorded
+  // directly in inventory as storage needs grow.
+  if (!at || !name || !(services.has(name) || optional.has(name) || name === "Depot")) return null;
   const why = WHY.find(([names]) => names.includes(name))?.[1];
   return `${why ? why + " " : ""}Unlocked at ${at}.`;
 }
@@ -107,8 +109,8 @@ const placed = new Set(["Trade Union", "Town Hall", "Arctic Lodge"]);
 const optional = new Set([
   ...placed, "Fire Station", "Police Station", "Hospital", "Ranger Station",
   "Fire Department", "Police Headquarters", "City Hospital", "Zoo", "Museum",
-  "Grand Stadium", "World's Fair", "Public Mooring", "Depot", "Harbourmaster's Office",
-  "Sailing Shipyard", "Steam Shipyard", "Quay", "Pier", "Repair Crane", "Sailmakers",
+  "Grand Stadium", "World's Fair", "Public Mooring", "Harbourmaster's Office",
+  "Sailing Shipyard", "Steam Shipyard", "Pier", "Repair Crane", "Sailmakers",
   "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty", "Weapon Factory",
   "Heavy Weapons Factory", "Saltpetre Works", "Dynamite Factory", "Motor Assembly Line",
   "Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House", "Steelworks",
@@ -388,7 +390,9 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
 export function placedTasks(d: CompanionData): QuestItem[] {
   return (d.quests || []).filter(q => {
     const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-    return !q.done && !!name && placed.has(name) && !q.note?.includes(choiceMark) && !q.note?.includes(oldChoice) && /^\d+ [^·]+ · /.test(q.note || "");
+    if (q.done || !name || !/^\d+ [^·]+ · /.test(q.note || "")) return false;
+    if (name === "Quay") return /^\d+ [^·]+ · (?:(?:Optional|Planned) building · )?Quay$/.test(q.note!);
+    return placed.has(name) && !q.note?.includes(choiceMark) && !q.note?.includes(oldChoice);
   });
 }
 
