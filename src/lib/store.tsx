@@ -1726,7 +1726,7 @@ interface CompanionCtx {
   /** Fleet list (build 75). Ships are named, so `name` is the row's identity;
    *  re-adding a name you already have is refused rather than silently
    *  duplicating it. */
-  addShip: (name: string, type?: string) => void;
+  addShip: (name: string, type?: string, route?: Required<Pick<ShipItem, "doing" | "from" | "to" | "cargo">>) => void;
   setShip: (i: number, patch: Partial<ShipItem>) => void;
   removeShip: (i: number) => void;
   /** Link a good's flow between two islands (build 96): the source ledger
@@ -3010,7 +3010,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ...d,
           popCfg: parsePopCfg({ ...(d.popCfg || DEFAULT_POP_CFG), ...patch }),
         })),
-      addShip: (name, type) => {
+      addShip: (name, type, route) => {
         const n = name.trim();
         if (!n) return;
         update((d) => {
@@ -3019,7 +3019,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // worse than a refused tap — the fleet is read by name.
           if (ships.some((s) => s.name.toLowerCase() === n.toLowerCase())) return d;
           const t = (type || "").trim();
-          return { ...d, ships: [...ships, { name: n, ...(t ? { type: t } : {}) }] };
+          return { ...d, ships: [...ships, { name: n, ...(t ? { type: t } : {}), ...route }] };
         });
       },
       setShip: (i, patch) =>

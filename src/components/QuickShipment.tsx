@@ -1,0 +1,92 @@
+import { useState } from "react";
+import { fmt } from "@/lib/data";
+import { GAME_CONTENT } from "@/lib/games";
+import { availableCarrier } from "@/lib/routes";
+import { useCompanion } from "@/lib/store";
+import { shareableRate } from "@/lib/surplus";
+import type { Ledgers } from "./trackerShared";
+import { GOOD_NAMES_BY_GAME, TRADE_JOB } from "./FleetCard";
+import { GoodIcon } from "./GoodIcon";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+
+const {shipTypes, shipHolds} = GAME_CONTENT.anno1800;
+
+export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; ledgers:Ledgers}) {
+  const {data, addShip, setShip} = useCompanion();
+  const [choice, choose] = useState("");
+  const [name, rename] = useState("");
+  const [type, setType] = useState("Schooner");
+  const [cargo, select] = useState<string[]>([]);
+  const [query, search] = useState("");
+  const [target, setTarget] = useState("");
+  const [saved, report] = useState("");
+  const destinations = data.islands.filter(n => n !== from);
+  const to = destinations.includes(target) ? target : hub && hub !== from ? hub : destinations[0];
+  const free = data.ships.filter(availableCarrier);
+  const ship = free.find(s => choice === "ship:" + s.name);
+  const creating = choice === "new";
+  const vessel = creating ? name.trim() : ship?.name;
+  const duplicate = creating && data.ships.some(s => s.name.toLowerCase() === name.trim().toLowerCase());
+  const hull = creating ? type : ship?.type;
+  const slots = Object.entries(shipHolds ?? {}).find(([k]) => k.toLowerCase() === hull?.toLowerCase())?.[1];
+  const spare = new Map((ledgers[from] ?? []).map(row => [row.name, shareableRate(data,from,row)]));
+  const q = query.trim().toLowerCase();
+  // Show spare goods first. A player can also record a route before production starts.
+  const goods = GOOD_NAMES_BY_GAME.anno1800.filter(g => cargo.includes(g) ||
+    (q ? g.toLowerCase().includes(q) : (spare.get(g) ?? 0) > 1e-9));
+  function reset() {
+    choose("");
+    rename("");
+    search("");
+    select([]);
+  }
+  const ready = vessel && !duplicate && to && cargo.length && (!slots || cargo.length <= slots);
+  function send() {
+    if (!ready || !vessel) return;
+    const route = {doing:TRADE_JOB, from, to, cargo};
+    if (ship) setShip(data.ships.indexOf(ship),route);
+    else if (creating) addShip(vessel,type,route);
+    report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}`);
+    reset();
+  }
+  return <section className="my-3 grid gap-3 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">
+    <div className="flex flex-wrap items-center gap-2">
+      <strong>Ship from {from}</strong>
+      <Dropdown ariaLabel="Choose ship" placeholder="Choose ship…" value={ship || creating ? choice : ""}
+        options={[...free.map(s => ({value:"ship:"+s.name,label:s.name})),{value:"new",label:"+ New ship"}]}
+        onChange={v => {choose(v); report("");}} />
+      {creating && <>
+        <Input aria-label="Shipment ship name" className="w-40!" placeholder="Ship name" value={name} onChange={e=>rename(e.target.value)} />
+        <Dropdown ariaLabel="Shipment ship type" value={type} onChange={setType}
+          options={shipTypes.map(value=>({value,label:value}))} />
+      </>}
+      {duplicate && <span role="alert">That ship already exists. Edit its route in Fleet.</span>}
+    </div>
+    {ship || creating ? <>
+      <div className="flex flex-wrap items-center gap-2">
+        <b>Cargo · {cargo.length}{slots ? " / "+slots : ""}</b>
+        <Input type="search" className="min-w-32 flex-1" aria-label="Find cargo" placeholder="Search all goods, even with none spare" value={query} onChange={e=>search(e.target.value)} />
+      </div>
+      <div className="grid max-h-60 gap-1 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
+        {goods.map(g => <Label key={g} className="flex cursor-pointer items-center gap-2 rounded bg-background p-2">
+          <Checkbox aria-label={"Load "+g} checked={cargo.includes(g)} disabled={!!slots && cargo.length >= slots && !cargo.includes(g)}
+            onCheckedChange={on=>select(old=>on ? [...old,g] : old.filter(x=>x!==g))} />
+          <GoodIcon game="anno1800" name={g} size={20} />{g}
+          <small className="ml-auto">{(spare.get(g) ?? 0)>1e-9 ? fmt(spare.get(g)!,3)+" t/min spare" : "None spare"}</small>
+        </Label>)}
+        {!goods.length && <span>{q ? "No matching goods." : "Nothing spare yet. Search to add cargo."}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Dropdown ariaLabel="Shipment destination" value={to} onChange={setTarget}
+          options={destinations.map(value=>({value,label:value}))} />
+        <Button variant="outline" disabled={!ready} onClick={send}>Send to {to}</Button>
+        <Button variant="ghost" onClick={reset}>Cancel</Button>
+      </div>
+      <small>Records a trade route in the planner. Only spare goods count towards deliveries.</small>
+    </> : <small role="status">{saved || "Choose an idle ship or add one. Edit existing routes in Trade & Ships."}</small>}
+  </section>;
+}

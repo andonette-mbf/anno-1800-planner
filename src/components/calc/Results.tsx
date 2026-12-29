@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 323 · Clearer shipment labels</span>
+      <span style={{ opacity: 0.55 }}>build 324 · Quick shipments</span>
     </div>
   );
 }

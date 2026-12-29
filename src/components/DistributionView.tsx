@@ -7,6 +7,7 @@ import { pooledConstruction } from "@/lib/productionPlan";
 import { localSurplus, shareableRate } from "@/lib/surplus";
 import { useCompanion } from "@/lib/store";
 import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
+import { QuickShipment } from "./QuickShipment";
 import { GoodIcon } from "./GoodIcon";
 import type { Ledgers, TradeIdea } from "./trackerShared";
 import { Checkbox } from "./ui/checkbox";
@@ -67,8 +68,9 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
               {value:"all",label:"All"},{value:"spare",label:"Exports"},{value:"short",label:"Imports"},{value:"custom",label:"Custom"}
             ]} />
           </div>
+          <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} />
           <p>{island === hub ? "Only local production and shortages appear here. Cargo passing through the hub is shown under Hub routes." :
-            `Choose which goods ${island} can send to or receive from ${hub}. Record actual shipments below.`}
+            `Choose which goods ${island} can send to or receive from ${hub}. Use the ship picker above to record a route.`}
             {" "}Changes update suggestions and tasks. Recorded routes stay in place.</p>
           <div className="my-3 max-h-[55vh] overflow-auto rounded-md border border-border">
             <table className="w-full text-left text-sm tabular-nums [&_th]:static! [&_td]:whitespace-normal! [&_th]:text-center! [&_td]:text-center! [&_td:first-child]:text-left! [&_th:first-child]:text-left!" aria-label={island+" goods"}>
