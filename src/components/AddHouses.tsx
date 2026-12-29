@@ -18,7 +18,7 @@ export function AddHouses({ island, tiers }: Props) {
   const ordinary = tiers.filter(t => setup?.houses?.[t.tid]);
   const estimates = tiers.filter(t => pop[t.tid] && setup?.estimatedPop?.[t.tid] === pop[t.tid]);
   return <>
-    <details className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
+    <details className="purposePlan houseAddition" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary><strong>Add houses</strong><span>{game === "anno1800" ? "Build or upgrade residences" : "Estimate residents as they move in"}</span></summary>
       {open && <AdditionForm key={JSON.stringify([game,saveId,island])} island={island} tiers={tiers} />}
     </details>

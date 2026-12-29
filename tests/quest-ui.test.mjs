@@ -1143,22 +1143,25 @@ await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydo
 check("Enter records one more Clay Pit", pits()[0].n === 2);
 await reach(150);
 const answer = label => document.querySelector('[aria-label="' + label + '"]');
-await fire(answer("No, skip Fire Station on Andonville"), "click");
+await fire(answer("Hide Fire Station on Andonville"), "click");
 for (const n of [1,150]) await fire(answer("Mark milestone reached for Andonville: reach " + n + " Workers"), "click");
-const shipyard = () => answer("Yes, add Sailing Shipyard on Andonville to Tasks");
+check("Trade Union stays in a closed catalogue and bricks are visible",
+  answer("Add Trade Union on Andonville to Tasks")?.closest("details:not([open])") &&
+  answer("Add Brick Factory on Andonville to Tasks")?.closest('[aria-label="Construction materials"]'));
+const shipyard = () => answer("Add Sailing Shipyard on Andonville to Tasks");
 const shipyards = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Sailing Shipyard");
 check("150 Workers offers the shipyard without repeating declined or built choices", !!shipyard() &&
-  !answer("No, skip Fire Station on Andonville") && !answer("No, skip Clay Pit on Andonville") && !record("Sailing Shipyard"));
-const depotPrompt = rowText(answer("Yes, add Depot on Andonville to Tasks").parentElement);
+  !answer("Hide Fire Station on Andonville") && !answer("Hide Clay Pit on Andonville") && !record("Sailing Shipyard"));
+const depotPrompt = rowText(answer("Add Depot on Andonville to Tasks").parentElement);
 check("Depot separates its unlock threshold from staffing", depotPrompt.includes("Unlocked at 150 Workers") &&
   depotPrompt.includes("No workforce required") && !depotPrompt.includes("more Workers"), depotPrompt);
 check("two clay pits leave only 50 Workers for the yard", rowText(shipyard().parentElement).includes("Need 50 more Workers"), rowText(shipyard().parentElement));
 await fire(shipyard(), "click");
-check("Yes adds a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);
+check("Add task creates a checkable task without recording a shipyard", !shipyard() && !!record("Sailing Shipyard") && !shipyards().length);
 await fire(record("Sailing Shipyard"), "click");
 check("ticking records the shipyard once", !shipyard() && !record("Sailing Shipyard") && shipyards().length === 1);
 await fire(btn(document, "Restore Fire Station on Andonville"), "click");
-check("a declined choice can be restored", !!answer("No, skip Fire Station on Andonville"));
+check("a declined choice can be restored", !!answer("Hide Fire Station on Andonville"));
 await act(async () => starter.unmount());
 
 localStorage.clear();
@@ -1227,9 +1230,10 @@ await act(async () => schnapps.unmount());
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Andonville", "Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Andonville: "ow", "Crown Falls": "ct" }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ "Crown Falls": { role: "industry" } }));
 localStorage.setItem("anno_isle_shut", JSON.stringify(["Crown Falls"]));
 localStorage.setItem("anno_isle_ledger", JSON.stringify(["Crown Falls"]));
-localStorage.setItem("anno_quests", JSON.stringify([seed("Crown Falls: check the harbour")]));
+localStorage.setItem("anno_quests", JSON.stringify([seed("Crown Falls: check the harbour"), seed("Andonville: visit the port"), seed("Check the fleet")]));
 const navigation = createRoot(document.getElementById("root"));
 function Navigator() {
   const [section, go] = React.useState("tasks");
@@ -1244,6 +1248,35 @@ check("clicking the name opens and scrolls to the correct folded island", scroll
   document.getElementById(scrolledIsland)?.querySelector('.isletog[aria-expanded="true"]') &&
   !JSON.parse(localStorage.getItem("anno_isle_ledger")).includes("Crown Falls"), scrolledIsland);
 check("visiting an island leaves tasks untouched", beforeVisit === localStorage.getItem("anno_quests"));
+const currentBoard = () => document.querySelector(".isleblk .taskBoard");
+check("only the visited island's task is actionable", openRows().length === 1 &&
+  currentBoard().closest(".isleblk") === document.querySelector(".isleblk") &&
+  answer("Tick off Crown Falls: check the harbour") && !answer("Tick off Andonville: visit the port"));
+await fire(answer("Tick off Crown Falls: check the harbour"), "click");
+const nextJump = btn(currentBoard(), "Andonville: visit the port →");
+check("finishing local work suggests the next island", !!nextJump);
+await fire(nextJump, "click");
+check("jumping changes both housing and task context", !!answer("Tick off Andonville: visit the port") &&
+  !!answer("Farmers houses on Andonville") && !answer("Farmers houses on Crown Falls"));
+const housesAt = name => JSON.parse(localStorage.getItem("anno_island_setups"))[name]?.houses || {};
+const pressUp = async input => act(async () => input.dispatchEvent(
+  new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
+await pressUp(answer("Farmers houses on Andonville"));
+await fire(answer("Upgrade one house from Farmers to Workers on Andonville"), "click");
+check("arrow upgrades one house immediately on the working island only",
+  housesAt("Andonville").workers === 1 && !housesAt("Andonville").farmers && !housesAt("Crown Falls").workers);
+await pressUp(answer("Farmers houses on Andonville"));
+check("lower tier remains available after the last house is converted", housesAt("Andonville").farmers === 1);
+await fire([...currentBoard().querySelectorAll("button")].find(b => b.textContent.startsWith("Master list")), "click");
+check("master list includes personal work and reflects local completion", !!rowFor("Check the fleet") &&
+  !!rowFor("Andonville: visit the port") && !rowFor("Crown Falls: check the harbour"));
+await fire(answer("View island Andonville"), "click");
+await fire(btn(document, "+ Add island"), "click");
+await typeBuilding(answer("New island name"), "Pennytown");
+await fire(document.querySelector("#createIsland button.linkbtn"), "click");
+check("a new island opens at the top with its own residents and tasks",
+  document.querySelector(".isleblk").id === "isle-Pennytown" && !!answer("Farmers houses on Pennytown") &&
+  currentBoard()?.textContent.includes("Pennytown") && !answer("Tick off Andonville: visit the port"));
 await act(async () => navigation.unmount());
 
 let bad = 0;

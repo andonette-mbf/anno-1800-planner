@@ -29,11 +29,10 @@ function jumpTo(id: string) {
   section?.focus({ preventScroll: true });
   section?.scrollIntoView({ block: "start" });
 }
-const VIEW_KEY = "anno_view";
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
-  ["overview", "Overview", faHouse],
   ["islands", "Islands", faUmbrellaBeach],
   ["tasks", "Tasks", faListCheck],
+  ["overview", "Overview", faHouse],
   ["ships", "Trade & Ships", faShip],
   ["culture", "Culture", faLandmark],
 ];
@@ -57,8 +56,9 @@ function initialStates(): Record<Game, CalcState> {
 
 export function AppShell() {
   const { game, setGame, saveId, data:saveData, setPopCfg } = useCompanion();
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>("islands");
   const [savePage, setSavePage] = useState<SavePage | null>(null);
+  const [workingIsland, setWorkingIsland] = useState("");
   const [quick, setQuick] = useState(false);
   const [states, setStates] = useState<Record<Game, CalcState>>(initialStates);
   const st = states[game];
@@ -66,7 +66,7 @@ export function AppShell() {
   const [hydrated, setHydrated] = useState(false);
 
   // Load state from the URL hash once (legacy-compatible links) and restore
-  // the last active view. A shared calc link should open on the calculator —
+  // the current history entry. Fresh visits start on Islands. A shared calc link should open on the calculator —
   // and, since the hash carries a game marker now, on that game.
   useEffect(() => {
     const fromHash = decodeHash(window.location.hash);
@@ -82,7 +82,7 @@ export function AppShell() {
       setView("calc");
     } else {
       try {
-        const v = normalizeView(localStorage.getItem(VIEW_KEY));
+        const v = normalizeView(history.state?.plannerView ?? null);
         if (v) setView(v);
       } catch {}
     }
@@ -126,7 +126,6 @@ export function AppShell() {
       try { history.pushState({ plannerView: v }, "", location.href); } catch {}
     }
     setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch {}
   }, [game, saveId, shown]);
   const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
   useLayoutEffect(() => {
@@ -239,7 +238,7 @@ export function AppShell() {
           <div className="timerSlot"><QuickTimer /></div>
         </div>
         <div id="quick-tools" hidden={!quick}>
-          <QuickAdd go={go} />
+          <QuickAdd go={go} preferred={workingIsland} />
         </div>
         <main>
           {!calculating && game === "anno117" && <div className="chips mb-3 items-center">
@@ -273,6 +272,7 @@ export function AppShell() {
               through typing in survive a tab change. */}
           <div style={{ display: shown === "calc" ? "none" : "block" }}>
             <TrackerView
+              onWorkingIsland={setWorkingIsland}
               calcState={st}
               section={shown}
               go={go}

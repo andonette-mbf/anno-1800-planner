@@ -1057,3 +1057,9 @@ thead th{top:var(--pinned)}
   .saveLaunch .activeName{font-size:12px}
 }
 .islandCreate>.portPlan[open]{flex-basis:100%;min-width:0;padding:0 10px;box-sizing:border-box}
+
+/* Island workspace links land below the fixed navigation. */
+.islandManager :is(.taskBoard,.fertblk,.isletuck){scroll-margin-top:calc(var(--pinned) + 12px)}
+.islandManager .islandHousing .ipopedit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,202px),1fr));gap:6px 16px}
+.islandHousing .ipoptier input{margin-left:auto}
+.islandHousing .taskpopmore .ipopedit{margin-bottom:6px}

@@ -20,10 +20,12 @@ import { CultureTab } from "./CultureTab";
 // route board) once, and keeps every tab mounted so half-typed boxes survive
 // a tab change.
 export function TrackerView({
+  onWorkingIsland,
   calcState,
   section,
   go,
 }: {
+  onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
   section: "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
@@ -32,9 +34,7 @@ export function TrackerView({
   const { data, game, sync, saveId } = useCompanion();
   const focus = useTaskFocus();
   const islands = data.islands || [];
-  // The island the Tasks list is filtered to — reported up by TasksTab so the
-  // Islands tab can narrow its suggested trades to it.
-  const [taskFilter, setTaskFilter] = useState<string | null>(null);
+  const [masterVisit, setMasterVisit] = useState(0);
   // Trade flows (build 96): the links ticked on ledger rows, plus every ship
   // route whose from/to/cargo are all filled in — a recorded route already
   // says the same thing, so it links up without any extra bookkeeping.
@@ -57,7 +57,7 @@ export function TrackerView({
   // M9 — suggested trade flows: pair one island's leftover with another's
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
-  // quest list filtered to one island, only its arrivals/departures show.
+  // selected island open, only its arrivals/departures show.
   const suggestions = suggestTrades(allLedgers, flows);
   // The route board (build 133) — the same links and ships `flows` was built
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
@@ -86,15 +86,17 @@ export function TrackerView({
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
           review={reviewIsland} />
       )}
-      <TasksTab focus={focus} active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} reviewIsland={go && reviewIsland} />
+      <TasksTab focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab
+        onWorkingIsland={onWorkingIsland}
         active={section === "islands"}
         calcState={calcState}
         go={go}
         openCulture={name => { setCultureTarget(t => ({ name, visit: t.visit + 1 })); go?.("culture"); }}
         focusIsland={focusIsland}
         onFocused={() => setFocusIsland(null)}
-        taskFilter={taskFilter}
+        focus={focus}
+        openMaster={() => { setMasterVisit(v => v + 1); go?.("tasks"); }}
         allLedgers={allLedgers}
         fullLedgers={fullLedgers}
         suggestions={suggestions}

@@ -198,7 +198,7 @@ export function buildingsFor(game: Game, region: string): string[] {
   ].sort();
 }
 
-export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
+export function QuickAdd({ go, preferred }: { preferred?: string; go: (tab: QuickTab) => void }) {
   const { game, data, addShip, addIslandCheck, setIslandPop } = useCompanion();
   const islands = data.islands || [];
   const [kind, setKind] = useState<Kind>("building");
@@ -212,6 +212,9 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   // What just went where, kept until the next add so a glance confirms it
   // landed — you're not on that tab to see it happen.
   const [said, setSaid] = useState<{ text: string; tab: QuickTab } | null>(null);
+  useEffect(() => {
+    if (preferred) setIsle(preferred);
+  }, [preferred]);
   // Islands come from storage after mount, and can be renamed or removed on
   // another tab, so the chosen one is re-checked rather than assumed.
   useEffect(() => {

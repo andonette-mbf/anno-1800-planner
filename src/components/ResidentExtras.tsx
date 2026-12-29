@@ -8,7 +8,7 @@
 //   · which residents' goods are short, and which are only just covered.
 // Threshold games (1800) only: that is where the per-house rule comes from.
 import { useState, type ReactNode } from "react";
-import { upgradeSource } from "@/lib/houseAddition";
+import { houseAddition, upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
@@ -17,9 +17,54 @@ import { estimatePop } from "@/lib/headcount";
 import { QUARTERS, THIN, thinRow, type IslandSupply, type LedgerRow } from "@/lib/ledger";
 import { useCompanion, type PopCfg } from "@/lib/store";
 import type { WorkRow } from "@/lib/workforce";
+import { POLICY_SOCKET, policiesFor } from "@/lib/policies";
+import { tierLine } from "@/lib/progression";
+import { Dropdown } from "./ui/Dropdown";
+import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+
+export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
+  const { data, game, setIslandSetup, setIslandItem } = useCompanion();
+  return <>
+    {tierLine(data, name).length > 1 && (
+      <Dropdown
+        className="planlink taskpopcap"
+        ariaLabel={`Highest tier to grow ${name} to`}
+        title="How far this island should grow. Tasks for anything above it leave the to-do list — nothing is deleted, raise it later and they come back."
+        value={data.islandSetups?.[name]?.growth?.cap || ""}
+        onChange={(v) =>
+          setIslandSetup(name, {
+            growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
+          })
+        }
+        options={[
+          { value: "", label: "Grows to: any tier" },
+          ...tierLine(data, name).map((t, k) => ({
+            value: t,
+            label: `Grows to: ${tiers.find((x) => x.tid === t)?.lbl || t}${k === 0 ? " only" : ""}`,
+          })),
+        ]}
+      />
+    )}
+    {policiesFor(game, data.islandRegions?.[name] || "").map((p) => {
+      const on = (data.islandItems?.[name]?.[POLICY_SOCKET] || []).includes(p.name);
+      return (
+        <Chip
+          key={p.name}
+          on={on}
+          className="taskpoppolicy"
+          aria-label={`${p.name} on ${name}`}
+          title={`${p.name}: residents here eat ${Math.round(p.less * 100)}% less ${p.goods.join(", ")}. Press when ${name}'s hacienda runs it.`}
+          onClick={() => setIslandItem(name, POLICY_SOCKET, p.name, !on)}
+        >
+          {p.chip} {on ? "on" : "off"}
+        </Chip>
+      );
+    })}
+  </>;
+}
 
 export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, quarters = {}, setQuarters, cfg, setPopCfg, rows, controls, work, shared, built, housingOnly }: {
   housingOnly?: boolean;
@@ -78,12 +123,38 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       addHouses(island, tier, total - previous, previous);
     }
   };
+  const increase = (tier: string) => {
+    setWarning(undefined);
+    const total = (houses[tier] || 0) + 1;
+    if (!correcting && !houses[tier] && pop[tier] && !quarters[tier]) {
+      // An imported headcount is not a zero-house neighbourhood.
+      const preview = houseAddition(data, game, island, tier, 1);
+      if (preview?.increase) addHouses(island, tier, 1);
+      else setWarning({ scope, message: "Enter the existing house count and check the tier below before adding a house." });
+      return;
+    }
+    const source = upgradeSource(data, game, island, tier);
+    if (source && !correcting) {
+      if (!source.available) {
+        setWarning({ scope, message: `No ordinary ${source.label} houses available to upgrade.` });
+        return;
+      }
+      addHouses(island, tier, 1, houses[tier] || 0);
+    } else editTotal(tier, total);
+  };
+  const arrow = ({ tid, lbl }: { tid: string; lbl: string }) => {
+    const source = !correcting && upgradeSource(data, game, island, tid);
+    const action = source ? `Upgrade one house from ${source.label} to ${lbl}` : `Add one house for ${lbl}`;
+    return <Button variant="outline" title={action} aria-label={`${action} on ${island}`}
+      onClick={() => increase(tid)}>↑</Button>;
+  };
   if (game === "anno117") return <>
+    {warning?.scope === scope && <p role="alert">{warning.message}</p>}
     <p className="muted text-xs">Enter houses for demand. Residents track occupancy. Tiers without a house count are excluded from current demand.</p>
-    {tiers.map(t=><label key={t.tid} className="ipoptier">{t.lbl} houses
-      <Input aria-label={t.lbl+" houses on "+island} type="number" min={0} step={1}
+    {tiers.map(t=><div key={t.tid} className="ipoptier">{t.lbl} houses
+      <Input onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); increase(t.tid); } }} aria-label={t.lbl+" houses on "+island} type="number" min={0} step={1}
         value={houses[t.tid]||""} onChange={e=>{const next={...houses};const n=Math.floor(Number(e.target.value));if(n>0)next[t.tid]=n;else delete next[t.tid];setHouses(next)}}/>
-    </label>)}
+    {arrow(t)}</div>)}
     <AddHouses island={island} tiers={tiers} />{controls}
   </>;
   const lived =
@@ -95,7 +166,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
   // works the headcount out from them.
   const top = Math.max(-1, ...lived.map((t) => tiers.indexOf(t)));
   const next = DATASETS[game].needsModel === "thresholds" && built ? tiers[top + 1] : undefined;
-  const boxes = next ? [...lived, next] : lived;
+  // Keep lower tiers available after upgrading the last home of a tier.
+  const boxes = housingOnly ? tiers : next ? [...lived, next] : lived;
   if (!boxes.length)
     return <><AddHouses island={island} tiers={tiers} />
       {controls && <div className="chips taskpopctl mt-1.5 items-center">{controls}</div>}</>;
@@ -120,7 +192,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       {warning?.scope === scope && <p role="alert">{warning.message}</p>}
       <div className="ipopedit">
         {boxes.map((t) => (
-          <Label
+          <div
             className="ipoptier"
             key={t.tid}
             title={`A ${t.lbl.replace(/s$/, "")} house eats as if all ${full(t.tid)} lived in it, however many do`}
@@ -141,11 +213,16 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
               }}
               onBlur={() => commit(t.tid)}
               onKeyDown={e => {
+                if (e.key === "ArrowUp" && !(draft?.scope === scope && draft.tier === t.tid)) {
+                  e.preventDefault();
+                  increase(t.tid);
+                }
                 if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
                 if (e.key === "Escape") setDraft(undefined);
               }}
             />
-          </Label>
+            {arrow(t)}
+          </div>
         ))}
         {lived.filter((t) => hac(t.tid)).map((t) => (
           <Label
@@ -172,6 +249,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Label>
         ))}
       </div>
+      <HousingDetails compact={housingOnly}>
       <AddHouses island={island} tiers={tiers} />
       {built && lived.filter(t => houses[t.tid] && !quarters[t.tid]).map(t => {
         const active = rows.filter(r => r.consumers?.some(c => c.tier === t.tid));
@@ -225,6 +303,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </span>
         </p>
       )}
+      </HousingDetails>
       {!housingOnly && <>
       <div className="chips taskpopctl mt-1.5 items-center">
         {controls}
@@ -264,6 +343,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           </Chip>
         )}
       </div>
+      </>}
       {/* Build 177: who staffs the buildings — needed beside living here. */}
       {!!work?.length && (
         <p
@@ -302,7 +382,13 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             .join(" · ")}
         </p>
       )}
-      </>}
     </div>
   );
+}
+
+function HousingDetails({ compact, children }: { compact?: boolean; children: ReactNode }) {
+  return compact ? <details className="text-sm mt-2">
+    <summary>Add multiple houses and check occupancy</summary>
+    {children}
+  </details> : <>{children}</>;
 }

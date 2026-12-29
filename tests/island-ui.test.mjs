@@ -261,7 +261,7 @@ check(
   popToggle("Crown Falls").textContent.includes("Residents…"),
   popToggle("Crown Falls").textContent
 );
-await fire(popToggle("Crown Falls"));
+if (popToggle("Crown Falls").getAttribute("aria-expanded") !== "true") await fire(popToggle("Crown Falls"));
 const tierInput = (lbl) =>
   [...popRow("Crown Falls").querySelectorAll(".ipoptier")]
     .find((l) => l.textContent.trim().startsWith(lbl))
@@ -1131,7 +1131,7 @@ localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Reef"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Reef: "en" }));
 app = await mount();
-const purposePanel = blockFor("Reef").querySelector(".purposePlan");
+const purposePanel = blockFor("Reef").querySelector(".purposePlan:not(.houseAddition)");
 await act(async () => {
   purposePanel.open = true;
   purposePanel.dispatchEvent(new dom.window.Event("toggle"));
@@ -1154,7 +1154,7 @@ localStorage.setItem("anno_islands", JSON.stringify(["Steelworks"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Steelworks: "ow" }));
 localStorage.setItem("anno_island_setups", JSON.stringify({ Steelworks: { houses: { farmers: 1, workers: 1 } } }));
 app = await mount();
-const steel = blockFor("Steelworks").querySelector(".purposePlan");
+const steel = blockFor("Steelworks").querySelector(".purposePlan:not(.houseAddition)");
 await act(async () => {
   steel.open = true;
   steel.dispatchEvent(new dom.window.Event("toggle"));

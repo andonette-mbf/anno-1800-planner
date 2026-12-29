@@ -33,7 +33,7 @@ function FarmerHouses({ island }: { island: string }) {
   </span>;
 }
 
-export function TaskBuildings({ preferred, review }: { preferred?: string; review?: (island: string) => void }) {
+export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; preferred?: string; review?: (island: string) => void }) {
   const { data, game, recordBuilt, undoBuild } = useCompanion();
   const [chosen, choose] = useState("");
   const [query, search] = useState("");
@@ -63,7 +63,7 @@ export function TaskBuildings({ preferred, review }: { preferred?: string; revie
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
   return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
     <strong>Add building on</strong>
-    {data.islands.length === 1 ? <IslandName name={island} review={review} /> :
+    {fixed || data.islands.length === 1 ? <IslandName name={island} review={review} /> :
       <Dropdown ariaLabel="Record building on island" value={island} placeholder="Choose island"
         className="max-w-44" options={data.islands.map(name => ({ value:name, label:name }))}
         onChange={name => { choose(name); setLast(undefined); search(""); }} />}
@@ -76,7 +76,7 @@ export function TaskBuildings({ preferred, review }: { preferred?: string; revie
         }
       }}
       aria-label="Add building" placeholder="Find building…" empty="No matching building" />
-    {island && game === "anno1800" && (!region || region === "ow" || region === "ct") &&
+    {!fixed && island && game === "anno1800" && (!region || region === "ow" || region === "ct") &&
       <FarmerHouses key={island} island={island} />}
     {last && items && last.after === items && <span role="status" className="inline-flex items-center gap-2">
       {last.name} × {count(last.name)}

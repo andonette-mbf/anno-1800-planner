@@ -6,8 +6,9 @@ import { DATASETS, bandLabels } from "@/lib/dataset";
 import { CalcState, DEFAULT_STATE } from "@/lib/engine";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
 import { empirePop } from "@/lib/lifestyle";
-import { growthTitle } from "@/lib/objectives";
-import { tierLine, GROW_NOTE } from "@/lib/progression";
+import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { TasksTab } from "./TasksTab";
+import type { Focus } from "./TaskFocus";
 import {
   buildingOptionsFor,
   canBuildHere,
@@ -28,7 +29,7 @@ import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
 import { LookAhead } from "./LookAhead";
 import { rome,enabled,normalRun } from "@/lib/rome";
-import { ResidentExtras } from "./ResidentExtras";
+import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { ProductivityEditor } from "./ProductivityEditor";
@@ -319,6 +320,7 @@ function ResidentsBlock({
                 min={0}
                 step={10}
                 placeholder="0"
+                aria-label={`${t.lbl} on ${island}`}
                 value={pop[t.tid] || ""}
                 onChange={(e) =>
                   setIslandPop(
@@ -331,6 +333,8 @@ function ResidentsBlock({
             </Label>
           ))}
           {housing}
+          <details className="col-span-full text-sm">
+          <summary>Supply priorities and consumption</summary>
           {DATASETS[game].needsModel === "thresholds" && (
             <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
               empire={empire} region={region} quarters={quarters} />
@@ -372,6 +376,7 @@ function ResidentsBlock({
               %
             </Label>
           </span>
+          </details>
         </div>
       )}
     </div>
@@ -391,9 +396,11 @@ export function IslandsTab({
   calcState,
   go,
   openCulture,
+  onWorkingIsland,
   focusIsland,
   onFocused,
-  taskFilter,
+  focus,
+  openMaster,
   allLedgers,
   fullLedgers,
   suggestions,
@@ -403,10 +410,11 @@ export function IslandsTab({
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
   openCulture?: (name: string) => void;
-  /** The island the Tasks list is filtered to, if any. */
+  onWorkingIsland?: (name: string) => void;
   focusIsland?: string | null;
   onFocused?: () => void;
-  taskFilter: string | null;
+  focus: Focus;
+  openMaster: () => void;
   allLedgers: Ledgers;
   fullLedgers: Ledgers;
   suggestions: TradeIdea[];
@@ -461,6 +469,21 @@ export function IslandsTab({
   const GROWTH_TIERS = growthTiers(game,data.popCfg?.romePacks);
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
+  const selectionKey = gameKey(game, "anno_working_island_" + saveId);
+  const [selection, select] = useState({ key: "", id: "" });
+  useLayoutEffect(() => {
+    try { select({ key: selectionKey, id: localStorage.getItem(selectionKey) || "" }); } catch {}
+    setPopOpen({});
+  }, [selectionKey]);
+  const islandId = (name: string) => data.islandSetups?.[name]?.id || name;
+  const selected = selection.key === selectionKey && islands.find(n => islandId(n) === selection.id);
+  const working = selected || (islands.length === 1 ? islands[0] : "");
+  useEffect(() => onWorkingIsland?.(working), [working, onWorkingIsland]);
+  const choose = (name: string) => {
+    const id = islandId(name);
+    select({ key: selectionKey, id });
+    try { localStorage.setItem(selectionKey, id); } catch {}
+  };
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -481,7 +504,9 @@ export function IslandsTab({
   // not a settle-up checklist, so nothing is seeded.
   const addIslandTagged = () => {
     if (!isleDraft.trim() || !validPurpose(purpose)) return;
-    openIsle(isleDraft.trim());
+    const name = isleDraft.trim();
+    const existing = islands.find(n => n.toLowerCase() === name.toLowerCase());
+    openIsle(existing || name);
     addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion, game === "anno1800" ? purposeFrom(purpose) : undefined);
     setPurpose(blankPurpose);
     setIsleDraft("");
@@ -549,9 +574,9 @@ export function IslandsTab({
   // M9 — suggested trade flows: pair one island's leftover with another's
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
-  // quest list filtered to one island, only its arrivals/departures show.
+  // working island selected, only its arrivals/departures show.
   const tradeIdeas = suggestions.filter(
-    (s) => !taskFilter || s.from === taskFilter || s.to === taskFilter
+    (s) => !working || s.from === working || s.to === working
   );
   // How many islands are missing something. The per-island block works this out
   // again for its own header; doing it here too keeps the tally at the top of
@@ -612,9 +637,13 @@ export function IslandsTab({
   const [jumpIsland, setJumpIsland] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!active || !jumpIsland) return;
+    if (islands.includes(jumpIsland) && (selection.key !== selectionKey || selection.id !== islandId(jumpIsland))) {
+      choose(jumpIsland);
+      return;
+    }
     document.getElementById(isleDomId(jumpIsland))?.scrollIntoView({ block: "start" });
     setJumpIsland(null);
-  }, [active, jumpIsland]);
+  }, [active, jumpIsland, selection]);
   const openIsle = (name: string) => {
     setIsleShut((cur) => {
       const next = { ...(cur ?? defaultFolds) };
@@ -623,6 +652,7 @@ export function IslandsTab({
       return writeShut(next);
     });
     setManaging(null);
+    setPopOpen({ [name]: true });
     setJumpIsland(name);
   };
   // Which inventory row has its controls out (build 133), by island and
@@ -679,7 +709,6 @@ export function IslandsTab({
   };
   useLayoutEffect(() => {
     if (!active || !focusIsland) return;
-    setPopOpen(prev => ({ ...prev, [focusIsland]: false }));
     reviewIsland(focusIsland);
     onFocused?.();
   }, [active, focusIsland]);
@@ -706,8 +735,9 @@ export function IslandsTab({
                 {islesShort > 0 && ` · ${islesShort} with shortages`}
               </span>
             )}
+            {go && (!working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>Master list</Button>}
             {islands.length > 1 && (
-              <Dropdown ariaLabel="Jump to island" placeholder="Jump to island…" value=""
+              <Dropdown ariaLabel="Jump to island" placeholder="Jump to island…" value={working}
                 onChange={reviewIsland}
                 options={islands.map(value => {
                   const n = (allLedgers[value] || []).filter(isShort).length;
@@ -849,7 +879,7 @@ export function IslandsTab({
           )}
           {islands.length ? (
             <ItemGroup aria-label="Your islands">
-            {islands.map((name, idx) => {
+            {(working ? [working, ...islands.filter(n => n !== working)] : islands).map(name => {
               const items = (data.islandChecks || {})[name] || [];
               const have = items.filter((c) => c.done).length;
               const region = (data.islandRegions || {})[name] || "";
@@ -883,9 +913,9 @@ export function IslandsTab({
               // 👥 residents (M8): this island's headcounts, and the tiers its
               // 🌍 region can even house — untagged islands get the full list.
               const pops = (data.islandPop || {})[name] || {};
-              const firstGoal = !Object.values(pops).some(n => n > 0) &&
-                !islandPaused(data.islandSetups?.[name]) && data.quests.find(q =>
-                  !q.done && !q.w && q.note?.startsWith(GROW_NOTE) && q.t.startsWith(name + ": "));
+              const current = !shut && name === working;
+              const showPop = popOpen[name] ?? current;
+              const pool = !shut && showPop ? poolWorkforce(data, name, game) : undefined;
               const popTiers = REGION_NUM[region]
                 ? GROWTH_TIERS.filter((t) => t.region === REGION_NUM[region])
                 : GROWTH_TIERS;
@@ -901,7 +931,10 @@ export function IslandsTab({
                         className="isletog"
                         aria-expanded={!shut}
                         title={shut ? `Open ${name}` : `Fold ${name} away`}
-                        onClick={() => toggleIsle(name)}
+                        onClick={() => {
+                          if (shut) openIsle(name);
+                          else toggleIsle(name);
+                        }}
                       >
                         {shut ? "▸" : "▾"} {name}
                       </Button>
@@ -1063,15 +1096,7 @@ export function IslandsTab({
                   </div>
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
-                  {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
-                    <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
-                  {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
-                  {!shut && firstGoal && (
-                    <div className="my-2 text-sm">
-                      <b>{growthTitle(firstGoal, firstGoal.t.slice(name.length + 2))}</b>
-                      {go && <Button variant="outline" className="ml-2" onClick={() => go("tasks")}>Open tasks</Button>}
-                    </div>
-                  )}
+                  {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>Work here</Button>}
                   <ResidentsBlock
                     island={name}
                     tiers={popTiers}
@@ -1086,17 +1111,18 @@ export function IslandsTab({
                           quarters={data.islandSetups?.[name]?.quarters || {}}
                           setQuarters={quarters => setIslandSetup(name, { quarters })}
                           cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={ledger}
+                          work={showPop ? pool?.rows || islandWorkforce(items, pops, region, game) : undefined}
+                          shared={pool?.members.filter(n => n !== name)}
                           built={items.filter(c => c.done && !c.off).map(c => c.t)} />
                       </div>
                     )}
                     brief={shut}
-                    open={!shut && !!popOpen[name]}
+                    open={!shut && showPop}
                     onToggle={() => {
                       // Folded, the headcount opens the island on its editor.
                       if (shut) {
-                        toggleIsle(name);
-                        setPopOpen((s) => ({ ...s, [name]: true }));
-                      } else setPopOpen((s) => ({ ...s, [name]: !s[name] }));
+                        openIsle(name);
+                      } else setPopOpen((s) => ({ ...s, [name]: !showPop }));
                     }}
                     setIslandPop={setIslandPop}
                     setPopCfg={setPopCfg}
@@ -1104,20 +1130,37 @@ export function IslandsTab({
                     region={REGION_NUM[(data.islandRegions || {})[name] || ""] || 0}
                     quarters={data.islandSetups?.[name]?.quarters}
                   />
-                  {!shut && ledger.length > 0 && (
+                  {current && <div className="flex flex-wrap items-center gap-2 text-sm mt-2">
+                    {GAME_CONTENT[game].populationGoals && <GrowthControls name={name} tiers={GROWTH_TIERS} />}
+                    <Button variant="outline" onClick={e => e.currentTarget.closest(".isleblk")?.querySelector(".taskBoard")?.scrollIntoView({ block: "start" })}>Island tasks ↓</Button>
+                    {islands.length > 1 && <Dropdown ariaLabel="Switch working island" value="" placeholder="Switch island…"
+                      options={islands.filter(n => n !== name).map(value => ({ value, label: value }))}
+                      onChange={reviewIsland} />}
+                  </div>}
+                  {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
+                    <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
+                  {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
+                  {!shut && (
                     <div className="islandLinks">
                       <Button variant="ghost" onClick={e => {
                         const target = e.currentTarget.closest(".isleblk")?.querySelector(".isletuck");
                         if (tuck) toggleTuck(name);
                         requestAnimationFrame(() => target?.scrollIntoView({ block: "start" }));
                       }}>Building inventory ↓</Button>
-                      <Button variant="ghost" onClick={e => {
+                      {fertList && <Button variant="ghost" onClick={e => {
+                        e.currentTarget.closest(".isleblk")?.querySelector(".fertblk")?.scrollIntoView({ block: "start" });
+                      }}>Resources ↓</Button>}
+                      {!!ledger.length && <Button variant="ghost" onClick={e => {
                         const block = e.currentTarget.closest(".isleblk");
                         if (lshut) toggleLedg(name);
                         requestAnimationFrame(() => block?.querySelector(".iledghead")?.scrollIntoView({ block: "start" }));
-                      }}>Ledger ↓</Button>
+                      }}>Ledger ↓</Button>}
                     </div>
                   )}
+                  {current && <div className="clear-both pt-2">
+                    <TasksTab key={JSON.stringify([game, saveId, name])} active scopedIsland={name}
+                      focus={focus} allLedgers={allLedgers} reviewIsland={reviewIsland} openMaster={openMaster} />
+                  </div>}
                   {/* The ledger stays OUTSIDE the fold — a collapsed island is
                       exactly its header plus this production list (build 99). */}
                   {ledger.length > 0 && (
