@@ -1695,7 +1695,7 @@ interface CompanionCtx {
   removeShip: (i: number) => void;
   /** Link a good's flow between two islands (build 96): the source ledger
    *  shows it exported, the destination's deficit stops alarming. */
-  addIslandLink: (good: string, from: string, to: string) => void;
+  addIslandLink: (good: string, from: string, to: string, tpm?: number) => void;
   /** Build 186: `from` is asked to MAKE what `to` lacks of this good. */
   makeOn: (good: string, from: string, to: string) => void;
   removeIslandLink: (good: string, from: string, to: string) => void;
@@ -3045,12 +3045,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return { ...d, islandTrade: kept.length === cur.length ? d.islandTrade : islandTrade,
             islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
         }),
-      addIslandLink: (good, from, to) =>
+      addIslandLink: (good, from, to, tpm) =>
         update((d) => ({
           ...d,
           // parseLinks dedupes and drops self-links, so adding is just
           // appending and re-parsing.
-          islandLinks: parseLinks([...(d.islandLinks || []), { good, from, to }]),
+          islandLinks: parseLinks([...(d.islandLinks || []), { good, from, to, tpm }]),
         })),
       removeIslandLink: (good, from, to) =>
         update((d) => {

@@ -4,6 +4,7 @@ import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
+import { surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
 import { ShipsView } from "./ShipsView";
@@ -73,7 +74,7 @@ export function TrackerView({
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
   // selected island open, only its arrivals/departures show.
-  const suggestions = suggestTrades(allLedgers, flows);
+  const suggestions = game === "anno1800" ? surplusTrades(data, allLedgers, flows) : suggestTrades(allLedgers, flows);
   // The route board (build 133) — the same links and ships `flows` was built
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
   // island rows' import/export chips rather than a second opinion.

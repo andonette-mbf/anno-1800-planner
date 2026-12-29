@@ -1,3 +1,4 @@
+import { SurplusPanel } from "./SurplusPanel";
 import { EmpireAdvisor } from "./EmpireAdvisor";
 import { empireAdvice, isCapital, type Advice } from "@/lib/advisor";
 import { GROW_NOTE, heldGrowth } from "@/lib/progression";
@@ -40,6 +41,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const matching = tasks.filter(focus.matches);
   const queue = tasks.filter(x => x.rank < 0 || focus.matches(x));
   const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
+  const [stockView, viewStock] = useState({ good: "", visit: 0, saveId });
   const [later, defer] = useState("");
   // Capital status breaks ties between routine growth goals only. Keep
   // resident-first chains, personal positions and the saved task order intact.
@@ -69,8 +71,12 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
         <p>{a.why}</p>
         {a.target && <p>Preview {a.target.good} at {a.target.tpm} t/min in Island purpose. Check staffing before committing.</p>}
       </div>
-      <Button variant={primary ? "primary" : "outline"} onClick={() => a.ships ? go("ships") : review(a.island, a.panel)}>
-        {a.ships ? "Review route" : a.panel === "purpose" ? "Review purpose" : a.panel === "resources" ? "Review resources" : "Review " + a.island}
+      <Button variant={primary ? "primary" : "outline"} onClick={() => {
+        if (a.stockGood) viewStock({ good: a.stockGood, visit: stockView.visit + 1, saveId });
+        else if (a.ships) go("ships");
+        else review(a.island, a.panel);
+      }}>
+        {a.stockGood ? "Review stock" : a.ships ? "Review route" : a.panel === "purpose" ? "Review purpose" : a.panel === "resources" ? "Review resources" : "Review " + a.island}
       </Button>
       {primary && !!queue.length && <Button variant="outline" onClick={() => defer(token)}>Show next task</Button>}
     </div>
@@ -109,6 +115,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
             {visits.length > 3 && <details><summary>More visits ({visits.length - 3})</summary>
               {visits.slice(3).map(a => showAdvice(a))}</details>}
           </div>}
+          <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}
         {!islands.length && (
           <Item>

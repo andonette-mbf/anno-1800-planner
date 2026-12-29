@@ -1,3 +1,4 @@
+import { protectedStock, type Stocks } from "./stock";
 import type { LedgerRow, TradeSuggestion } from "./ledger";
 import type { RouteBoard, RouteShipRef } from "./routes";
 import type { ShipItem } from "./store";
@@ -170,7 +171,7 @@ type ShippingRun = ReturnType<typeof shippingPlan>["plans"][number];
 // Use the longest planned return time there so different routes never
 // recommend conflicting settings. Transfers and barters aren't local use.
 export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledgers: Inputs["ledgers"],
-  slotTons: number, reserveMinutes?: number) {
+  slotTons: number, reserveMinutes?: number, setups?: Record<string, { stocks?: Stocks }>) {
   const stock = (island: string, good: string) => {
     const port = Object.keys(ledgers).find(n => norm(n) === norm(island));
     const row = port && ledgers[port].find(r => norm(r.name) === norm(good));
@@ -183,7 +184,8 @@ export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledger
         minutes = Math.max(minutes, l.minutes);
     }
     minutes = reserveMinutes ?? minutes;
-    return { local, minutes, keep: Math.max(0, Math.ceil(local * minutes - EPS)) };
+    const saved = port ? setups?.[port]?.stocks?.[good] : undefined;
+    return { local, minutes, keep: protectedStock(saved ?? {}, Math.max(0, Math.ceil(local * minutes - EPS))) };
   };
   const goods = run.goods.map(g => ({
     ...g, source: stock(run.from, g.good), destination: stock(run.to, g.good),

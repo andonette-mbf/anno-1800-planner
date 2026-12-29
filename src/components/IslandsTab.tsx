@@ -24,6 +24,7 @@ import { SaveDrop } from "./SaveDrop";
 import FertilityBlock from "./FertilityBlock";
 import { SupplyPriorities } from "./SupplyPriorities";
 import type { IslandVisit } from "@/lib/advisor";
+import { SurplusPanel } from "./SurplusPanel";
 import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurpose } from "./IslandPurpose";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
@@ -1049,6 +1050,7 @@ export function IslandsTab({
                   </div>}
                   {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
                     <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
+                  {game === "anno1800" && current && <SurplusPanel key={JSON.stringify([saveId,name])} island={name} ledgers={allLedgers} />}
                   {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
                   {!shut && (
                     <div className="islandLinks">
@@ -1642,7 +1644,7 @@ export function IslandsTab({
                   key={`${s.good}|${s.from}|${s.to}`}
                   className="trchip trsug"
                   title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
-                  onClick={() => addIslandLink(s.good, s.from, s.to)}
+                  onClick={() => addIslandLink(s.good, s.from, s.to, data.islandSetups[s.from]?.stocks?.[s.good] ? s.tpm : undefined)}
                 >
                   <GoodIcon name={s.good} game={game} />
                   {s.good} {fmt(s.tpm)} · {s.from} → {s.to}

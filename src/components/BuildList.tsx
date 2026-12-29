@@ -1,3 +1,4 @@
+import { spareRate } from "@/lib/stock";
 import { plannedSeeds } from "@/lib/seeds";
 import { useEffect, useState } from "react";
 import { DATASETS } from "@/lib/dataset";
@@ -127,7 +128,7 @@ export function BuildList({ island, game, region, rows, all }: {
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()))
       .map(n => {
         const theirs = all?.[n]?.find(r => r.name === good);
-        const spare = theirs && theirs.net > 0.005 ? theirs.net : 0;
+        const spare = theirs && theirs.net > 0.005 ? spareRate(theirs, data.islandSetups[n]?.stocks?.[good]) : 0;
         return { n, spare, makes: !!theirs && theirs.produced > 1e-9 };
       })
       .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes));

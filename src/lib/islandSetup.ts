@@ -1,3 +1,4 @@
+import { parseStocks, saleRate, balance, type Stocks } from "./stock";
 import { needLimit } from "./needLimit";
 import type { CheckItem, CompanionData } from "./store";
 import type { LedgerRow } from "./ledger";
@@ -48,6 +49,7 @@ export const responsibilities = {
 export type Responsibility = keyof typeof responsibilities;
 
 export interface IslandSetup {
+  stocks?: Stocks;
   capitalFor?: string;
   hold?: boolean;
   responsibilities?: Responsibility[];
@@ -161,7 +163,9 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
       Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
+    const stocks = parseStocks(s.stocks);
     result[name] = {
+      ...(stocks && { stocks }),
       ...(typeof s.capitalFor === "string" && /^[a-z]+$/.test(s.capitalFor) && { capitalFor: s.capitalFor }),
       ...(s.hold === true && { hold: true }),
       ...(roles.length && { responsibilities: roles }),
@@ -264,8 +268,12 @@ export function docklandsPlan(rows: LedgerRow[], setup: IslandSetup,
     const sent = (r.exp || []).reduce((n, i) => n + i.tpm, r.dockOut || 0);
     const target = targets.find(g => g.good === r.name);
     const reserve = target ? Math.max(0, target.tpm - sent) : 0;
-    const tpm = r.net - incoming - reserve;
-    const tons = minutes ? Math.floor(tpm * minutes + 1e-9) : undefined;
+    const stock = setup.stocks?.[r.name];
+    const sales = stock ? saleRate(stock) : 0;
+    const b = stock && balance(r.name, r, stock);
+    if (sales == null || (b && (b.policy !== "sell" && b.policy !== "share" || !b.available))) continue;
+    const tpm = r.net - incoming - reserve - sales;
+    const tons = minutes ? Math.min(b?.available ?? Infinity, Math.floor(tpm * minutes + 1e-9)) : undefined;
     if (tpm > 1e-9 && tons !== 0) offers.push({ good: r.name, tpm, tons });
   }
   for (const { good, tpm } of planned) {

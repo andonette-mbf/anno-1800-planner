@@ -1,3 +1,5 @@
+import { allocateStock, warning } from "./surplus";
+import { defaultPolicy, materials, saleRate } from "./stock";
 import { populationGoal } from "./progression";
 import { fmt, GOODS, POP } from "./data";
 import { planningRegion } from "./empire";
@@ -13,7 +15,7 @@ import { islandWorkforce, poolWorkforce } from "./workforce";
 type Ledgers = Record<string, LedgerRow[]>;
 type Goal = { title: string; why: string; target?: ExportGoal };
 export type IslandVisit = { name: string; panel?: "purpose" | "resources" };
-export type Advice = Goal & { island: string; priority: number; ships?: boolean; panel?: IslandVisit["panel"] };
+export type Advice = Goal & { island: string; priority: number; ships?: boolean; stockGood?: string; panel?: IslandVisit["panel"] };
 const rate = (n: number) => n < 0.005 ? "<0.01" : fmt(n);
 const short = (r: LedgerRow) => !r.traded && r.net < -1e-9;
 const purposes: Record<Responsibility, string> = {
@@ -55,7 +57,7 @@ export function supplyIdeas(d: CompanionData, island: string, region: string, ro
   for (const product of products) {
     const good = product.name;
     // Everyday goods stay local. Materials need a project and stock counts.
-    if (exclude.has(good) || ["Soap", "Work Clothes", "Sails", "Bricks", "Timber", "Steel Beams", "Windows"].includes(good)) continue;
+    if (exclude.has(good) || (setup?.stocks?.[good]?.policy ?? defaultPolicy(good)) !== "share") continue;
     const inputs = new Set<string>();
     function visit(id: string) {
       const item = GOODS[id];
@@ -85,6 +87,8 @@ export function supplyIdeas(d: CompanionData, island: string, region: string, ro
     const here = ledgers[island]?.find(r => r.name === good);
     const sent = here?.exp?.reduce((sum, x) => sum + x.tpm, 0) ?? 0;
     const committed = sent + (here?.dockOut ?? 0);
+    const stock = setup?.stocks?.[good];
+    if (stock && (saleRate(stock) == null || warning(good, here, stock))) continue;
     const target = { good, tpm: Math.ceil((gap + committed) * 100 - 1e-9) / 100 };
     const names = destinations.map(n => n.name).join(", ");
     const context = required.length ? required.join(", ") + " recorded. " : "";
@@ -125,12 +129,16 @@ export function empireAdvice(d: CompanionData, ledgers: Ledgers, routes: RouteBo
         why: gap.have + " available for " + gap.need + " jobs" + (pool ? " across " + pool.members.join(", ") : "") +
           ". Check occupancy and idle buildings" + (setup?.hold ? " while holding housing steady." : " before expanding.") });
     }
+    for (const [good, stock] of Object.entries(setup?.stocks ?? {})) {
+      const why = warning(good, rows.find(r => r.name === good), stock);
+      if (why) candidates.push({ island, priority: 1, stockGood: good, title: "Protect " + good + " reserves", why });
+    }
     const goals = exportGoals(setup?.purpose);
     for (const { good, tpm } of goals) {
       const row = rows.find(r => r.name === good);
       const imports = row?.imp?.reduce((sum, x) => sum + x.tpm, 0) ?? 0;
       const sent = row?.exp?.reduce((sum, x) => sum + x.tpm, 0) ?? 0;
-      const spare = Math.max(0, (row?.net ?? 0) - imports - (row?.dockIn ?? 0) + sent + (row?.dockOut ?? 0));
+      const spare = Math.max(0, (row?.net ?? 0) - (saleRate(setup?.stocks?.[good] ?? {}) ?? 0) - imports - (row?.dockIn ?? 0) + sent + (row?.dockOut ?? 0));
       if (spare + 1e-9 < tpm) candidates.push({ island, priority: 4, panel: "purpose", title: "Review the " + good + " export goal",
         why: fmt(spare) + " of " + fmt(tpm) + " t/min available from local production. Check inputs and staffing." });
     }
@@ -148,20 +156,20 @@ export function empireAdvice(d: CompanionData, ledgers: Ledgers, routes: RouteBo
     if (idea && !setup?.hold) candidates.push({ ...idea, island, panel: "purpose", priority: 6 });
     if (roles.includes("trade")) {
       const clothes = rows.find(r => r.name === "Work Clothes" && r.net > 1e-9 && !r.traded && !r.imp?.length && !r.dockIn);
-      if (clothes && !goals.some(g => g.good === clothes.name))
-        candidates.push({ island, priority: 7, title: "Check harbour sales of Work Clothes",
+      if (clothes && !setup?.stocks?.[clothes.name] && !goals.some(g => g.good === clothes.name))
+        candidates.push({ island, priority: 7, stockGood: clothes.name, title: "Check harbour sales of Work Clothes",
           why: rate(clothes.net) + " t/min spare before unrecorded sales. Check stock over a full trip and sell only above the local reserve." });
     }
-    if (roles.includes("construction")) {
-      const materials = ["Timber", "Bricks", "Steel Beams", "Windows"];
-      const available = d.islands.flatMap(from => {
-        if (from === island || islandPaused(d.islandSetups[from]) ||
-            planningRegion(d.islandRegions[from]) !== planningRegion(region)) return [];
-        const goods = ledgers[from]?.filter(r => materials.includes(r.name) && r.net > 1e-9 && !r.traded && !r.imp?.length && !r.dockIn);
-        return goods?.length ? [from + " · " + goods.map(r => r.name).join(", ")] : [];
-      });
-      if (available.length) candidates.push({ island, priority: 5, title: "Check construction stock and free storage",
-        why: "Potential surplus at " + available[0] + ". Verify reserves and committed builds before shipping." });
+    if (roles.includes("construction") || isCapital(d, island)) {
+      for (const good of materials) {
+        const offer = allocateStock(d, ledgers, good).find(o => o.to === island && !islandPaused(d.islandSetups[o.from]));
+        if (!offer) continue;
+        candidates.push({ island, priority: 5, stockGood: good,
+          title: offer.tons == null ? "Check construction stock and free storage" : "Send up to " + offer.tons + " t of " + good,
+          why: offer.from + " → " + island + " · " + offer.reason + ". " + (offer.tons == null ?
+            "Verify " + good + " stock, reserves, sales and earlier deliveries first." : "Confirm the recorded counts and available cargo space before departure.") });
+        break;
+      }
     }
     if (roles.includes("hub") || roles.includes("trade")) {
       const run = routes.legs.find(l => (l.from === island || l.to === island) && l.untimed.length);

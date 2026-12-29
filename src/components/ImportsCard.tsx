@@ -1,5 +1,7 @@
 "use client";
 
+import { spareRate } from "../lib/stock";
+
 /* Build 206: every good an island needs shipped in, in one place.
  *
  * The same two answers a "ship in X" task row carries — which island it
@@ -57,7 +59,8 @@ export function ImportsCard({
       .filter((n) => n !== island)
       .map((n) => {
         const r = all[n]?.find((x) => x.name === good);
-        const spare = r && r.net > 0.005 ? r.net : 0;
+        const rate = r ? spareRate(r, data.islandSetups[n]?.stocks?.[good]) : 0;
+        const spare = rate > 0.005 ? rate : 0;
         return { n, spare, makes: !!r && r.produced > 1e-9 };
       })
       .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes))

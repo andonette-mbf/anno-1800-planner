@@ -158,7 +158,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
               Enter a lap time to size {p.loads.length ? "the remaining cargo" : "this run"}.
             </p>}
             {setup && p.loads.length > 0 && !p.needsEstimate &&
-              <PortOrders game={game} from={p.from} to={p.to} orders={routeInstructions(p,plans,ledgers,tons,minutes)} />}
+              <PortOrders game={game} from={p.from} to={p.to} orders={routeInstructions(p,plans,ledgers,tons,minutes,data.islandSetups)} />}
             {!setup && p.loads.map((l, i) => (
               <div key={i} className="shipLoad">
                 <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` :

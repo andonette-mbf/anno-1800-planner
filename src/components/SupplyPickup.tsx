@@ -1,3 +1,4 @@
+import { protectedStock, spareRate } from "@/lib/stock";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
@@ -59,7 +60,7 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
   const ledgers = settledLedgers(data,game);
   const sources = data.islands.filter(n=>n!==island).flatMap(n=>{
     const row = ledgers[n]?.find(r=>r.name===good);
-    const spare = Math.max(0,row?.net || 0);
+    const spare = row ? spareRate(row, data.islandSetups[n]?.stocks?.[good]) : 0;
     const region = GAME_CONTENT[game].regionNum[data.islandRegions[n]];
     const local = buildingOptionsFor(region,game).some(t=>{
       const id = itemGood(t,game);
@@ -126,8 +127,8 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
       {minutes ? <strong>{order.ships} × {type} · repeat every {clock(minutes)} (min:sec){order.ships>1 && " · stagger by "+clock(order.interval)}</strong>
         : <strong>One full slot lasts {clock(order.interval)} (min:sec)</strong>}
       <div>1 · {from} — {source ? "Load" : "Buy"} {order.tons} t of {good}{order.ships>1 ? " per ship" : ""}
-        {source && ` · keep ${Math.ceil(local * (minutes ?? order.interval) - 1e-9) || 0} t in reserve`}</div>
-      <div>2 · {island} — Unload {order.tons} t · keep {order.tons} t in reserve</div>
+        {source && ` · keep ${protectedStock(data.islandSetups[from]?.stocks?.[good] ?? {}, Math.ceil(local * (minutes ?? order.interval) - 1e-9) || 0)} t in reserve`}</div>
+      <div>2 · {island} — Unload {order.tons} t · keep {protectedStock(data.islandSetups[island]?.stocks?.[good] ?? {}, order.tons)} t in reserve</div>
       {order.slots.length>1 && <div>Both stops · {order.slots.map((n,i)=>`Slot ${i+1} · ${n} t`).join(" / ")}</div>}
       {!minutes && <small>Deliver at least every {clock(order.interval)} (min:sec). A full {type} can cover up to {clock(order.maxLap)}. Enter a round trip to refine the load.</small>}
       {!source && <small>Check the trader has enough stock. Verify the first delivery before confirming.</small>}

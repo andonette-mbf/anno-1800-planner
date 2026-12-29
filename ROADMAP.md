@@ -1152,8 +1152,13 @@ is in CLAUDE.md.
   purpose shares roles with Overview and previews optional targets from
   post-trade demand. Multiple goods share one workforce and production plan.
   Run `npm run test:empire` for the Lady Penny Blake scenario.
-- [ ] Phase 3 will track stock, protected reserves and sales commitments
-  before allocating surplus across destinations.
+- [x] Build 300 added Empire Advisor phase 3. Surplus management in Overview
+  and Islands separates post-trade rates and recurring sales from warehouse
+  counts, reserves and committed loads. Preview one-off deliveries by priority,
+  destination target and physical space. Recount after deliveries. The preview
+  creates no links or ships. Run `npm run test:surplus`.
+- [ ] Phase 4 will compare direct deliveries and hubs, with ordered stops,
+  cargo slots and onward loads for cascading routes.
 - [ ] Add population and island totals, workforce gaps, a global goods
   balance and island comparisons. Show where each number came from.
 - [ ] Rank urgent resident shortages and overloaded routes. Link each
