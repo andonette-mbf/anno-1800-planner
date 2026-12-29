@@ -835,6 +835,24 @@ export function TasksTab({
     </div>
   );
   const filterCount = Number(!scopedIsland && !!effFilter) + Number(kind !== "all");
+  const toolbar = (
+    <div className="taskFilters">
+      {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
+        onClick={() => setTool(tool === "building" ? null : "building")}>Record a building</Button>}
+      {!scopedIsland && !!GROWTH_TIERS.length && !!islands.length && <Button variant="outline" aria-expanded={tool === "houses"}
+        onClick={() => setTool(tool === "houses" ? null : "houses")}>Add or upgrade houses</Button>}
+      <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
+        onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
+      {!scopedIsland && (ready.length > 0 || query) && (
+        <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
+          value={query} onChange={e => setQuery(e.target.value)} />
+      )}
+      {showFilters && <Button variant="ghost" aria-controls="taskFilters" aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen(!filtersOpen)}>
+        {scopedIsland ? "Search & tools" : "Filters"}{filterCount ? ` (${filterCount})` : ""}
+      </Button>}
+    </div>
+  );
   return (
     <>
       <div className="card taskBoard">
@@ -843,6 +861,7 @@ export function TasksTab({
             <h3 className="m-0!">To do ({ready.length})</h3>
             {(islands.length > 1 || quests.some(q => !questIsland(q.t, islands))) &&
               <Button variant="outline" onClick={openMaster}>All tasks ({master.length})</Button>}
+            {toolbar}
           </> : <>
             <h2>All tasks</h2>
             <span className="muted text-xs">{savedLabelOf(sync)}</span>
@@ -860,22 +879,7 @@ export function TasksTab({
             resetList();
             jump("ready-task-" + i);
           })}
-          <div className="taskFilters">
-            {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
-              onClick={() => setTool(tool === "building" ? null : "building")}>Record a building</Button>}
-            {!scopedIsland && !!GROWTH_TIERS.length && !!islands.length && <Button variant="outline" aria-expanded={tool === "houses"}
-              onClick={() => setTool(tool === "houses" ? null : "houses")}>Add or upgrade houses</Button>}
-            <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
-              onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
-            {!scopedIsland && (ready.length > 0 || query) && (
-              <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
-                value={query} onChange={e => setQuery(e.target.value)} />
-            )}
-            {showFilters && <Button variant="ghost" aria-controls="taskFilters" aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen(!filtersOpen)}>
-              {scopedIsland ? "Search & tools" : "Filters"}{filterCount ? ` (${filterCount})` : ""}
-            </Button>}
-          </div>
+          {!scopedIsland && toolbar}
           {(tool === "building" || tool === "houses") &&
             <TaskBuildings mode={tool} fixed={!!scopedIsland} key={JSON.stringify([game, saveId, effFilter, focus.island])}
               review={scopedIsland ? undefined : reviewIsland} preferred={effFilter || focus.island} />}

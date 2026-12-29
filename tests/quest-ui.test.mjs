@@ -1318,9 +1318,9 @@ await pressEnter(farmers);
 const workers = answer("Quantity for Workers on Pennytown");
 await typeBuilding(workers, "20");
 await pressEnter(workers);
-const housingRows = () => [...answer("Housing on Pennytown").querySelectorAll("tbody tr")];
-check("Pennytown shows occupied tiers and Artisans only", housingRows().map(r => r.cells[0].textContent).join() === "Farmers,Workers,Artisans" &&
-  housingRows().map(r => r.cells[1].textContent).join() === "34,20,0");
+const housingRows = () => [...answer("Housing on Pennytown").querySelectorAll(".houseTier")];
+check("Pennytown shows occupied tiers and Artisans only", housingRows().map(r => r.querySelector(".houseName").textContent).join() === "Farmers,Workers,Artisans" &&
+  housingRows().map(r => r.querySelector(".houseCount").textContent).join() === "34 built,20 built,0 built");
 await typeBuilding(farmers, "9");
 check("typing a batch leaves the built total alone", housesAt("Pennytown").farmers === 34);
 await pressEnter(farmers);

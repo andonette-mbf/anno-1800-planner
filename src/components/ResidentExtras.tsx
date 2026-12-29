@@ -159,9 +159,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
     const next = line[line.reduce((last, id, i) => occupied(id) ? i : last, -1) + 1];
     const visible = tiers.filter(t => occupied(t.tid) || t.tid === next);
     return <>
-      <table className="houseTable" aria-label={`Housing on ${island}`}>
-        <thead><tr><th>Houses</th><th>Built</th><th>Add or upgrade</th></tr></thead>
-        <tbody>
+      <div className="houseStrip" role="group" aria-label={`Housing on ${island}`}>
           {(showAll ? tiers : visible).map(({ tid, lbl }) => {
             const source = upgradeSource(data, game, island, tid);
             const amount = amounts[tid] ?? "1";
@@ -169,11 +167,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
             const submit = () => { if (valid) increase(tid, n); };
             const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
-            return <tr key={tid}>
-              <th scope="row">{lbl}</th>
-              <td aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}</td>
-              <td><div className="flex items-center gap-1">
-                <Input type="number" min={1} max={1000000} step={1} inputMode="numeric"
+            return <div className="houseTier" key={tid}>
+                <span className="houseName">{lbl}</span>
+                <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)} built</span>
+                <Input className="w-14! shrink-0 px-1! py-1!" type="number" min={1} max={1000000} step={1} inputMode="numeric"
                   aria-label={`Quantity for ${lbl} on ${island}`} value={amount}
                   onFocus={e => e.currentTarget.select()}
                   onChange={e => {
@@ -186,15 +183,13 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
                     e.preventDefault();
                     if (!e.repeat) { submit(); e.currentTarget.select(); }
                   }} />
-                <Button variant="outline" title={action} aria-label={`${action} on ${island}`}
+                <Button variant="outline" className="whitespace-nowrap px-2! py-1!" title={action} aria-label={`${action} on ${island}`}
                   disabled={!valid} onClick={submit}>{source ? "↑ Upgrade" : "+ Build"}</Button>
-              </div></td>
-            </tr>;
+              </div>;
           })}
-        </tbody>
-      </table>
+      </div>
       {warning?.scope === scope && <p role="alert">{warning.message}</p>}
-      {visible.length < tiers.length && <Button variant="ghost" aria-expanded={showAll}
+      {visible.length < tiers.length && <Button className="tierToggle" variant="ghost" aria-expanded={showAll}
         onClick={() => setShowAll(v => !v)}>{showAll ? "Show fewer tiers" : "Show other tiers"}</Button>}
     </>;
   }

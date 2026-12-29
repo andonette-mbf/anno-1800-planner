@@ -55,7 +55,6 @@ import {
   growthTiers,
   iconGoodName,
   isShort,
-  savedLabelOf,
   useCheckIn,
   useCultureByIsle,
   type GrowthTier,
@@ -424,7 +423,6 @@ export function IslandsTab({
   const {
     data,
     game,
-    sync,
     saveId,
     addIsland,
     removeIsland,
@@ -583,6 +581,7 @@ export function IslandsTab({
   // again for its own header; doing it here too keeps the tally at the top of
   // the card honest when every island is folded away.
   const islesShort = islands.filter(n => (allLedgers[n] || []).some(isShort)).length;
+  const singleShort = islands.length === 1 ? (allLedgers[islands[0]] || []).filter(isShort).length : 0;
   // 🌱 (build 122) — per region, the fertilities and deposits no island you
   // hold there has. Cape Trelawney folds into the Old World (same list, and
   // the two trade freely). Silent for a region until something is ticked.
@@ -717,23 +716,20 @@ export function IslandsTab({
   // panel itself is inside the island fold and then inside the building fold,
   // so the answer to "what's on what island" needed to live outside both.
   const cultureByIsle = useCultureByIsle();
-  const savedLabel = savedLabelOf(sync);
   if (!active) return null;
 
   return (
     <>
       {(
       <div className="card islandManager">
-        <div className="hd">
-          <h2>Islands</h2>
-          <span className="muted text-[12px]!">{savedLabel}</span>
-        </div>
+        <h2 className="sr-only">Islands</h2>
         <div className="bd doc">
           <div className="islandActions">
             {islands.length > 0 && (
               <span className="islandTotals">
-                {islands.length} island{islands.length !== 1 && "s"}
-                {islesShort > 0 && ` · ${islesShort} with shortages`}
+                {islands.length === 1
+                  ? (singleShort ? `${singleShort} shortage${singleShort === 1 ? "" : "s"}` : "No shortages")
+                  : `${islands.length} islands · ${islesShort} with shortages`}
               </span>
             )}
             {go && (!working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>All tasks</Button>}

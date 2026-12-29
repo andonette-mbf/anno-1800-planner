@@ -1073,17 +1073,26 @@ thead th{top:var(--pinned)}
 .islandManager .taskFilters>button{min-height:32px}
 .islandManager:has(.islandStrip) .isleblk:first-child{scroll-margin-top:calc(var(--pinned) + 62px)}
 .islandHousing[data-compact=true]{display:contents}
-.houseTable{width:min(100%,480px);border-collapse:collapse;margin:4px 0;font-size:13px}
-.houseTable :is(th,td){vertical-align:middle;position:static;color:inherit;text-align:left;padding:3px 7px;white-space:normal;border-bottom:1px solid #ddd;background:transparent;letter-spacing:normal;text-transform:none}
-.houseTable thead th{background:var(--panel2);font-size:12px;padding-block:6px}
-.houseTable tbody th{font-weight:500;overflow-wrap:anywhere}
-.houseTable :is(th,td):nth-child(2){text-align:right;padding-right:20px;font-variant-numeric:tabular-nums}
-.houseTable td:last-child{width:46%}
-.houseTable input{width:64px;min-width:0;padding:4px 6px;text-align:center}
-.houseTable button{min-width:94px;white-space:nowrap;padding:5px 8px}
-@media(max-width:500px){
-  .houseTable :is(th,td){padding-inline:3px}
-  .houseTable :is(th,td):nth-child(2){padding-right:7px}
-  .houseTable input{width:48px}
-  .houseTable button{min-width:80px;padding-inline:4px}
+.islandManager>.bd.doc{padding:8px 14px}
+.islandManager .islandActions{margin-bottom:6px}
+.islandManager .islandActions>button{padding-block:5px}
+.islandManager .isleblk:not(.shut){padding-block:5px}
+.islandManager .isleblk:not(.shut) .ipop:has(.houseStrip){display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
+.houseStrip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;font-size:13px}
+.houseTier{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.houseName{font-weight:600}
+.houseCount{font-size:12px;color:var(--dim);white-space:nowrap}
+.islandManager .isleblk:not(.shut) .ipop:has(.houseStrip) :is(.tierToggle,.ipoptgl){font-size:12px;padding:4px 0}
+.islandManager .taskBoard .taskHeading{padding:5px 10px;gap:6px 12px}
+.islandManager .taskHeading h3{font-size:15px}
+.islandManager .taskHeading .taskFilters{margin:0 0 0 auto}
+.islandManager .taskHeading .taskFilters>button{padding-block:4px;min-height:30px}
+.islandManager .taskBoard>.bd.doc{padding:5px 10px 10px}
+@media(max-width:680px){
+  .houseStrip{width:100%}
+  .houseTier{width:100%}
+  .houseTier input{margin-left:auto}
+  .houseTier button{min-width:85px}
+  .islandManager .taskHeading .taskFilters{margin-left:0}
+  .islandManager .taskHeading .taskFilters>button{padding-inline:5px}
 }
