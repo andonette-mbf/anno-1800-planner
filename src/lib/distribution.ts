@@ -27,3 +27,13 @@ export function destination(data: Ports, good: string) {
   const hub = centralHub(data);
   return hub && distributes(data, hub, good) ? hub : undefined;
 }
+
+export function usePoolFor(data: Ports, island: string, good: string) {
+  return !data.islandSetups[island]?.noPool?.includes(good) && !!destination(data,good);
+}
+
+export function exportSpare(data: Ports, island: string, good: string) {
+  const setup = data.islandSetups[island];
+  return !!destination(data,good) && !setup?.keepLocal?.includes(good)
+    && (setup?.stocks?.[good]?.policy ?? "share") === "share";
+}

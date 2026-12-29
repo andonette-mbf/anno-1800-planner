@@ -55,7 +55,7 @@ import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
 import { siloLabel, savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
-import { centralHub, configuredHub, distributes } from "@/lib/distribution";
+import { centralHub, configuredHub, distributes, usePoolFor } from "@/lib/distribution";
 import type { Ledgers, TradeIdea } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -361,7 +361,7 @@ function TaskTransfer({ island, good, all, suggestions }: {
         makeOn(good,name,island);
       }} />;
   }
-  if (hub === island || !distributes(data,hub,good)) return null;
+  if (hub === island || !usePoolFor(data,island,good)) return null;
   const receipt = all[island]?.find(r => r.name === good)?.imp?.find(i => i.from === hub);
   const linked = receipt || data.islandLinks.some(l => !l.make && l.from === hub && l.to === island && l.good === good);
   const feeders = suggestions.filter(s => s.to === hub && s.good === good && s.from !== island);
@@ -630,7 +630,7 @@ export function TasksTab({
     const isle = questIsland(q.t, islands);
     const b = taskBuilding(q.t);
     const w = isle && b ? why[isle]?.[b] : undefined;
-    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
+    if (w?.tpm) return `${w.tpm.toFixed(2).replace(/\.?0+$/, "")} t/min${w.good === w.root ? "" : `, for ${w.root}`} — ${w.pooled ? fmt(w.pooled,3) + " t/min via central distribution" : w.full ? "no free deposit here" : "can’t be made here"}${w.alt ? `. Or fit ${w.alt.item} in a ${w.alt.socket}: the ${w.alt.building} then takes ${w.alt.to} instead` : ""}`;
     if (!w || !isle) return "";
     if (w.grainUses) {
       const spare = taskBalance(data, game, isle, "Grain")?.net ?? 0;

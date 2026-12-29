@@ -1,4 +1,4 @@
-import { centralHub, destination } from "./distribution";
+import { centralHub, destination, exportSpare, usePoolFor } from "./distribution";
 import { planningRegion } from "./empire";
 import { suggestTrades, type LedgerRow, type TradeFlow } from "./ledger";
 import { balance, defaultPolicy, spareRate, type Stock } from "./stock";
@@ -10,7 +10,9 @@ export type Offer = { from: string; to: string; tons?: number; free?: number; ro
 
 export function stockFor(d: Snapshot, name: string, good: string): Stock | undefined {
   const stock = d.islandSetups[name]?.stocks?.[good];
-  return !stock?.policy && destination(d, good) ? { ...stock, policy: "share" } : stock;
+  if (!destination(d, good)) return stock;
+  if (d.islandSetups[name]?.keepLocal?.includes(good)) return { ...stock, policy: "local" };
+  return stock?.policy ? stock : { ...stock, policy: "share" };
 }
 
 // A policy default alone is not a recorded stock plan with unknown sales.
@@ -36,14 +38,14 @@ export function surplusTrades(d: Snapshot, ledgers: Ledgers, flows: TradeFlow[])
   const direct = Object.fromEntries(Object.entries(adjusted).map(([name, rows]) =>
     [name, rows.filter(r => {
       const hub = destination(d, r.name);
-      return !hub || name === hub || r.net < 0;
+      return !hub || (r.net < 0 ? usePoolFor(d,name,r.name) : name === hub);
     })]));
   const ideas = suggestTrades(direct, flows);
   for (const [from, rows] of Object.entries(adjusted)) {
     for (const r of rows) {
       if (r.net <= 1e-9 || r.traded) continue;
       const to = destination(d, r.name);
-      if (!to || from === to) continue;
+      if (!to || from === to || !usePoolFor(d,to,r.name)) continue;
       const pair = [from, to].map(n => n.toLowerCase());
       if (flows.some(f => f.good.toLowerCase() === r.name.toLowerCase() &&
         pair.includes(f.from.toLowerCase()) && pair.includes(f.to.toLowerCase()))) continue;
@@ -95,7 +97,7 @@ export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offe
     for (const dest of destinations) {
       if (src === dest || dest.room === 0 || sent.has(dest.name) || left === 0) continue;
       const feeder = hub && src.name !== hub;
-      if (feeder && dest.name !== hub) continue;
+      if (hub && (!usePoolFor(d,dest.name,good) || (feeder && dest.name !== hub))) continue;
       const project = src.policy === "build" && (dest.site || dest.capital) && src.region && src.region === dest.region;
       if (!feeder && !project && !dest.demand && dest.s?.target == null && !dest.s?.priority) continue;
       if (dest.row?.traded && !dest.s?.priority && dest.s?.target == null) continue;
@@ -136,11 +138,11 @@ export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, 
     const row = ledgers[hub]?.find(r => r.name === good);
     const stock = d.islandSetups[hub]?.stocks?.[good];
     const b = balance(good,row,stockFor(d,hub,good));
-    if (b.low || b.policy !== "share" || (stock && b.sold == null)) continue;
+    if (!exportSpare(d,hub,good) || b.low || b.policy !== "share" || (stock && b.sold == null)) continue;
     let left = incoming + Math.min(0,b.net - (b.sold ?? 0));
     const gaps = d.islands.flatMap(to => {
       const r = ledgers[to]?.find(x => x.name === good);
-      if (!r || r.traded || r.net >= -1e-9 || to === hub || r.exp?.some(e => e.to === hub)) return [];
+      if (!usePoolFor(d,to,good) || !r || r.traded || r.net >= -1e-9 || to === hub || r.exp?.some(e => e.to === hub)) return [];
       const linked = r.imp?.find(i => i.from === hub);
       const limit = d.islandLinks.find(l => l.good === good && l.from === hub && l.to === to)?.tpm;
       const proposed = result.find(s => s.from === hub && s.to === to && s.good === good);

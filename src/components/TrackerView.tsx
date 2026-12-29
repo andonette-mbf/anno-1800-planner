@@ -8,6 +8,7 @@ import { settledLedgers } from "@/lib/autotasks";
 import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
+import { DistributionView } from "./DistributionView";
 import { ShipsView } from "./ShipsView";
 import { DECOMMISSIONED, DESTROYED, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
@@ -30,7 +31,7 @@ export function TrackerView({
 }: {
   onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
-  section: "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
+  section: "distribution" | "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
@@ -108,6 +109,8 @@ export function TrackerView({
             go("ships");
           }} />
       )}
+      {section === "distribution" && game === "anno1800" && <DistributionView key={selectionKey}
+        ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
       <TasksTab suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab
         working={working} choose={choose}

@@ -59,6 +59,8 @@ export interface IslandSetup {
   capitalBand?: number;
   capitalGoal?: Record<string, number>;
   purpose?: IslandPurpose;
+  keepLocal?: string[];
+  noPool?: string[];
   /** Presence designates the central hub. Only extra goods need storing. */
   distribution?: { enabled: boolean; extras: string[]; selective?: boolean };
   importOnly?: string[];
@@ -162,7 +164,10 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     if (first) purpose.output = first;
     if (rest.length) purpose.additional = rest;
     if (typeof s.purpose?.through === "string" && needLimit(s.purpose.through)) purpose.through = s.purpose.through;
-    const importOnly = Array.isArray(s.importOnly) ? [...new Set(s.importOnly.filter(g => typeof g === "string" && g))] : [];
+    const goodsList = (v?: string[]) => Array.isArray(v) ? [...new Set(v.filter(g => typeof g === "string" && g))] : [];
+    const importOnly = goodsList(s.importOnly);
+    const keepLocal = goodsList(s.keepLocal);
+    const noPool = goodsList(s.noPool);
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
       Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
     const stocks = parseStocks(s.stocks);
@@ -179,6 +184,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(Object.keys(capitalGoal).length && { capitalGoal }),
       ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),
       ...(importOnly.length && { importOnly }),
+      ...(keepLocal.length && { keepLocal }),
+      ...(noPool.length && { noPool }),
       ...(Object.keys(purpose).length && { purpose }),
       ...(Object.keys(servedNeeds).length && { servedNeeds }),
       ...(Object.keys(estimatedPop).length && { estimatedPop }),

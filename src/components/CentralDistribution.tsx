@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Chip } from "./ui/Chip";
-import { centralHub, configuredHub, destination, optionalGoods, residentGoods } from "@/lib/distribution";
+import { centralHub, configuredHub, destination, optionalGoods, residentGoods, usePoolFor } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
 import { fmt } from "@/lib/data";
 import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
@@ -26,7 +26,7 @@ export function DistributionSwitch() {
       {selected && <Chip on={!!hub} onClick={() => setDistribution(selected,extras,!hub)}>
         Central dist · {hub ? "On" : "Off"}
       </Chip>}
-      <span className="muted">{hub ? "Manage goods and links in Distribution circuits." : "Choose an island to enable Central dist."}</span>
+      <span className="muted">{hub ? "Manage island rules and links in Distribution." : "Choose an island to enable Central dist."}</span>
     </div>
   );
 }
@@ -61,7 +61,7 @@ export function CentralDistribution({ ledgers, suggestions }: {
   const included = (g: string) => !!destination(data,g);
   const feeders = suggestions.filter(s => hub && s.to === hub && included(s.good));
   const needs = data.islands.flatMap(to => (ledgers[to] ?? [])
-    .filter(r => included(r.name) && r.net < -1e-9 && !r.traded)
+    .filter(r => usePoolFor(data,to,r.name) && r.net < -1e-9 && !r.traded)
     .map(r => ({ to, good: r.name, gap: -r.net, linked: r.imp?.some(i => i.from === hub) })));
   const held = hub ? (ledgers[hub] ?? []).filter(r => r.net > 1e-9 && included(r.name)).map(r => r.name) : [];
   const groups = [...new Set([...needs.map(n => n.good), ...feeders.map(f => f.good), ...held])].map(good => {

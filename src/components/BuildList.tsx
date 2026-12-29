@@ -1,4 +1,4 @@
-import { destination } from "@/lib/distribution";
+import { destination, usePoolFor } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
 import { spareRate } from "@/lib/stock";
 import { plannedSeeds } from "@/lib/seeds";
@@ -11,7 +11,7 @@ import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, labourPool, localWorkforce, poolWorkforce } from "@/lib/workforce";
-import { productionPlan } from "@/lib/productionPlan";
+import { productionPlan, pooledConstruction } from "@/lib/productionPlan";
 import { madeFor } from "@/lib/autotasks";
 import { isShort, shortRate, siloLabel } from "./trackerShared";
 import { useCompanion, type CheckItem, type CompanionData } from "@/lib/store";
@@ -32,7 +32,7 @@ export function supplySteps(data: CompanionData, game: Game, island: string, reg
   return productionPlan(data, game, island)?.steps ?? constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]), undefined,
-    depositRoom(game, data.islandItems?.[island], items), data.islandSetups?.[island]?.importOnly, plannedSeeds(data,island));
+    depositRoom(game, data.islandItems?.[island], items), data.islandSetups?.[island]?.importOnly, plannedSeeds(data,island), pooledConstruction(data,game)?.get(island));
 }
 
 /** The compact checklist and the grouped view share the same controls. */
@@ -117,7 +117,7 @@ export function BuildList({ island, game, region, rows, all }: {
     }
     return [...result];
   }
-  const renderStep = ({ good, building, count, forGoods, importTpm, silo, newSilos, full }: typeof steps[number]) => {
+  const renderStep = ({ good, building, count, forGoods, importTpm, silo, newSilos, full, pooled }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
@@ -126,7 +126,7 @@ export function BuildList({ island, game, region, rows, all }: {
     // Build 195: the menu was a bare list of islands, with no way to tell
     // which one has any. Each row now says what that island has spare, best
     // first — a link only ever carries what is spare.
-    const hub = game === "anno1800" ? destination(data, good) : undefined;
+    const hub = game === "anno1800" && usePoolFor(data,island,good) ? destination(data, good) : undefined;
     const sources = data.islands.filter(n => n !== island &&
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()))
       .map(n => {
@@ -201,7 +201,7 @@ export function BuildList({ island, game, region, rows, all }: {
               {can ? `${count} × ${what}` : paused ? building : good}
             </div>
             <div className="text-muted-foreground">
-              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${full ? "every deposit here is taken" : "nothing here can make it"}`}
+              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${pooled ? fmt(pooled,3) + " t/min available via central distribution" : full ? "every deposit here is taken" : "nothing here can make it"}`}
             </div>
             {!can && !paused && !silo && swapOptions(game, good, around, data.islandItems?.[island]).slice(0, 2).map(a => (
               <div key={a.item} className="text-muted-foreground">

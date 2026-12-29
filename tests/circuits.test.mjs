@@ -237,6 +237,25 @@ if (!process.argv.includes("--stdin")) {
   const pooled = projectedCargo(pool,shortages,surplusTrades(pool,shortages,[]));
   assert.deepEqual(pooled.filter(s=>s.from==="Taborime"),[{good:"Wood",from:"Taborime",to:"Isla Del Islas",tpm:4}]);
   assert.equal(pooled.filter(s=>s.to==="Taborime").length,2);
+  await render("distribution");
+  if (!destination(api.data,"Steel")) await click("All surplus");
+  await pick("Island goods","Pennytown");
+  await input("Search island goods","Steel");
+  const links = JSON.stringify(api.data.islandLinks);
+  await click("Export surplus Steel from Pennytown");
+  await click("Use pooled Steel on Pennytown");
+  const rules = parseSetups(api.data.islandSetups).Pennytown;
+  assert.deepEqual(rules.keepLocal,["Steel"]);
+  assert.deepEqual(rules.noPool,["Steel"]);
+  assert.equal(JSON.stringify(api.data.islandLinks),links);
+  await pick("Island goods","St Matthew");
+  assert.equal(label("Export surplus Steel from St Matthew").getAttribute("aria-checked"),"true");
+  const original = api.saveId;
+  await act(async()=>api.addSave("Old World trial"));
+  assert.equal(destination(api.data,"Steel"),undefined);
+  await act(async()=>api.setSave(original));
+  assert.deepEqual(api.data.islandSetups.Pennytown.keepLocal,["Steel"]);
+  console.log("Verified island policies, existing routes and separate saves");
   console.log("Verified saved central distribution, feeder order, caps, no phantom supply and retained stock");
 }
 await act(async()=>r.unmount());

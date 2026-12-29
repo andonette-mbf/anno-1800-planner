@@ -1273,6 +1273,8 @@ export function siloRoom(
 }
 
 export interface BuildStep {
+  /** Portion to source via the hub before sizing new production. */
+  pooled?: number;
   grainUses?: GrainUse[];
   /** Additional t/min used by planned production, beyond the standing ledger. */
   plannedUse?: number;
@@ -1316,7 +1318,9 @@ export function constructionSteps(
    *  coal, and a "ship in" for everything else. Counted down as it is spent. */
   mines?: Record<string, number>,
   importOnly: string[] = [],
-  seeds?: ReturnType<typeof plannedSeeds>
+  seeds?: ReturnType<typeof plannedSeeds>,
+  pool?: ReadonlyMap<string,number>,
+  inputs?: Map<string,number>
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
@@ -1327,7 +1331,8 @@ export function constructionSteps(
   const external = new Set(bought.map(g => g.toLowerCase()));
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
   const steps = new Map<string, BuildStep>();
-  const plannedUse = new Map<string, number>();
+  const plannedUse = inputs ?? new Map<string, number>();
+  const transfers = new Map<string, BuildStep>();
   // Record demand even when a previous whole farm already covers it.
   const grainUses: GrainUse[] = [];
   const grainFor = (name: string, building: string, tpm: number, count: number, silo = false) => {
@@ -1337,7 +1342,7 @@ export function constructionSteps(
   const visiting = new Set<string>();
   function cover(good: string, priority: number, parent?: string) {
     if (external.has(good.toLowerCase()) || visiting.has(good)) return;
-    const deficit = -(balances.get(good) || 0);
+    let deficit = -(balances.get(good) || 0);
     const existing = steps.get(good);
     if (parent && existing && !existing.forGoods.includes(parent)) existing.forGoods.push(parent);
     if (deficit <= 1e-9) return;
@@ -1345,6 +1350,20 @@ export function constructionSteps(
       away[good.toLowerCase()] += deficit;
       balances.set(good, 0);
       return;
+    }
+    // Spend each island's allocation once, even when several chains use
+    // the same input. A transfer creates no local input requirements.
+    const transfer = transfers.get(good);
+    const take = Math.min(deficit, (pool?.get(good) ?? 0) - (transfer?.importTpm ?? 0));
+    if (take > 1e-9) {
+      const order = transfer ?? { good, priority, forGoods: [] as string[], count: 0, importTpm: 0, pooled: 0 };
+      if (parent && !order.forGoods.includes(parent)) order.forGoods.push(parent);
+      order.importTpm += take;
+      order.pooled = order.importTpm;
+      transfers.set(good,order);
+      deficit -= take;
+      balances.set(good,-deficit);
+      if (deficit <= 1e-9) return;
     }
     const fix = importOnly.includes(good) ? null : priceFix(index, good, region, deficit, rates.get(good), game === "anno1800" ? seeds : undefined);
     // Price both the rounded farm count and its actual contribution at the
@@ -1460,6 +1479,15 @@ export function constructionSteps(
   const rank = (r: LedgerRow) => r.res ? r.cat ?? 4 : 4;
   for (const row of rows.slice().sort((a, b) => rank(a) - rank(b))) {
     if (row.net < -1e-9) cover(row.name, rank(row));
+  }
+  // A non-local recipe or exhausted deposit may also require imports
+  // beyond the pool. Keep one ship-in task for the entire quantity.
+  for (const [good,order] of transfers) {
+    const existing = steps.get(good+"|in") ?? steps.get(good);
+    if (existing && !existing.building) {
+      existing.importTpm += order.importTpm;
+      existing.pooled = order.pooled;
+    } else steps.set(good+"|pool",order);
   }
   for (const step of steps.values()) {
     if (step.good === "Grain" && step.building && game === "anno1800") {

@@ -9,7 +9,7 @@ import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from 
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
-import { productionPlan } from "@/lib/productionPlan";
+import { productionPlan, pooledConstruction } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
 import { shortRate } from "./trackerShared";
@@ -213,6 +213,7 @@ export function TaskCalculation({ island, step, review }: {
   const { data, game } = useCompanion();
   const row = taskBalance(data, game, island, step.root);
   if (!row || row.net >= -1e-9) return null;
+  const pooled = pooledConstruction(taskScenario(data,game),game)?.get(island)?.get(row.name) ?? 0;
   const feedLine = step.newSilos && step.feed
     ? <div>Silo feed · {rate(step.newSilos * SILO_FEED)} t/min of {step.feed}</div> : null;
   if (step.shared) {
@@ -252,6 +253,7 @@ export function TaskCalculation({ island, step, review }: {
         <div>Local capacity at full staffing · {rate(local)} t/min</div>
         <div>Imports · {rate(imports)} t/min{goal?.good === row.name && imports > 0 && " (excluded from local export production)"}</div>
         <div className="font-medium">{rate(row.used + reserve)} needed − {rate(local + (goal?.good === row.name ? 0 : imports))} supplied = {rate(-row.net)} t/min short</div>
+        {pooled > 0 && <div>Planned from central distribution · {rate(pooled)} t/min · {rate(Math.max(0,-row.net-pooled))} t/min left to cover</div>}
         {Math.abs((live?.net ?? 0) - row.net) > 0.00001 &&
           <div>Current shortage · {live && live.net < -1e-9 ? shortRate(live) : 0} t/min</div>}
         {review && <Button variant="outline" onClick={() => review(island)}>Check {island}’s counts and supply</Button>}

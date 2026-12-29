@@ -1,4 +1,4 @@
-import { destination } from "@/lib/distribution";
+import { destination, usePoolFor } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
 import { protectedStock, spareRate } from "@/lib/stock";
 import { useState } from "react";
@@ -47,7 +47,7 @@ export function SupplyPickup(props: Props) {
 
 function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
   const {data,game,saveId,makeOn,toggleIslandTrade} = useCompanion();
-  const hub = game === "anno1800" ? destination(data,good) : undefined;
+  const hub = game === "anno1800" && usePoolFor(data,island,good) ? destination(data,good) : undefined;
   const key = gameKey(game,"anno_pickup_" + JSON.stringify([saveId,data.islandSetups[island]?.id || island,good])) +
     (hub ? ":hub:" + (data.islandSetups[hub]?.id || hub) : "");
   const [draft,set] = useState(() => {

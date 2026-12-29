@@ -28,7 +28,7 @@ import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
 import { settledLedgers, skipped, madeFor, type Slice } from "./settlement";
 export { settledLedgers, madeFor } from "./settlement";
-import { productionPlan } from "./productionPlan";
+import { productionPlan, pooledConstruction } from "./productionPlan";
 
 /** island → building → how many the ledger says to build. */
 export type BuildNeeds = Record<string, Record<string, number>>;
@@ -37,6 +37,7 @@ export type BuildNeeds = Record<string, Record<string, number>>;
  *  the good at the top of its chain — Pig Farm → Pigs, for Sausages. The task
  *  list shows it, and skipping a task skips that top good. */
 export interface BuildWhy {
+  pooled?: number;
   grainUses?: GrainUse[];
   newSilos?: number;
   feed?: string;
@@ -123,13 +124,14 @@ const coalUnlock = unlocks.find(r => r[2] === "Coal Mine")!;
 function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<string, BuildWhy>> {
   const out: Record<string, Record<string, BuildWhy>> = {};
   const ledgers = settledLedgers(d, game, true);
+  const pool = pooledConstruction(d,game);
   const empire = empirePop(d.islandPop);
   for (const n of d.islands || []) {
     const pop = (d.islandPop || {})[n] || {};
     // Build 186: …or an island asked to make something for another one.
     const makesFor = (d.islandLinks || []).some((l) => l.make && l.from.trim().toLowerCase() === n.trim().toLowerCase());
     const plan = productionPlan(d, game, n);
-    if (!Object.values(pop).some((v) => v > 0) && !makesFor && !plan) continue;
+    if (!Object.values(pop).some((v) => v > 0) && !makesFor && !plan && !(pool && d.islandChecks?.[n]?.some(c => c.done && !c.off))) continue;
     const need: Record<string, BuildWhy> = {};
     const region = GAME_CONTENT[game].regionNum[d.islandRegions?.[n] || ""] || 0;
     // A skipped good is treated like one bought in: nothing is priced for it
@@ -144,7 +146,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]), undefined,
-      kilnOnly ? { ...room, "coal mine": 0 } : room, d.islandSetups?.[n]?.importOnly, plannedSeeds(d,n));
+      kilnOnly ? { ...room, "coal mine": 0 } : room, d.islandSetups?.[n]?.importOnly, plannedSeeds(d,n), pool?.get(n));
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
@@ -165,6 +167,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
             priority: step.priority, forGoods: step.forGoods, count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,
             alt: swapOptions(game, step.good, around, d.islandItems?.[n])[0],
             ...(step.full ? { full: true } : {}),
+            ...(step.pooled && { pooled: step.pooled }),
           };
         continue;
       }
@@ -456,7 +459,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
-    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly]));
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly, d.islandSetups?.[n]?.distribution, d.islandSetups?.[n]?.noPool, d.islandSetups?.[n]?.keepLocal]));
   const demandEdit = (beerChanged && prev.islandChecks === next.islandChecks) || cancelled || fresh.length > 0 || prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||

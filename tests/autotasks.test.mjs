@@ -75,6 +75,44 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   check("withdraws only the old automatic silo suggestion",stale.drop.length===1 && stale.drop[0]===old && !stale.done.length);
 }
 
+// Each furnace makes 2 Steel/min. Each sewing machine factory uses 2.
+// Use full-staffing construction rates, independently of live deliveries.
+{
+  const home = {farmers:10};
+  const factory = n => [{t:"Sewing Machine Factory",done:true,n}];
+  const setup = {enabled:true,extras:[]};
+  const d = {
+    islands:["Mill","Hub","Town","Cape"], islandRegions:{Mill:"ow",Hub:"ct",Town:"ow",Cape:"ct"},
+    islandSetups:{Hub:{distribution:setup}}, islandPop:{Town:home,Cape:home}, ships:[], islandTrade:{},
+    islandChecks:{Mill:[{t:"Furnace",done:true,n:4}],Town:factory(5)}, quests:[], islandLinks:[], popCfg:{}
+  };
+  const steps = data => A.taskBuildSteps(data,"anno1800");
+  const partial = steps(d).Town;
+  check("8 spare against 10 means ship 8 and build one furnace",
+    partial.Furnace?.count===1 && partial["Ship in Steel"]?.tpm===8 && partial["Iron Mine"]?.count===1,partial);
+  const full = {...d,islandChecks:{...d.islandChecks,Town:factory(3)}};
+  const covered = steps(full).Town;
+  check("no furnace or furnace inputs when the pool covers the whole gap",
+    !covered.Furnace && !covered["Iron Mine"] && !covered["Charcoal Kiln"] && covered["Ship in Steel"]?.tpm===6);
+  check("no imaginary shipments in live ledger",A.settledLedgers(full,"anno1800",true).Town.find(r=>r.name==="Steel").net===-6);
+  for (const extra of [{Hub:{distribution:{...setup,enabled:false}}},{Mill:{keepLocal:["Steel"]}},
+    {Town:{noPool:["Steel"]}},{Mill:{stocks:{Steel:{policy:"local"}}}},
+    {Mill:{stocks:{Steel:{reserve:5,stock:3,sales:"none"}}}}]) {
+    const local = steps({...full,islandSetups:{...full.islandSetups,...extra}}).Town;
+    check("disabled mode or excluded steel stays local "+JSON.stringify(extra),local.Furnace?.count===3 && !local["Ship in Steel"]);
+  }
+  const shared = steps({...full,islandChecks:{...full.islandChecks,Cape:factory(3)}});
+  check("two islands spend the eight tonnes once",
+    [shared.Town,shared.Cape].reduce((sum,r)=>sum+(r["Ship in Steel"]?.tpm??0),0)===8 &&
+    [shared.Town,shared.Cape].reduce((sum,r)=>sum+(r.Furnace?.count??0),0)===2);
+  const linked = steps({...full,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]}).Town;
+  check("recorded inbound and outbound settle once",!linked.Furnace && !linked["Ship in Steel"]);
+  const future = steps({...full,islandChecks:{Mill:d.islandChecks.Mill},
+    islandSetups:{...d.islandSetups,Town:{purpose:{output:{good:"Sewing Machines",tpm:4}}}}}).Town;
+  check("pooled steel covers inputs for a planned production target including workforce demand",future["Sewing Machine Factory"]?.count===3 &&
+    !future.Furnace && future["Ship in Steel"]?.tpm===6,future);
+}
+
 // --- the pure plan -----------------------------------------------------------
 {
   const q = (t, extra = {}) => ({ t, done: false, added: 0, sess: 0, ...extra });
