@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
 import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
+import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { FleetCard, RouteBoardCard } from "./FleetCard";
@@ -64,7 +65,9 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
   );
 }
 
-export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIsland }: {
+export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
+  visit?: RouteVisit;
+  onVisited?: () => void;
   board: RouteBoard;
   suggestions: TradeSuggestion[];
   ledgers: Record<string, LedgerRow[]>;
@@ -76,7 +79,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
   // A saved Ships page can mount before local storage is read. Pick the
   // opening view once data arrives, then stay put as edits resolve issues.
   const [chosen, setView] = useState<View | null>(null);
-  const view = chosen ?? (board.issues ? "routes" : "fleet");
+  const view = visit ? "routes" : chosen ?? (board.issues ? "routes" : "fleet");
   useEffect(() => {
     if (!chosen && (data.ships.length || board.legs.length)) setView(view);
   }, [chosen, view, data.ships.length, board.legs.length]);
@@ -91,6 +94,13 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
     origin.current = document.activeElement as HTMLElement;
     setView("fleet");
     setFocus(i);
+  };
+  const finishVisit = () => {
+    const ship = visit?.ship;
+    const run = board.legs.find(l=>l.from === visit?.from && l.to === visit.to);
+    if (ship && run?.ships.some(s=>s.idx === ship.idx && s.name === ship.name)) openShip(ship.idx);
+    else setView("routes");
+    onVisited?.();
   };
   const back = () => {
     setView("routes");
@@ -118,7 +128,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
         <ImportedRoutes open={openShip} />
-        <RouteBoardCard board={board} game={game} onShip={openShip}
+        <RouteBoardCard visit={visit} onVisited={finishVisit} board={board} game={game} onShip={openShip}
           onTime={(i, rt) => setShip(i, { rt })} reviewIsland={reviewIsland}
           onFleet={() => navigate("fleet")} />
       </div>

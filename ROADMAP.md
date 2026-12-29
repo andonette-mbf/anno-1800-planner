@@ -1170,9 +1170,11 @@ is in CLAUDE.md.
   and additional sales. Fertilities & deposits sits below the island heading
   and opens from both Empire balance and Resources to secure.
   Run `npm run test:balance` for accounting and Taborime navigation.
-- [ ] Rank urgent resident shortages and overloaded routes. Link each
-  recommendation to the relevant island, task, production plan or ship.
-  Use the existing ledger and route calculations throughout.
+- [x] Build 310 added Empire Advisor phase 6. Supply priorities ranks
+  resident gaps and overloaded runs from the live ledgers and route board.
+  It respects paused islands, compares full staffing, and opens an existing
+  repair task, the production ledger, the exact run or an assigned ship.
+  Run `npm run test:priorities` for ranking and navigation checks.
 
 ### M17 — Improve Anno reference data
 

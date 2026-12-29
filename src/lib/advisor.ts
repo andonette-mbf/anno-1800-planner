@@ -7,6 +7,7 @@ import { regionFertility } from "./fertility";
 import { GAME_CONTENT } from "./games";
 import { exportGoals, islandPaused, type ExportGoal, type Responsibility } from "./islandSetup";
 import type { LedgerRow } from "./ledger";
+import type { RouteVisit } from "./supplyAlerts";
 import type { RouteBoard } from "./routes";
 import { madeFor, settledLedgers, skipped } from "./settlement";
 import type { CompanionData } from "./store";
@@ -14,8 +15,8 @@ import { localWorkforce, poolWorkforce } from "./workforce";
 
 type Ledgers = Record<string, LedgerRow[]>;
 type Goal = { title: string; why: string; target?: ExportGoal };
-export type IslandVisit = { name: string; panel?: "purpose" | "resources" };
-export type Advice = Goal & { island: string; priority: number; ships?: boolean; stockGood?: string; panel?: IslandVisit["panel"] };
+export type IslandVisit = { name: string; panel?: "purpose" | "resources" | "ledger" };
+export type Advice = Goal & { island: string; priority: number; ships?: boolean; leg?: RouteVisit; stockGood?: string; panel?: IslandVisit["panel"] };
 const rate = (n: number) => n < 0.005 ? "<0.01" : fmt(n);
 const short = (r: LedgerRow) => !r.traded && r.net < -1e-9;
 const purposes: Record<Responsibility, string> = {
@@ -118,7 +119,7 @@ export function empireAdvice(d: CompanionData, ledgers: Ledgers, routes: RouteBo
       (a.cat ?? 4)-(b.cat ?? 4) || a.net-b.net)[0];
     if (deficit) {
       const exports = deficit.exp?.length || deficit.dockOut;
-      candidates.push({ island, priority: deficit.res ? 0 : 3,
+      candidates.push({ island, priority: deficit.res ? 0 : 3, panel: "ledger",
         title: exports ? "Review exports of " + deficit.name : "Restore " + deficit.name + " supply",
         why: rate(-deficit.net) + " t/min short after trade. " + (exports ? "Protect local use before the next pickup." :
           gap ? "Check staffing first · " + (gap.need-gap.have) + " " + gap.lbl + " short." : "Check the supply chain and existing deliveries.") });
@@ -173,14 +174,14 @@ export function empireAdvice(d: CompanionData, ledgers: Ledgers, routes: RouteBo
     }
     if (roles.includes("hub") || roles.includes("trade")) {
       const run = routes.legs.find(l => (l.from === island || l.to === island) && l.untimed.length);
-      if (run) candidates.push({ island, priority: 5, ships: true, title: "Time the " + run.from + " → " + run.to + " run",
+      if (run) candidates.push({ island, priority: 5, ships: true, leg:run, title: "Time the " + run.from + " → " + run.to + " run",
         why: "Include port delays for " + run.untimed.join(", ") + " to check delivery capacity." });
     }
   }
   for (const leg of routes.legs) {
     const issue = leg.notes.find(n => ["short", "overloaded", "no-ship", "empty"].includes(n.kind));
     if (!issue || !d.islands.includes(leg.to) || islandPaused(d.islandSetups[leg.to])) continue;
-    candidates.push({ island: leg.to, ships: true, priority: 1, title: "Check " + leg.from + " → " + leg.to, why: issue.text });
+    candidates.push({ island: leg.to, ships: true, leg, priority: 1, title: "Check " + leg.from + " → " + leg.to, why: issue.text });
   }
   const seen = new Set<string>();
   return candidates.sort((a,b) => a.priority-b.priority || Number(isCapital(d,b.island))-Number(isCapital(d,a.island)))

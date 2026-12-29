@@ -1,3 +1,6 @@
+import { SupplyAlerts } from "./SupplyAlerts";
+import { supplyAlerts, type RouteVisit } from "@/lib/supplyAlerts";
+import { populationRisks } from "@/lib/taskPriority";
 import { EmpireBalance } from "./EmpireBalance";
 import { SurplusPanel } from "./SurplusPanel";
 import { ResourcePlan } from "./ResourcePlan";
@@ -23,7 +26,8 @@ import { TaskFocus, type Focus } from "./TaskFocus";
 import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
 import { Button } from "./ui/button";
 
-export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
+export function Overview({ focus, ledgers, fullLedgers, routes, go, review, reviewRoute }: {
+  reviewRoute: (leg: RouteVisit)=>void;
   focus: Focus;
   review: (island: string, panel?: Advice["panel"]) => void;
   fullLedgers: Record<string, LedgerRow[]>;
@@ -43,6 +47,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const matching = tasks.filter(focus.matches);
   const queue = tasks.filter(x => x.risk || focus.matches(x));
   const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
+  const alerts = game === "anno1800" ? supplyAlerts(data,ledgers,routes,populationRisks(data,steps,ledgers)) : [];
   const [stockView, viewStock] = useState({ good: "", visit: 0, saveId });
   const [later, defer] = useState("");
   // Capital status breaks ties between routine growth goals only. Keep
@@ -61,7 +66,10 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   // can replace a routine growth prompt, never a player's explicit focus.
   const routine = first?.rank === 5 && !first.chronological && first.q.note?.startsWith(GROW_NOTE);
   const lead = !focus.value && later !== token && (!first || routine) ? top : undefined;
-  const visits = advice.filter(a => a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
+  // The detailed supply list already covers every resident gap and capacity
+  // warning, including ones a single visit per island would hide.
+  const visits = advice.filter(a => a.priority !== 0 &&
+    !(a.leg && alerts.some(alert=>alert.kind === "route" && alert.leg === a.leg)) && a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
   const showAdvice = (a: Advice, primary = false) => (
     <div key={a.island} className="flex flex-wrap items-center gap-3 py-2">
       <div className="min-w-0 flex-1 basis-56">
@@ -75,6 +83,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
       </div>
       <Button variant={primary ? "primary" : "outline"} onClick={() => {
         if (a.stockGood) viewStock({ good: a.stockGood, visit: stockView.visit + 1, saveId });
+        else if (a.leg) reviewRoute(a.leg);
         else if (a.ships) go("ships");
         else review(a.island, a.panel);
       }}>
@@ -111,6 +120,8 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
           </Item>
         )}
         {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId}>
+          <SupplyAlerts alerts={alerts} tasks={tasks} ledgers={ledgers} fullLedgers={fullLedgers} review={review}
+            reviewRoute={reviewRoute} complete={milestone.complete} />
           {visits.length > 0 && <div className="w-full" aria-label="Island visits">
             <strong>{first?.settling ? "After the first houses" : "Where to go next"}</strong>
             {visits.slice(0, 3).map(a => showAdvice(a))}

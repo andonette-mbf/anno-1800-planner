@@ -4,6 +4,7 @@ import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
+import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { RouteBoard, RouteShipRef } from "@/lib/routes";
 import { lapMinutes } from "@/lib/shipping";
 import { useCompanion, type ShipItem } from "@/lib/store";
@@ -171,8 +172,10 @@ function AssignCarrier({ leg, onFleet }: { leg: RouteBoard["legs"][number]; onFl
 }
 
 export function RouteBoardCard({
-  board, game, onShip, onTime, reviewIsland, onFleet,
+  board, game, onShip, onTime, reviewIsland, onFleet, visit, onVisited,
 }: {
+  visit?: RouteVisit;
+  onVisited?: () => void;
   board: RouteBoard;
   game: Game;
   onShip: (idx: number) => void;
@@ -194,6 +197,20 @@ export function RouteBoardCard({
   const shown = groups[filter].filter(l =>
     [l.from, l.to, ...l.goods.map(g => g.good), ...l.ships.flatMap(s => [s.name, s.type])]
       .some(v => v?.toLowerCase().includes(term)));
+  const destination = useRef<HTMLDivElement>(null);
+  const target = visit && board.legs.find(l => l.from === visit.from && l.to === visit.to);
+  useEffect(() => {
+    if (!visit) return;
+    if (target && !destination.current) {
+      // Clear filters only when they hide the requested run.
+      setQuery("");
+      setFilter("All");
+      return;
+    }
+    destination.current?.focus({preventScroll:true});
+    destination.current?.scrollIntoView({block:"center"});
+    onVisited?.();
+  }, [visit,target,onVisited,query,filter]);
   const endpoint = (name: string) => {
     const island = data.islands.find(i => i.toLowerCase() === name.toLowerCase());
     return island && reviewIsland
@@ -250,6 +267,9 @@ export function RouteBoardCard({
             }}>Show all</Button></p>}
             {shown.map((l) => (
               <div
+                ref={l === target ? destination : undefined}
+                tabIndex={-1}
+                aria-label={l.from+" → "+l.to}
                 className={
                   "routeleg" +
                   (l.notes.some((n) => !n.idea) ? " routebad" : l.notes.length ? " routeidea" : "")

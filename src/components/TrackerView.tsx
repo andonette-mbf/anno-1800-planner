@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
@@ -89,6 +90,7 @@ export function TrackerView({
     tradeJob: TRADE_JOB,
     gone: [DESTROYED, DECOMMISSIONED],
   });
+  const [routeVisit, visitRoute] = useState<{ key: string; leg: RouteVisit }>();
   const [focusIsland, setFocusIsland] = useState<IslandVisit | null>(null);
   const [cultureTarget, setCultureTarget] = useState({ name: "", visit: 0 });
   const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
@@ -100,7 +102,10 @@ export function TrackerView({
     <div className="docwrap">
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
-          review={reviewIsland} />
+          review={reviewIsland} reviewRoute={({from,to,ship})=>{
+            visitRoute({key:selectionKey,leg:{from,to,ship}});
+            go("ships");
+          }} />
       )}
       <TasksTab working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab
@@ -122,6 +127,8 @@ export function TrackerView({
         initialIsland={cultureTarget.name} reviewIsland={go && reviewIsland} openIslands={() => go?.("islands")} />
       <ShipWorkspace key={JSON.stringify([game, saveId])} active={section === "ships"}>
         <ShipsView board={routes} suggestions={suggestions} ledgers={allLedgers}
+          visit={section === "ships" && routeVisit?.key === selectionKey ? routeVisit.leg : undefined}
+          onVisited={()=>visitRoute(undefined)}
           savedLabel={savedLabel} reviewIsland={go && reviewIsland} />
       </ShipWorkspace>
     </div>

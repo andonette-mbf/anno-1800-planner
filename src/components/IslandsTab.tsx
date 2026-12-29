@@ -635,8 +635,8 @@ export function IslandsTab({
       return;
     }
     const card = document.getElementById(isleDomId(name));
-    const target = panel && card?.querySelector<HTMLDetailsElement>(panel === "resources" ? "details.fertblk" : "details.islandPurpose");
-    if (target) target.open = true;
+    const target = panel === "ledger" ? card?.querySelector<HTMLElement>(".productionLedger") : panel && card?.querySelector<HTMLDetailsElement>(panel === "resources" ? "details.fertblk" : "details.islandPurpose");
+    if (target && "open" in target) target.open = true;
     (target || card)?.scrollIntoView({ block: "start" });
     setJumpIsland(null);
   }, [active, jumpIsland, working]);

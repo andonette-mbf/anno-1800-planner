@@ -10,6 +10,7 @@
     "test:a7s": "node tests/a7s.test.mjs",
     "test:empire": "node tests/empire.test.mjs",
     "test:circuits": "node tests/circuits.test.mjs",
+    "test:priorities": "node tests/priorities.test.mjs",
     "test:balance": "node tests/balance.test.mjs",
     "test:surplus": "node tests/surplus.test.mjs",
     "test:engine": "node tests/golden.test.cjs",
