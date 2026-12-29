@@ -1390,6 +1390,19 @@ check("typing a batch leaves the built total alone", housesAt("Pennytown").farme
 await pressEnter(farmers);
 check("Enter takes 34 Farmer houses to 43 without moving Workers", housesAt("Pennytown").farmers === 43 &&
   housesAt("Pennytown").workers === 20 && farmers.value === "1");
+await fire(btn(document, "Correct totals"), "click");
+await typeBuilding(answer("Correct Farmers houses on Pennytown"), "60");
+await typeBuilding(answer("Correct Workers houses on Pennytown"), "39");
+await fire(btn(document, "Save totals"), "click");
+const workerArrow = () => answer("Upgrade from Farmers to Workers on Pennytown");
+const preview = () => document.getElementById(workerArrow().getAttribute("aria-describedby")).textContent;
+check("Worker arrow previews both totals", preview().includes("Farmers 60 → 59 · Workers 39 → 40"),preview());
+await fire(workerArrow(), "click");
+check("one Worker upgrade moves one of the 60 Farmer houses", housesAt("Pennytown").farmers === 59 && housesAt("Pennytown").workers === 40);
+await typeBuilding(answer("Quantity for Workers on Pennytown"), "9");
+check("preview follows the chosen batch", preview().includes("Farmers 59 → 50 · Workers 40 → 49"));
+await fire(workerArrow(), "click");
+check("batch upgrades conserve the 99 houses", housesAt("Pennytown").farmers === 50 && housesAt("Pennytown").workers === 49);
 await act(async () => navigation.unmount());
 
 let bad = 0;

@@ -170,7 +170,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       }
       addHouses(island, tier, count);
     } else if (source && !correcting) {
-      addHouses(island, tier, count, houses[tier] || 0);
+      // Read the current totals inside the store for each successive click.
+      addHouses(island, tier, count);
     } else editTotal(tier, (houses[tier] || 0) + count);
     setAmounts(prev => ({ ...prev, [tier]: "1" }));
   };
@@ -225,6 +226,9 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
             const submit = () => { if (valid) increase(tid, n); };
             const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
+            const preview = source && valid && n <= source.available && !source.inferred &&
+              (houses[tid] || !pop[tid]) ? `After upgrade · ${source.label} ${source.available} → ${source.available - n} · ${lbl} ${houses[tid] || 0} → ${(houses[tid] || 0) + n}` : "";
+            const hintId = preview ? inputId + "-preview" : undefined;
             return <div className="houseTier" key={tid}>
                 <label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>
                   <TierPortrait game={game} tier={tid} />
@@ -232,7 +236,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
                   <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}<span className="sr-only"> built</span></span>
                 </label>
                 <Input id={inputId} title={action + " · Type a quantity and press Enter"} className="w-10! shrink-0 px-1! py-1! text-center" type="number" min={1} max={1000000} step={1} inputMode="numeric"
-                  aria-label={`Quantity for ${lbl} on ${island}`} value={amount}
+                  aria-label={`Quantity for ${lbl} on ${island}`} aria-describedby={hintId} value={amount}
                   onFocus={e => e.currentTarget.select()}
                   onChange={e => {
                     const value = e.target.value;
@@ -244,8 +248,9 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
                     e.preventDefault();
                     if (!e.repeat) { submit(); e.currentTarget.select(); }
                   }} />
-                <Button variant="step" className="size-[30px]! text-[14px]!" title={action} aria-label={`${action} on ${island}`}
+                <Button variant="step" className="size-[30px]! text-[14px]!" aria-describedby={hintId} title={preview ? undefined : action} aria-label={`${action} on ${island}`}
                   disabled={!valid} onClick={submit}><Fa icon={source ? faArrowUp : faPlus} /></Button>
+                {preview && <span id={hintId} role="tooltip" className="housePreview">{preview}</span>}
               </div>;
           })}
       </div>

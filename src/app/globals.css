@@ -1081,7 +1081,10 @@ thead th{top:var(--pinned)}
 .taskHousing{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;margin-bottom:8px}
 .taskHousing .tierToggle{font-size:12px;padding:4px 0}
 .houseStrip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:13px}
-.houseTier{display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+.housePreview{display:none;position:absolute;bottom:calc(100% + 5px);right:0;z-index:5;width:max-content;max-width:min(320px,90vw);background:var(--ink);color:white;padding:5px 8px;font-size:12px;line-height:1.4;pointer-events:none}
+.houseTier:is(:has(input:focus),:has(button:focus-visible)) .housePreview{display:block}
+@media(hover:hover){.houseTier:has(button:hover) .housePreview{display:block}}
+.houseTier{position:relative;display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
 .houseLabel{display:grid;grid-template-columns:32px auto;column-gap:5px;align-items:center;line-height:1.1;margin-right:4px;cursor:text}
 .houseLabel :is(svg,img){grid-row:1/3;font-size:17px;justify-self:center}
 .houseName{grid-column:2;grid-row:2;font-size:11px;color:var(--dim)}
@@ -1096,6 +1099,7 @@ thead th{top:var(--pinned)}
 .islandManager .taskBoard>.bd.doc{padding:5px 10px 10px}
 @media(max-width:680px){
   .houseStrip{width:100%}
+  .housePreview{max-width:100%;right:auto;left:0}
   .houseTier{flex:1 1 150px;max-width:195px}
   .houseTier input{margin-left:auto}
   .houseTier button,.houseTier input{min-height:36px;min-width:36px}
