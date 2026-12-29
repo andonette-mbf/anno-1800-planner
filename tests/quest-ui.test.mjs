@@ -1119,6 +1119,13 @@ await act(async () => legacyRoot.unmount());
     const ranked = residentFirst(visible,data,plan,demand,"anno1800");
     return checklistOrder(ranked,visible).map(x=>x.i).join("");
   };
+  const earlyBeer = {...beer,added:10000,passed:2};
+  const lateSchool = {...school,added:60000};
+  check("a later School precedes the whole older Beer chain despite waiting credit",
+    order([{...build("Hop Farm"),added:10000},earlyBeer,lateSchool])==="201");
+  check("explicitly postponing School still works",order([earlyBeer,{...lateSchool,deferredAt:80000}])==="01");
+  check("a later School on another island leaves the Brewery in place",
+    order([earlyBeer,{...lateSchool,t:"Cape: Build School"}])==="01");
   check("School, existing Schnapps, new Beer in the reported split queue",order(example)==="105234",order(example));
   check("existing supply beats even a previously first brewery",order([beer,...example.slice(0,4),example[5]])==="215340");
   check("a school elsewhere leaves beer alone",order([beer,{...school,t:"Cape: Build School"}])==="01");

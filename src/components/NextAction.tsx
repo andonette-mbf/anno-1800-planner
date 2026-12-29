@@ -255,6 +255,21 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     }
     pending.sort((a,b) => Number(b.risk) - Number(a.risk) || Number(b.resume) - Number(a.resume) ||
       a.priority - b.priority || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
+    // Waiting credit must not put a new happiness chain before a basic
+    // service on the same island. Reorder only their slots, keeping other
+    // islands, player reminders, urgent repairs and explicit moves in place.
+    const slots = new Map<string, number[]>();
+    pending.forEach((job, i) => {
+      if (!job.island || job.risk || job.resume || job.batch.some(x => x.q.deferredAt)) return;
+      const row = job.batch[0];
+      if (serviceNeed(row.q, data, job.island) !== 0 && !(row.rank === 1 && row.step)) return;
+      if (!slots.has(job.island)) slots.set(job.island, []);
+      slots.get(job.island)!.push(i);
+    });
+    for (const indexes of slots.values()) {
+      const jobs = indexes.map(i => pending[i]).sort((a,b) => a.batch[0].rank - b.batch[0].rank);
+      indexes.forEach((i,j) => { pending[i] = jobs[j]; });
+    }
   }
   for (const job of pending) job.batch.forEach(emit);
   return bricksFirst(ordered, data, ledgers, game);
