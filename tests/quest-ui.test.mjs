@@ -1632,6 +1632,44 @@ await fire(workerArrow(), "click");
 check("batch upgrades conserve the 99 houses", housesAt("Pennytown").farmers === 50 && housesAt("Pennytown").workers === 49);
 await act(async () => navigation.unmount());
 
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  const { pickupOrder, pickupTime } = await import(path.join(out,"lib/pickup.js"));
+  check("a measured lap already includes ship items",pickupTime("10","","","",["Sailor"])===10);
+  check("gear affects only relevant portions of an estimated lap",
+    Math.abs(pickupTime("","10:30","1:09","1:00",["Sailor","Lader","Handler"]) - (11+0.8/1.05))<1e-8);
+  const split = pickupOrder(14,2,50,10);
+  check("a heavy run uses two ships five minutes apart",split.ships===2 &&
+    split.interval===5 && split.slots.join()==="50,20");
+  localStorage.setItem("anno_islands",JSON.stringify(["Pennytown","St Matthew"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Pennytown:"ow","St Matthew":"nw"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Pennytown:{artisans:700}}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({Pennytown:{houses:{artisans:25}}}));
+  localStorage.setItem("anno_quests",JSON.stringify([{...seed("Pennytown: ship in Rum"),note:BUILD_TASK_NOTE}]));
+  localStorage.setItem("anno_ships",JSON.stringify([{name:"Harriet",type:"Schooner",items:["Sailor"],doing:"Idle"}]));
+  const root = createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  await fire(answer("Plan Rum for Pennytown"),"click");
+  const pickup = () => document.querySelector(".pickupPlan");
+  check("Rum offers Kahina and the New World from the task",pickup().textContent.includes("Madame Kahina") &&
+    pickup().textContent.includes("St Matthew") && pickup().textContent.includes("34:59"),pickup().textContent);
+  await fire(answer("Ship for pickup"),"click");
+  await fire($(".ddpop .ddopt").find(el=>el.textContent.includes("Harriet")),"click");
+  check("the selected ship brings its equipment",pickup().textContent.includes("Movement 5%"),pickup().textContent);
+  await typeBuilding(pickup().querySelector("input"),"10");
+  check("preview gives both stops and leaves the task open",pickup().textContent.includes("Buy 15 t") &&
+    pickup().textContent.includes("Unload 15 t") && !JSON.parse(localStorage.getItem("anno_island_trade")||"{}").Pennytown,pickup().textContent);
+  await fire(btn(pickup(),"I’ve arranged this purchase"),"click");
+  check("only confirmation records the purchase",JSON.parse(localStorage.getItem("anno_island_trade")).Pennytown.includes("Rum"));
+  await switchSection(root,"ships");
+  await fire(btn(document,"Route setup"),"click");
+  await fire(document.querySelector('.shipPlanner [aria-label="Plan Rum for Pennytown"]'),"click");
+  check("arranged imports retain the selected ship and quantities in Route setup",
+    pickup().textContent.includes("Harriet") && pickup().textContent.includes("Buy 15 t"),pickup().textContent);
+  await act(async()=>root.unmount());
+}
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

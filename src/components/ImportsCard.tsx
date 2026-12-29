@@ -10,6 +10,7 @@
  * bought-in marks, and every button is a store call the rows already use.
  */
 
+import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { useCompanion } from "../lib/store";
@@ -115,6 +116,7 @@ export function ImportsCard({
                     {r.good}
                     <span className="font-normal text-[var(--dim)]">{tpm(r.tpm)}</span>
                   </span>
+                  {game === "anno1800" && r.tpm ? <SupplyPickup island={island} good={r.good} rate={r.tpm} /> : <>
                   {data.islands.length > 1 && (
                     <Dropdown
                       className="importsfrom w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
@@ -133,6 +135,7 @@ export function ImportsCard({
                   >
                     <Fa icon={faCoins} /><span className="ml-1">Buy from trader</span>
                   </Button>
+                  </>}
                 </div>
               ))}
             </div>
@@ -163,6 +166,8 @@ export function ImportsCard({
                     <GoodIcon name={b.good} game={game} />
                     <b>{b.good}</b> for <IslandName name={b.island} review={review} /> — bought from a trader
                   </span>
+                  {game === "anno1800" && <SupplyPickup label="Review pickup" island={b.island} good={b.good}
+                    rate={Math.max(0,-(all[b.island]?.find(r=>r.name===b.good)?.net || 0))} />}
                   {change(b.island, b.good, "Import from island instead…")}
                   <Button variant="outline" aria-label={`Stop buying ${b.good} for ${b.island}`}
                     onClick={() => toggleIslandTrade(b.island, b.good)}>

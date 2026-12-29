@@ -2,6 +2,7 @@
 
 import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
+import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
@@ -300,7 +301,9 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={() => { setPicked(undefined); complete(i); }}>{label}</Button>
+        {ship && island && step?.tpm && game === "anno1800"
+          ? <SupplyPickup island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />
+          : <Button variant="primary" onClick={() => { setPicked(undefined); complete(i); }}>{label}</Button>}
         {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>
           Something else
         </Button>}

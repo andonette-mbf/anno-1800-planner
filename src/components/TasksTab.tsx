@@ -17,6 +17,7 @@ import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
 import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
+import { SupplyPickup } from "./SupplyPickup";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
 import { islandPaused, pausePatch, commutes, pier, running } from "@/lib/islandSetup";
@@ -1286,7 +1287,9 @@ export function TasksTab({
                 <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
                 <Item id={"ready-task-" + i} data-focused={!scopedIsland && focus.value && highlighted.has(i) ? "true" : undefined} className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
                   <div className="qmain">
-                    {shipIn ? (
+                    {shipIn && here && step?.tpm && GAME_CONTENT[game].slotTons ? (
+                      <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />
+                    ) : shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
                         onClick={() => setMoreTask(expanded ? null : id)}>Choose source</Button>
                     ) : scopedIsland && q.note?.startsWith(GROW_NOTE) ? (
@@ -1412,6 +1415,7 @@ export function TasksTab({
                     // left with no way to choose again.
                     const w = mine ? why[here!]?.[b!] ?? (ship ? { good: b!.slice(SHIP_IN.length) } : undefined) : undefined;
                     if (!w || !here || /^silo on /i.test(b || "")) return null;
+                    if (ship && step?.tpm && GAME_CONTENT[game].slotTons) return null;
                     return (
                       <>
                         {others.length ? (

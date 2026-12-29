@@ -1,3 +1,5 @@
+import { taskBuildSteps, SHIP_IN } from "@/lib/autotasks";
+import { SupplyPickup } from "./SupplyPickup";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT, gameKey, type Game } from "@/lib/games";
@@ -62,6 +64,13 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
     board, suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
   });
+  const needs = setup && game === "anno1800" ? taskBuildSteps(data,game) : {};
+  const pickups = setup ? data.islands.flatMap(island => [
+    ...Object.entries(needs[island] || {}).flatMap(([name,w])=>name.startsWith(SHIP_IN) && w.tpm ?
+      [{island, good:w.good, rate:w.tpm, bought:false}] : []),
+    ...(data.islandTrade?.[island] || []).map(good=>({island,good,bought:true,
+      rate:Math.max(0,-(ledgers[island]?.find(r=>r.name===good)?.net || 0))})),
+  ]) : [];
   const empty = board.legs.flatMap(leg => leg.goods.filter(g => g.tpm === 0).map(g =>
     `${leg.from} → ${leg.to} · ${g.good}`));
   const current = plans.find(p => p.id === selected) ?? plans[0];
@@ -77,7 +86,12 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
       {setup ? <p>Follow these orders in the game. Times include sailing, loading and unloading. Saved ship times take priority.</p> :
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
         Changes here leave your routes and ships untouched.</p>}
-      <div className="shippingTools">
+      {!!pickups.length && <div className="flex flex-wrap items-center gap-2 mb-3">
+        <strong>Imports</strong>
+        {pickups.map(p=><SupplyPickup key={JSON.stringify([p.island,p.good])} {...p}
+          label={p.good+" → "+p.island+(p.bought ? " · arranged" : "")} />)}
+      </div>}
+      {(!setup || !!plans.length) && <div className="shippingTools">
         {setup && plans.length > 1 && <div>Route
           <Dropdown ariaLabel="Route to set up" value={current.id} onChange={select}
             options={plans.map(p => ({ value:p.id, label:p.from + " → " + p.to }))} />
@@ -93,7 +107,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
               all.findIndex(([t]) => t.toLowerCase() === name.toLowerCase()) === i)
               .map(([value, n]) => ({ value, label: `${value} · ${n} slots` }))} />
         </div>
-      </div>
+      </div>}
       {plans.length > 0 ? <>
         {setup ? <label className="routeReserve">Keep back
           <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"
@@ -157,7 +171,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
         ))}
         <p className="muted">{setup ? "This preview leaves your saved routes and fleet unchanged." :
           "Suggested loads repack each run. Larger flows get first pick of idle ships. Loads are per ship."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
-      </> : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
+      </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
       {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
         {empty.map(text => <div key={text}>{text} · check production and export limits</div>)}
       </details>}
