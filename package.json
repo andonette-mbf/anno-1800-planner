@@ -9,6 +9,7 @@
     "postinstall": "prisma generate",
     "test:a7s": "node tests/a7s.test.mjs",
     "test:empire": "node tests/empire.test.mjs",
+    "test:setup": "node tests/setup.test.mjs",
     "test:circuits": "node tests/circuits.test.mjs",
     "test:priorities": "node tests/priorities.test.mjs",
     "test:expansion": "node tests/expansion.test.mjs",

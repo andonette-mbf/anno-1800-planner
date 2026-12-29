@@ -1,3 +1,4 @@
+import { EmpireSetup } from "./EmpireSetup";
 import { IslandRoles } from "./IslandRoles";
 import { useState } from "react";
 import { POP } from "@/lib/data";
@@ -17,8 +18,9 @@ export function EmpireAdvisor({ children }: { children?: React.ReactNode }) {
   const { data } = useCompanion();
   return <Item className="flex-col items-stretch gap-3" aria-label="Empire Advisor">
     <h3>Empire Advisor</h3>
+    <EmpireSetup/>
     {children}
-    <p>Choose a development capital for each region. Islands keep their own stock, workforce and shipping times.</p>
+    {!!data.islands.length && <p>Choose a development capital for each region. Islands keep their own stock, workforce and shipping times.</p>}
     {regionalPlans(data).map(plan => <Region key={JSON.stringify(plan)} plan={plan} />)}
   </Item>;
 }

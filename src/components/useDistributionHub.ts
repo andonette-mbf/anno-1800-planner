@@ -1,3 +1,4 @@
+import { GAME_CONTENT } from "@/lib/games";
 import { centralHub } from "@/lib/distribution";
 import { useSyncExternalStore } from "react";
 import { useCompanion } from "@/lib/store";
@@ -18,6 +19,9 @@ export const futureHub = "Future industrial island · Cape Trelawney";
 export function useDistributionHub() {
   const {data,saveId} = useCompanion();
   const active = centralHub(data);
+  const site=data.plannedSites?.find(s=>s.hub);
+  const region=GAME_CONTENT.anno1800.regionLabels[site?.region ?? "ct"];
+  const preview=site ? "Planned · "+site.name+" · "+region : futureHub;
   const key = "anno_circuit_hub_" + saveId + (active ? ":" + (data.islandSetups[active].id || active) : "");
   const choice = useSyncExternalStore(subscribe, () => {
     try { return memory.get(key) ?? localStorage.getItem(key); }
@@ -28,12 +32,12 @@ export function useDistributionHub() {
   const island = choice == null ? active ?? (assigned.length === 1 ? assigned[0] : undefined) :
     data.islands.find(name=>id(name) === choice);
   const planned = choice === "cape" || (choice == null && !island);
-  const hub = planned ? futureHub : island ?? "";
+  const hub = planned ? preview : island ?? "";
   const selectHub = (name:string) => {
-    const next = name === futureHub ? "cape" : name ? id(name) : "none";
+    const next = name === preview ? "cape" : name ? id(name) : "none";
     try { localStorage.setItem(key,next); memory.delete(key); }
     catch { memory.set(key,next); }
     window.dispatchEvent(new window.Event(changed));
   };
-  return {hub, planned, selectHub};
+  return {hub, planned, selectHub, preview, region};
 }

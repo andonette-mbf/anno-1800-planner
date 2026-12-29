@@ -1208,6 +1208,12 @@ is in CLAUDE.md.
   Trials are temporary. Run `npm run test:comparison` and
   `npm run test:expansion` for the Rum and housing scenarios.
 
+- [x] Build 322 added Empire Advisor phase 12. Overview → Plan empire
+  works before the first settlement. Set main and regional capitals, one
+  central hub, roles and scouting targets. Future sites live in each save
+  separately from settled islands. Match one to a real island to hand over
+  distribution. Run `npm run test:setup` for previews, ranking and handover.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,

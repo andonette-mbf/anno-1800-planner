@@ -34,7 +34,7 @@ export function resourcePlan(d: CompanionData, targets: Targets) {
   });
   const crops = groups.map(g => {
     const local = islands.filter(i => i.list === g.all);
-    return { label: g.label, islands: local.map(i => i.name), missing: g.all.fert.filter(f => !local.some(i => i.have.includes(f) || i.seeds.includes(f))) };
+    return { group: g.key, label: g.label, islands: local.map(i => i.name), missing: g.all.fert.filter(f => !local.some(i => i.have.includes(f) || i.seeds.includes(f))) };
   });
   return { deposits, crops };
 }

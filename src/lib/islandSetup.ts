@@ -50,6 +50,7 @@ export type Responsibility = keyof typeof responsibilities;
 
 export interface IslandSetup {
   stocks?: Stocks;
+  mainCapital?: boolean;
   capitalFor?: string;
   hold?: boolean;
   responsibilities?: Responsibility[];
@@ -177,6 +178,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
         distribution: { enabled: s.distribution.enabled === true, ...(s.distribution.selective === true && { selective: true }),
           extras: [...new Set(s.distribution.extras.filter(g => typeof g === "string" && g.trim()))] },
       }),
+      ...(s.mainCapital === true && { mainCapital:true }),
       ...(typeof s.capitalFor === "string" && /^[a-z]+$/.test(s.capitalFor) && { capitalFor: s.capitalFor }),
       ...(s.hold === true && { hold: true }),
       ...(roles.length && { responsibilities: roles }),

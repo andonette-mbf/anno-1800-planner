@@ -28,6 +28,7 @@ import React, {
   useState,
 } from "react";
 import { advancePopulation, chosenBuilding, upgradeChoice, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { applyEmpire, empireLocations, parseSites, type Location, type Site } from "./empireSetup";
 import { planningRegion, regionalPlans, type RegionalPlan } from "./empire";
 import { islandPaused, pausePatch, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
@@ -439,6 +440,7 @@ export interface CompanionData {
   islandTrade: Record<string, string[]>;
   islandSetups: Record<string, IslandSetup>;
   // Survey targets must not trigger a recalculation of housing occupancy.
+  plannedSites?: Site[];
   resourceTargets?: Record<string, number>;
   workforceBonus?: number;
   // The consumption knobs residents are fed at (M8) — ONE setting per save,
@@ -1264,6 +1266,7 @@ function loadLocal(game: Game = "anno1800", id = ""): CompanionData {
     islandSetups: parseSetups(safeJSON(ls.get(k("anno_island_setups")))),
     islandTrade,
     workforceBonus: parseWorkforceBonus(safeJSON(ls.get(k("anno_workforce_bonus")))),
+    plannedSites: parseSites(safeJSON(ls.get(k("anno_planned_sites")))),
     resourceTargets: parseResourceTargets(safeJSON(ls.get(k("anno_resource_targets")))),
     popCfg,
     ships,
@@ -1290,6 +1293,7 @@ function saveLocal(d: CompanionData, game: Game = "anno1800", id = "") {
   ls.set(k("anno_island_setups"), JSON.stringify(d.islandSetups || {}));
   ls.set(k("anno_island_trade"), JSON.stringify(d.islandTrade || {}));
   ls.set(k("anno_workforce_bonus"), JSON.stringify(d.workforceBonus ?? 0));
+  ls.set(k("anno_planned_sites"), JSON.stringify(d.plannedSites ?? []));
   ls.set(k("anno_resource_targets"), JSON.stringify(d.resourceTargets ?? {}));
   ls.set(k("anno_pop_cfg"), JSON.stringify(d.popCfg || DEFAULT_POP_CFG));
   ls.set(k("anno_ships"), JSON.stringify(d.ships || []));
@@ -1416,6 +1420,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     islandSetups: parseSetups(d.islandSetups),
     islandTrade: parseIslandGoods(d.islandTrade),
     workforceBonus: parseWorkforceBonus(d.workforceBonus),
+    plannedSites: parseSites(d.plannedSites),
     resourceTargets: parseResourceTargets(d.resourceTargets),
     popCfg: parsePopCfg(d.popCfg),
     ships: parseShips(d.ships),
@@ -1556,6 +1561,7 @@ function parseSaveData(raw: unknown): CompanionData {
     islandSetups: parseSetups(o.islandSetups),
     islandTrade: parseIslandGoods(o.islandTrade),
     workforceBonus: parseWorkforceBonus(o.workforceBonus),
+    plannedSites: parseSites(o.plannedSites),
     resourceTargets: parseResourceTargets(o.resourceTargets),
     popCfg: parsePopCfg(o.popCfg),
     ships: parseShips(o.ships),
@@ -1670,6 +1676,7 @@ interface CompanionCtx {
    *  one island's. ⟳ Catch up brings back whatever is still owed. */
   clearAutoQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"], roles?: IslandSetup["responsibilities"]) => void;
+  applyEmpireSetup: (before: Location[], draft: Location[]) => void;
   applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
   setDistribution: (hub: string, extras: string[], enabled?: boolean, selective?: boolean) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
@@ -2625,6 +2632,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return next;
         });
       },
+      applyEmpireSetup: (before,draft) => update(d => {
+        if (game!=="anno1800" || JSON.stringify(empireLocations(d))!==JSON.stringify(before)) return d;
+        return applyEmpire(d,draft);
+      }),
       applyRegionalPlan: (before, draft) => update(d => {
         if (game !== "anno1800" || before.group !== draft.group) return d;
         const current = regionalPlans(d).find(p => p.group === draft.group);

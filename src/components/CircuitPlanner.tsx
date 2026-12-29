@@ -9,7 +9,7 @@ import { allocateStock, stockFor } from "@/lib/surplus";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
 import { Dropdown } from "./ui/Dropdown";
-import { futureHub, useDistributionHub } from "./useDistributionHub";
+import { useDistributionHub } from "./useDistributionHub";
 import { Input } from "./ui/input";
 
 type Ledgers = Record<string, LedgerRow[]>;
@@ -80,7 +80,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
   const [source, setSource] = useState(() => offers[0]?.from ?? [...islands].sort((a,b) =>
     (row(b)?.net ?? 0) - (row(a)?.net ?? 0) || Number(hubRole(b) ?? false) - Number(hubRole(a) ?? false))[0]);
   const others = islands.filter(n => n !== source);
-  const {hub, planned, selectHub} = useDistributionHub();
+  const {hub, planned, selectHub, preview, region} = useDistributionHub();
   const [order, reorder] = useState<string[]>();
   const stops = order ?? offers.filter(o => o.from === source).map(o => o.to);
   const [hull, setHull] = useState("Schooner");
@@ -175,12 +175,12 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
         onChange={n=>{setSource(n);reorder(undefined);update({});}} /></div>
       <div className="min-w-0 max-w-full">Preview hub<Dropdown ariaLabel="Circuit hub" value={hub} onChange={n=>{
         selectHub(n); update({...values,feeder:undefined,relay:undefined,staged:undefined});
-      }} options={[{value:futureHub,label:futureHub},{value:"",label:"Direct deliveries only"},...islands.map(value=>({
+      }} options={[{value:preview,label:preview},{value:"",label:"Direct deliveries only"},...islands.map(value=>({
         value,label:value+(data.islandRegions[value] === "ct" ? " · Cape Trelawney" : "")
       }))]} /></div>
     </div>
-    {planned && <p><strong>Planned hub · Cape Trelawney</strong> · Unsettled. No stock or arrivals counted.
-      After settlement, choose the industrial island above. Until then, use direct deliveries for urgent needs.</p>}
+    {planned && <p><strong>Planned hub · {region}</strong> · Unsettled. No stock or arrivals counted.
+      After settlement, choose the settled island above. Until then, use direct deliveries for urgent needs.</p>}
     {hub === source && <p>Load available stock at your hub without a feeder.</p>}
     <p>{source} · {good} · After trade {rate(local.net)} · After sales {rate(local.remaining)} ·
       Above reserve {weight(local.available)}. Record stock, commitments and sales in Surplus management.</p>

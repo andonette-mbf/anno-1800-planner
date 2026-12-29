@@ -154,6 +154,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
           <ResourcePlan review={review} />
           <SurplusPanel key={JSON.stringify([saveId, stockView.visit])} ledgers={ledgers} firstIsland={stockView.saveId === saveId ? stockView.island : undefined} initial={stockView.saveId === saveId ? stockView.good : undefined} />
         </EmpireAdvisor>}
+        {game === "anno1800" && !islands.length && <EmpireAdvisor key={saveId}/> }
         {!islands.length && (
           <Item>
             <ItemContent className="basis-64">
