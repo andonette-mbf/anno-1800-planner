@@ -143,7 +143,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, level: rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -187,7 +187,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const id = key(row);
     if (row.product === row.root || !ages.has(id)) ages.set(id, row.q.deferredAt ?? row.q.added);
   }
-  ranked.sort((a,b) => a.rank - b.rank || (ages.get(key(a)) ?? 0) - (ages.get(key(b)) ?? 0));
+  ranked.sort((a,b) => a.rank - b.rank || a.level - b.level || (ages.get(key(a)) ?? 0) - (ages.get(key(b)) ?? 0));
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
     if (!row.root || !row.product || ![FIRST_WINDOWS, 0, 1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];

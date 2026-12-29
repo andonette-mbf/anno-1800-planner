@@ -7,6 +7,7 @@
 //
 // Storage is the islandItems pseudo-socket FERT_SOCKET (see fertility.ts), so
 // sync, saves and island rename/delete are already handled.
+import { islandSeeds } from "@/lib/seeds";
 import React from "react";
 import { DEPOSIT_SOCKET, FERT_SOCKET, depositUse, fertilitiesFor, regionFertility, shortFertName } from "@/lib/fertility";
 import type { Game } from "@/lib/games";
@@ -27,6 +28,7 @@ export default function FertilityBlock({
   if (!fertilitiesFor(game)) return null;
   const list = regionFertility(game, region);
   const have = (data.islandItems || {})[island]?.[FERT_SOCKET] || [];
+  const crops = game === "anno1800" ? [...new Set(islandSeeds(data,island).values())] : [];
   const has = (n: string) => have.includes(n);
   if (!list) {
     return (
@@ -95,6 +97,7 @@ export default function FertilityBlock({
         <strong>Fertilities &amp; deposits</strong>
         <span className="muted">{count} of {total} selected</span>
       </summary>
+      {crops.length > 0 && <div className="text-sm">Trade Union · {crops.map(s => s.crop + " " + s.percent + "%").join(" · ")}</div>}
       <div className="chips fertchips">
         {list.fert.map((n) => chip(n, "fert"))}
         {list.deposits.length > 0 && (

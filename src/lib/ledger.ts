@@ -1,3 +1,4 @@
+import { farmSeed, type plannedSeeds } from "./seeds";
 // Island production ledger (M3): maps the island inventory's building names
 // back to the goods they produce and sums, per island, what its ticked
 // buildings make and what those buildings' own chains consume — in t/min at
@@ -525,6 +526,7 @@ export function itemGood(itemName: string, game: Game = "anno1800"): string | nu
 export type GrainUse = { building: string; count: number; tpm: number; silo?: boolean; planned?: boolean };
 
 export interface LedgerRow {
+  seedPercent?: number;
   grainUses?: GrainUse[];
   /** Actual production inputs after specialist substitutions, including silo feed. */
   inputs?: string[];
@@ -590,11 +592,14 @@ function priceFix(
   I: Index,
   name: string,
   region: number,
-  deficit: number
+  deficit: number,
+  seedPercent = 100,
+  seeds?: ReturnType<typeof plannedSeeds>
 ): LedgerRow["fix"] {
   const pr = (region ? I.producerAt.get(`${name}|${region}`) : null) ?? I.producer[name];
   if (!pr) return undefined;
-  return { building: pr.building, count: Math.ceil(deficit / pr.rate - 1e-9) };
+  const percent = seeds?.get(pr.building.toLowerCase())?.percent ?? seedPercent;
+  return { building: pr.building, count: Math.ceil(deficit / (pr.rate * (percent / 100)) - 1e-9) };
 }
 
 /** Move goods along the trade flows, across ALL islands' ledgers at once.
@@ -710,7 +715,7 @@ export function applyTrade(
     const region = regions[name] || 0;
     for (const r of rows) {
       delete r.fix;
-      if (r.net < -1e-9) r.fix = priceFix(I, r.name, region, -r.net);
+      if (r.net < -1e-9) r.fix = priceFix(I, r.name, region, -r.net, r.seedPercent);
     }
   }
 }
@@ -1070,6 +1075,7 @@ export function islandLedger(
   // Build 181: what each line CAN make and what a ton of it eats. How hard it
   // actually runs is settled below, once everything wanted is known.
   const inputs = new Map<string, Set<string>>();
+  const seedRates = new Map<string, number>();
   const lines: { g: string; out: number; inputs: { nm: string; q: number }[] }[] = [];
   const note = (goodId: string, name: string) => {
     if (I.finalGood(goodId)) finals.add(name);
@@ -1135,6 +1141,8 @@ export function islandLedger(
     }
     const out = ((units - seen) * (ctx?.staff?.(c.t) ?? 1) + seen) * v.rate;
     const gname = I.goodName(v.good);
+    const seed = game === "anno1800" && farmSeed(c);
+    if (seed && mod?.covered === (c.n || 1)) seedRates.set(gname, seed.percent);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);
     const line = { g: gname, out, inputs: [] as { nm: string; q: number }[] };
@@ -1227,7 +1235,8 @@ export function islandLedger(
         const lbl = I.catLabel(cat);
         if (lbl) row.catLbl = lbl;
       }
-      if (row.net < -1e-9) row.fix = priceFix(I, name, region, u - p);
+      if (seedRates.has(name)) row.seedPercent = seedRates.get(name);
+      if (row.net < -1e-9) row.fix = priceFix(I, name, region, u - p, row.seedPercent);
       return row;
     });
 }
@@ -1304,12 +1313,14 @@ export function constructionSteps(
    *  A mine beyond them is not asked for: the rest is a Charcoal Kiln for
    *  coal, and a "ship in" for everything else. Counted down as it is spent. */
   mines?: Record<string, number>,
-  importOnly: string[] = []
+  importOnly: string[] = [],
+  seeds?: ReturnType<typeof plannedSeeds>
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
     islandLedger(items, game, region, undefined, undefined, undefined, undefined, ctx);
   const index = ix(game);
+  const rates = new Map(rows.filter(r => r.seedPercent).map(r => [r.name, r.seedPercent]));
   const balances = new Map(rows.map(r => [r.name, r.net]));
   const external = new Set(bought.map(g => g.toLowerCase()));
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
@@ -1333,7 +1344,11 @@ export function constructionSteps(
       balances.set(good, 0);
       return;
     }
-    const fix = importOnly.includes(good) ? null : priceFix(index, good, region, deficit);
+    const fix = importOnly.includes(good) ? null : priceFix(index, good, region, deficit, rates.get(good), game === "anno1800" ? seeds : undefined);
+    // Price both the rounded farm count and its actual contribution at the
+    // seed rate, even when the crop is only needed by a future factory.
+    const seed = game === "anno1800" && fix ? seeds?.get(fix.building.toLowerCase()) : undefined;
+    const percent = seed?.percent ?? rates.get(good);
     const step: BuildStep = existing ?? {
       good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
     };
@@ -1373,7 +1388,8 @@ export function constructionSteps(
     } else {
       // A proposed building must reserve the same inputs as a recorded one.
       const raise = (building: string, n: number, want: number) => {
-        const added = alone([{ t: building, n, done: true }]);
+        const productivity = percent ? { percent, covered: n, specialist: seed?.name } : undefined;
+        const added = alone([{ t: building, n, done: true, productivity }]);
         visiting.add(good);
         const made = added.find((r) => r.name === good)?.net || 0;
         const share = !GAME_CONTENT[game].fullProductionInputs && made > 1e-9 ? Math.min(1, want / made) : 1;

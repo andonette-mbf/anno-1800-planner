@@ -64,7 +64,7 @@ export const PLANNED_FACTORY = 0.8;
 export const NEW_TIER_SUPPLY = 0.9;
 
 export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers, data?: CompanionData) {
-  const priorities = new Map<string, { rank: number; root: string }>();
+  const priorities = new Map<string, { rank: number; root: string; level: number }>();
   const share = coverage(ledgers);
   for (const [island, rows] of Object.entries(ledgers)) {
     const inputs = new Map<string, Set<string>>();
@@ -110,11 +110,15 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
       const expansion = cat === 0 && !row.produced && levels.length > 0 &&
         income.some(level => Math.min(...levels) > level);
       const rank = expansion ? NEW_TIER_SUPPLY : cat === 1 && row.produced > 0 ? EXISTING_HAPPINESS : cat;
+      // Cover the lower tier that supplies upgradeable houses before a
+      // higher tier's equally urgent basic need. Shared inputs inherit it.
+      const level = rank === 0 && levels.length ? Math.min(...levels) : 0;
       const chain = new Set([row.name]);
       for (const good of chain) {
         const id = key(island, good);
-        if ((priorities.get(id)?.rank ?? Infinity) <= rank) continue;
-        priorities.set(id, {rank, root: row.name});
+        const prior = priorities.get(id);
+        if (prior && (prior.rank < rank || (prior.rank === rank && prior.level <= level))) continue;
+        priorities.set(id, {rank, root: row.name, level});
         for (const input of inputs.get(good) || []) chain.add(input);
       }
     }

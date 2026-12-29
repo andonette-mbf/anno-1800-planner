@@ -37,6 +37,7 @@ import ItemsBlock from "./ItemsBlock";
 import { BuildingSpecialists } from "./BuildingSpecialists";
 import PatronBlock from "./PatronBlock";
 import { islandPaused, pausePatch } from "@/lib/islandSetup";
+import { islandSeeds, seedItem } from "@/lib/seeds";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Fa, faMinus, faPlus, faEllipsis, faXmark } from "@/lib/fa";
@@ -578,9 +579,10 @@ export function IslandsTab({
         game,
         islands,
         (n) => (data.islandRegions || {})[n] || "",
-        (n) => (data.islandItems || {})[n]?.[FERT_SOCKET] || []
+        (n) => [...(data.islandItems?.[n]?.[FERT_SOCKET] || []),
+          ...(game === "anno1800" ? [...islandSeeds(data,n).values()].map(seed => seed.crop) : [])]
       ),
-    [game, islands, data.islandRegions, data.islandItems]
+    [game, islands, data.islandRegions, data.islandItems, data.islandChecks]
   );
   // Landmark quick-add chips, collapsed per island until asked for.
   const [chipsOpen, setChipsOpen] = useState<Record<string, boolean>>({});
@@ -1258,7 +1260,7 @@ export function IslandsTab({
                     // Build 210: a typed total shows as the t/min the line makes.
                     const typedOut = bonus && !bonus.specialist ? Number(lineOut(c, game).toFixed(2)) : 0;
                     if (bonus) mods.push((bonus.specialist
-                      ? `${bonus.specialist} +${bonus.percent - 100}%`
+                      ? `${bonus.specialist} ${bonus.percent >= 100 ? "+" : ""}${bonus.percent - 100}%`
                       : `${typedOut} t/min typed (${Number(bonus.percent.toFixed(1))}% total)`) + ` · ${bonus.covered}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
@@ -1362,6 +1364,7 @@ export function IslandsTab({
                                 if (r && !c.productivity) setProductivity(name,i,{specialist:item,covered:c.n||1,percent:100*r[3]*rome.factories[r[2]].s/60});
                                 return;
                               }
+                              if (game === "anno1800" && seedItem(item)) return;
                               const m = fx.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
                               if (m && !c.productivity)
                                 setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });
@@ -1488,7 +1491,7 @@ export function IslandsTab({
                     <>
                   {plan &&
                     (() => {
-                      const pc = planCheck(plan.st, items, ledger);
+                      const pc = planCheck(plan.st, items, ledger, data.islandItems?.[name]?.tu);
                       const seed = planSeed(plan.st, items, pc).filter(c => canBuild(c.t));
                       return (
                         <div
@@ -1496,7 +1499,7 @@ export function IslandsTab({
                           aria-label="Construction checklist"
                         >
                           <strong>Construction · {plan.name}</strong>
-                          <div className="muted">Plan shows the original count. Left uses output after trade and assumes new buildings start at 100%. Edit productivity with ✎ in the inventory.</div>
+                          <div className="muted">Plan shows the original count. Left accounts for trade and any Trade Union seeds on new farms.</div>
                           <div className="constructionRow iledghead">
                             <span>Building</span><span>Built</span><span>Plan</span><span>Left</span>
                           </div>

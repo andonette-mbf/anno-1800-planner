@@ -1,3 +1,4 @@
+import { plannedSeeds } from "@/lib/seeds";
 import { useEffect, useState } from "react";
 import { DATASETS } from "@/lib/dataset";
 import { fmt, POP } from "@/lib/data";
@@ -28,7 +29,7 @@ export function supplySteps(data: CompanionData, game: Game, island: string, reg
   return productionPlan(data, game, island)?.steps ?? constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]), undefined,
-    depositRoom(game, data.islandItems?.[island], items), data.islandSetups?.[island]?.importOnly);
+    depositRoom(game, data.islandItems?.[island], items), data.islandSetups?.[island]?.importOnly, plannedSeeds(data,island));
 }
 
 /** The compact checklist and the grouped view share the same controls. */

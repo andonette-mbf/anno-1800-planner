@@ -1,3 +1,4 @@
+import { plannedSeeds } from "./seeds";
 // Shared settlement for the live ledger and hypothetical staffing plans.
 import { applyContracts, harbour, running } from "./islandSetup";
 import { buildingWorkforce, poolWorkforce, staffing } from "./workforce";
@@ -132,7 +133,7 @@ function settle(
       for (const l of mine) away[lc(l.good)] = 0;
       constructionSteps(ledgers[to], game, regions[to], [...(d.islandTrade?.[to] || []), ...skipped(d, to)],
         siloRoom(d.islandChecks?.[to] || [], game, d.islandRegions?.[to] || "", empire),
-        placedSwaps(game, d.islandItems?.[to]), away);
+        placedSwaps(game, d.islandItems?.[to]), away, undefined, undefined, plannedSeeds(d,to));
       const seen = new Set<string>();
       for (const l of mine) {
         const g = lc(l.good);

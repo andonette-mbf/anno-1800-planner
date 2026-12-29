@@ -38,6 +38,33 @@ const AR = 4;
 const EN = 5;
 const rows = (items, region) => L.islandLedger(items, "anno1800", region);
 
+// A seed can be fitted before the first farm. The normal, quality and
+// hybrid variants have 85%, 100% and 125% of one standard farm's output.
+{
+  const S = require("./build/seeds.js");
+  const variants = [...S.seeds.values()].filter(s => [85,100,125].includes(s.percent));
+  if (variants.length !== 39) fail("expected all 13 crops in three seed grades");
+  for (const seed of variants) {
+    const percent = seed.name.startsWith("Hybrid ") ? 125 : seed.name.startsWith("Quality ") ? 100 : 85;
+    for (const t of seed.targets) {
+      const base = L.lineBase(t);
+      const line = { t, done:true };
+      const mod = S.resizedProductivity(line,1,[seed.name]);
+      if (!base || !mod || Math.abs(L.lineOut({...line, productivity:mod}) - base*percent/100)>1e-9)
+        fail(seed.name + " failed on " + t);
+    }
+  }
+  const demand = [{name:"Red Peppers",net:-2,used:2,produced:0}];
+  for (const [name, count] of [["Red Pepper Seeds",5],["Quality Red Pepper Seeds",4],["Hybrid Red Pepper Seeds",4]]) {
+    const steps = L.constructionSteps(demand,"anno1800",OW,[],undefined,undefined,undefined,undefined,[],S.newFarmSeeds([],[name]));
+    if (steps[0]?.count !== count) fail(name + " gave " + JSON.stringify(steps));
+  }
+  const partial = {t:"Red Pepper Farm",done:true,n:2,productivity:{specialist:"Red Pepper Seeds",percent:85,covered:1}};
+  if (S.resizedProductivity(partial,3).covered !== 1 || S.newFarmSeeds([partial]).size ||
+    Math.abs(L.lineOut(partial)-0.925)>1e-9) fail("partial seed coverage must stay limited");
+  ok("seeded farm yields, new farm counts and partial coverage");
+}
+
 // --- switched-off lines (build 129): paused = invisible to the ledger -------
 {
   const off = rows([{ t: "Sawmill", done: true, off: true }], 1);

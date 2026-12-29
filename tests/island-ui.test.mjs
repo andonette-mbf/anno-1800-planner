@@ -884,6 +884,36 @@ await act(async () => app.unmount());
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ "Crown Falls": [
+  { t:"Red Pepper Farm", done:true, n:2 }, { t:"Artisanal Kitchen", done:true, n:2 }
+]}));
+app = await mount();
+await openRow("Crown Falls", "Red Pepper Farm");
+const selectSeed = async name => {
+  await fire(control("Specialist for Red Pepper Farm"));
+  await fire($(".ddpop .ddopt").find(o => o.textContent.startsWith(name)));
+};
+const socket = () => JSON.parse(localStorage.getItem("anno_island_items"))["Crown Falls"] || {};
+await selectSeed("Red Pepper Seeds");
+check("standard seeds supply fertility separately and reduce output",saved()[0].productivity?.percent === 85 &&
+  socket().tu.includes("Red Pepper Seeds") && !socket().fert &&
+  blockFor("Crown Falls").textContent.includes("Red Peppers 85%"),JSON.stringify(saved()));
+check("two seeded farms leave one more to build",!!control("Build 1 × Red Pepper Farm"));
+await selectSeed("Quality Red Pepper Seeds");
+check("quality seeds replace ordinary seeds and clear the extra farm",saved()[0].productivity?.percent === 100 &&
+  socket().tu.length === 1 && !control("Build 1 × Red Pepper Farm"));
+await selectSeed("Hybrid Red Pepper Seeds");
+check("hybrid seed applies its bonus",saved()[0].productivity?.percent === 125);
+await fire(control("Remove Hybrid Red Pepper Seeds from Red Pepper Farm"));
+check("removing seeds restores normal output and removes supplied fertility",!saved()[0].productivity && !socket().tu);
+await selectSeed("Red Pepper Seeds");
+await shutRow();
+await tick(control("Build 1 × Red Pepper Farm"));
+check("new pepper farms inherit full seed coverage",saved()[0].n === 3 && saved()[0].productivity?.covered === 3,JSON.stringify(saved()));
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 } }));
 app = await mount();
 const toBuild = building => [...blockFor("Crown Falls").querySelectorAll(".buildtile [role=checkbox]")]

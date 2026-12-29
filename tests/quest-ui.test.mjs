@@ -1010,6 +1010,20 @@ await act(async () => legacyRoot.unmount());
   check("older canned food stays ahead of newly unlocked sewing machines",factoryOrder()==="3210",factoryOrder());
   factories[2].deferredAt=3;
   check("deferring cans keeps shared iron ahead of the furnace",factoryOrder()==="3102",factoryOrder());
+  {
+    const qs = ["Cannery","Slaughterhouse","Pig Farm"].map((name,i)=>({...build(name),added:i+1}));
+    const visible = qs.map((q,i)=>({q,i}));
+    const data = {islands:["Port"],quests:qs,islandPop:{Port:{workers:1562,artisans:330}}};
+    const steps = {Port:{Cannery:{good:"Canned Food",root:"Canned Food"},
+      Slaughterhouse:{good:"Sausages",root:"Sausages"},
+      "Pig Farm":{good:"Pigs",root:"Sausages",forGoods:["Sausages"]}}};
+    const ledger = {Port:[
+      {name:"Canned Food",cat:0,res:0.15,net:-0.15,consumers:[{tier:"artisans",tpm:0.15}]},
+      {name:"Sausages",cat:0,res:2.02,net:-0.02,produced:2,consumers:[{tier:"workers",tpm:1.8},{tier:"artisans",tpm:0.22}]}]};
+    const ranked = residentFirst(visible,data,steps,ledger,"anno1800");
+    check("a new Worker sausage shortage precedes an older Cannery, with pigs first",
+      checklistOrder(ranked,visible).map(x=>x.i).join("")==="210",ranked.map(x=>x.building).join(","));
+  }
   const example = [build("Potato Farm"),school,build("Hop Farm"),build("Malthouse"),beer,build("Schnapps Distillery")];
   const plan = {Port:{...steps.Port,
     "Hop Farm":{good:"Hops",root:"Beer",forGoods:["Beer"]},

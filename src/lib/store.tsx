@@ -1,4 +1,5 @@
 "use client";
+import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
 // now — the retired Playbook/Session fields (openq, focus, shutdown,
 // parkinglot, sessions) are still loaded/saved so old localStorage and sync
@@ -579,7 +580,7 @@ function recordConstruction(d: CompanionData, island: string, building: string, 
   lines[i < 0 ? lines.length : i] = {
     ...line, done: count > 0, n,
     s: Math.min(n, (line.done ? line.s || 0 : 0) + newSilos), e: Math.min(n, line.e || 0),
-    productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
+    productivity: resizedProductivity(line, n, d.islandItems?.[island]?.tu),
   };
   return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
 }
@@ -2686,9 +2687,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const next =
             at >= 0
               ? cur.map((c, j) =>
-                  j === at ? { ...c, done: true, n: (c.n || 1) + by } : c
+                  j === at ? { ...c, done: true, n: (c.n || 1) + by, productivity: resizedProductivity(c, (c.n || 1) + by, d.islandItems?.[island]?.tu) } : c
                 )
-              : [...cur, { t: item, done: true, ...(by > 1 ? { n: by } : {}) }];
+              : [...cur, { t: item, done: true, productivity: resizedProductivity({ t: item, done: true }, by, d.islandItems?.[island]?.tu), ...(by > 1 ? { n: by } : {}) }];
           return {
             ...d,
             islandChecks: { ...(d.islandChecks || {}), [island]: next },
@@ -2726,7 +2727,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               const { n: _n, s: _s, e: _e, ...rest } = c;
               return {
                 ...rest,
-                ...(c.productivity && { productivity: { ...c.productivity, covered: Math.min(n, c.productivity.covered) } }),
+                productivity: resizedProductivity(c, n, d.islandItems?.[island]?.tu),
                 ...(n > 1 ? { n } : {}),
                 ...(s > 0 ? { s } : {}),
                 ...(e > 0 ? { e } : {}),
@@ -2735,11 +2736,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           },
         })),
       setProductivity: (island, i, productivity) =>
-        update((d) => ({
-          ...d,
-          islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
-            i === j ? { ...c, productivity } : c) },
-        })),
+        update(d => {
+          const line = d.islandChecks[island][i];
+          if (game === "anno1800") {
+            const prev = farmSeed(line), next = seedItem(productivity?.specialist);
+            if (prev && !next) d = fitSeed(d, island, prev, false);
+            if (next && prev !== next) d = fitSeed(d, island, next, true);
+          }
+          return { ...d, islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
+            i === j ? { ...c, productivity } : c) } };
+        }),
       // Only reverse the most recent checklist edit. A later inventory edit
       // or incoming save replaces the array, invalidating the undo.
       undoBuild: (island, after, before) =>
@@ -2851,6 +2857,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (!name) return;
         update((d) => {
           const all = { ...(d.islandItems || {}) };
+          const seed = game === "anno1800" && socket === "tu" && seedItem(name);
+          if (seed) return fitSeed(d, island, seed, on);
           const cur = all[island]?.[socket] || [];
           const has = cur.some((x) => x.toLowerCase() === name.toLowerCase());
           if (on === has) return d;
@@ -2871,6 +2879,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       },
       clearIslandItems: (island, socket) =>
         update((d) => {
+          if (game === "anno1800" && socket === "tu") {
+            for (const item of d.islandItems?.[island]?.tu || []) {
+              const seed = seedItem(item);
+              if (seed) d = fitSeed(d, island, seed, false);
+            }
+          }
           const all = { ...(d.islandItems || {}) };
           if (!all[island]?.[socket]) return d;
           const byS = { ...all[island] };

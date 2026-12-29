@@ -1,3 +1,4 @@
+import { newFarmSeeds } from "./seeds";
 // Plan check (M4): compare an island's inventory against a linked calculator
 // plan. The plan side is the calculator's whole-building counts for the
 // plan's full chain (buildingRows with rounding forced on — you can't build
@@ -48,7 +49,8 @@ export function planSeed(planSt: CalcState, items: CheckItem[], check = planChec
 export function planCheck(
   planSt: CalcState,
   items: CheckItem[],
-  settled?: ReturnType<typeof islandLedger>
+  settled?: ReturnType<typeof islandLedger>,
+  tu?: string[]
 ): PlanCheckResult {
   // Old snapshots may predate newer CalcState fields; rounding is forced on.
   const st: CalcState = { ...DEFAULT_STATE, ...planSt, round: true };
@@ -90,14 +92,17 @@ export function planCheck(
     }
   }
   // Keep the snapshot count for comparison. Credit actual running output
-  // (including alternate producers), pricing additions as plain buildings.
+  // (including alternate producers), including Trade Union seeds on future farms.
   // Settled production already includes imports. Reserve outgoing cargo
   // once, without subtracting local demand already represented by the plan.
   const output = new Map((settled ?? islandLedger(items, D.game)).map(r => [
     r.name, r.produced - (r.dockOut || 0) - (r.exp ?? []).reduce((sum, leg) => sum + leg.tpm, 0),
   ]));
+  const seeds = D.game === "anno1800" ? newFarmSeeds(items, tu) : undefined;
   for (const r of rows) {
-    const rate = islandLedger([{ t: r.item, done: true }], D.game)
+    const seed = seeds?.get(r.item.toLowerCase());
+    const productivity = seed && { specialist: seed.name, percent: seed.percent, covered: 1 };
+    const rate = islandLedger([{ t: r.item, done: true, productivity }], D.game)
       .find(x => x.name === r.good)?.produced;
     r.remaining = rate ? Math.max(0, Math.ceil(((demand.get(r.good) || 0) -
       (output.get(r.good) || 0)) / rate - 1e-9)) : Math.max(0, r.planned - r.built);

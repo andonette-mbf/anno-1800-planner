@@ -1,3 +1,4 @@
+import { plannedSeeds } from "./seeds";
 import { GOODS, POP } from "./data";
 import { GAME_CONTENT, type Game } from "./games";
 import { constructionSteps, QUARTERS, siloRoom, type LedgerRow, type BuildStep } from "./ledger";
@@ -95,7 +96,7 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
     steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
       siloRoom(items, game, region, empire), placedSwaps(game, d.islandItems?.[name]), undefined,
-      depositRoom(game, d.islandItems?.[name], items), setup.importOnly);
+      depositRoom(game, d.islandItems?.[name], items), setup.importOnly, plannedSeeds(d,name));
     const added = steps.flatMap(s => s.building && !s.silo ? [{ t: s.building, n: s.count, done: true }] : []);
     warnings.clear();
     if (rows.some(r => r.name === output.good && r.traded) ||

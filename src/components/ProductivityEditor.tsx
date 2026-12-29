@@ -1,3 +1,4 @@
+import { farmSeed, seeds, seedItem } from "@/lib/seeds";
 import { useMemo } from "react";
 import { normalRun, specialists,rome } from "@/lib/rome";
 import { GAME_CONTENT,type Game } from "@/lib/games";
@@ -28,6 +29,9 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
       }
       return bonuses;
     }
+    if (game === "anno1800") for (const seed of seeds.values()) {
+      if (seed.targets.includes(line.t.trim().toLowerCase())) bonuses.set(seed.name, seed.percent - 100);
+    }
     for (const socket of islandSockets(game)) {
       const hits = suggestItems(socket, [{ name: line.t, n: 1, kind: "prod" }], [], Infinity, region, Infinity);
       for (const { item } of hits) {
@@ -40,6 +44,7 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
   const here = new Set(Object.values(placed).flat());
   const base = lineBase(line.t, game);
   const made = Number(lineOut(line, game,packs,GAME_CONTENT[game].regionNum[region]).toFixed(3));
+  const seed = game === "anno1800" && farmSeed(line);
   const typed = !!mod && !mod.specialist;
   return <div className="productionEdit">
     {/* Build 210: the number the game shows, typed straight in. It is stored
@@ -65,8 +70,8 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
       value={mod?.specialist || ""}
       placeholder="Choose specialist"
       options={[...choices].sort(([a], [b]) => Number(here.has(b)) - Number(here.has(a)))
-        .map(([value, bonus]) => ({ value, label: `${value} ${bonus>=0?"+":""}${bonus}%${here.has(value) ? " · placed" : ""}` }))}
-      onChange={specialist => onChange({ specialist, covered, percent: 100 + choices.get(specialist)! })}
+        .map(([value, bonus]) => ({ value, label: seedItem(value) ? `${value} · ${100 + bonus}%` : `${value} ${bonus>=0?"+":""}${bonus}%${here.has(value) ? " · placed" : ""}` }))}
+      onChange={specialist => onChange({ specialist, covered: seedItem(specialist) ? n : covered, percent: 100 + choices.get(specialist)! })}
     />}
     <label>In-game total <Input type="number" min={1} step="any"
       aria-label={`Total productivity for ${line.t}`}
@@ -93,7 +98,9 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
       /> of {n}</label>
       <Button variant="outline" onClick={() => onChange()}>Reset</Button>
     </>}
+    {seed ? <small className="muted">{seed.crop} via Trade Union · {covered === n
+      ? `New farms planned at ${seed.percent}%` : "Only the selected farms use this seed"}</small> :
     <small className="muted">Type what the game shows, as t/min or as a %. It replaces power, silos and
-      worker shortages for those buildings; inputs follow the output.</small>
+      worker shortages for those buildings; inputs follow the output.</small>}
   </div>;
 }
