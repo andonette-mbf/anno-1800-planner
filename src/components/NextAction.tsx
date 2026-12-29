@@ -1,6 +1,6 @@
 "use client";
 
-import { populationRisks, promotionStep, readyPromotion } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
@@ -112,14 +112,8 @@ export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, led
 // Rank the end of the chain, not the factory's own output. A flour mill
 // feeding a bread shortage is as urgent as the bakery. Keep queue order
 // within a need band and retain the original index for every action.
-export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game,
-  matches: (task: Ready) => boolean, allowOverdue = false, deferred?: ReadonlySet<string>) {
-  // Count recorded work, so time away and opening the tab don't advance
-  // the rotation. Clearing completed tasks also restarts the count.
-  const completed = game === "anno1800" ? data.quests.filter(q =>
-    q.done && (q.note === BUILD_TASK_NOTE || promotionStep(q) || unlockWhy(q))) : [];
-  const rotate = completed.length % 5 === 4;
-  const fourthNewest = completed.map(q => q.added).sort((a,b) => b-a)[3];
+export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps, ledgers: Ledgers, game: Game) {
+  const priority = game === "anno1800" ? supplyPriorities(steps, ledgers) : undefined;
   const riskFor = game === "anno1800" ? populationRisks(data, steps, ledgers) : undefined;
   const ranked = ready.map(({ q, i }) => {
     const island = taskIsle(data, q);
@@ -129,42 +123,56 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
     const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
     const risk = island && step ? riskFor?.(island, step.good) : undefined;
-    const school = promotion && q.t.endsWith(": Build School");
-    const rank = risk ? -1 : promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
-    return { q, i, island, building, step, shortage, risk, rank, school, older: false };
+    const supply = island && step ? priority?.(island, step.good) ?? priority?.(island, step.root) : undefined;
+    const service = priority && island ? serviceNeed(q, data, island) : undefined;
+    const rank = risk ? -1 : promotion ? 0.5 : service ?? supply?.rank ?? shortage?.cat ??
+      (priority && step?.priority !== undefined ? step.priority : shortage ? 4 : 5);
+    const root = supply?.root ?? step?.root;
+    const restoring = !!priority && rank === EXISTING_HAPPINESS;
+    return { q, i, island, building, step, shortage, risk, rank, root, restoring };
   }).sort((a, b) => a.rank - b.rank);
-  if ((rotate || fourthNewest) && !ranked[0]?.risk) {
-    // The fifth turn alone can pass unnoticed. Once four later jobs have
-    // overtaken a request, keep it visible even between rotation slots.
-    const schools = new Set(ranked.filter(x => x.school).map(x => x.island));
-    const optional = ranked.filter(x => !(schools.has(x.island) && x.step?.root === "Beer") && (x.shortage?.cat === 1 || x.shortage?.cat === 2) &&
-      (!x.q.id || !deferred?.has(x.q.id)) && (matches(x) || allowOverdue) &&
-      ((rotate && matches(x)) || (x.q.added > 0 && x.q.added < fourthNewest)));
-    const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>
-      !best || item.q.added < best.q.added ? item : best, undefined);
-    if (oldest) {
-      // A new supplier may have appeared since the final factory was queued.
-      const first = ranked.find(x => x.island === oldest.island && x.step?.root === oldest.step?.root)!;
-      if (!first.q.id || !deferred?.has(first.q.id)) {
-        first.older = true;
-        ranked.splice(ranked.indexOf(first), 1);
-        ranked.unshift(first);
-      }
+  if (!priority) return ranked;
+  // Keep each happiness chain together, including in saves where a newer
+  // recipe was inserted between the supplier and its final factory.
+  const groups = new Map<string, typeof ranked>();
+  const batches = ranked.map(row => {
+    if (!row.step || (row.rank !== 1 && row.rank !== EXISTING_HAPPINESS)) return [row];
+    const key = JSON.stringify([row.rank, row.island, row.root]);
+    const batch = groups.get(key);
+    if (batch) { batch.push(row); return []; }
+    const first = [row];
+    groups.set(key, first);
+    return first;
+  });
+  const ordered = batches.flatMap(batch => {
+    const remaining = new Set(batch);
+    const result: typeof ranked = [];
+    while (remaining.size) {
+      const next = batch.find(x => remaining.has(x) &&
+        !batch.some(y => remaining.has(y) && y.step?.forGoods?.includes(x.step!.good)));
+      if (!next) break;
+      remaining.delete(next);
+      result.push(next);
     }
-  }
-  return bricksFirst(ranked, data, ledgers, game);
+    return [...result, ...remaining];
+  });
+  return bricksFirst(ordered, data, ledgers, game);
 }
 
-// Keep saved order except where an island's school would follow its beer chain.
-export function schoolBeforeBeer(rows: ReturnType<typeof residentFirst>) {
-  const ordered = rows.slice();
-  for (const school of rows.filter(r => r.school)) {
-    const beer = ordered.findIndex(r => !r.risk && r.island === school.island && r.step?.root === "Beer");
-    const at = ordered.indexOf(school);
-    if (beer >= 0 && beer < at) {
-      ordered.splice(at, 1);
-      ordered.splice(beer, 0, school);
-    }
+// Apply the same ranking in the checklist without moving personal tasks,
+// mixing islands or rewriting stored indices. Repairs still lead globally.
+export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible: Ready[]) {
+  const byIndex = new Map(ranked.map(row => [row.i, row]));
+  const queues = new Map<string, typeof ranked>();
+  for (const row of ranked) {
+    if (!row.island || row.risk || row.rank > 2) continue;
+    if (!queues.has(row.island)) queues.set(row.island, []);
+    queues.get(row.island)!.push(row);
+  }
+  const ordered = ranked.filter(row => row.risk);
+  for (const {i} of visible) {
+    const row = byIndex.get(i)!;
+    if (!row.risk) ordered.push(row.island && row.rank <= 2 ? queues.get(row.island)!.shift()! : row);
   }
   return ordered;
 }
@@ -226,7 +234,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
-              {current.older && <small>Giving an older supply task a turn</small>}
+              {current.restoring && <small>Restores an existing supply of {current.root}</small>}
               {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
               {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
             </CollapsibleContent>

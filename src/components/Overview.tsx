@@ -1,7 +1,7 @@
 import { objectives, supplyCoverage } from "@/lib/objectives";
 import { useState } from "react";
 import { SaveDrop } from "./SaveDrop";
-import { buildSteps } from "@/lib/autotasks";
+import { taskBuildSteps } from "@/lib/autotasks";
 import { isShort, shortRate } from "./trackerShared";
 import { supplySteps } from "./BuildList";
 import { GAME_CONTENT } from "@/lib/games";
@@ -29,13 +29,13 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const [showCoverage, setShowCoverage] = useState(false);
   const coverage = showCoverage && supplyCoverage(data, game);
   const { islands, quests } = data;
-  const steps = buildSteps(data, game);
+  const steps = taskBuildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
   const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w &&
-    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game, focus.matches, focus.allowOverdue, focus.deferred);
+    !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
-  const queue = tasks.filter(x => x.risk || x.older || focus.matches(x));
+  const queue = tasks.filter(x => x.risk || focus.matches(x));
   const shortages = islands.map(name => ({
     name,
     goods: (ledgers[name] || []).filter(isShort),
@@ -59,7 +59,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
             </div>
             {milestone.prompt(tasks, () => go("tasks"))}
             <TaskFocus focus={focus} count={matching.length} />
-            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, (queue[0].risk || queue[0].older) && queue[0].q.t])} queue={queue} complete={milestone.complete}
+            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, queue[0].risk && queue[0].q.t])} queue={queue} complete={milestone.complete}
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}

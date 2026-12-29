@@ -958,7 +958,7 @@ check("old generated checks disappear while the bakery still blocks growth",
   ["tmanual","tremind","tfinish"].every(id=>migrated.some(q=>q.id===id)), JSON.stringify(migrated));
 await act(async () => legacyRoot.unmount());
 
-// Supply rotation uses recorded completions, never time spent away.
+// Completion history never lets an optional good skip a basic need.
 {
   const { residentFirst } = await import(path.join(out,"components/NextAction.js"));
   const { BUILD_TASK_NOTE: note } = await import(path.join(out,"lib/autotasks.js"));
@@ -967,17 +967,15 @@ await act(async () => legacyRoot.unmount());
   const ready = quests.map((q,i) => ({q,i}));
   const steps = { Port:Object.fromEntries(goods.map(good => [good,{good,root:good}])) };
   const rows = { Port:goods.map((name,i) => ({name,cat:2-i,res:1,net:-1})) };
-  const rank = (n, matches = () => true) => residentFirst(ready, { islands:["Port"],
-    quests:[...quests,...Array(n).fill({...seed("Built"),note,done:true})] }, steps, rows, "anno1800", matches);
+  const rank = n => residentFirst(ready, { islands:["Port"],
+    quests:[...quests,...Array(n).fill({...seed("Built"),note,done:true})] }, steps, rows, "anno1800");
   check("basics outrank wants then lifestyle without changing player order",
     rank(3).map(x => x.i).join("") === "210" && ready.map(x => x.i).join("") === "012");
-  check("fifth step offers the oldest optional chain then returns to basics",
-    rank(4)[0].i === 0 && rank(4)[0].older && rank(5)[0].i === 2);
-  check("older suggestions stay inside focus", rank(4, x => x.i !== 0)[0].i === 1);
+  check("even on the fifth step Fish stays first", rank(4)[0].i === 2 && rank(5)[0].i === 2);
 }
 
 {
-  const { residentFirst, schoolBeforeBeer } = await import(path.join(out,"components/NextAction.js"));
+  const { residentFirst, checklistOrder } = await import(path.join(out,"components/NextAction.js"));
   const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
   const { GROW_NOTE } = await import(path.join(out,"lib/progression.js"));
   const beer = { ...seed("Port: build 1× Brewery"), note:BUILD_TASK_NOTE };
@@ -991,18 +989,76 @@ await act(async () => legacyRoot.unmount());
     const tasks = [beer,goal];
     const data = {islands:["Port"],islandPop:{Port:{workers:750,artisans:1500}},
       islandChecks:{Port:built.map(t => ({t,done:true}))},quests:[...tasks,...history.map(q => ({...q,done:true}))]};
-    return residentFirst(tasks.map((q,i) => ({q,i})),data,steps,rows,"anno1800",() => true)[0].q;
+    return residentFirst(tasks.map((q,i) => ({q,i})),data,steps,rows,"anno1800")[0].q;
   }
   check("School before Beer, then Artisan upgrades", next(school,[]) === school &&
     next(artisan,[]) === beer && next(artisan,["School"]) === artisan);
-  const saved = [{i:0,q:beer,island:"Port",step:steps.Port.Brewery},{i:1,q:school,island:"Port",school:true}];
-  check("the visible list puts School first without editing the save", schoolBeforeBeer(saved)[0].q === school && saved[0].q === beer);
-  check("a school elsewhere leaves beer alone", schoolBeforeBeer([saved[0],{...saved[1],island:"Cape"}])[0].q === beer);
+  const build = name => ({...seed("Port: build " + (name === "Hop Farm" ? 2 : 1) + "× " + name), note:BUILD_TASK_NOTE});
+  const example = [build("Potato Farm"),school,build("Hop Farm"),build("Malthouse"),beer,build("Schnapps Distillery")];
+  const plan = {Port:{...steps.Port,
+    "Hop Farm":{good:"Hops",root:"Beer",forGoods:["Beer"]},
+    Malthouse:{good:"Malt",root:"Beer",forGoods:["Beer"]},
+    "Potato Farm":{good:"Potatoes",root:"Schnapps",forGoods:["Schnapps"]},
+    "Schnapps Distillery":{good:"Schnapps",root:"Schnapps"}}};
+  const demand = {Port:[...rows.Port,{name:"Schnapps",cat:1,res:3,produced:2,net:-1}]};
+  const order = qs => {
+    const visible = qs.map((q,i)=>({q,i}));
+    const data = {islands:["Port","Cape"],quests:qs,islandPop:{Port:{workers:750}}};
+    const ranked = residentFirst(visible,data,plan,demand,"anno1800");
+    return checklistOrder(ranked,visible).map(x=>x.i).join("");
+  };
+  check("School, existing Schnapps, new Beer in the reported split queue",order(example)==="105234",order(example));
+  check("existing supply beats even a previously first brewery",order([beer,...example.slice(0,4),example[5]])==="215340");
+  check("a school elsewhere leaves beer alone",order([beer,{...school,t:"Cape: Build School"}])==="01");
+  check("basic services precede happiness services",order([{...school,t:"Port: Build Pub"},school])==="10");
+  check("one existing chain stays together after School is built",order(example.filter(q=>q!==school))==="04123");
+  check("beer advances when existing supply is covered",order(example.slice(2,5))==="012");
+  localStorage.clear();
+  localStorage.setItem("anno_islands",JSON.stringify(["Port"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Port:"ow"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Port:{workers:750,farmers:200}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({Port:["Schnapps Distillery","Potato Farm"].map(t=>({t,done:true}))}));
+  localStorage.setItem("anno_quests",JSON.stringify(example));
+  const mixed = createRoot(document.getElementById("root"));
+  for (const view of ["tasks","islands"]) {
+    await switchSection(mixed,view);
+    const titles = openRows().map(r=>r.querySelector(".taskText").textContent);
+    check(view + " keeps School, Schnapps and Beer in order with real production",
+      titles.slice(0,6).join("|") === "Build 1 School|Build 1 Potato Farm|Build 1 Schnapps Distillery|Build 2 Hop Farms|Build 1 Malthouse|Build 1 Brewery",titles.join("|"));
+  }
+  await switchSection(mixed,"overview");
+  check("Overview starts with School",overview().textContent.includes("Build 1 School"));
+  await act(async()=>mixed.unmount());
+  const { supplyPriorities, readyPromotion } = await import(path.join(out,"lib/taskPriority.js"));
+  const needs = supplyPriorities({Port:{}},{Port:[
+    {name:"Rum",cat:1,res:1,consumers:[{tier:"workers",tpm:1}]},
+    {name:"Bread",cat:0,res:1,net:1,inputs:["Flour"]},
+    {name:"Flour",net:0,inputs:["Grain"]},
+    {name:"Grain",net:0},
+    {name:"Schnapps",cat:1,res:1,produced:2,net:1,inputs:["Potatoes"]},
+    {name:"Potatoes",net:-1}
+  ]});
+  check("Worker lifestyle Rum uses the consuming tier",needs("Port","Rum").rank===2);
+  check("a supplied bakery does not raise the priority of extra grain",!needs("Port","Grain"));
+  check("missing potatoes take the priority of an existing distillery",needs("Port","Potatoes").rank===0.75);
+  const { growthLines } = await import(path.join(out,"lib/productionPlan.js"));
+  const { POP } = await import(path.join(out,"lib/data.js"));
+  const {default:influx} = await import(path.join(out,"lib/influx-1800.json"),{with:{type:"json"}});
+  for (const [region,line] of Object.entries(growthLines)) for (let i=1;i<line.length;i++) {
+    const source = line[i-1], dest = line[i];
+    const basic = influx.rows.filter(r=>r[0]===source && r[2]==="basic");
+    const d = {islandRegions:{Port:region},islandPop:{Port:{[source]:100}},
+      islandChecks:{Port:basic.filter(r=>!r[4]).map(r=>({t:r[1],done:true}))}};
+    const supplied = basic.filter(r=>r[4]).map(r=>({name:r[1],net:0,used:1,produced:1}));
+    const goal = grow("1 " + POP[dest].lbl);
+    check(region + " upgrade from " + source + " requires basics and no happiness goods",
+      readyPromotion(d,goal,"Port",supplied) && !readyPromotion(d,goal,"Port",supplied.slice(1)));
+  }
   check("older beer cannot overtake school on a rotation turn", next(school,[],[beer,beer,beer,beer]) === school);
   check("the first Engineer needs a University", next(engineer,["School"]) === beer &&
     next(engineer,["School","University"]) === engineer);
-  check("levelling steps also give Beer a turn", next(engineer,["School","University"],
-    [school,artisan,grow("100 Artisans"),grow("250 Artisans")]) === beer);
+  check("a ready Engineer upgrade still precedes beer", next(engineer,["School","University"],
+    [school,artisan,grow("100 Artisans"),grow("250 Artisans")]) === engineer);
 }
 
 {
@@ -1094,13 +1150,9 @@ check("an established Fish shortage leads even under personal focus",
   const older = createRoot(document.getElementById("root"));
   await switchSection(older,"tasks");
   await chooseFocus("Unlocks");
-  await fire(openRows()[0].querySelector(".qmore"),"click");
-  check("an overtaken Brewery visibly leads even between fifth turns under Unlocks",
-    rowText(openRows()[0]).includes("Build 2 Breweries") && rowText(openRows()[0]).includes("older request"),rowText(openRows()[0]));
-  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("Beef for Workers and Canned Food")));
-  await fire(openRows()[0].querySelector(".taskLater"),"click");
-  check("moving Brewery later removes its temporary priority", !rowText(openRows()[0]).includes("Breweries") &&
-    openRows().some(el => rowText(el).includes("Build 2 Breweries")));
+  check("a shared input for basic Canned Food stays ahead of an older Brewery",
+    rowText(openRows()[0]).includes("Beef for Workers and Canned Food") &&
+    rowText(openRows()[1]).includes("Build 2 Breweries"),openRows().map(rowText).join(" / "));
   const cattleRow = () => openRows().find(el => rowText(el).includes("Cattle Farm"));
   check("old four-farm task repriced and explicitly includes silos",rowText(cattleRow()).includes("Build 2 Cattle Farms + 2 silos"));
   await fire(cattleRow().querySelector('[aria-label="One fewer Cattle Farm built"]'),"click");

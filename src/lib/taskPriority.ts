@@ -1,31 +1,106 @@
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, taskBuilding, taskIsle } from "./autotasks";
-import { POP } from "./data";
+import { GOODS, POP } from "./data";
+import influx from "./influx-1800.json";
 import { influxFor, estimatePop } from "./headcount";
-import { GROW_NOTE, unlockWhy } from "./progression";
+import { GROW_NOTE, tierLine, unlockWhy } from "./progression";
 import { islandWorkforce, poolWorkforce } from "./workforce";
 import type { LedgerRow } from "./ledger";
 import type { CompanionData, QuestItem } from "./store";
 
-// The promotion gates on the way to Engineers. Only recognise generated
-// tasks. A personal reminder mentioning a School stays where it was put.
+// Match generated tasks only. A personal reminder keeps its saved position.
+const basicServices = new Set(influx.rows.filter(r => r[2] === "basic" && !r[4]).map(r => r[1]));
+basicServices.add("Oil Power Plant");
+basicServices.add("Power Station");
+const happyServices = new Set(["Pub", "Church", "Variety Theatre", "Bank", "Members Club", "Chapel",
+  "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"]);
+
+function serviceName(q: QuestItem) {
+  const name = /: Build (.+)$/.exec(q.t)?.[1];
+  return name && unlockWhy(q) ? name : undefined;
+}
+
+export function serviceNeed(q: QuestItem, data: CompanionData, island: string) {
+  const name = serviceName(q);
+  if (!name) return;
+  if (name === "Variety Theatre" && !data.islandPop?.[island]?.tourists) return 1;
+  if (basicServices.has(name)) return 0;
+  if (happyServices.has(name)) return 1;
+}
+
 export function promotionStep(q: QuestItem) {
   if (q.note?.startsWith(GROW_NOTE)) {
-    if (/: reach 750 Workers$/.test(q.t)) return "workers";
-    if (/: reach \d+ Artisans$/.test(q.t)) return "artisans";
-    if (/: reach 1 Engineers$/.test(q.t)) return "engineers";
+    const match = /: reach (\d+) (.+)$/.exec(q.t);
+    if (!match) return;
+    const tier = Object.keys(POP).find(t => POP[t].lbl === match[2]);
+    if (!tier) return;
+    // First house in a new tier, or a milestone opening a basic service.
+    if (Number(match[1]) === 1 || q.note.slice(GROW_NOTE.length).split(". ")[0].replace(/\.$/, "")
+      .split(", ").some(name => basicServices.has(name))) return tier;
   }
-  if (/: Build (School|University)$/.test(q.t) && unlockWhy(q)) return "service";
+  const name = serviceName(q);
+  if (name && basicServices.has(name)) return "service";
 }
 
 export function readyPromotion(d: CompanionData, q: QuestItem, island: string, rows: LedgerRow[]) {
+  if (q.w || q.done) return false;
+  if (serviceNeed(q, d, island) === 0) return true;
   const step = promotionStep(q);
-  if (!step || q.w || q.done) return false;
-  if (step === "service") return true;
-  if (d.islandSetups?.[island]?.purpose?.output || d.islandPop?.[island]?.engineers) return false;
-  const source = step === "engineers" ? "artisans" : step === "artisans" ? "workers" : "farmers";
-  if (!d.islandPop?.[island]?.[source]) return false;
+  if (!step || step === "service" || d.islandSetups?.[island]?.purpose?.output) return false;
+  const line = tierLine(d, island);
+  const source = line[line.indexOf(step) - 1];
+  if (!source || !d.islandPop?.[island]?.[source]) return false;
   const built = (d.islandChecks?.[island] || []).filter(c => c.done && !c.off).map(c => c.t);
   return estimatePop("anno1800", source, 1, rows, built)?.short.length === 0;
+}
+
+// Ledger categories describe a good across the entire game. Use the tiers
+// actually consuming it here (e.g. Rum is a lifestyle good for Workers).
+const categories = new Map(Object.entries(POP).map(([tier, pop]) =>
+  [tier, new Map(Object.entries(pop.n).map(([id, need]) => [GOODS[id]?.name, need[1]]))]));
+
+// Between ready upgrades (0.5) and a new happiness supply (1).
+export const EXISTING_HAPPINESS = 0.75;
+
+export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers) {
+  const priorities = new Map<string, { rank: number; root: string }>();
+  for (const [island, rows] of Object.entries(ledgers)) {
+    const inputs = new Map<string, Set<string>>();
+    const link = (output: string, input: string) => {
+      if (!inputs.has(output)) inputs.set(output, new Set());
+      inputs.get(output)!.add(input);
+    };
+    for (const step of Object.values(steps[island] || {}))
+      for (const product of step.forGoods || []) link(product, step.good);
+    // A fully supplied bakery must not lend its priority to grain reserved
+    // solely for a new malthouse. Follow running factories only as far as
+    // an actual input shortage, even if the final factory is fully built.
+    const short = new Set(rows.filter(r => !r.traded && r.net < -1e-9).map(r => r.name));
+    const consumers = new Map<string, string[]>();
+    for (const row of rows) for (const input of row.inputs || [])
+      consumers.set(input, [...(consumers.get(input) || []), row.name]);
+    for (const input of short) for (const output of consumers.get(input) || []) {
+      link(output, input);
+      short.add(output);
+    }
+    for (const row of rows) {
+      if (!row.res || row.traded) continue;
+      const active = (row.consumers || []).flatMap(c =>
+        c.tpm > 0 ? categories.get(c.tier)?.get(row.name) ?? [] : []);
+      const cat = active.length ? Math.min(...active) : row.cat;
+      if (cat === undefined) continue;
+      // Existing output includes deliveries. An input alone (e.g. a hop
+      // farm) is not evidence that residents already receive the final good.
+      const rank = cat === 1 && row.produced > 0 ? EXISTING_HAPPINESS : cat;
+      const chain = new Set([row.name]);
+      for (const good of chain) {
+        const id = key(island, good);
+        if ((priorities.get(id)?.rank ?? Infinity) <= rank) continue;
+        priorities.set(id, {rank, root: row.name});
+        for (const input of inputs.get(good) || []) chain.add(input);
+      }
+    }
+  }
+  return (island: string, good: string) => priorities.get(key(island, good));
 }
 
 // Move a newly available step once. Subsequent edits leave manual moves
