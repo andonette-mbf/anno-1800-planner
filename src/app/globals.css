@@ -612,13 +612,13 @@ thead th{top:var(--pinned)}
 .islandManager .isleblk.shut{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:8px 0}
 .isleblk.shut .islehd{display:contents}
 @media(min-width:681px){
-  .islandManager .isleblk.shut{display:grid;grid-template-columns:minmax(95px,1.2fr) minmax(70px,1fr) 76px 108px minmax(112px,2fr) 36px;gap:8px}
+  .islandManager .isleblk.shut{display:grid;grid-template-columns:minmax(95px,1.2fr) minmax(70px,1fr) 76px 108px minmax(96px,2fr) auto;gap:8px}
   .isleblk.shut .islehd h4,.isleblk.shut .islandRegion{overflow-wrap:anywhere}
   .isleblk.shut .islandRegion{grid-column:2;grid-row:1}
   .isleblk.shut .islandCount{grid-column:3}
   .isleblk.shut .ipop{grid-column:4;grid-row:1}
   .isleblk.shut .productionLedger{grid-column:5;grid-row:1}
-  .isleblk.shut .islandMore{grid-column:6;grid-row:1}
+  .isleblk.shut .islandTools{grid-column:6;grid-row:1}
   .isleblk.shut .managementControls{grid-column:1/-1}
 }
 .isleblk.shut .islehd small{grid-column:1;grid-row:2}
@@ -626,7 +626,7 @@ thead th{top:var(--pinned)}
 .isleblk.shut .productionLedger{order:2;min-width:0;flex:1 1 160px}
 .isleblk.shut .iledghead{display:block;text-transform:none;letter-spacing:0;padding:0}
 .isleblk.shut .iledgtog{display:none}
-.isleblk.shut .islandMore{order:3}
+.isleblk.shut .islandTools{order:3}
 .isleblk.shut .managementControls{order:4}
 .islandManager .isleshort button{font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .islandManager .isleshort button:hover{text-decoration:underline}
@@ -667,7 +667,7 @@ thead th{top:var(--pinned)}
   .islandManager .isleblk.shut{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px}
   .isleblk.shut .islehd h4{max-width:100%;grid-column:1;grid-row:1}
   .isleblk.shut .islandRegion{grid-column:2;grid-row:1}
-  .isleblk.shut .islandMore{grid-column:3;grid-row:1}
+  .isleblk.shut .islandTools{grid-column:3;grid-row:1}
   .isleblk.shut .managementControls,.isleblk.shut .productionLedger{grid-column:1/-1}
   .isleblk.shut .ipop{grid-column:1;grid-row:2}
   .isleblk.shut .islandCount{grid-column:2;grid-row:2}

@@ -58,6 +58,36 @@ export function readyPromotion(d: CompanionData, q: QuestItem, island: string, r
 const categories = new Map(Object.entries(POP).map(([tier, pop]) =>
   [tier, new Map(Object.entries(pop.n).map(([id, need]) => [GOODS[id]?.name, need[1]]))]));
 
+// A new settlement needs the whole first supply chain before another
+// island's later unlocks. Derive the gates from the region's first tier.
+export function settlementSupply(d: CompanionData, island: string, root?: string) {
+  const [tier, ...later] = tierLine(d, island);
+  if (!root || !POP[tier]) return;
+  const reached = (t: string) => Math.max(d.islandPop?.[island]?.[t] ?? 0,
+    d.islandSetups?.[island]?.growth?.peak?.[t] ?? 0);
+  const count = reached(tier);
+  if (!count || later.some(reached)) return;
+  const basics = Object.entries(POP[tier].n)
+    .flatMap(([id,[,cat,source,at]]) => cat === 0 && source === tier && at ? [{ id, at }] : [])
+    .sort((a,b) => a.at - b.at);
+  const first = basics[0]?.at;
+  if (!first || count < first || !basics.some(({id,at}) => at === first && GOODS[id]?.name === root)) return;
+  const next = basics.find(n => n.at > first)?.at;
+  if (next && count >= next) return;
+  return count / first;
+}
+
+// Count later additions rather than wall-clock time. One edit can generate
+// several suppliers and a milestone a few milliseconds apart.
+export function waitingSince(quests: QuestItem[]) {
+  const events: number[] = [];
+  for (const time of quests.map(q => q.added).filter(t => t > 0).sort((a,b) => b-a)) {
+    if (!events.length || events[events.length-1] - time >= 1000) events.push(time);
+    if (events.length === 6) break;
+  }
+  return (since: number, rounds = 3) => since > 0 && events.length >= rounds && events[rounds-1] - since >= 1000;
+}
+
 // Between ready upgrades (0.5) and a new happiness supply (1).
 export const EXISTING_HAPPINESS = 0.75;
 export const PLANNED_FACTORY = 0.8;

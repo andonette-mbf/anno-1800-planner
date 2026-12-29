@@ -20,7 +20,8 @@ import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { SupplyPickup } from "./SupplyPickup";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
-import { islandPaused, pausePatch, commutes, pier, running } from "@/lib/islandSetup";
+import { IslandPause } from "./IslandPause";
+import { islandPaused, commutes, pier, running } from "@/lib/islandSetup";
 import { islandWorkforce, poolWorkforce } from "@/lib/workforce";
 import { GoodIcon } from "./GoodIcon";
 import {
@@ -888,7 +889,7 @@ export function TasksTab({
           </>}
         </div>
         <div className="bd doc">
-          {jumpTo && jumpTo.island && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
+          {scopedIsland && pausedIsles.has(scopedIsland) ? <p>Paused · These tasks are hidden from All tasks. Production and resources still count.</p> : jumpTo && jumpTo.island && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
             <strong>{urgent ? `Residents at risk · ${urgent.risk}` : blocker ? "To unblock work here" : "Next island"}</strong>
             <Button variant="outline" onClick={() => { if (jumpTo.island) reviewIsland?.(jumpTo.island); }}>
               Go to {jumpTo.island} →
@@ -902,8 +903,9 @@ export function TasksTab({
           {quickHousing && <div className="taskHousing">
             {islands.length === 1 || effFilter ? <strong>{target}</strong> :
               <div className="flex flex-wrap gap-1" role="group" aria-label="Island to edit">
-                {islands.map(name => <Chip key={name} on={target === name} onClick={() => choose?.(name)}>{name}</Chip>)}
+                {islands.map(name => <Chip key={name} on={target === name} onClick={() => choose?.(name)}>{name}{pausedIsles.has(name) && " · Paused"}</Chip>)}
               </div>}
+            <IslandPause name={target} showName />
             <ResidentExtras key={JSON.stringify([game, saveId, target, region])} compact housingOnly
               game={game} island={target} tiers={housingTiers} pop={data.islandPop?.[target] || {}}
               houses={data.islandSetups?.[target]?.houses || {}} quarters={data.islandSetups?.[target]?.quarters || {}}
@@ -1215,30 +1217,7 @@ export function TasksTab({
               ))}
             </div>
           )}
-          {/* Build 172: pause right where the tasks are. Pick an island's chip
-              and its ⏸ is here — including islands you took off the 👥
-              Residents card, which had no pause on this page at all. */}
-          {!scopedIsland && effFilter && (
-            <div className="chips qpausehere mb-2 items-center">
-              <Chip
-                on={pausedIsles.has(effFilter)}
-                aria-label={`Pause ${effFilter} from the task list`}
-                title={
-                  pausedIsles.has(effFilter)
-                    ? `${effFilter} is paused — its tasks are out of the main list. Press to resume.`
-                    : `Pause ${effFilter} — its tasks leave the to-do list and no more are shown until you resume. Nothing is deleted.`
-                }
-                onClick={() =>
-                  setIslandSetup(effFilter, pausePatch(data.islandSetups?.[effFilter], !pausedIsles.has(effFilter)))
-                }
-              >
-                {pausedIsles.has(effFilter) ? `⏸ ${effFilter} is paused · press to resume` : `⏸ Pause ${effFilter}`}
-              </Chip>
-              {pausedIsles.has(effFilter) && (
-                <span className="muted text-[12px]">You are looking at a paused island — these are hidden from "All".</span>
-              )}
-            </div>
-          )}
+          {!scopedIsland && effFilter && !quickHousing && <IslandPause name={effFilter} showName />}
           </div>
           {!filtersOpen && (filterCount > 0 || (scopedIsland && query)) && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -1254,7 +1233,7 @@ export function TasksTab({
                 </span>
               )}
               {hiddenN > 0 && (
-                <span className="qpaused" title="Their tasks are kept, just out of the list. Resume an island (⏸) to bring them back, or press its chip below to look.">
+                <span className="qpaused" title="Select a paused island above and press Resume to bring its tasks back.">
                   ⏸ {hiddenN} hidden — {[...hiddenBy.keys()].join(", ")} paused
                 </span>
               )}
@@ -1271,7 +1250,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { risk, step, restoring, root, building, firstWindows } = byIndex.get(i)!;
+                const { risk, step, restoring, root, building, firstWindows, aged } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1353,6 +1332,7 @@ export function TasksTab({
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
                       {dependencyCount(q)}
+                      {aged && <small>Moved up after waiting for other tasks.</small>}
                       {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {restoring && <small>Restores an existing supply of {root}</small>}
                       {suggested?.i === i && ready.length > 1 && <small className="taskPriority">Do this next</small>}
@@ -1861,19 +1841,7 @@ export function TasksTab({
                   controls={
                     GAME_CONTENT[game].populationGoals ? (
                       <>
-                        <Chip
-                          on={paused}
-                          className="taskpoppause"
-                          aria-label={`Pause ${name}`}
-                          title={
-                            paused
-                              ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
-                              : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
-                          }
-                          onClick={() => setIslandSetup(name, pausePatch(data.islandSetups?.[name], !paused))}
-                        >
-                          {paused ? "⏸ Paused · press to resume" : "⏸ Pause island"}
-                        </Chip>
+                        <IslandPause name={name} />
                         <GrowthControls name={name} tiers={GROWTH_TIERS} />
                       </>
                     ) : null

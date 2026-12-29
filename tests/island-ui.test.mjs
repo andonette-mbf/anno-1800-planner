@@ -156,8 +156,15 @@ check(
     ![...blockFor("Crown Falls").querySelectorAll("button")].some((b) => b.textContent.trim() === "✕") &&
     !!blockFor("Crown Falls").querySelector(".islandMore")
 );
+const pauseCrown = () => blockFor("Crown Falls").querySelector(".islandTools .qsleep");
+check("pause is visible outside the menu",pauseCrown()?.getAttribute("aria-label")==="Pause Crown Falls");
+await fire(pauseCrown());
+check("resume is available while folded",pauseCrown()?.getAttribute("aria-label")==="Resume Crown Falls" &&
+  !bodyOf("Crown Falls") && document.querySelector(".islandStrip").textContent.includes("Crown Falls · Paused"));
+await fire(pauseCrown());
+check("resume restores the active state",pauseCrown()?.getAttribute("aria-label")==="Pause Crown Falls");
 await fire(blockFor("Crown Falls").querySelector(".islandMore"));
-check("the menu offers pause and check-in without unfolding the island",
+check("check-in stays in the menu without unfolding the island",
   !!blockFor("Crown Falls").querySelector(".qsleep") && !!blockFor("Crown Falls").querySelector(".qeye") && !bodyOf("Crown Falls"));
 await fire(blockFor("Crown Falls").querySelector(".islandMore"));
 check(

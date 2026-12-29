@@ -38,7 +38,8 @@ import { ProductivityEditor } from "./ProductivityEditor";
 import ItemsBlock from "./ItemsBlock";
 import { BuildingSpecialists } from "./BuildingSpecialists";
 import PatronBlock from "./PatronBlock";
-import { islandPaused, pausePatch } from "@/lib/islandSetup";
+import { IslandPause } from "./IslandPause";
+import { islandPaused } from "@/lib/islandSetup";
 import { islandSeeds, seedItem } from "@/lib/seeds";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
@@ -783,7 +784,7 @@ export function IslandsTab({
             {islands.map(name => {
               const n = (allLedgers[name] || []).filter(isShort).length;
               return <Chip key={name} on={working === name && !isleShut[name]} onClick={() => reviewIsland(name)}>
-                {name}{n > 0 && <span> · {n} short</span>}
+                {name}{islandPaused(data.islandSetups[name]) ? " · Paused" : n > 0 && <span> · {n} short</span>}
               </Chip>;
             })}
           </nav>}
@@ -850,18 +851,20 @@ export function IslandsTab({
                       </Button>
                     </h4>
                     <span className="islandRegion">{REGION_LABELS[region] || "Region unset"}</span>
-                    {islandPaused(data.islandSetups?.[name]) && <small>Tasks paused</small>}
                     {shut && <span className="islandCount">{items.length
                       ? <><span className="muted">{have}/{items.length}</span> built</>
                       : "No entries"}</span>}
                     <Collapsible className="manageIsland" open={managing === name}
                       onOpenChange={open => setManaging(open ? name : null)}>
-                      <CollapsibleTrigger asChild>
-                        <Button className="islandMore" variant="ghost" title="Manage island"
-                          aria-label={`Manage ${name}`}>
-                          <Fa icon={managing === name ? faXmark : faEllipsis} />
-                        </Button>
-                      </CollapsibleTrigger>
+                      <div className="islandTools ml-auto flex items-center gap-1">
+                        <IslandPause name={name} />
+                        <CollapsibleTrigger asChild>
+                          <Button className="islandMore" variant="ghost" title="Manage island"
+                            aria-label={`Manage ${name}`}>
+                            <Fa icon={managing === name ? faXmark : faEllipsis} />
+                          </Button>
+                        </CollapsibleTrigger>
+                      </div>
                       <CollapsibleContent className="managementControls">
                         {shut && fertHave > 0 && fertList && (
                           <span
@@ -903,24 +906,6 @@ export function IslandsTab({
                           <IslandAudit key={JSON.stringify([game, saveId, name])} island={name}
                             region={REGION_LABELS[region]} options={itemSuggestions(region)} />
                         )}
-                        {/* ⏸ (build 168): the island's one pause — the same switch as
-                            on the Tasks page's 👥 Residents row. It replaced 💤
-                            sleep (build 161) and ⏸ pause growth (build 165). */}
-                        <Chip
-                          className="qsleep"
-                          on={islandPaused(data.islandSetups?.[name])}
-                          aria-label={`Pause ${name}`}
-                          title={
-                            islandPaused(data.islandSetups?.[name])
-                              ? `${name} is paused — its tasks are hidden from the to-do list. Press to resume and bring them back.`
-                              : `Pause ${name} — its tasks leave the to-do list and no new ones are asked for until you resume. Nothing is deleted.`
-                          }
-                          onClick={() =>
-                            setIslandSetup(name, pausePatch(data.islandSetups?.[name], !islandPaused(data.islandSetups?.[name])))
-                          }
-                        >
-                          {islandPaused(data.islandSetups?.[name]) ? "Resume tasks" : "Pause tasks"}
-                        </Chip>
                           <Dropdown
                             className="planlink"
                             ariaLabel={`Region of ${name}`}

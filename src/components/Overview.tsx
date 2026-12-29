@@ -47,7 +47,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   // Capital status breaks ties between routine growth goals only. Keep
   // resident-first chains, personal positions and the saved task order intact.
   const growth = queue.filter(x => x.q.note?.startsWith(GROW_NOTE) && x.rank === 5);
-  if (game === "anno1800" && growth.length > 1) {
+  if (game === "anno1800" && growth.length > 1 && !queue.some(x => x.aged)) {
     const ordered = [...growth].sort((a,b) =>
       Number(!!b.island && isCapital(data,b.island)) - Number(!!a.island && isCapital(data,a.island)));
     const positions = growth.map(t => queue.indexOf(t));
@@ -58,7 +58,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
   const token = JSON.stringify([saveId, top?.island, top?.title, top?.why]);
   // Personal tasks and urgent chain repairs keep their controls. A visit
   // can replace a routine growth prompt, never a player's explicit focus.
-  const routine = first?.rank === 5 && first.q.note?.startsWith(GROW_NOTE);
+  const routine = first?.rank === 5 && !first.aged && first.q.note?.startsWith(GROW_NOTE);
   const lead = !focus.value && later !== token && (!first || routine) ? top : undefined;
   const visits = advice.filter(a => a !== lead && (lead || a.island !== first?.island || !first?.step || a.ships));
   const showAdvice = (a: Advice, primary = false) => (

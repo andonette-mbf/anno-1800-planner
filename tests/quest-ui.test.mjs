@@ -978,6 +978,43 @@ await act(async () => legacyRoot.unmount());
   const { residentFirst, checklistOrder } = await import(path.join(out,"components/NextAction.js"));
   const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
   const { GROW_NOTE } = await import(path.join(out,"lib/progression.js"));
+  {
+    const build = (t,added) => ({...seed(t),added,note:BUILD_TASK_NOTE});
+    const quests = [
+      build("Matthew: build 1× Alpaca Farm",2000),build("Matthew: build 1× Poncho Darner",2000),
+      build("Islas: build 1× Fish Oil Factory",4000),build("Islas: build 1× Fried Plantain Kitchen",4000),
+      build("Taborime: build 1× Goat Farm",6000),{...seed("Cape T mission"),added:100}
+    ];
+    const data = {islands:["Matthew","Islas","Taborime"],quests,
+      islandRegions:{Matthew:"nw",Islas:"nw",Taborime:"en"},
+      islandPop:{Matthew:{jornaleros:272},Islas:{jornaleros:90},Taborime:{shepherds:50}}};
+    const steps = {
+      Matthew:{"Alpaca Farm":{good:"Alpaca Wool",root:"Ponchos",forGoods:["Ponchos"]},
+        "Poncho Darner":{good:"Ponchos",root:"Ponchos"}},
+      Islas:{"Fish Oil Factory":{good:"Fish Oil",root:"Fried Plantains",forGoods:["Fried Plantains"]},
+        "Fried Plantain Kitchen":{good:"Fried Plantains",root:"Fried Plantains"}},
+      Taborime:{"Goat Farm":{good:"Goat Milk",root:"Goat Milk"}}
+    };
+    const rows = Object.fromEntries(data.islands.map((name,i)=>[name,[{name:["Ponchos","Fried Plantains","Goat Milk"][i],
+      res:1,net:-1,cat:0}]]));
+    const order = () => {
+      const visible = quests.map((q,i)=>({q,i}));
+      const ranked = residentFirst(visible,data,steps,rows,"anno1800");
+      return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
+    };
+    check("first food and an older mission before Alpacas in both queues",order().every(x=>x==="452301"),order());
+    const settled = data.islandPop;
+    data.islandPop={Matthew:{jornaleros:272},Islas:{jornaleros:250},Taborime:{shepherds:160}};
+    data.quests=[...quests,...[8000,10000,12000].map(added=>({...seed("Finished"),done:true,added}))];
+    check("an older mission eventually leads ahead of fresh routine needs",order().every(x=>x.startsWith("5")),order());
+    data.quests=quests;
+    data.islandPop=settled;
+    quests[5].deferredAt=6100;
+    check("deferred mission stays behind whole chains",order().every(x=>x==="423015"),order());
+    quests[5].deferredAt=undefined;
+    quests[5].added=3500;
+    check("one production chain counts as one addition",order().every(x=>x==="423015"),order());
+  }
   const beer = { ...seed("Port: build 1× Brewery"), note:BUILD_TASK_NOTE };
   const school = { ...seed("Port: Build School"), note:"750 Workers · School" };
   const grow = t => ({ ...seed("Port: reach " + t), note:GROW_NOTE + "test" });
@@ -1677,6 +1714,13 @@ await act(async () => navigation.unmount());
   const newIsland = createRoot(document.getElementById("root"));
   await act(async () => newIsland.render(React.createElement(S.AppProviders,null,React.createElement(Navigator))));
   check("first 50 Jornaleros before another island’s Alpacas",!!openRows()[0]?.querySelector('[aria-label="View island Islas"]'));
+  const taskPause = () => document.querySelector(".taskHousing .qsleep");
+  check("the task toolbar names its pause target",taskPause()?.textContent.includes("Pause "));
+  const activeIsland = taskPause().getAttribute("aria-label").slice(6);
+  await fire(taskPause(),"click");
+  check("paused tasks leave the master list",taskPause().textContent.includes("Resume "+activeIsland) &&
+    !openRows().some(el=>el.textContent.includes(activeIsland+":")));
+  await fire(taskPause(),"click");
   await fire(answer("View island Islas"),"click");
   check("stay until the first local milestone",!!answer("Mark milestone reached for "+first.t) &&
     !btn(currentBoard(),"Go to Matthew →"));
