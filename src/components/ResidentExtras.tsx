@@ -124,6 +124,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       addHouses(island, tier, total - previous, previous);
     }
   };
+  const [totals, setTotals] = useState<Record<string, string> | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [showAll, setShowAll] = useState(false);
   const increase = (tier: string, count = 1) => {
@@ -153,6 +154,35 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
       onClick={() => increase(tid)}>↑</Button>;
   };
   if (compact) {
+    if (totals) {
+      const valid = Object.values(totals).every(v => v !== "" && Number.isSafeInteger(Number(v)) && Number(v) >= 0);
+      const save = () => {
+        if (!valid) return;
+        const next = { ...houses };
+        for (const [tid, value] of Object.entries(totals)) {
+          if (Number(value)) next[tid] = Number(value);
+          else delete next[tid];
+        }
+        if (Object.keys(totals).length) setHouses(next);
+        setTotals(null);
+      };
+      return <div className="houseStrip" role="group" aria-label={`Correct totals on ${island}`}>
+        {tiers.map(({ tid, lbl }) => <label className="flex items-center gap-1" key={tid}>
+          {lbl}
+          <Input className="w-16! px-1! py-1!" type="number" min={0} step={1} inputMode="numeric"
+            aria-label={`Correct ${lbl} houses on ${island}`} value={totals[tid] ?? houses[tid] ?? 0}
+            onFocus={e => e.currentTarget.select()}
+            onChange={e => setTotals({ ...totals, [tid]: e.target.value })}
+            onKeyDown={e => {
+              if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) save(); }
+              if (e.key === "Escape") setTotals(null);
+            }} />
+        </label>)}
+        <Button variant="outline" disabled={!valid} onClick={save}>Save totals</Button>
+        <Button variant="ghost" onClick={() => setTotals(null)}>Cancel</Button>
+        {!valid && <span role="alert">Enter a whole number of houses, or 0 to clear.</span>}
+      </div>;
+    }
     // Special residences can be occupied without advancing the regional ladder.
     const occupied = (id: string) => houses[id] > 0 || pop[id] > 0 || quarters[id] > 0;
     const line = game === "anno1800" ? tierLine(data, island) : tiers.map(t => t.tid);
@@ -189,6 +219,10 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
           })}
       </div>
       {warning?.scope === scope && <p role="alert">{warning.message}</p>}
+      <Button className="tierToggle" variant="ghost" onClick={() => {
+        setWarning(undefined);
+        setTotals({});
+      }}>Correct totals</Button>
       {visible.length < tiers.length && <Button className="tierToggle" variant="ghost" aria-expanded={showAll}
         onClick={() => setShowAll(v => !v)}>{showAll ? "Show fewer tiers" : "Show other tiers"}</Button>}
     </>;

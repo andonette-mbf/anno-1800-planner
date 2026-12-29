@@ -1078,7 +1078,9 @@ thead th{top:var(--pinned)}
 .islandManager .islandActions>button{padding-block:5px}
 .islandManager .isleblk:not(.shut){padding-block:5px}
 .islandManager .isleblk:not(.shut) .ipop:has(.houseStrip){display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
-.houseStrip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;font-size:13px}
+.taskHousing{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;margin-bottom:8px}
+.taskHousing .tierToggle{font-size:12px;padding:4px 0}
+.houseStrip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:13px}
 .houseTier{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .houseName{font-weight:600}
 .houseCount{font-size:12px;color:var(--dim);white-space:nowrap}

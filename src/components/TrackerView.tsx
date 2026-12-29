@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { CalcState } from "@/lib/engine";
-import { GAME_CONTENT } from "@/lib/games";
+import { GAME_CONTENT, gameKey } from "@/lib/games";
 import { settledLedgers } from "@/lib/autotasks";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
@@ -34,6 +34,20 @@ export function TrackerView({
   const { data, game, sync, saveId } = useCompanion();
   const focus = useTaskFocus();
   const islands = data.islands || [];
+  const selectionKey = gameKey(game, "anno_working_island_" + saveId);
+  const [selection, select] = useState({ key: "", id: "" });
+  React.useLayoutEffect(() => {
+    try { select({ key: selectionKey, id: localStorage.getItem(selectionKey) || "" }); } catch {}
+  }, [selectionKey]);
+  const islandId = (name: string) => data.islandSetups?.[name]?.id || name;
+  const selected = selection.key === selectionKey && islands.find(n => islandId(n) === selection.id);
+  const working = selected || (islands.length === 1 ? islands[0] : "");
+  React.useEffect(() => onWorkingIsland?.(working), [working, onWorkingIsland]);
+  const choose = (name: string) => {
+    const id = islandId(name);
+    select({ key: selectionKey, id });
+    try { localStorage.setItem(selectionKey, id); } catch {}
+  };
   const [masterVisit, setMasterVisit] = useState(0);
   // Trade flows (build 96): the links ticked on ledger rows, plus every ship
   // route whose from/to/cargo are all filled in — a recorded route already
@@ -86,9 +100,9 @@ export function TrackerView({
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
           review={reviewIsland} />
       )}
-      <TasksTab focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      <TasksTab working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab
-        onWorkingIsland={onWorkingIsland}
+        working={working} choose={choose}
         active={section === "islands"}
         calcState={calcState}
         go={go}

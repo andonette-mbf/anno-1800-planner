@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 276 · Compact island controls</span>
+      <span style={{ opacity: 0.55 }}>build 277 · Housing in Tasks</span>
     </div>
   );
 }

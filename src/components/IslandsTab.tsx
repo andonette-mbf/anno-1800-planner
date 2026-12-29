@@ -396,7 +396,7 @@ export function IslandsTab({
   calcState,
   go,
   openCulture,
-  onWorkingIsland,
+  working, choose,
   focusIsland,
   onFocused,
   focus,
@@ -410,7 +410,8 @@ export function IslandsTab({
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
   openCulture?: (name: string) => void;
-  onWorkingIsland?: (name: string) => void;
+  working: string;
+  choose: (name: string) => void;
   focusIsland?: string | null;
   onFocused?: () => void;
   focus: Focus;
@@ -468,21 +469,7 @@ export function IslandsTab({
   const GROWTH_TIERS = growthTiers(game,data.popCfg?.romePacks);
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
-  const selectionKey = gameKey(game, "anno_working_island_" + saveId);
-  const [selection, select] = useState({ key: "", id: "" });
-  useLayoutEffect(() => {
-    try { select({ key: selectionKey, id: localStorage.getItem(selectionKey) || "" }); } catch {}
-    setPopOpen({});
-  }, [selectionKey]);
-  const islandId = (name: string) => data.islandSetups?.[name]?.id || name;
-  const selected = selection.key === selectionKey && islands.find(n => islandId(n) === selection.id);
-  const working = selected || (islands.length === 1 ? islands[0] : "");
-  useEffect(() => onWorkingIsland?.(working), [working, onWorkingIsland]);
-  const choose = (name: string) => {
-    const id = islandId(name);
-    select({ key: selectionKey, id });
-    try { localStorage.setItem(selectionKey, id); } catch {}
-  };
+  useLayoutEffect(() => setPopOpen({}), [game, saveId]);
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -637,13 +624,13 @@ export function IslandsTab({
   const [jumpIsland, setJumpIsland] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!active || !jumpIsland) return;
-    if (islands.includes(jumpIsland) && (selection.key !== selectionKey || selection.id !== islandId(jumpIsland))) {
+    if (islands.includes(jumpIsland) && working !== jumpIsland) {
       choose(jumpIsland);
       return;
     }
     document.getElementById(isleDomId(jumpIsland))?.scrollIntoView({ block: "start" });
     setJumpIsland(null);
-  }, [active, jumpIsland, selection]);
+  }, [active, jumpIsland, working]);
   const openIsle = (name: string) => {
     setIsleShut((cur) => {
       const next = { ...(cur ?? defaultFolds) };

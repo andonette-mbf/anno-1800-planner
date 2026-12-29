@@ -345,7 +345,7 @@ export function TasksTab({
   focus,
   active,
   allLedgers,
-  scopedIsland,
+  scopedIsland, working, choose,
   masterVisit,
   openMaster,
   reviewIsland,
@@ -356,6 +356,8 @@ export function TasksTab({
   /** Every island's settled ledger, worked out once in TrackerView. */
   allLedgers: Ledgers;
   scopedIsland?: string;
+  working?: string;
+  choose?: (name: string) => void;
   masterVisit?: number;
   openMaster?: () => void;
 }) {
@@ -395,7 +397,7 @@ export function TasksTab({
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [tool, setTool] = useState<"task" | "building" | "houses" | null>(null);
+  const [tool, setTool] = useState<"task" | "building" | null>(null);
   const adding = tool === "task";
   const [kind, setKind] = useState<TaskFilter>("all");
   const [query, setQuery] = useState("");
@@ -834,13 +836,15 @@ export function TasksTab({
       }}>Hide</Button>
     </div>
   );
+  const target = effFilter || working || focus.island || islands[0];
+  const region = REGION_NUM[data.islandRegions?.[target] || ""];
+  const housingTiers = region ? GROWTH_TIERS.filter(t => t.region === region) : GROWTH_TIERS;
+  const quickHousing = !scopedIsland && islands.includes(target) && housingTiers.length > 0;
   const filterCount = Number(!scopedIsland && !!effFilter) + Number(kind !== "all");
   const toolbar = (
     <div className="taskFilters">
       {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
         onClick={() => setTool(tool === "building" ? null : "building")}>Record a building</Button>}
-      {!scopedIsland && !!GROWTH_TIERS.length && !!islands.length && <Button variant="outline" aria-expanded={tool === "houses"}
-        onClick={() => setTool(tool === "houses" ? null : "houses")}>Add or upgrade houses</Button>}
       <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
         onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
       {!scopedIsland && (ready.length > 0 || query) && (
@@ -879,10 +883,21 @@ export function TasksTab({
             resetList();
             jump("ready-task-" + i);
           })}
+          {quickHousing && <div className="taskHousing">
+            {islands.length === 1 || effFilter ? <strong>{target}</strong> :
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Island to edit">
+                {islands.map(name => <Chip key={name} on={target === name} onClick={() => choose?.(name)}>{name}</Chip>)}
+              </div>}
+            <ResidentExtras key={JSON.stringify([game, saveId, target, region])} compact housingOnly
+              game={game} island={target} tiers={housingTiers} pop={data.islandPop?.[target] || {}}
+              houses={data.islandSetups?.[target]?.houses || {}} quarters={data.islandSetups?.[target]?.quarters || {}}
+              setHouses={houses => setIslandSetup(target, { houses })}
+              cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={allLedgers[target] || []} />
+          </div>}
           {!scopedIsland && toolbar}
-          {(tool === "building" || tool === "houses") &&
-            <TaskBuildings mode={tool} fixed={!!scopedIsland} key={JSON.stringify([game, saveId, effFilter, focus.island])}
-              review={scopedIsland ? undefined : reviewIsland} preferred={effFilter || focus.island} />}
+          {tool === "building" &&
+            <TaskBuildings fixed={!!scopedIsland || quickHousing} key={JSON.stringify([game, saveId, target])}
+              review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} />}
           <div id="newTask" hidden={!adding}>
           <div className="plrow">
             {!scopedIsland && <Dropdown
