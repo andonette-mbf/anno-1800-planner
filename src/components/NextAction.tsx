@@ -8,7 +8,10 @@ import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } fro
 import { growthTitle } from "@/lib/objectives";
 import { buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
-import { BuildStaffing, TaskCalculation, sharedSupply } from "./TaskCalculation";
+import { itemGood } from "@/lib/ledger";
+import { Fa, faEllipsis } from "@/lib/fa";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
+import { BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
@@ -126,13 +129,15 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
     const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
     const risk = island && step ? riskFor?.(island, step.good) : undefined;
+    const school = promotion && q.t.endsWith(": Build School");
     const rank = risk ? -1 : promotion ? 0.5 : shortage?.cat ?? (shortage ? 4 : 5);
-    return { q, i, island, building, step, shortage, risk, rank, older: false };
+    return { q, i, island, building, step, shortage, risk, rank, school, older: false };
   }).sort((a, b) => a.rank - b.rank);
   if ((rotate || fourthNewest) && !ranked[0]?.risk) {
     // The fifth turn alone can pass unnoticed. Once four later jobs have
     // overtaken a request, keep it visible even between rotation slots.
-    const optional = ranked.filter(x => (x.shortage?.cat === 1 || x.shortage?.cat === 2) &&
+    const schools = new Set(ranked.filter(x => x.school).map(x => x.island));
+    const optional = ranked.filter(x => !(schools.has(x.island) && x.step?.root === "Beer") && (x.shortage?.cat === 1 || x.shortage?.cat === 2) &&
       (!x.q.id || !deferred?.has(x.q.id)) && (matches(x) || allowOverdue) &&
       ((rotate && matches(x)) || (x.q.added > 0 && x.q.added < fourthNewest)));
     const oldest = optional.reduce<typeof optional[number] | undefined>((best, item) =>
@@ -150,6 +155,38 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   return bricksFirst(ranked, data, ledgers, game);
 }
 
+// Keep saved order except where an island's school would follow its beer chain.
+export function schoolBeforeBeer(rows: ReturnType<typeof residentFirst>) {
+  const ordered = rows.slice();
+  for (const school of rows.filter(r => r.school)) {
+    const beer = ordered.findIndex(r => !r.risk && r.island === school.island && r.step?.root === "Beer");
+    const at = ordered.indexOf(school);
+    if (beer >= 0 && beer < at) {
+      ordered.splice(at, 1);
+      ordered.splice(beer, 0, school);
+    }
+  }
+  return ordered;
+}
+
+const purposes: Record<string, string> = {
+  School: "Workers need it to become Artisans",
+  University: "Artisans need it to become Engineers",
+  "Fire Station": "Puts out fires", "Police Station": "Stops riots", Hospital: "Treats illness",
+  "Sailing Shipyard": "Builds sailing ships", "Steam Shipyard": "Builds steamships",
+  "Trade Union": "For farm and factory specialists", "Town Hall": "For housing specialists",
+  "Harbourmaster's Office": "For harbour specialists", Depot: "More storage",
+  Pub: "For Farmer happiness", Church: "For Worker happiness",
+  "Public Mooring": "Attracts visitors", Pier: "Lets more ships load at once",
+  "Repair Crane": "Repairs ships", Zoo: "For animal collections", Museum: "For artefact collections",
+};
+
+export function buildingPurpose(name: string, q: QuestItem, game: Game) {
+  if (game === "anno1800" && purposes[name]) return purposes[name];
+  const good = itemGood(name, game);
+  return good ? `For ${good}` : unlockWhy(q)?.split("Unlocked at")[0].trim();
+}
+
 export function NextAction({ queue, ledgers, note, review, complete }: {
   complete: (index: number) => void;
   ledgers: Ledgers;
@@ -157,7 +194,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
   note: (q: QuestItem) => string;
   review?: (name: string) => void;
 }) {
-  const { game } = useCompanion();
+  const { game, data } = useCompanion();
   const [picked, setPicked] = useState<string>();
   const at = picked ? Math.max(0, queue.findIndex(x => x.q.id === picked)) : 0;
   const current = queue[at];
@@ -178,13 +215,22 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} /></div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
-          {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
-          {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
-          {build && <BuildStaffing {...build} />}
-          {current.risk && <strong>Population at risk · {current.risk}</strong>}
-          {current.older && <small>Giving an older supply task a turn</small>}
-          {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
-          {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
+          {island && step ? <div>{taskPurpose(data, game, island, step)}</div>
+            : build && <div>{buildingPurpose(build.name, q, game)}</div>}
+          <Collapsible key={q.t}>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" aria-label={`More for ${q.t}`}><Fa icon={faEllipsis} /></Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col items-start gap-1">
+              {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
+              {build && <BrickRequirement {...build} rows={ledgers[build.island]} />}
+              {build && <BuildStaffing {...build} />}
+              {current.risk && <strong>Population at risk · {current.risk}</strong>}
+              {current.older && <small>Giving an older supply task a turn</small>}
+              {reason && <div className="text-sm text-muted-foreground">{reason}</div>}
+              {island && step && <TaskCalculation key={q.t} island={island} step={step} review={review} />}
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

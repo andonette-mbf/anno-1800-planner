@@ -7,12 +7,12 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, supplyReason, sharedSupply, taskBalance } from "./TaskCalculation";
+import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { BrickRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, taskConstruction } from "./NextAction";
+import { buildingPurpose, BrickRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, schoolBeforeBeer, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -589,8 +589,12 @@ export function TasksTab({
     if (!w || !isle) return "";
     if (w.grainUses) {
       const spare = taskBalance(data, game, isle, "Grain")?.net ?? 0;
-      return (spare > 0 ? `${fmt(spare)} t/min spare before new buildings. ` : "") + grainSupply(w);
+      const gap = w.grainUses.reduce((sum, u) => sum + (u.planned ? u.tpm : 0), 0) - spare;
+      const short = gap > 0 ? `Short by ${gap < 0.005 ? "<0.01" : fmt(gap)} tonnes of grain per minute. ` : "";
+      return short + (spare > 0 ? `${fmt(spare)} t/min spare before new buildings. ` : "") + grainSupply(w);
     }
+    const flour = flourDetails(data, game, isle, w);
+    if (flour) return flour;
     if (w.shared) return w.good + " · " + sharedSupply(w, game);
     const deficit = taskBalance(data, game, isle, w.root);
     const reason = w.good === w.root ? w.root : `${w.good} for ${w.root}`;
@@ -686,7 +690,12 @@ export function TasksTab({
     const note = rowNote(q);
     const building = q.note === BUILD_TASK_NOTE && taskBuilding(q.t);
     const island = questIsland(q.t, islands);
-    const fitted = island && building ? why[island]?.[building]?.newSilos : undefined;
+    const step = island && building ? why[island]?.[building] : undefined;
+    const fitted = step?.newSilos;
+    const build = countable(q);
+    const waiting = includeTitle && (step || build);
+    const purpose = waiting && (step && island ? taskPurpose(data, game, island, step)
+      : build ? buildingPurpose(build.name, q, game) : undefined);
     const effect = q.w && fitted ? `Tick to record farms${siloLabel(fitted, fitted)}.` :
       q.w && countable(q) ? "Tick to record construction." :
       q.w && building && building.startsWith(SHIP_IN) ? "Tick to mark bought in." :
@@ -694,10 +703,13 @@ export function TasksTab({
     return (
       <span style={{ flex: 1 }}>
         {includeTitle && <strong className="taskText">{taskTitle(q.t)}</strong>}
-        <small className="qnote">
+        {purpose && <small className="muted text-[13px] ml-2">{purpose}</small>}
+        {waiting && <Button variant="ghost" aria-label={`More for ${q.t}`} aria-expanded={moreTask === q.t}
+          onClick={() => setMoreTask(moreTask === q.t ? null : q.t)}><Fa icon={faEllipsis} /></Button>}
+        {(!waiting || moreTask === q.t) && <small className="qnote">
           <span className="taskOrigin">{source}</span>
           {(note || effect) && <span>{note} {effect}</span>}
-        </small>
+        </small>}
         {includeTitle && dependencyCount(q)}
       </span>
     );
@@ -816,10 +828,8 @@ export function TasksTab({
   // A repair temporarily leads the list. Keep the stored order underneath
   // so the player gets it back as soon as supply recovers.
   const lifted = ranked.filter(x => x.risk || x.older);
-  const visOpen = bricksFirst([...lifted, ...visible.filter(x => {
-    const row = byIndex.get(x.i)!;
-    return !row.risk && !row.older;
-  })], data, allLedgers, game);
+  const rest = visible.map(x => byIndex.get(x.i)!).filter(row => !row.risk && !row.older);
+  const visOpen = bricksFirst(schoolBeforeBeer([...lifted, ...rest]), data, allLedgers, game);
   const pinned = ranked.filter(x => x.risk).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
@@ -1254,11 +1264,12 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { shortage, risk, step, older, building } = byIndex.get(i)!;
+                const { risk, step, older, building } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
-                const reason = here && step && build ? supplyReason(data, game, here, step) : undefined;
+                const purpose = here && step ? taskPurpose(data, game, here, step)
+                  : build ? buildingPurpose(build.name, q, game) : undefined;
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // Only the display changes. Timers and dependencies use the stored wording.
@@ -1283,28 +1294,7 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
-                      {build && quantity && (quantity !== build.n || (!scopedIsland && !reason && quantity > 1)) && (
-                        <small className="muted text-xs">{quantity < build.n
-                          ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
-                          : `Tick to record all ${quantity}`}</small>
-                      )}
-                      {!reason && here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
-                      {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
-                      {build && quantity && <BuildStaffing {...build} n={quantity} shortagesOnly={!!reason && !expanded} />}
-                      {dependencyCount(q)}
-                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
-                      {!risk && step?.shared && <small className="font-semibold text-xs">
-                        {quantity !== step.count && "Full plan · "}{step.good} · {sharedSupply(step, game)}
-                      </small>}
-                      {reason && <small className={step?.grainUses ? "text-xs" : "w-full text-[13px] leading-snug"}>{reason}</small>}
-                      {!reason && !risk && !step?.shared && !step?.grainUses && shortage && <small className="font-semibold text-xs" title={`${shortRate(shortage)} t/min short for residents`}>
-                        {scopedIsland ? `Residents need ${shortRate(shortage)} t/min more ${shortage.name}` : `⚠ Supply ${shortage.name}`}
-                      </small>}
-                      {suggested?.i === i && ready.length > 1 && (
-                        <small className="taskPriority" title={suggested.older ? "Older requests get a turn every fifth step or after four newer jobs. Move down to defer." : "Recommended from the visible tasks"}>
-                          {suggested.older ? "Next · older request" : "Do this next"}
-                        </small>
-                      )}
+                      {purpose && <small className="muted text-[13px]">{purpose}</small>}
                     </span>
                   </div>
                   <ItemActions className="taskShortcuts">
@@ -1342,7 +1332,23 @@ export function TasksTab({
                     </CollapsibleTrigger>
                   </ItemActions>
                   <CollapsibleContent className="taskDetail">
-                    {reason && here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {build && quantity && (quantity !== build.n || quantity > 1) && (
+                        <small className="muted text-xs">{quantity < build.n
+                          ? `Tick to record ${quantity} · ${build.n - quantity} left to build`
+                          : `Tick to record all ${quantity}`}</small>
+                      )}
+                      {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
+                      {build && quantity && <BrickRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
+                      {build && quantity && <BuildStaffing {...build} n={quantity} />}
+                      {dependencyCount(q)}
+                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
+                      {suggested?.i === i && ready.length > 1 && (
+                        <small className="taskPriority" title={suggested.older ? "Older requests get a turn every fifth step or after four newer jobs. Move down to defer." : "Recommended from the visible tasks"}>
+                          {suggested.older ? "Next · older request" : "Do this next"}
+                        </small>
+                      )}
+                    </div>
                     {questBody(q, false)}
                     {expanded && here && q.note === BUILD_TASK_NOTE && (() => {
                       const step = why[here]?.[taskBuilding(q.t) || ""];

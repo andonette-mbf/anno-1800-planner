@@ -189,6 +189,7 @@ check(
   waitRows()[0].querySelector(".wqchip")?.textContent.includes("Build a brickworks"),
   waitRows()[0].querySelector(".wqchip")?.textContent
 );
+await more("Build a brickworks");
 check(
   "the blocker's row says what frees up",
   rowFor("Build a brickworks")?.querySelector(".qdep")?.textContent.includes("1 task queued behind"),
@@ -223,9 +224,12 @@ check(
   savedLinks("Raise the basilica").names === "Build a brickworks|Plant an orchard",
   String(localStorage.getItem("anno_quests"))
 );
+await more("Build a brickworks");
+const brickCount = rowFor("Build a brickworks")?.querySelector(".qdep")?.textContent;
+await more("Plant an orchard");
 check(
   "each blocker's row counts it",
-  rowFor("Build a brickworks")?.querySelector(".qdep")?.textContent.includes("1 task queued") &&
+  brickCount?.includes("1 task queued") &&
     rowFor("Plant an orchard")?.querySelector(".qdep")?.textContent.includes("1 task queued"),
   rowFor("Plant an orchard")?.querySelector(".qdep")?.textContent
 );
@@ -452,12 +456,14 @@ check(
     waitRows()[0].querySelector(".wqchip")?.textContent.includes("Sail to La Isla"),
   waitRows().map((el) => rowText(el).split("\n")[0]).join(" | ")
 );
+await more("Sail to La Isla");
 check(
   "…and the blocker's row says so",
   rowFor("Sail to La Isla")?.querySelector(".qdep")?.textContent.includes("1 task queued behind"),
   rowFor("Sail to La Isla")?.querySelector(".qdep")?.textContent
 );
 
+await fire(rowFor("Sail to La Isla").querySelector(".qmore"), "click");
 // --- and the rest of "waiting on" from an open row (build 73) --------------
 // Same complaint as ⛓ had: you shouldn't have to demote a task before you can
 // say what it's stuck on. The ⏳ menu answers it where the task already is.
@@ -755,7 +761,8 @@ await act(async () => {
 {
   const row = () => openRows().find(el => el.querySelector(".recordTask"));
   check("building count and completion are available without opening details", !!row()?.querySelector(".recordTask") && !!row().querySelector(".qbuilt") && !row().querySelector(".qpark"));
-  check("one Brick Factory shows its workforce gap", rowText(row()).includes("Need 25 more Workers"), rowText(row()));
+  await fire(row().querySelector(".qmore"), "click");
+check("one Brick Factory shows its workforce gap", rowText(row()).includes("Need 25 more Workers"), rowText(row()));
   const previewButton = () => row().querySelector('[aria-haspopup="dialog"]');
   const savedBeforePreview = localStorage.getItem("anno_quests");
   await fire(previewButton(), "click");
@@ -809,14 +816,16 @@ await act(async () => {
   check("supply highlights five steps without moving the personal task",
     highlighted().length === 5 && rowText(openRows()[0]).includes("frigate") && !openRows()[0].dataset.focused);
   await chooseFocus("Personal");
-  check("personal focus changes the suggestion", highlighted().length === 1 && !!openRows()[0].querySelector(".taskPriority"));
-  check("shortages stay flagged alongside a personal focus", rowFor(fish).textContent.includes("Supply Fish"));
+  await more("Brighton: buy a frigate");
+check("personal focus changes the suggestion", highlighted().length === 1 && !!openRows()[0].querySelector(".taskPriority"));
+  check("the collapsed row shows only the purpose alongside the action", rowFor(fish).textContent.includes("Fish for Farmers") && !/covered|t\/min|Supply Fish/.test(rowText(rowFor(fish))));
   await chooseFocus("Old World");
   check("region includes tagged personal and supply tasks", highlighted().length === openRows().length);
   await chooseFocus("Brighton");
   check("island matches the same tasks without reordering", highlighted().length === openRows().length && order === stored().join("|"));
   await chooseFocus("No focus");
-  check("the recommended step is marked without changing the manual order",
+  await more(fish);
+check("the recommended step is marked without changing the manual order",
     !!rowFor(fish)?.querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
   await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
   await pick("Personal");
@@ -871,6 +880,8 @@ await act(async () => {
 await fire($(".catchup")[0], "click");
 await chooseFocus("Supply");
 await switchSection(r7, "overview");
+check("Overview keeps rates under more", overview().textContent.includes("Fish for Farmers") && !overview().textContent.includes("t/min"));
+await fire(overview().querySelector('[aria-label^="More for "]'),"click");
 check("overview shares supply focus and prioritises shortages", overview().textContent.includes("Fishery") &&
   overview().textContent.includes("Residents need Fish") && overview().textContent.includes("1.25 t/min"));
 await fire(btn(overview(), "Mark as built"), "click");
@@ -966,7 +977,7 @@ await act(async () => legacyRoot.unmount());
 }
 
 {
-  const { residentFirst } = await import(path.join(out,"components/NextAction.js"));
+  const { residentFirst, schoolBeforeBeer } = await import(path.join(out,"components/NextAction.js"));
   const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
   const { GROW_NOTE } = await import(path.join(out,"lib/progression.js"));
   const beer = { ...seed("Port: build 1× Brewery"), note:BUILD_TASK_NOTE };
@@ -984,6 +995,10 @@ await act(async () => legacyRoot.unmount());
   }
   check("School before Beer, then Artisan upgrades", next(school,[]) === school &&
     next(artisan,[]) === beer && next(artisan,["School"]) === artisan);
+  const saved = [{i:0,q:beer,island:"Port",step:steps.Port.Brewery},{i:1,q:school,island:"Port",school:true}];
+  check("the visible list puts School first without editing the save", schoolBeforeBeer(saved)[0].q === school && saved[0].q === beer);
+  check("a school elsewhere leaves beer alone", schoolBeforeBeer([saved[0],{...saved[1],island:"Cape"}])[0].q === beer);
+  check("older beer cannot overtake school on a rotation turn", next(school,[],[beer,beer,beer,beer]) === school);
   check("the first Engineer needs a University", next(engineer,["School"]) === beer &&
     next(engineer,["School","University"]) === engineer);
   check("levelling steps also give Beer a turn", next(engineer,["School","University"],
@@ -1044,10 +1059,12 @@ await act(async () => legacyRoot.unmount());
   const repairs = createRoot(document.getElementById("root"));
   await switchSection(repairs,"tasks");
   await chooseFocus("Personal");
-  check("an established Fish shortage leads even under personal focus",
+  await fire(openRows()[0].querySelector(".qmore"), "click");
+check("an established Fish shortage leads even under personal focus",
     rowText(openRows()[0]).includes("Population at risk · Fish") && !!openRows()[0].querySelector(".taskPriority"),
     rowText(openRows()[0]));
   await switchSection(repairs,"overview");
+  await fire(overview().querySelector('[aria-label^="More for "]'),"click");
   check("Overview recommends the same urgent repair", overview().textContent.includes("Population at risk · Fish"));
   await fire(btn(overview(), "Mark as built"), "click");
   check("restoring supply returns to the selected focus", overview().textContent.includes("Plan the zoo") &&
@@ -1077,9 +1094,10 @@ await act(async () => legacyRoot.unmount());
   const older = createRoot(document.getElementById("root"));
   await switchSection(older,"tasks");
   await chooseFocus("Unlocks");
+  await fire(openRows()[0].querySelector(".qmore"),"click");
   check("an overtaken Brewery visibly leads even between fifth turns under Unlocks",
     rowText(openRows()[0]).includes("Build 2 Breweries") && rowText(openRows()[0]).includes("older request"),rowText(openRows()[0]));
-  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("1 for Workers · 1 for Canned Food")));
+  check("the ready row shows both uses for Beef",openRows().some(el => rowText(el).includes("Beef for Workers and Canned Food")));
   await fire(openRows()[0].querySelector(".taskLater"),"click");
   check("moving Brewery later removes its temporary priority", !rowText(openRows()[0]).includes("Breweries") &&
     openRows().some(el => rowText(el).includes("Build 2 Breweries")));
@@ -1089,7 +1107,8 @@ await act(async () => legacyRoot.unmount());
   check("partial farm order shows one silo",rowText(cattleRow()).includes("Build 1 Cattle Farm + 1 silo"));
   const builtCattle = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.find(c => c.t === "Cattle Farm");
   await fire(cattleRow().querySelector(".recordTask"),"click");
-  check("remaining work distinguishes the existing farm from the extra one",
+  await fire(cattleRow().querySelector(".qmore"), "click");
+check("remaining work distinguishes the existing farm from the extra one",
     rowText(cattleRow()).includes("1 already built · 1 more needed · 2 total"));
   check("partial tick installs one silo on one farm",builtCattle()?.n === 1 && builtCattle()?.s === 1);
   await fire(cattleRow().querySelector(".recordTask"),"click");
@@ -1114,6 +1133,7 @@ check("50 Farmers explicitly prompts the Fishery even behind a Growth filter",
 await fire(btn(document, "Show tasks"), "click");
 check("show tasks reveals one checkable Fishery before the next milestone",
   !!record("Fishery") && openRows().length === 2 && openRows()[0].contains(record("Fishery")));
+await fire(openRows()[0].querySelector(".qmore"), "click");
 check("the Fishery shows the crew is covered", rowText(openRows()[0]).includes("25 Farmers covered"), rowText(openRows()[0]));
 await fire(record("Fishery"), "click");
 check("recording Fishery clears its prompt and adds exactly one building",
@@ -1193,6 +1213,7 @@ check("Enter adds the batch and updates population and the visible total", homes
   JSON.parse(localStorage.getItem("anno_island_pop")).Andonville.farmers === 225 && rowText(newHomes.parentElement).includes("45"));
 const furnace = () => openRows().find(el => rowText(el).includes("Furnace"));
 await fire(furnace().querySelector('[aria-label="One more Furnace built"]'), "click");
+await fire(furnace().querySelector(".qmore"), "click");
 await fire(furnace().querySelector('[aria-haspopup="dialog"]'), "click");
 const workerQty = answer("Worker houses to add on Andonville");
 const upgrade = [...answer("Worker housing plan").querySelectorAll("button")].find(el => el.textContent === "Upgrade Farmer houses");
@@ -1230,11 +1251,12 @@ check("one more farmhouse puts potatoes then Schnapps ahead of earlier work",
   titles().slice(0,4).join("|") === "Build 1 Potato Farm|Build 1 Schnapps Distillery|Check the harbour|Plan the zoo", titles().join("|"));
 await fire($(".catchup")[0], "click");
 const grainRow = () => openRows().find(el => el.querySelector('[aria-label="One fewer Grain Farm built"]'));
-check("Grain Farm task names the quantity and the shortage",
-  rowText(grainRow()).includes("Build 2 Grain Farms") && rowText(grainRow()).includes("2 t/min short"));
+check("Grain Farm task names the quantity without rates",
+  rowText(grainRow()).includes("Build 2 Grain Farms") && !rowText(grainRow()).includes("t/min"));
 check("grain names the running mill without inventing beer demand",
   rowText(grainRow()).includes("For the Flour Mill") && !rowText(grainRow()).includes("Malthouse"), rowText(grainRow()));
 await fire(grainRow().querySelector('[aria-label="One fewer Grain Farm built"]'), "click");
+await fire(grainRow().querySelector(".qmore"), "click");
 check("partial count previews what will remain", rowText(grainRow()).includes("Build 1 Grain Farm") &&
   rowText(grainRow()).includes("Tick to record 1 · 1 left to build"));
 await fire(record("Grain Farm"), "click");
@@ -1256,13 +1278,13 @@ check("before the Brewery joins the list the standing grain task excludes beer",
 await fire($(".catchup")[0], "click");
 const grainText = () => rowText(grainRow());
 check("shared grain names consumers without a list of rates",
-  ["Flour Mill", "Malthouse", "silos", "4.4 t/min short"].every(t=>grainText().includes(t)) && !grainText().includes("Planned ·"), grainText());
+  ["Flour Mill", "Malthouse", "silos"].every(t=>grainText().includes(t)) && !grainText().includes("Planned ·"), grainText());
 await fire(answer("More for Andonville: build 5× Grain Farm"),"click");
 check("grain details show the standing mill, planned malt and both silos",
   ["Build 5 Grain Farms", "Grain use 4.4 t/min", "Built · Flour Mill (2 t/min)", "Planned · Malthouse (2 t/min)", "Pig Farm silo (0.2 t/min)", "Sheep Farm silo (0.2 t/min)"]
     .every(label => grainText().includes(label)), grainText());
 await switchSection(grain, "islands");
-check("island tasks share the grain breakdown", grainText().includes("4.4 t/min short"), grainText());
+check("island tasks share the grain breakdown", grainText().includes("Malthouse") && !grainText().includes("t/min"), grainText());
 await act(async () => grain.unmount());
 
 // The three existing farms cover the running mill and both silos. The
@@ -1283,14 +1305,17 @@ for (const view of ["islands","tasks"]) {
   await switchSection(flourCase, view);
   const flourText = rowText(record("Flour Mill").closest(".questrow"));
   check(view + " explains the extra grain without repeating the inventory",
-    grainText().includes("For the new Flour Mill · 1.4 t/min short") && !grainText().includes("spare") &&
+    grainText().includes("For the new Flour Mill") && !grainText().includes("t/min") &&
     !/already built|Farmers covered/.test(grainText()), grainText());
+  check(view + " shows only the purpose of the Flour Mill", flourText.includes("Flour for Farmers") && !flourText.includes("t/min"), flourText);
+  const mill = record("Flour Mill").closest(".questrow");
+  await fire(mill.querySelector(".qmore"),"click");
   check(view + " distinguishes the bakery from optional lifestyle flour",
     ["2 t/min of flour", "Baking bread uses 1", "Farmers want 1.3 for lifestyle needs", "0.3 t/min short"]
-      .every(t=>flourText.includes(t)), flourText);
+      .every(t=>rowText(mill).includes(t)), rowText(mill));
 }
 await fire(answer("More for Andonville: build 2× Grain Farm"),"click");
-check("expanded grain details retain the figures", grainText().includes("0.6 t/min spare") && grainText().includes("3 already built") &&
+check("expanded grain details retain the figures", grainText().includes("Short by 1.4 tonnes of grain per minute") && grainText().includes("0.6 t/min spare") && grainText().includes("3 already built") &&
   grainText().includes("40 Farmers covered") && grainText().includes("Sheep Farm silo (0.2 t/min)"),grainText());
 await act(async () => flourCase.unmount());
 

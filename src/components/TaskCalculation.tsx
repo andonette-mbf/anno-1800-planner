@@ -54,14 +54,14 @@ function WorkerHousing({ island, shortage, close }: { island: string; shortage: 
   </>;
 }
 
-export function BuildStaffing({ island, name, n, shortagesOnly }: { island: string; name: string; n: number; shortagesOnly?: boolean }) {
+export function BuildStaffing({ island, name, n }: { island: string; name: string; n: number }) {
   const { data, game } = useCompanion();
   const [open, setOpen] = useState(false);
   const w = buildStaffing(data, island, name, n, game);
   // Depot has no jobs in any region (wiki rev 26491). Other missing
   // workforce figures may simply be unknown.
   if (!w && game === "anno1800" && name === "Depot") return <small className="text-xs muted">No workforce required</small>;
-  if (!w || (shortagesOnly && !w.extra)) return null;
+  if (!w) return null;
   const detail = `${w.have} ${w.label} ${w.shared ? "across commuter islands" : "on " + island} · ${w.employed} existing jobs + ${w.jobs} new`;
   if (w.tier === "workers" && w.extra > 0) return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
@@ -97,20 +97,38 @@ const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3)
 
 // Use the same full-staffing balances as the build order. Explain the
 // difference between spare grain today and the capacity a new mill reserves.
-export function supplyReason(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+function grainPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy) {
   if (game !== "anno1800") return;
   if (step.grainUses?.length) {
     const net = taskBalance(data, game, island, "Grain")?.net ?? 0;
     const planned = step.grainUses.filter(u => u.planned);
-    const gap = planned.reduce((sum, u) => sum + u.tpm, 0) - net;
     // Name only new consumers if the island already covers existing demand.
     const uses = net >= 0 && planned.length ? planned : step.grainUses;
     const names = [...new Set(uses.map(u => u.silo ? "silos" : u.building))];
     const target = names.length === 1 && uses.length === 1 && uses[0].count === 1 && !uses[0].silo
       ? (uses[0].planned ? "the new " : "the ") + names[0]
       : new Intl.ListFormat("en").format(names);
-    return `For ${target}` + (gap > 0 ? ` · ${gap < 0.005 ? "<0.01" : fmt(gap)} t/min short` : "");
+    return `For ${target}`;
   }
+}
+
+export function taskPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+  const grain = grainPurpose(data, game, island, step);
+  if (grain) return grain;
+  const list = new Intl.ListFormat("en");
+  const tier = (id: string) => DATASETS[game].pop[id]?.lbl;
+  if (step.shared) return `${step.good} for ${tier(step.shared.tier)} and ${step.root}`;
+  if (step.root !== step.good) return `${step.good} for ${step.root}`;
+  const row = taskBalance(data, game, island, step.good);
+  const buyers = row?.consumers?.map(c => tier(c.tier)).filter(Boolean) ?? [];
+  if (buyers.length) return `${step.good} for ${buyers.length > 3 ? "residents" : list.format(buyers)}`;
+  if (row?.exp?.length) return `${step.good} for ${list.format(row.exp.map(e => e.to))}`;
+  if (step.forGoods?.length) return `${step.good} for ${list.format(step.forGoods)}`;
+  return `For ${step.good}`;
+}
+
+export function flourDetails(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+  if (game !== "anno1800") return;
   if (step.good !== "Flour" || step.shared || step.tpm) return;
   const flour = taskBalance(data, game, island, "Flour");
   if (!flour || flour.net >= 0 || !flour.res || !flour.produced || flour.imp?.length || flour.dockIn) return;

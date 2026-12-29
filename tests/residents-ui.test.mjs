@@ -238,6 +238,8 @@ const catchup = document.querySelector(".catchup");
 if (catchup) await click(catchup);
 const slaughter = document.querySelector('[aria-label="Record 1 × Slaughterhouse built on Andonville"]');
 check("the slaughterhouse is a checkable supply task", !!slaughter);
+check("brick costs stay in details", !slaughter.closest(".questrow").textContent.includes("5 Bricks"));
+await click(slaughter.closest(".questrow").querySelector(".qmore"));
 const brickPlan = [...document.querySelectorAll("button")].find(b => b.textContent === "Plan Brick Factory");
 check("a fresh Worker settlement can plan bricks from the Slaughterhouse",
   !!brickPlan && slaughter?.closest(".questrow").textContent.includes("5 Bricks"));
