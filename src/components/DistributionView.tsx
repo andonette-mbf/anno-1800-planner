@@ -7,6 +7,8 @@ import { pooledConstruction } from "@/lib/productionPlan";
 import { localSurplus, shareableRate } from "@/lib/surplus";
 import { useCompanion } from "@/lib/store";
 import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
+import { DistributionStrategy } from "./DistributionStrategy";
+import type { RouteBoard } from "@/lib/routes";
 import { QuickShipment } from "./QuickShipment";
 import { GoodIcon } from "./GoodIcon";
 import type { Ledgers, TradeIdea } from "./trackerShared";
@@ -19,8 +21,8 @@ import { Segmented } from "./ui/Segmented";
 const rate = (value: number) => value > 0 && value < 0.001 ? "<0.001" : fmt(value,3);
 type Filter = "all" | "spare" | "short" | "custom";
 
-export function DistributionView({ ledgers, full, suggestions, working }: {
-  ledgers: Ledgers; full: Ledgers; suggestions: TradeIdea[]; working: string;
+export function DistributionView({ ledgers, full, suggestions, working, board }: {
+  ledgers: Ledgers; full: Ledgers; suggestions: TradeIdea[]; working: string; board: RouteBoard;
 }) {
   const { data, setIslandSetup } = useCompanion();
   const hub = centralHub(data);
@@ -53,6 +55,7 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
     });
   }
   return <section className="overview">
+    {data.islands.length>1 && <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>}
     <h2>Island goods</h2>
     <div className="card p-4">
       <DistributionSwitch />
@@ -62,16 +65,18 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
           <div className="my-3 flex flex-wrap items-center gap-2">
             <Dropdown ariaLabel="Island goods" value={island} onChange={select}
               options={data.islands.map(value => ({value,label:value}))} />
+          </div>
+          <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} />
+          <details className="my-2">
+            <summary className="cursor-pointer">Filter island goods</summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
             <Input type="search" aria-label="Search island goods" placeholder="Find a good…" className="min-w-32 flex-1"
               value={query} onChange={e => search(e.target.value)} />
             <Segmented value={filter} onPick={show} aria-label="Filter island goods" options={[
               {value:"all",label:"All"},{value:"spare",label:"Exports"},{value:"short",label:"Imports"},{value:"custom",label:"Custom"}
             ]} />
-          </div>
-          <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} />
-          <p>{island === hub ? "Only local production and shortages appear here. Cargo passing through the hub is shown under Hub routes." :
-            `Choose which goods ${island} can send to or receive from ${hub}. Use the ship picker above to record a route.`}
-            {" "}Changes update suggestions and tasks. Recorded routes stay in place.</p>
+            </div>
+          </details>
           <div className="my-3 max-h-[55vh] overflow-auto rounded-md border border-border">
             <table className="w-full text-left text-sm tabular-nums [&_th]:static! [&_td]:whitespace-normal! [&_th]:text-center! [&_td]:text-center! [&_td:first-child]:text-left! [&_th:first-child]:text-left!" aria-label={island+" goods"}>
               <thead className="sticky top-0 z-10 bg-background">

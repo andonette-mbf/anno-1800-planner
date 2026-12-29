@@ -1124,3 +1124,11 @@ thead th{top:var(--pinned)}
 .pickupPlan summary{cursor:pointer;font-weight:600}
 .pickupOrders{background:var(--panel2);padding:10px;line-height:1.65;font-variant-numeric:tabular-nums}
 .pickupPlan small{display:block;color:var(--muted);font-size:12px}
+
+/* The calculator's .grid has fixed columns. Cargo tiles size to the picker. */
+.shipmentCargo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 4px;
+  align-content: start;
+}

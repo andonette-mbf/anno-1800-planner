@@ -53,15 +53,15 @@ export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; l
     report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}`);
     reset();
   }
-  return <section className="my-3 grid gap-3 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">
+  return <section className="my-3 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">
     <div className="flex flex-wrap items-center gap-2">
       <strong>Ship from {from}</strong>
-      <Dropdown ariaLabel="Choose ship" placeholder="Choose ship…" value={ship || creating ? choice : ""}
+      <Dropdown className="w-auto! max-w-full" ariaLabel="Choose ship" placeholder="Choose ship…" value={ship || creating ? choice : ""}
         options={[...free.map(s => ({value:"ship:"+s.name,label:s.name})),{value:"new",label:"+ New ship"}]}
         onChange={v => {choose(v); report("");}} />
       {creating && <>
         <Input aria-label="Shipment ship name" className="w-40!" placeholder="Ship name" value={name} onChange={e=>rename(e.target.value)} />
-        <Dropdown ariaLabel="Shipment ship type" value={type} onChange={setType}
+        <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment ship type" value={type} onChange={setType}
           options={shipTypes.map(value=>({value,label:value}))} />
       </>}
       {duplicate && <span role="alert">That ship already exists. Edit its route in Fleet.</span>}
@@ -69,24 +69,24 @@ export function QuickShipment({from, hub, ledgers}: {from:string; hub?:string; l
     {ship || creating ? <>
       <div className="flex flex-wrap items-center gap-2">
         <b>Cargo · {cargo.length}{slots ? " / "+slots : ""}</b>
-        <Input type="search" className="min-w-32 flex-1" aria-label="Find cargo" placeholder="Search all goods, even with none spare" value={query} onChange={e=>search(e.target.value)} />
+        <Input type="search" className="min-w-32 flex-1" aria-label="Find cargo" placeholder="Search all cargo…" value={query} onChange={e=>search(e.target.value)} />
       </div>
-      <div className="grid max-h-60 gap-1 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
-        {goods.map(g => <Label key={g} className="flex cursor-pointer items-center gap-2 rounded bg-background p-2">
+      <div className="shipmentCargo max-h-60 overflow-y-auto">
+        {goods.map(g => <Label key={g} className="flex min-w-0 cursor-pointer items-center gap-2 rounded bg-background px-2 py-1.5">
           <Checkbox aria-label={"Load "+g} checked={cargo.includes(g)} disabled={!!slots && cargo.length >= slots && !cargo.includes(g)}
             onCheckedChange={on=>select(old=>on ? [...old,g] : old.filter(x=>x!==g))} />
-          <GoodIcon game="anno1800" name={g} size={20} />{g}
-          <small className="ml-auto">{(spare.get(g) ?? 0)>1e-9 ? fmt(spare.get(g)!,3)+" t/min spare" : "None spare"}</small>
+          <GoodIcon game="anno1800" name={g} size={20} /><span className="min-w-0 wrap-anywhere whitespace-normal!">{g}</span>
+          <small className="ml-auto shrink-0">{(spare.get(g) ?? 0)>1e-9 ? fmt(spare.get(g)!,3)+" t/min spare" : "None spare"}</small>
         </Label>)}
         {!goods.length && <span>{q ? "No matching goods." : "Nothing spare yet. Search to add cargo."}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Dropdown ariaLabel="Shipment destination" value={to} onChange={setTarget}
+        <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment destination" value={to} onChange={setTarget}
           options={destinations.map(value=>({value,label:value}))} />
         <Button variant="outline" disabled={!ready} onClick={send}>Send to {to}</Button>
         <Button variant="ghost" onClick={reset}>Cancel</Button>
       </div>
-      <small>Records a trade route in the planner. Only spare goods count towards deliveries.</small>
-    </> : <small role="status">{saved || "Choose an idle ship or add one. Edit existing routes in Trade & Ships."}</small>}
+
+    </> : saved && <small role="status">{saved}</small>}
   </section>;
 }

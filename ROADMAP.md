@@ -1214,6 +1214,11 @@ is in CLAUDE.md.
   separately from settled islands. Match one to a real island to hand over
   distribution. Run `npm run test:setup` for previews, ranking and handover.
 
+- [x] Build 325 added Empire Advisor phase 13. Distribution → Distribution
+  strategy compares direct deliveries and circuits with routing goods through
+  the hub. Preview feeders, return cargo, fleet needs and reserves without
+  recording routes. Run `npm run test:strategy` for the planner and UI.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,

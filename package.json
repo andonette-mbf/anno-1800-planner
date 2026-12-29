@@ -11,6 +11,7 @@
     "test:empire": "node tests/empire.test.mjs",
     "test:setup": "node tests/setup.test.mjs",
     "test:circuits": "node tests/circuits.test.mjs",
+    "test:strategy": "node tests/strategy.test.mjs",
     "test:priorities": "node tests/priorities.test.mjs",
     "test:expansion": "node tests/expansion.test.mjs",
     "test:comparison": "node tests/comparison.test.mjs",
