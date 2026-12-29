@@ -1382,8 +1382,8 @@ await pressEnter(workers);
 const housingRows = () => [...answer("Housing on Pennytown").querySelectorAll(".houseTier")];
 check("Pennytown shows occupied tiers and Artisans only", housingRows().map(r => r.querySelector(".houseName").textContent).join() === "Farmers,Workers,Artisans" &&
   housingRows().map(r => r.querySelector(".houseCount").textContent).join() === "34 built,20 built,0 built");
-check("tier icons distinguish the three tiers and show build or upgrade",
-  housingRows().map(r=>r.querySelector(".houseLabel svg")?.getAttribute("data-icon")).join() === "wheat-awn,hammer,palette" &&
+check("local portraits identify each tier beside the build and upgrade buttons",
+  housingRows().every((r,i)=>r.querySelector(".houseLabel img")?.getAttribute("src") === "/icons/tiers/anno1800/" + ["farmers","workers","artisans"][i] + ".webp") &&
   housingRows().map(r=>r.querySelector("button svg")?.getAttribute("data-icon")).join() === "plus,arrow-up,arrow-up");
 await typeBuilding(farmers, "9");
 check("typing a batch leaves the built total alone", housesAt("Pennytown").farmers === 34);

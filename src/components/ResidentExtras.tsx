@@ -14,6 +14,7 @@ import {
   faScrewdriverWrench, faPaw, faScroll, faLeaf, faWater, faUsers, faFire, faHorse,
   faScaleBalanced, faLandmark, faShip, faCrown,
 } from "@/lib/fa";
+import portraits from "@/lib/tierIcons.json";
 import { houseAddition, upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
@@ -39,6 +40,16 @@ const tierIcons: Record<string, typeof faHouse> = {
   liberti: faLeaf, waders: faWater, plebeians: faUsers, smiths: faFire, equites: faHorse,
   aldermen: faScaleBalanced, patricians: faLandmark, mercators: faShip, nobles: faCrown,
 };
+
+const portraitSets: Partial<Record<Game, Record<string, string>>> = portraits;
+
+function TierPortrait({ game, tier }: { game: Game; tier: string }) {
+  const src = portraitSets[game]?.[tier];
+  const [failed, setFailed] = useState("");
+  if (!src || failed === src) return <Fa icon={tierIcons[tier] ?? faHouse} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} width={32} height={32} alt="" aria-hidden onError={() => setFailed(src)} />;
+}
 
 export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
   const { data, game, setIslandSetup, setIslandItem } = useCompanion();
@@ -216,7 +227,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
             return <div className="houseTier" key={tid}>
                 <label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>
-                  <Fa icon={tierIcons[tid] ?? faHouse} />
+                  <TierPortrait game={game} tier={tid} />
                   <span className="houseName">{lbl}</span>
                   <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}<span className="sr-only"> built</span></span>
                 </label>

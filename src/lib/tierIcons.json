@@ -1,0 +1,29 @@
+{
+  "anno1800": {
+    "farmers": "/icons/tiers/anno1800/farmers.webp",
+    "workers": "/icons/tiers/anno1800/workers.webp",
+    "artisans": "/icons/tiers/anno1800/artisans.webp",
+    "engineers": "/icons/tiers/anno1800/engineers.webp",
+    "investors": "/icons/tiers/anno1800/investors.webp",
+    "scholars": "/icons/tiers/anno1800/scholars.webp",
+    "tourists": "/icons/tiers/anno1800/tourists.webp",
+    "jornaleros": "/icons/tiers/anno1800/jornaleros.webp",
+    "obreros": "/icons/tiers/anno1800/obreros.webp",
+    "artista": "/icons/tiers/anno1800/artista.webp",
+    "explorers": "/icons/tiers/anno1800/explorers.webp",
+    "technicians": "/icons/tiers/anno1800/technicians.webp",
+    "shepherds": "/icons/tiers/anno1800/shepherds.webp",
+    "elders": "/icons/tiers/anno1800/elders.webp"
+  },
+  "anno117": {
+    "liberti": "/icons/tiers/anno117/liberti.webp",
+    "waders": "/icons/tiers/anno117/waders.webp",
+    "plebeians": "/icons/tiers/anno117/plebeians.webp",
+    "smiths": "/icons/tiers/anno117/smiths.webp",
+    "equites": "/icons/tiers/anno117/equites.webp",
+    "aldermen": "/icons/tiers/anno117/aldermen.webp",
+    "patricians": "/icons/tiers/anno117/patricians.webp",
+    "mercators": "/icons/tiers/anno117/mercators.webp",
+    "nobles": "/icons/tiers/anno117/nobles.webp"
+  }
+}
