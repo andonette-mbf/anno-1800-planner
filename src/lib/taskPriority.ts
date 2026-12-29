@@ -65,6 +65,7 @@ export const NEW_TIER_SUPPLY = 0.9;
 
 export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers, data?: CompanionData) {
   const priorities = new Map<string, { rank: number; root: string }>();
+  const share = coverage(ledgers);
   for (const [island, rows] of Object.entries(ledgers)) {
     const inputs = new Map<string, Set<string>>();
     const link = (output: string, input: string) => {
@@ -78,8 +79,13 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
     // an actual input shortage, even if the final factory is fully built.
     const short = new Set(rows.filter(r => !r.traded && r.net < -1e-9).map(r => r.name));
     const consumers = new Map<string, string[]>();
-    for (const row of rows) for (const input of row.inputs || [])
-      consumers.set(input, [...(consumers.get(input) || []), row.name]);
+    for (const row of rows) {
+      // A small input gap can leave enough output to meet all demand.
+      // Only pass urgency upstream when that output is actually at risk.
+      if (row.used > 0 && share(island, row.name) >= 1 - 1e-9) continue;
+      for (const input of row.inputs || [])
+        consumers.set(input, [...(consumers.get(input) || []), row.name]);
+    }
     for (const input of short) for (const output of consumers.get(input) || []) {
       link(output, input);
       short.add(output);

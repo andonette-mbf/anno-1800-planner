@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 289 · Defer first-house lifestyle tasks</span>
+      <span style={{ opacity: 0.55 }}>build 290 · First Windows supply and accurate wool tasks</span>
     </div>
   );
 }

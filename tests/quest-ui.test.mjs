@@ -1064,19 +1064,26 @@ await act(async () => legacyRoot.unmount());
     const titles = actions();
     const at = name => titles.findIndex(t=>t.split(" + ")[0].endsWith(name));
     check(view + " keeps sand, glass and windows together ahead of beef and the cannery",
-      at("Sand Mine")>=0 && at("Glassmakers")===at("Sand Mine")+1 && at("Window Makers")===at("Glassmakers")+1 &&
+      at("Sand Mine")===0 && at("Glassmakers")===at("Sand Mine")+1 && at("Window Makers")===at("Glassmakers")+1 &&
       at("Window Makers")<at("Cattle Farm") && at("Cattle Farm")<at("Cannery") && at("Cannery")<at("Brewery"),titles.join("|"));
     check(view + " shows what the glass is for",rowText(openRows()[at("Glassmakers")]).includes("Glass for Windows"));
   }
   check("planning windows does not record a completed factory",!JSON.parse(localStorage.getItem("anno_island_checks")).Port.some(c=>c.t==="Window Makers"));
   await switchSection(projects,"overview");
-  check("Overview agrees on restoring Schnapps before starting beef",overview().textContent.includes("Build 1 Potato Farm"),overview().textContent.slice(0,250));
+  check("Overview leads with the first Windows supplier",overview().textContent.includes("Build 1 Sand Mine"));
   await switchSection(projects,"tasks");
-  for (const name of ["Potato Farm","Schnapps Distillery"]) {
+  for (const name of ["Sand Mine","Glassmakers","Window Makers"]) {
+    check("next Windows step is " + name,actions()[0]==="Build 1 "+name,actions().join("|"));
     await fire(document.querySelector(`[aria-label="Record 1 × ${name} built on Port"]`),"click");
   }
-  check("after restoring Schnapps, Windows still precede the Cannery",
-    actions().slice(0,3).join("|")==="Build 1 Sand Mine|Build 1 Glassmakers|Build 1 Window Makers",actions().join("|"));
+  check("recording the first Window Makers brings back Schnapps immediately",
+    actions().slice(0,2).join("|")==="Build 1 Potato Farm|Build 1 Schnapps Distillery",actions().join("|"));
+  const plannedWindows = {...seed("Port: Build Window Makers"), note:"1 Artisans · Planned building · Window Makers"};
+  const already = {islands:["Port","Cape"],quests:[plannedWindows,example[5]],
+    islandChecks:{Cape:[{t:"Window Makers",done:true}]},islandPop:{Port:{workers:750}}};
+  const active = already.quests.map((q,i)=>({q,i}));
+  check("an existing Window Makers on another island leaves Schnapps first",
+    residentFirst(active,already,plan,demand,"anno1800")[0].q===example[5]);
   await act(async()=>projects.unmount());
   const { supplyPriorities, readyPromotion } = await import(path.join(out,"lib/taskPriority.js"));
   const needs = supplyPriorities({Port:{}},{Port:[

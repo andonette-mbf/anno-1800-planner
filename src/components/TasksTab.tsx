@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
+import { windowSource, buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -828,12 +828,14 @@ export function TasksTab({
   const ranked = residentFirst(visible, data, why, allLedgers, game);
   const byIndex = new Map(ranked.map(x => [x.i, x]));
   const visOpen = game === "anno1800" ? bricksFirst(checklistOrder(ranked, visible), data, allLedgers, game) : visible;
-  const pinned = ranked.filter(x => x.risk).length;
+  const pinned = ranked.filter(x => x.rank < 0).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
+  const suggested = ranked.find(x => x.rank < 0 || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const materials = choices.filter(c => construction.has(c.name));
+  if (game === "anno1800" && !windowSource(data))
+    materials.sort((a,b) => Number(b.name === "Window Makers") - Number(a.name === "Window Makers"));
   const optional = choices.filter(c => scopedIsland ? islandProjects.has(c.name) : !construction.has(c.name));
   const askBuild = ({ island, name, at, t, note }: typeof choices[number]) => (
     <div className="flex flex-wrap items-center gap-2 py-1" key={t}>
@@ -1262,7 +1264,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { risk, step, restoring, root, building } = byIndex.get(i)!;
+                const { risk, step, restoring, root, building, firstWindows } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1299,9 +1301,9 @@ export function TasksTab({
                     {builtCounter(q)}
                     <Button variant="ghost"
                       className="plx qmove taskLater"
-                      title={risk ? "Pinned while residents are at risk. Use Wait for… to block this task." : "Move this task and its dependent steps to the end"}
+                      title={firstWindows ? "First Windows supply. Use Wait for… to pause this task." : risk ? "Pinned while residents are at risk. Use Wait for… to block this task." : "Move this task and its dependent steps to the end"}
                       aria-label={`Move ${q.t} to the end`}
-                      disabled={!!risk || k === visOpen.length - 1}
+                      disabled={firstWindows || !!risk || k === visOpen.length - 1}
                       onClick={() => {
                         moveQuestAfter(i, visOpen[visOpen.length - 1].i);
                       }}
@@ -1372,7 +1374,7 @@ export function TasksTab({
                     className="plx qmove"
                     title="Move up — do sooner"
                     aria-label={`Move ${q.t} up`}
-                    disabled={k === 0 || k === pinned}
+                    disabled={firstWindows || k === 0 || k === pinned || (k > 0 && byIndex.get(visOpen[k - 1].i)?.firstWindows)}
                     onClick={() => swapQuests(i, visOpen[k - 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowUp} />
@@ -1381,7 +1383,7 @@ export function TasksTab({
                     className="plx qmove"
                     title="Move down — do later"
                     aria-label={`Move ${q.t} down`}
-                    disabled={k === visOpen.length - 1 || k === pinned - 1}
+                    disabled={firstWindows || k === visOpen.length - 1 || k === pinned - 1}
                     onClick={() => swapQuests(i, visOpen[k + 1].i, visOpen.map(x => x.i))}
                   >
                     <Fa icon={faArrowDown} />

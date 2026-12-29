@@ -8,6 +8,7 @@ import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } fro
 import { growthTitle } from "@/lib/objectives";
 import { chosenBuilding, buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
+import { running } from "@/lib/islandSetup";
 import { lineInputs } from "@/lib/ledger";
 import { Fa, faEllipsis } from "@/lib/fa";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -65,6 +66,11 @@ function materialSource(data: CompanionData, island: string, rows: Ledgers[strin
   return row?.produced || row?.traded || data.islandTrade?.[island]?.includes(good);
 }
 
+const FIRST_WINDOWS = -2;
+export function windowSource(data: CompanionData) {
+  return data.islands.find(name => running(data.islandChecks?.[name] || [], "Window Makers"));
+}
+
 export function ConstructionRequirement({ island, name, n, rows }: {
   island: string; name: string; n: number; rows: Ledgers[string];
 }) {
@@ -75,11 +81,13 @@ export function ConstructionRequirement({ island, name, n, rows }: {
   const maker = windows ? "Window Makers" : "Brick Factory";
   const supplied = materialSource(data, island, rows, good);
   const imports = data.islandSetups?.[island]?.importOnly?.includes(good);
-  const factory = !supplied && !imports && !data.islandChecks?.[island]?.some(c => c.done && c.t === maker)
+  const source = windows && windowSource(data);
+  const factory = !source && !supplied && !imports && !data.islandChecks?.[island]?.some(c => c.done && c.t === maker)
     && buildingChoices(data, game, island).find(c => c.name === maker);
   return <small className="text-xs font-semibold">
     Check for {windows ? good : `${5 * n} Bricks`} before building.
-    {!supplied && imports && ` Import ${good} first.`}
+    {!supplied && source && source !== island && ` Bring Windows from ${source}.`}
+    {!windows && !supplied && imports && ` Import ${good} first.`}
     {factory && <Button variant="outline" className="ml-2" onClick={() => addQuest(factory.t, factory.note)}>
       Plan {maker}
     </Button>}
@@ -135,15 +143,20 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, restoring, planned, product, inputs };
+    return { q, i, island, building, step, shortage, risk, rank, root, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
   // The forecast already includes an accepted factory, so its suppliers
   // exist as shortage steps but the factory itself is a separate quest.
   // Reconnect them using the recipe, without counting it as built.
+  // The first domestic Windows line unlocks construction across the save.
+  // A later local factory is an ordinary choice, even on another island.
+  const first = !windowSource(data) && ranked.find(row =>
+    row.planned === "Window Makers" || row.building === "Window Makers");
   for (const factory of ranked) {
-    if (!factory.planned || !factory.island) continue;
+    if ((!factory.planned && factory !== first) || !factory.island) continue;
+    const target = factory === first ? FIRST_WINDOWS : PLANNED_FACTORY;
     if (!factory.product) {
       factory.rank = Math.min(factory.rank, PLANNED_FACTORY);
       continue;
@@ -157,9 +170,11 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       }
     }
     for (const member of members) {
-      if (!chain.has(member.product!) || member.rank <= PLANNED_FACTORY) continue;
+      if (!chain.has(member.product!) || member.rank <= target) continue;
       member.root = factory.product;
-      member.rank = PLANNED_FACTORY;
+      member.rank = target;
+      member.firstWindows = target === FIRST_WINDOWS;
+      if (member.firstWindows) member.restoring = false;
       if (member.step) member.step = { ...member.step, root: factory.product };
     }
   }
@@ -167,7 +182,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
   // Keep related suppliers together even in previously split saves.
   const groups = new Map<string, typeof ranked>();
   const batches = ranked.map(row => {
-    if (!row.product || ![1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
+    if (!row.product || ![FIRST_WINDOWS, 1, EXISTING_HAPPINESS, PLANNED_FACTORY, NEW_TIER_SUPPLY].includes(row.rank)) return [row];
     const key = JSON.stringify([row.rank, row.island, row.root]);
     const batch = groups.get(key);
     if (batch) { batch.push(row); return []; }
@@ -188,16 +203,6 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     }
     return [...result, ...remaining];
   });
-  // Windows are a construction prerequisite, not a per-minute recipe
-  // input. Keep the whole accepted project ahead of a new cannery.
-  for (const factory of ordered.filter(x => x.planned === "Window Makers")) {
-    const first = ordered.find(x => x.island === factory.island && !x.risk &&
-      (x.root === "Canned Food" || x.building === "Cannery"));
-    if (!first || ordered.indexOf(first) > ordered.indexOf(factory)) continue;
-    const project = ordered.filter(x => x.island === factory.island && x.root === factory.root && x.rank === PLANNED_FACTORY);
-    for (const row of project) ordered.splice(ordered.indexOf(row), 1);
-    ordered.splice(ordered.indexOf(first), 0, ...project);
-  }
   return bricksFirst(ordered, data, ledgers, game);
 }
 
@@ -207,14 +212,14 @@ export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible
   const byIndex = new Map(ranked.map(row => [row.i, row]));
   const queues = new Map<string, typeof ranked>();
   for (const row of ranked) {
-    if (!row.island || row.risk || row.rank > 2) continue;
+    if (!row.island || row.rank < 0 || row.rank > 2) continue;
     if (!queues.has(row.island)) queues.set(row.island, []);
     queues.get(row.island)!.push(row);
   }
-  const ordered = ranked.filter(row => row.risk);
+  const ordered = ranked.filter(row => row.rank < 0);
   for (const {i} of visible) {
     const row = byIndex.get(i)!;
-    if (!row.risk) ordered.push(row.island && row.rank <= 2 ? queues.get(row.island)!.shift()! : row);
+    if (row.rank >= 0) ordered.push(row.island && row.rank <= 2 ? queues.get(row.island)!.shift()! : row);
   }
   return ordered;
 }

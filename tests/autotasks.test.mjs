@@ -58,6 +58,19 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   check("specific Wool selection and a second house both allow a task",
     !!woolPlan(town(1,2,["Wool"])) && !!woolPlan(town(2)));
   const old = {t:"Port: build 1× Silo on Sheep Farm",note:A.BUILD_TASK_NOTE,done:false};
+  const penny = {...town(1,2,"local"),islandPop:{Port:{farmers:684,workers:1020,artisans:1}},
+    islandSetups:{Port:{houses:{farmers:57,workers:51}}},
+    islandChecks:{Port:[{t:"Sheep Farm",n:2,s:2,done:true},{t:"Framework Knitters",n:3,done:true}]},
+    quests:[{...old,t:"Port: build 1× Sheep Farm"}]};
+  check("Pennytown milestone without recorded Artisan houses withdraws the spare Sheep Farm",
+    !woolPlan(penny) && A.staleBuildTasks(penny,"anno1800").drop.includes(penny.quests[0]));
+  const { supplyPriorities } = await import(path.join(out,"lib/taskPriority.js"));
+  const woolRank = produced => supplyPriorities({}, {Port:[
+    {name:"Wool",produced:8,used:8.002,net:-0.002,res:0.002,cat:2},
+    {name:"Work Clothes",produced,used:4.89,net:produced-4.89,res:4.89,cat:0,inputs:["Wool"]}
+  ]})("Port","Wool");
+  check("Wool inherits Work Clothes priority only if the knitters cannot cover demand",
+    woolRank(6).rank===2 && woolRank(4.89).rank===0);
   const stale = A.staleBuildTasks({...one,quests:[old,{...old,note:"Personal"}]},"anno1800");
   check("withdraws only the old automatic silo suggestion",stale.drop.length===1 && stale.drop[0]===old && !stale.done.length);
 }

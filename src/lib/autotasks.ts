@@ -11,6 +11,7 @@
 //    alone (no wall of tasks the first time you open the app).
 // Only islands with residents entered take part: that is what was asked for,
 // and an industry island's gaps are usually another island's job.
+import { POP } from "./data";
 import { objectives } from "./milestones";
 import { projectGrowth } from "./projection";
 import { islandPaused } from "./islandSetup";
@@ -92,11 +93,22 @@ export function preparedSlice(d: Slice, game: Game): Slice {
     out = { ...future, forecastBand: d.forecastBand, prepareBands: game === "anno117"
       ? { ...out.prepareBands, [name]: goal.band } : undefined };
   }
-  if (game === "anno1800" && out.islands.some(name => {
-    const supply = out.popCfg?.supply?.[name];
-    const broad = supply ? !Array.isArray(supply.lifestyle) : out.popCfg?.lifestyle;
-    return broad && Object.values(out.islandSetups?.[name]?.houses || {}).includes(1);
-  })) out = { ...out, deferFirstHouseLifestyle: true };
+  if (game === "anno1800") {
+    const deferred: Record<string, string[]> = {};
+    for (const name of out.islands || []) {
+      const supply = out.popCfg?.supply?.[name];
+      if (supply ? Array.isArray(supply.lifestyle) : !out.popCfg?.lifestyle) continue;
+      const setup = out.islandSetups?.[name];
+      const tiers = Object.entries(out.islandPop?.[name] || {}).flatMap(([tier, count]) => {
+        // Milestones can record just a headcount. Use the same fallback as
+        // the housing strip, and always prefer an explicit house count.
+        const houses = setup?.houses?.[tier] ?? Math.ceil(count / POP[tier]?.fh);
+        return count > 0 && houses === 1 && !setup?.quarters?.[tier] ? [tier] : [];
+      });
+      if (tiers.length) deferred[name] = tiers;
+    }
+    if (Object.keys(deferred).length) out = { ...out, deferFirstHouseLifestyle: deferred };
+  }
   const planned = factories(d, game);
   if (!planned.length) return out;
   const islandChecks = { ...out.islandChecks };
@@ -184,8 +196,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
     }
     // Include an empty scope so reconciliation can withdraw the last
     // optional task on an otherwise supplied island.
-    if (Object.keys(need).length || (d.deferFirstHouseLifestyle &&
-        Object.values(d.islandSetups?.[n]?.houses || {}).includes(1))) out[n] = need;
+    if (Object.keys(need).length || d.deferFirstHouseLifestyle?.[n]) out[n] = need;
   }
   return out;
 }

@@ -35,7 +35,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
-  const queue = tasks.filter(x => x.risk || focus.matches(x));
+  const queue = tasks.filter(x => x.rank < 0 || focus.matches(x));
   const shortages = islands.map(name => ({
     name,
     goods: (ledgers[name] || []).filter(isShort),
@@ -59,7 +59,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, go, review }: {
             </div>
             {milestone.prompt(tasks, () => go("tasks"))}
             <TaskFocus focus={focus} count={matching.length} />
-            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, queue[0].risk && queue[0].q.t])} queue={queue} complete={milestone.complete}
+            {queue.length ? <NextAction ledgers={ledgers} key={JSON.stringify([game, saveId, focus.value, queue[0].rank < 0 && queue[0].q.t])} queue={queue} complete={milestone.complete}
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}
