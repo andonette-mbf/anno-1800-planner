@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 319 · Island distribution policies</span>
+      <span style={{ opacity: 0.55 }}>build 320 · Compare production costs</span>
     </div>
   );
 }

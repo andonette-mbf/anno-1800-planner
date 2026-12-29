@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { productionBudget, trialCost } from "@/lib/investment";
+import { CostComparison, MoneyInput } from "./ProductionCost";
 import { fmt, POP } from "@/lib/data";
 import { GAME_CONTENT } from "@/lib/games";
 import { islandPaused } from "@/lib/islandSetup";
@@ -23,11 +25,14 @@ export function SupplyComparison({ledgers,full,review}:{
   const {data} = useCompanion();
   const [choice,select] = useState("");
   const [open,toggle] = useState(false);
+  const [prices,setPrices] = useState<Record<string,string>>({});
   const needs = supplyNeeds(data,ledgers);
   const need = needs.find(n=>key(n)===choice) ?? needs[0];
   if (!need) return null;
   const options = open ? compareSupply(data,ledgers,full,need) : [];
   const {good,island} = need;
+  const raw = prices[key(need)] ?? "";
+  const price = trialCost(raw);
   return <details className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm"
     onToggle={e=>{if(e.target===e.currentTarget) toggle(e.currentTarget.open);}}>
     <summary className="cursor-pointer"><strong>Compare supply options</strong> · {good} for {island}</summary>
@@ -44,6 +49,9 @@ export function SupplyComparison({ledgers,full,review}:{
         <strong>{need.bought ? "Keep buying" : "Buy from a trader"}</strong>
         <p>{good==="Rum" && data.islandRegions[island]==="ow" ? "Check Madame Kahina’s stock." :
           "Check that a trader has enough to sell."}</p>
+        <MoneyInput label="Delivered price (coins/t)" value={raw}
+          onChange={v=>setPrices(prev=>({...prev,[key(need)]:v}))}/>
+        {price!=null && <p>Buying the full amount costs {fmt(price*need.rate)} coins/min.</p>}
         <Trip key={key(need)} name="Trader" demand={need.rate}/>
       </div>
       {options.map(o=><section key={JSON.stringify([key(need),o.name])} className="grid min-w-0 gap-2 border-t border-neutral-300 pt-3">
@@ -64,6 +72,10 @@ export function SupplyComparison({ledgers,full,review}:{
               "Bring in "+rate(s.importTpm)+" of "+s.good}</li>)}
           </ul>
         </div>}
+        {!o.blocked && !o.unknown && !o.held.low && <CostComparison
+          budget={productionBudget(data.islandRegions[o.name],o.steps)}
+          price={price} name={o.name} missing={o.missing} spare={Math.min(o.spare,need.rate)}
+          local={o.local} imports={o.steps.some(s=>s.importTpm>0)}/>}
         {o.jobs.map(w=><p key={w.tier}>{w.count} additional jobs for {POP[w.tier]?.lbl ?? w.tier}.
           {w.short ? " You’d be "+w.short+" workers short." : " You have "+w.available+" available."}</p>)}
         {o.shared && !!o.jobs.length && <p>Workforce shared by {o.shared.join(", ")}.</p>}

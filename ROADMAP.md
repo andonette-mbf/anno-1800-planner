@@ -1201,6 +1201,13 @@ is in CLAUDE.md.
   preview. Refresh regional costs with `node scripts/extract-construction.mjs`.
   Run `npm run test:expansion` for shopping lists and duplicate prevention.
 
+- [x] Build 320 added Empire Advisor phase 11. Growth and supply
+  comparisons now show production costs. Try a delivered price
+  and extra shipping or input costs to compare buying the remaining
+  shortage with running new production. Unknown costs stay visible.
+  Trials are temporary. Run `npm run test:comparison` and
+  `npm run test:expansion` for the Rum and housing scenarios.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,

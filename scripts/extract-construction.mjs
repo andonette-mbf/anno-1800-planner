@@ -28,10 +28,14 @@ for (let i=0;i<pages.size;i+=35) {
       const cost=Object.fromEntries(materials.filter(m=>Number(field(m))>0).map(m=>[m==="Concrete"?"Reinforced Concrete":m,Number(field(m))]));
       // The two starter timber buildings can be built with coins alone.
       const starter=["Lumberjack's Hut","Sawmill"].includes(name) && Number(field("Credits"))>0;
-      if (starter || Object.keys(cost).length) rows.push([name,region,cost,rev.revid]);
+      // A blank cell is not a verified zero. Keep credits and upkeep independent.
+      const credits=field("Credits"), upkeep=field("Maintenance");
+      if (starter || Object.keys(cost).length) rows.push([name,region,cost,rev.revid,
+        /^\d+$/.test(credits) ? Number(credits) : null,
+        /^-\d+$|^0$/.test(upkeep) ? Math.abs(Number(upkeep)) : null]);
     }
   }
 }
 rows.sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]));
 if (rows.length<100) throw new Error("Incomplete construction pack");
-writeFileSync("src/lib/construction-1800.json",'{"pack":1,"source":"https://anno1800.fandom.com/wiki/ · Infobox Building · page, region, materials, revision","rows":[\n'+rows.map(r=>JSON.stringify(r)).join(",\n")+"\n]}\n");
+writeFileSync("src/lib/construction-1800.json",'{"pack":2,"source":"https://anno1800.fandom.com/wiki/ · Infobox Building · page, region, materials, revision, credits, upkeep per minute","rows":[\n'+rows.map(r=>JSON.stringify(r)).join(",\n")+"\n]}\n");

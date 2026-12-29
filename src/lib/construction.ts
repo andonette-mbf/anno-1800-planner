@@ -1,5 +1,4 @@
 import { buildSteps, buildTaskText, findTask } from "./autotasks";
-import pack from "./construction-1800.json";
 import { depositForBuilding, depositUse, regionFertility } from "./fertility";
 import { QUARTERS, SILO_ON } from "./ledger";
 import type { growthImpact } from "./lookAhead";
@@ -7,9 +6,8 @@ import { plannedSeeds } from "./seeds";
 import { balance } from "./stock";
 import type { CompanionData } from "./store";
 import { taskKey } from "./taskKey";
+import { buildingCost, productionBudget } from "./investment";
 
-type Costs = Record<string,number>;
-const costs = new Map((pack.rows as [string,string,Costs,number][]).map(([name,region,bill])=>[region+"|"+name,bill]));
 const housing = [
   ["farmers","workers","artisans","engineers","investors"],
   ["jornaleros","obreros","artista"], ["shepherds","elders"], ["explorers","technicians"],
@@ -18,12 +16,6 @@ function residence(id:string) {
   const name = id[0].toUpperCase()+id.slice(1).replace(/s$/,"");
   return name + (id==="explorers" || id==="technicians" ? " Shelter" : " Residence");
 }
-function page(building:string) {
-  if (building.startsWith(SILO_ON)) return "Silo";
-  return building.replace(/:.*| \(.*$/,"").replace(/^(Bootmaker|Clockmaker|Coachmaker|Goldsmith|Jeweller)'s$/,"$1s")
-    .replace("Oil Lamps Factory","Oil Lamp Factory");
-}
-
 type Work = { text:string; note:string; existing?:string };
 type Impact = ReturnType<typeof growthImpact>;
 
@@ -45,11 +37,12 @@ export function constructionPlan(d:CompanionData, future:CompanionData, target:s
     const resources = new Set<string>();
     const missing = new Set<string>();
     const tasks:Work[] = [];
-    const totals:Costs = {};
+    const totals:Record<string,number> = {};
+    const production:{building:string; count:number}[] = [];
     const context = "For "+h.target+" "+h.label+" on "+target+".";
     function price(building:string,n:number) {
       if (!n) return;
-      const bill = costs.get((region==="ct" ? "ow" : region)+"|"+page(building));
+      const bill = buildingCost(region,building)?.materials;
       if (!bill) { missing.add(building); return; }
       for (const [good,qty] of Object.entries(bill)) totals[good]=(totals[good] || 0)+qty*n;
     }
@@ -87,6 +80,8 @@ export function constructionPlan(d:CompanionData, future:CompanionData, target:s
       price(building,extra);
       const silos=Math.max(0,(step.newSilos || 0)-(before[name]?.[building]?.newSilos || 0));
       price("Silo",silos);
+      production.push({building,count:extra});
+      if (silos) production.push({building:"Silo",count:silos});
       task(building,extra,silos ? "Include "+silos+(silos===1 ? " silo." : " silos.") : "Allow for this in addition to today’s build list.");
       if (building.startsWith(SILO_ON)) continue;
       if (crops.includes(step.good)) {
@@ -106,6 +101,6 @@ export function constructionPlan(d:CompanionData, future:CompanionData, target:s
       const {available}=balance(good,undefined,setup?.stocks?.[good]);
       return {good,required,available};
     });
-    return {name,materials,tasks,resources:[...resources],warnings:[...warnings],missing:[...missing]};
+    return {name,materials,tasks,budget:productionBudget(region,production),resources:[...resources],warnings:[...warnings],missing:[...missing]};
   });
 }

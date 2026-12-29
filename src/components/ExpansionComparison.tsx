@@ -1,3 +1,4 @@
+import { ProductionCost } from "./ProductionCost";
 import { useMemo, useState } from "react";
 import { fmt, POP } from "@/lib/data";
 import { compareGrowth, expansionTiers, fleetEstimate, type GrowthOption } from "@/lib/expansion";
@@ -41,6 +42,7 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
         {options.map(o=>{
           const h=o.housing, setup=data.islandSetups[o.name];
           const imports=o.changes.flatMap(c=>c.additions).filter(a=>a.imported).length;
+          const budgets=o.construction.map(p=>p.budget);
           const checks=o.construction.reduce((sum,c)=>sum+c.warnings.length,0);
           return <details key={JSON.stringify([o.name,tier.value,extra])} className="rounded-md bg-muted p-3">
             <summary className="cursor-pointer">
@@ -54,6 +56,10 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
                 {o.runs.length>0 && " · "+count(o.runs.length,"route")+" affected"}
                 {o.demand.some(r=>r.bought && r.gap>1e-9) && " · Buy more"}
               </span>
+              {budgets.some(b=>b.lines.length>0) && <span className="block mt-1">
+                Production {budgets.some(b=>b.missing.length>0) && "(partial) "}· {fmt(budgets.reduce((n,b)=>n+b.credits,0),0)} coins to build
+                {" · "}{fmt(budgets.reduce((n,b)=>n+b.upkeep,0),0)} coins/min
+              </span>}
             </summary>
             <div className="grid gap-2 pt-3">
               {h.per>0 && <p>Allow {h.per} per regular house with basic needs met. Existing quarters count separately.
@@ -129,6 +135,7 @@ function Construction({option,review}:{option:GrowthOption;review:(name:string)=
     <strong>Construction shopping list</strong>
     {plans.map(p=><div key={p.name} className="grid gap-1">
       <b>{p.name}</b>
+      <ProductionCost budget={p.budget}/>
       {p.resources.length>0 && <div>{p.resources.join(" · ")}</div>}
       {p.warnings.map(w=><div key={w}>{w}</div>)}
       {p.warnings.length>0 && <div><Button variant="outline" onClick={()=>review(p.name)}>Check fertilities and deposits</Button></div>}

@@ -82,6 +82,10 @@ assert.equal(compareGrowth(d,"farmers",1.25).length,0);
 assert.equal(compareGrowth(d,"farmers",10000001).length,0);
 // Thirteen new homes plus five buildings, each costing two Timber.
 const queen=options[2].construction[0];
+// Sheep 100/20, Knitters 400/50, Potatoes 100/20, Schnapps 100/40, Fishery 100/40.
+assert.equal(queen.budget.credits,800);
+assert.equal(queen.budget.upkeep,170);
+assert.deepEqual(queen.budget.missing,[]);
 assert.deepEqual(queen.materials,[{good:"Timber",required:36,available:undefined}]);
 assert(options[0].construction[0].missing.includes("housing for Farmers"));
 const stocked={...d,islandItems:{...d.islandItems,"Queen Anne":{fert:["Potatoes"]}},
@@ -117,6 +121,7 @@ async function input(el,value) {
 }
 const amount=label("Additional residents");
 assert.match(panel.textContent,/Queen Anne/);
+assert.match(panel.textContent,/800 coins to build · 170 coins\/min/);
 assert.match(panel.textContent,/Tasks paused/);
 await input(label("Queen Anne free Timber"),"12");
 assert.match(panel.textContent,/Make or ship 24 t more/);
