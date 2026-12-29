@@ -1,3 +1,4 @@
+import { destination } from "./distribution";
 import { depositRoom, regionFertility } from "./fertility";
 import { GAME_CONTENT } from "./games";
 import { exportGoals, islandPaused } from "./islandSetup";
@@ -43,7 +44,7 @@ export function compareSupply(data:CompanionData, ledgers:Ledgers, full:Ledgers,
     const setup = data.islandSetups[name];
     const region = data.islandRegions[name];
     const stock = setup?.stocks?.[good];
-    const policy = stock?.policy ?? defaultPolicy(good);
+    const policy = stock?.policy ?? (destination(data,good) ? "share" : defaultPolicy(good));
     const here = ledgers[name]?.find(r=>r.name===good);
     const canMake = localOutputs(region).includes(good);
     if (!local && (!canMake || policy!=="share" || here?.traded || islandPaused(setup))) return [];

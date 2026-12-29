@@ -1,3 +1,4 @@
+import { centralHub } from "@/lib/distribution";
 import { useSyncExternalStore } from "react";
 import { useCompanion } from "@/lib/store";
 
@@ -16,14 +17,15 @@ function subscribe(refresh: () => void) {
 export const futureHub = "Future industrial island · Cape Trelawney";
 export function useDistributionHub() {
   const {data,saveId} = useCompanion();
-  const key = "anno_circuit_hub_" + saveId;
+  const active = centralHub(data);
+  const key = "anno_circuit_hub_" + saveId + (active ? ":" + (data.islandSetups[active].id || active) : "");
   const choice = useSyncExternalStore(subscribe, () => {
     try { return memory.get(key) ?? localStorage.getItem(key); }
     catch { return memory.get(key) ?? null; }
   }, () => null);
   const id = (name:string) => data.islandSetups[name]?.id ? "id:"+data.islandSetups[name].id : "name:"+name;
   const assigned = data.islands.filter(name=>data.islandSetups[name]?.responsibilities?.includes("hub"));
-  const island = choice == null && assigned.length === 1 ? assigned[0] :
+  const island = choice == null ? active ?? (assigned.length === 1 ? assigned[0] : undefined) :
     data.islands.find(name=>id(name) === choice);
   const planned = choice === "cape" || (choice == null && !island);
   const hub = planned ? futureHub : island ?? "";

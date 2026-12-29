@@ -1630,7 +1630,7 @@ export function IslandsTab({
                 <Button
                   key={`${s.good}|${s.from}|${s.to}`}
                   className="trchip trsug"
-                  title={`${s.to} is ${fmt(s.tpm)} t/min short of ${s.good} that ${s.from} has spare — press to link it`}
+                  title={`Link ${fmt(s.tpm)} t/min of spare ${s.good} from ${s.from} to ${s.to}`}
                   onClick={() => addIslandLink(s.good, s.from, s.to, data.islandSetups[s.from]?.stocks?.[s.good] ? s.tpm : undefined)}
                 >
                   <GoodIcon name={s.good} game={game} />

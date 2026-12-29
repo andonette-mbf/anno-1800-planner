@@ -1670,6 +1670,7 @@ interface CompanionCtx {
   clearAutoQuests: (island?: string) => void;
   addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"], roles?: IslandSetup["responsibilities"]) => void;
   applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
+  setDistribution: (hub: string, extras: string[], enabled?: boolean) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
   removeIsland: (name: string) => void;
@@ -2642,6 +2643,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             next.quests = syncGrowth(next.quests, next, game, name, !old.hidePop);
         }
         return next;
+      }),
+      setDistribution: (hub, extras, enabled = true) => update(d => {
+        if (game !== "anno1800" || (hub && !d.islands.includes(hub))) return d;
+        const islandSetups = { ...d.islandSetups };
+        for (const name of d.islands) {
+          if (islandSetups[name]?.distribution == null && name !== hub) continue;
+          islandSetups[name] = { ...islandSetups[name] };
+          if (name === hub) islandSetups[name].distribution = { enabled, extras: [...new Set(extras)] };
+          else delete islandSetups[name].distribution;
+        }
+        return { ...d, islandSetups };
       }),
       setIslandSetup: (island, patch) => update(d => {
         const old = d.islandSetups?.[island];

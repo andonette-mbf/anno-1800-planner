@@ -1,3 +1,5 @@
+import { destination } from "@/lib/distribution";
+import { shareableRate } from "@/lib/surplus";
 import { protectedStock, spareRate } from "@/lib/stock";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
@@ -16,13 +18,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 type Props = { island: string; good: string; rate: number; label?: string; onBuy?: () => void };
 type Draft = { source:string; ship:string; gear:string[]; actual:string; sailing:string; handling:string; delay:string };
 const blank = { source:"", ship:"", gear:[], actual:"", sailing:"", handling:"", delay:"" };
-function read(key: string): Draft {
+function read(key: string, fallback: Draft): Draft {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null");
     if (saved && Object.keys(blank).every(k => k === "gear" ? Array.isArray(saved.gear) &&
       saved.gear.every((v: unknown) => typeof v === "string") : typeof saved[k] === "string")) return saved;
   } catch { /* Start without a preview. */ }
-  return blank;
+  return fallback;
 }
 function clock(minutes: number) {
   const seconds = Math.max(1,Math.floor(minutes * 60 + 1e-8));
@@ -44,9 +46,13 @@ export function SupplyPickup(props: Props) {
 }
 
 function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
-  const {data,game,saveId,makeOn,toggleIslandTrade} = useCompanion();
+  const {data,game,saveId,makeOn,addIslandLink,toggleIslandTrade} = useCompanion();
   const key = gameKey(game,"anno_pickup_" + JSON.stringify([saveId,data.islandSetups[island]?.id || island,good]));
-  const [draft,set] = useState(() => read(key));
+  const hub = game === "anno1800" ? destination(data,good) : undefined;
+  const [draft,set] = useState(() => {
+    return read(key, hub && hub !== island && !data.islandTrade?.[island]?.includes(good)
+      ? {...blank,source:hub} : blank);
+  });
   const [failed,fail] = useState(false);
   function change(patch: Partial<Draft>) {
     const next = {...draft,...patch};
@@ -60,13 +66,13 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
   const ledgers = settledLedgers(data,game);
   const sources = data.islands.filter(n=>n!==island).flatMap(n=>{
     const row = ledgers[n]?.find(r=>r.name===good);
-    const spare = row ? spareRate(row, data.islandSetups[n]?.stocks?.[good]) : 0;
+    const spare = row ? hub ? shareableRate(data,n,row) : spareRate(row,data.islandSetups[n]?.stocks?.[good]) : 0;
     const region = GAME_CONTENT[game].regionNum[data.islandRegions[n]];
     const local = buildingOptionsFor(region,game).some(t=>{
       const id = itemGood(t,game);
       return id && DATASETS[game].goods[id]?.name===good;
     });
-    return local || spare || row?.produced ? [{name:n,spare,row}] : [];
+    return n === hub || local || spare || row?.produced ? [{name:n,spare,row}] : [];
   }).sort((a,b)=>b.spare-a.spare);
   const source = sources.find(s=>s.name===draft.source);
   const from = source?.name || trader;
@@ -93,7 +99,9 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
       {sources.map(s=><Button key={s.name} variant="outline" aria-pressed={s===source}
         onClick={()=>s!==source && choose(s.name)}>From {s.name} · {s.spare ? fmt(s.spare,3)+" t/min spare" : "no surplus"}</Button>)}
     </div>
-    {source && source.spare < rate && <span>Produce {fmt(rate-source.spare,3)} t/min more on {from} first.</span>}
+    {source && source.name === hub && source.spare < rate ?
+      <span>Link incoming supply to {hub} in Ships → Distribution circuits. The destination stays short until enough arrives.</span> :
+      source && source.spare < rate && <span>Produce {fmt(rate-source.spare,3)} t/min more on {from} first.</span>}
     <Dropdown ariaLabel="Ship for pickup" value={ship ? draft.ship : type}
       onChange={value=>change({...resetTime,ship:value,gear:[]})}
       options={[
@@ -134,7 +142,13 @@ function Pickup({island,good,rate,onBuy,close}: Props & {close:()=>void}) {
       {!source && <small>Check the trader has enough stock. Verify the first delivery before confirming.</small>}
     </div>}
     <small>{failed ? "Preview could not be saved." : "Preview saved on this device. Fleet assignments stay unchanged."}</small>
-    {source ? <Button variant="primary" onClick={()=>{makeOn(good,source.name,island);close();}}>Plan supply from {from}</Button>
+    {source ? <Button variant="primary" onClick={()=>{
+      if (source.name === hub) {
+        if (bought) toggleIslandTrade(island,good);
+        addIslandLink(good,source.name,island);
+      } else makeOn(good,source.name,island);
+      close();
+    }}>Plan supply from {from}</Button>
       : bought ? <Button variant="outline" onClick={()=>{toggleIslandTrade(island,good);close();}}>Stop buying {good}</Button>
       : <Button variant="primary" onClick={()=>{if(onBuy) onBuy(); else toggleIslandTrade(island,good);close();}}>I’ve arranged this purchase</Button>}
   </>;

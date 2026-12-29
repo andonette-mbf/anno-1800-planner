@@ -1,3 +1,5 @@
+import { destination } from "@/lib/distribution";
+import { shareableRate } from "@/lib/surplus";
 import { spareRate } from "@/lib/stock";
 import { plannedSeeds } from "@/lib/seeds";
 import { useEffect, useState } from "react";
@@ -124,14 +126,15 @@ export function BuildList({ island, game, region, rows, all }: {
     // Build 195: the menu was a bare list of islands, with no way to tell
     // which one has any. Each row now says what that island has spare, best
     // first — a link only ever carries what is spare.
+    const hub = game === "anno1800" ? destination(data, good) : undefined;
     const sources = data.islands.filter(n => n !== island &&
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()))
       .map(n => {
         const theirs = all?.[n]?.find(r => r.name === good);
-        const spare = theirs && theirs.net > 0.005 ? spareRate(theirs, data.islandSetups[n]?.stocks?.[good]) : 0;
+        const spare = theirs && theirs.net > 0.005 ? hub ? shareableRate(data,n,theirs) : spareRate(theirs, data.islandSetups[n]?.stocks?.[good]) : 0;
         return { n, spare, makes: !!theirs && theirs.produced > 1e-9 };
       })
-      .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes));
+      .sort((a, b) => Number(b.n === hub) - Number(a.n === hub) || b.spare - a.spare || Number(b.makes) - Number(a.makes));
     const anySpare = sources.some(o => o.spare > 0);
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
     const can = !!building && !paused;
@@ -233,13 +236,13 @@ export function BuildList({ island, game, region, rows, all }: {
                   onChange={v => v && addIslandLink(good, v, island)}
                   options={sources.map(o => ({
                     value: o.n,
-                    label: !all ? o.n : o.n + (o.spare ? ` — ${fmt(o.spare)} spare` : o.makes ? " — makes it, none spare" : " — makes none"),
+                    label: o.n === hub ? o.n + " · Central distribution" : !all ? o.n : o.n + (o.spare ? ` — ${fmt(o.spare)} spare` : o.makes ? " — makes it, none spare" : " — makes none"),
                   }))} />
               )}
             </div>
             {sources.length > 0 && (
               <div className="buildimphelp text-foreground">
-                {!all ? "" : anySpare
+                {hub && hub !== island ? `Choose ${hub} even with no surplus. Link a feeder to supply it. Any remaining gap stays here.` : !all ? "" : anySpare
                   ? `Pick the island that sends its spare ${good} here. It then shows under “Shipped in” below.`
                   : `No island has ${good} spare yet. Pick where it will come from anyway, then build more of it there — the link only carries what is spare.`}
               </div>
@@ -320,8 +323,9 @@ export function BuildList({ island, game, region, rows, all }: {
                 l.to.toLowerCase() === island.toLowerCase());
               const none = i.tpm <= 1e-9;
               const lack = r.net < -0.005 ? -r.net : 0;
+              const relay = game === "anno1800" && destination(data,r.name) === i.from;
               const say = `${r.name} from ${i.from}: ` +
-                (none ? `nothing spare there yet — make more ${r.name} on ${i.from}`
+                (none && relay ? "check incoming supply at the hub" : none ? `nothing spare there yet — make more ${r.name} on ${i.from}`
                   : `${fmt(i.tpm)} t/min` + (lack ? `, still ${fmt(lack)} short` : ""));
               return (
                 <span key={r.name + "|" + i.from} aria-label={say}
@@ -331,7 +335,7 @@ export function BuildList({ island, game, region, rows, all }: {
                   <GoodIcon name={r.name} game={game} />
                   {r.name} <Fa icon={faArrowLeft} /> {i.from}
                   <span className="whitespace-nowrap">
-                    {none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
+                    {none && relay ? "⚠ check feeder" : none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
                   </span>
                   {link ? (
                     <Button variant="ghost" className="px-1! py-0.5!"

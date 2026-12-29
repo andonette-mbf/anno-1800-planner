@@ -1,3 +1,4 @@
+import { centralHub, destination } from "./distribution";
 import { plannedSeeds } from "./seeds";
 // Shared settlement for the live ledger and hypothetical staffing plans.
 import { exportGoals, applyContracts, harbour, running } from "./islandSetup";
@@ -117,7 +118,25 @@ function settle(
       }
     }
     // A "make it on" link carries what was asked for and no more.
-    applyTrade(ledgers, regions, flows.filter((f) => !("make" in f && f.make)), game);
+    const hub = game === "anno1800" ? centralHub(d) : undefined;
+    // A ship repeating a capped link must not bypass the cap.
+    const seen = new Set<string>();
+    const cargo = flows.filter(f => {
+      if ("make" in f && f.make) return false;
+      if (!hub || (lc(f.from) !== lc(hub) && lc(f.to) !== lc(hub))) return true;
+      const key = JSON.stringify([lc(f.from), lc(f.to), lc(f.good)]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const outbound = (f: typeof cargo[number]) => hub && lc(f.from) === lc(hub) && destination(d, f.good) === hub;
+    // Finish incoming links first, regardless of entry order. Only real net
+    // arrivals or local production can fund the hub's onward deliveries.
+    applyTrade(ledgers, regions, hub ? cargo.filter(f => !outbound(f)) : cargo, game);
+    if (hub) {
+      const onward = cargo.filter(outbound);
+      if (onward.length) applyTrade(ledgers, regions, onward, game, true);
+    }
     // ⚓ goods bought in from off the map — last, because applyTrade re-prices
     // every fix from what the islands left uncovered.
     applyExternalTrade(ledgers, d.islandTrade || {});

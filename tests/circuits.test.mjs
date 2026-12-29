@@ -162,5 +162,61 @@ await click("Cargo planner");
 await click("Distribution circuits");
 assert.match(ui(),/Planned hub · Cape Trelawney/);
 assert.equal(JSON.stringify(api.data),initial);
+if (!process.argv.includes("--stdin")) {
+  const { residentGoods, destination } = await import("./build/lib/distribution.js");
+  const { settledLedgers } = await import("./build/lib/settlement.js");
+  const { surplusTrades } = await import("./build/lib/surplus.js");
+  const { parseSetups } = await import("./build/lib/islandSetup.js");
+  for (const good of ["Fish","Hot Sauce","Clay","Grain","Wool","Beer","Work Clothes"]) assert(residentGoods.has(good));
+  assert(!residentGoods.has("Wood"));
+  await pick("Central distribution island","St Matthew");
+  await pick("Add distribution good","Wood");
+  assert.equal(destination(api.data,"Wood"),"St Matthew");
+  assert.equal(destination(api.data,"Timber"),undefined);
+  await click("Central dist · On");
+  assert.equal(destination(api.data,"Fish"),undefined);
+  await click("Central dist · Off");
+  assert.equal(destination(api.data,"Wood"),"St Matthew");
+  await pick("Central distribution island","Taborime");
+  assert.equal(destination(api.data,"Wood"),"Taborime");
+  assert.equal(api.data.islandSetups["St Matthew"].distribution,undefined);
+  assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.distribution,{enabled:true,extras:["Wood"]});
+  await click("Remove Wood from distribution");
+  assert.equal(destination(api.data,"Wood"),undefined);
+  await click("Link Fish from Taborime to Pennytown");
+  const row = (d,n) => settledLedgers(d,"anno1800",true)[n].find(r=>r.name==="Fish");
+  assert(row(api.data,"Pennytown").net < 0);
+  assert.equal(row(api.data,"Pennytown").imp[0].tpm,0);
+  assert.equal(row(api.data,"Taborime"),undefined);
+  // One fishery makes 2 t/min. Cap the feeder at half the actual gap,
+  // then remove the cap and verify all unrequested cargo stays at the hub.
+  const d = {...api.data, islandChecks: { ...api.data.islandChecks, "St Matthew":[{t:"Fishery",done:true,n:10}] }};
+  const gap = -row(d,"Pennytown").net;
+  const feeder = {good:"Fish",from:"St Matthew",to:"Taborime"};
+  const suggestions = surplusTrades(d,settledLedgers(d,"anno1800",true),d.islandLinks);
+  assert.deepEqual(suggestions.filter(s=>s.good==="Fish"),[{...feeder,tpm:20}]);
+  const partial = {...d,islandLinks:[...d.islandLinks,{...feeder,tpm:gap/2}]};
+  assert(Math.abs(row(partial,"Pennytown").net + gap/2)<1e-9);
+  assert.equal(row(partial,"Taborime").net,0);
+  const repeated = {...partial,ships:[{from:"St Matthew",to:"Taborime",cargo:["Fish"]}]};
+  assert.equal(row(repeated,"Pennytown").net,row(partial,"Pennytown").net);
+  const split = {...d,islandLinks:[...d.islandLinks,feeder,{good:"Fish",from:"Taborime",to:"Isla Del Islas"}],
+    islandPop:{...d.islandPop,"Isla Del Islas":{farmers:100}}};
+  assert.equal(row(split,"Isla Del Islas").net,0);
+  assert(row(split,"Taborime").net < 20-gap);
+  assert(row(split,"Taborime").net > 0);
+  const policies = {...d,islandSetups:{...d.islandSetups,"St Matthew":{
+    stocks:{Beer:{policy:"local"},Fish:{sales:"harbour",harbour:3}},importOnly:["Hops"]}}};
+  assert.equal(destination(policies,"Hops"),"Taborime");
+  const stockRows = { "St Matthew":["Fish","Beer","Work Clothes","Hops"].map(name=>({name,net:5,produced:5,used:0})) };
+  assert.deepEqual(surplusTrades(policies,stockRows,[]).map(s=>[s.good,s.tpm]),[["Fish",2],["Work Clothes",5],["Hops",5]]);
+  for (const islandLinks of [[...d.islandLinks,feeder],[feeder,...d.islandLinks]]) {
+    const full = {...d,islandLinks};
+    assert.equal(row(full,"Pennytown").net,0);
+    assert.equal(row(full,"Taborime").net,20-gap);
+    assert.equal(row(full,"St Matthew").net,0);
+  }
+  console.log("Verified saved central distribution, feeder order, caps, no phantom supply and retained stock");
+}
 await act(async()=>r.unmount());
 console.log("Verified producer, hub, manual counts, reordering and unchanged save in Ships");

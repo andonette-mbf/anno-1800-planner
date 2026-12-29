@@ -59,6 +59,8 @@ export interface IslandSetup {
   capitalBand?: number;
   capitalGoal?: Record<string, number>;
   purpose?: IslandPurpose;
+  /** Presence designates the central hub. Only extra goods need storing. */
+  distribution?: { enabled: boolean; extras: string[] };
   importOnly?: string[];
   /** M14 stage 1: the island's permanent id — the key of its database row.
    *  Minted once (store.tsx `newIslandId`), never shown, never reused. */
@@ -166,6 +168,10 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const stocks = parseStocks(s.stocks);
     result[name] = {
       ...(stocks && { stocks }),
+      ...(Array.isArray(s.distribution?.extras) && {
+        distribution: { enabled: s.distribution.enabled === true,
+          extras: [...new Set(s.distribution.extras.filter(g => typeof g === "string" && g.trim()))] },
+      }),
       ...(typeof s.capitalFor === "string" && /^[a-z]+$/.test(s.capitalFor) && { capitalFor: s.capitalFor }),
       ...(s.hold === true && { hold: true }),
       ...(roles.length && { responsibilities: roles }),

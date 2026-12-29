@@ -631,7 +631,8 @@ export function applyTrade(
   ledgers: Record<string, LedgerRow[]>,
   regions: Record<string, number>,
   flows: TradeFlow[],
-  game: Game = "anno1800"
+  game: Game = "anno1800",
+  demandOnly = false
 ): void {
   const I = ix(game);
   const byIsle = new Map<string, { rows: LedgerRow[]; name: string }>();
@@ -692,7 +693,8 @@ export function applyTrade(
   }
   // Pass 2 — the leftovers ride the good's links in order, each capped link
   // up to its room, an uncapped one taking all that remains.
-  for (const f of valid) {
+  // Keep unclaimed hub stock available for the next destination.
+  if (!demandOnly) for (const f of valid) {
     const src = rowOf(f.from, f.good);
     if (!src || src.net <= 1e-9) continue;
     const amt = Math.min(src.net, room(f));

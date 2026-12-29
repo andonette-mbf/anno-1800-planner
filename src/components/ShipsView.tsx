@@ -8,6 +8,7 @@ import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { FleetCard, RouteBoardCard } from "./FleetCard";
 import { TradeReadings } from "./TradeReadings";
+import { CentralDistribution } from "./CentralDistribution";
 import { CircuitPlanner } from "./CircuitPlanner";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
@@ -124,7 +125,10 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
             aria-pressed={view === id} onClick={() => navigate(id)}>{label}</Button>
         ))}
       </nav>
-      {game === "anno1800" && view === "circuits" && <CircuitPlanner ledgers={ledgers} />}
+      {game === "anno1800" && view === "circuits" && <>
+        <CentralDistribution ledgers={ledgers} suggestions={suggestions} />
+        <CircuitPlanner ledgers={ledgers} />
+      </>}
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
         <ImportedRoutes open={openShip} />

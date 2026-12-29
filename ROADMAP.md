@@ -1189,6 +1189,12 @@ is in CLAUDE.md.
   additional builds, jobs and deliveries without changing goals or tasks.
   Run `npm run test:expansion` for growth and fleet estimates.
 
+- [x] Build 315 added Central dist under Ships → Distribution circuits.
+  Select a hub per save for all resident goods, import-only goods and
+  manual additions. Compare shortages with spare producers, then link
+  feeders and deliveries in either order. The hub distributes available
+  rates against demand and keeps leftovers. Run `npm run test:circuits`.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,

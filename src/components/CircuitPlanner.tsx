@@ -1,3 +1,4 @@
+import { centralHub, destination } from "@/lib/distribution";
 import { useState } from "react";
 import { circuit, distributionAdvice, measured, pickup, staging, type Call } from "@/lib/circuits";
 import { GOODS, fmt } from "@/lib/data";
@@ -33,8 +34,8 @@ export function CircuitPlanner({ledgers, initial}: {ledgers: Ledgers; initial?: 
         options={options([...new Set([...spare, ...goods])])} />}
     </div>
     <p>Try one good at a time. Each option uses the same stock snapshot independently.
-      Your hub choice stays the same across goods and regions on this device. Changing goods resets trip inputs.</p>
-    {!initial && <HubIntake ledgers={ledgers} choose={choose} />}
+      This preview has its own hub choice on this device. Changing goods resets trip inputs.</p>
+    {!initial && !centralHub(data) && <HubIntake ledgers={ledgers} choose={choose} />}
     <Scenario key={JSON.stringify([saveId,good,data.islands])} good={good} ledgers={ledgers} />
   </section>;
 }
@@ -172,7 +173,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
     <div className="flex flex-wrap gap-3 items-center">
       <div className="min-w-0 max-w-full">Producer<Dropdown ariaLabel="Circuit producer" value={source} options={options(islands)}
         onChange={n=>{setSource(n);reorder(undefined);update({});}} /></div>
-      <div className="min-w-0 max-w-full">Empire hub<Dropdown ariaLabel="Circuit hub" value={hub} onChange={n=>{
+      <div className="min-w-0 max-w-full">Preview hub<Dropdown ariaLabel="Circuit hub" value={hub} onChange={n=>{
         selectHub(n); update({...values,feeder:undefined,relay:undefined,staged:undefined});
       }} options={[{value:futureHub,label:futureHub},{value:"",label:"Direct deliveries only"},...islands.map(value=>({
         value,label:value+(data.islandRegions[value] === "ct" ? " · Cape Trelawney" : "")
@@ -180,13 +181,14 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
     </div>
     {planned && <p><strong>Planned hub · Cape Trelawney</strong> · Unsettled. No stock or arrivals counted.
       After settlement, choose the industrial island above. Until then, use direct deliveries for urgent needs.</p>}
-    {hub === source && <p>This good is produced at your hub. Load there without a feeder.</p>}
+    {hub === source && <p>Load available stock at your hub without a feeder.</p>}
     <p>{source} · {good} · After trade {rate(local.net)} · After sales {rate(local.remaining)} ·
       Above reserve {weight(local.available)}. Record stock, commitments and sales in Surplus management.</p>
     {(existing.length > 0 || !!row(source)?.exp?.length) &&
       <p>Existing exports are already in the ledger. Check those routes before adding another shipment.</p>}
     {feeder.blocked ? <strong>Keep this good local or on its existing sales plan. No new loads suggested.</strong> : <>
-      <p className="rounded-md bg-muted p-3"><strong>{hub && hub !== source && onward.length > 1 ?
+      <p className="rounded-md bg-muted p-3"><strong>{destination(data,good) === hub && hub !== source ?
+        "Send available surplus to "+hub+" for distribution." : hub && hub !== source && onward.length > 1 ?
         "Send only the "+good+" needed downstream to "+hub+". Keep the rest at "+source+"." :
         distributionAdvice(source,good,calls)}</strong></p>
       <div className="flex flex-wrap items-center gap-2">

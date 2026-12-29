@@ -1,4 +1,4 @@
-import { allocateStock, warning } from "./surplus";
+import { allocateStock, stockFor, warning } from "./surplus";
 import { defaultPolicy, materials, saleRate } from "./stock";
 import { populationGoal } from "./progression";
 import { fmt, GOODS, POP } from "./data";
@@ -58,7 +58,7 @@ export function supplyIdeas(d: CompanionData, island: string, region: string, ro
   for (const product of products) {
     const good = product.name;
     // Everyday goods stay local. Materials need a project and stock counts.
-    if (exclude.has(good) || (setup?.stocks?.[good]?.policy ?? defaultPolicy(good)) !== "share") continue;
+    if (exclude.has(good) || (stockFor(d, island, good)?.policy ?? defaultPolicy(good)) !== "share") continue;
     const inputs = new Set<string>();
     function visit(id: string) {
       const item = GOODS[id];
