@@ -242,7 +242,7 @@ export function BuildList({ island, game, region, rows, all }: {
             </div>
             {sources.length > 0 && (
               <div className="buildimphelp text-foreground">
-                {hub && hub !== island ? `Choose ${hub} even with no surplus. Link a feeder to supply it. Any remaining gap stays here.` : !all ? "" : anySpare
+                {hub && hub !== island ? `Choose ${hub} even with no surplus. Record a shipment to ${hub} from another island. Any remaining gap stays here.` : !all ? "" : anySpare
                   ? `Pick the island that sends its spare ${good} here. It then shows under “Shipped in” below.`
                   : `No island has ${good} spare yet. Pick where it will come from anyway, then build more of it there — the link only carries what is spare.`}
               </div>
@@ -335,7 +335,7 @@ export function BuildList({ island, game, region, rows, all }: {
                   <GoodIcon name={r.name} game={game} />
                   {r.name} <Fa icon={faArrowLeft} /> {i.from}
                   <span className="whitespace-nowrap">
-                    {none && relay ? "⚠ check feeder" : none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
+                    {none && relay ? "⚠ check deliveries to the hub" : none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
                   </span>
                   {link ? (
                     <Button variant="ghost" className="px-1! py-0.5!"

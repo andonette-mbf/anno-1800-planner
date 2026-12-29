@@ -24,9 +24,9 @@ export function DistributionSwitch() {
         onChange={name => setDistribution(name, extras)}
         options={data.islands.map(value => ({ value, label: value }))} />
       {selected && <Chip on={!!hub} onClick={() => setDistribution(selected,extras,!hub)}>
-        Central dist · {hub ? "On" : "Off"}
+        Central distribution · {hub ? "On" : "Off"}
       </Chip>}
-      <span className="muted">{hub ? "Manage island rules and links in Distribution." : "Choose an island to enable Central dist."}</span>
+      <span className="muted">{hub ? "Choose goods and record shipments in Distribution." : "Turn on central distribution to plan shipments."}</span>
     </div>
   );
 }
@@ -46,7 +46,7 @@ function HubDelivery({hub}: {hub:string}) {
     <Dropdown ariaLabel="Hub delivery destination" placeholder="Choose destination…" value={to} onChange={setTo}
       options={data.islands.filter(n => n !== hub).map(value => ({value,label:value}))} />
     <Button variant="outline" disabled={!goods.includes(good) || !data.islands.includes(to) || linked}
-      onClick={() => makeOn(good,hub,to)}>{linked ? "Linked" : replaces ? "Replace supply with hub" : "Link delivery"}</Button>
+      onClick={() => makeOn(good,hub,to)}>{linked ? "Shipment recorded" : replaces ? `Switch supplier to ${hub}` : "Record shipment"}</Button>
   </div>;
 }
 
@@ -76,8 +76,8 @@ export function CentralDistribution({ ledgers, suggestions, manual = true }: {
   }).sort((a,b) => b.gap - a.gap || b.demand - a.demand || a.good.localeCompare(b.good));
   const links = data.islandLinks.filter(l => !l.make && included(l.good) && (l.from === hub || l.to === hub));
   return <section className="shipPlanner grid gap-3 text-sm">
-    <p>Central dist plans all spare exports through your hub by default. Local demand, reserves and explicit stock policies still apply. Link the routes you run in game.
-      Changing the hub leaves recorded links and ships in place.</p>
+    <p>Open a good to see which islands can send it and which need it. Record the shipments you run in the game.
+      If you already entered the cargo in Trade &amp; Ships, it counts here too.</p>
     <details>
       <summary className="cursor-pointer font-medium">{residentGoods.size} resident goods · all regions and tiers, including locked needs</summary>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -104,35 +104,35 @@ export function CentralDistribution({ ledgers, suggestions, manual = true }: {
           <Button variant="outline" aria-label={`Transfer ${l.good} through ${hub} to ${l.to}`}
             onClick={() => makeOn(l.good,hub,l.to)}>Switch to transfer</Button>
         </div>)}
-      <p>Link deliveries from {hub} even at zero supply. Only incoming rates and local surplus cover demand.
-        Check stored cargo separately in the trip preview.</p>
-      <strong>{needs.length} shortages · {feeders.length} available feeder routes</strong>
-      {!groups.length && <p>No outstanding shortages or unlinked surplus for these goods.</p>}
+      <p>You can record a shipment from {hub} before it has any goods to send. It covers shortages only when goods are available.</p>
+      <strong>{needs.length} shortages · {feeders.length} suggested shipments to {hub}</strong>
+      {!groups.length && <p>No shortages or spare goods to ship.</p>}
       {groups.map(({good,outgoing,incoming,demand,spare,available,gap}) =>
         <details key={good} className="border-t border-neutral-300 pt-2">
           <summary className="cursor-pointer">
-            <GoodIcon name={good} game="anno1800" /> <strong>{good}</strong> · {rate(demand)} needed
-            {available > 0 && ` · ${rate(available)} available at ${hub}`}
-            {" · "}{rate(spare)} from potential feeders{gap > 1e-9 && <b> · {rate(gap)} uncovered</b>} t/min
+            <GoodIcon name={good} game="anno1800" /> <strong>{good}</strong>{demand > 0 && ` · ${rate(demand)} t/min needed`}
+            {available > 0 && ` · ${rate(available)} t/min available at ${hub}`}
+            {spare > 0 && ` · ${rate(spare)} t/min other islands can send to ${hub}`}
+            {gap > 1e-9 && <b> · {rate(gap)} t/min still needed</b>}
           </summary>
           {!outgoing.length && !incoming.length && <p>No outstanding demand. Spare output stays at {hub}.</p>}
           {outgoing.map(s => <div className="flex flex-wrap items-center justify-between gap-2 py-1" key={s.to}>
             <span>{s.to === hub ? hub + " · local demand" : hub + " → " + s.to} · short {rate(s.gap)} t/min</span>
-            {s.to === hub ? null : s.linked ? <strong>Linked · check incoming supply and caps</strong> :
-              <Button variant="outline" aria-label={`Link ${good} from ${hub} to ${s.to}`}
-                onClick={() => addIslandLink(good,hub,s.to)}>From {hub}</Button>}
+            {s.to === hub ? null : s.linked ? <strong>Shipment recorded · check supply and route limits</strong> :
+              <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${s.to}`}
+                onClick={() => addIslandLink(good,hub,s.to)}>Record shipment to {s.to}</Button>}
           </div>)}
           {incoming.map(s => <div className="flex flex-wrap items-center justify-between gap-2 py-1" key={s.from}>
             <span>{s.from} → {hub} · {rate(s.tpm)} t/min spare</span>
-            <Button variant="outline" aria-label={`Link ${good} from ${s.from} to ${hub}`}
-              onClick={() => addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined)}>Link feeder</Button>
+            <Button variant="outline" aria-label={`Record shipment of ${good} from ${s.from} to ${hub}`}
+              onClick={() => addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined)}>Record shipment to {hub}</Button>
           </div>)}
         </details>)}
       {!!links.length && <details>
-        <summary className="cursor-pointer font-medium">Recorded links · {links.length}</summary>
+        <summary className="cursor-pointer font-medium">Recorded shipments · {links.length}</summary>
         {links.map(l => <div key={JSON.stringify([l.good,l.from,l.to])} className="flex flex-wrap items-center gap-2 py-1">
           {l.good} · {l.from} → {l.to} · {rate(ledgers[l.to]?.find(r => r.name === l.good)?.imp?.find(i => i.from === l.from)?.tpm ?? 0)} t/min
-          <Button variant="outline" onClick={() => removeIslandLink(l.good,l.from,l.to)}>Unlink</Button>
+          <Button variant="outline" onClick={() => removeIslandLink(l.good,l.from,l.to)}>Remove shipment</Button>
         </div>)}
       </details>}
     </>}

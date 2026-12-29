@@ -352,9 +352,9 @@ function TaskTransfer({ island, good, all, suggestions }: {
     const saved = configuredHub(data);
     const extras = saved ? data.islandSetups[saved].distribution!.extras : [];
     if (data.islands.length < 2 || (saved && !distributes(data,saved,good))) return null;
-    return <Dropdown className="w-auto! text-xs!" value="" placeholder="Set hub & link…"
-      ariaLabel={`Set hub and link ${good} to ${island}`}
-      title="Enable central distribution for this save and link this delivery"
+    return <Dropdown className="w-auto! text-xs!" value="" placeholder="Choose a hub to ship from…"
+      ariaLabel={`Set hub and ship ${good} to ${island}`}
+      title="Enable central distribution for this save and record this shipment"
       options={data.islands.filter(n => n !== island).map(value => ({value,label:value}))}
       onChange={name => {
         setDistribution(name,extras);
@@ -376,8 +376,8 @@ function TaskTransfer({ island, good, all, suggestions }: {
     {feeders.length > 0 && <span>{feeders.map(s=>s.from).join(" + ")} → {hub}</span>}
     {pooled > 0 && <span>{fmt(pooled,3)} t/min available for {island}</span>}
     {(!linked || feeders.length > 0) ?
-      <Button variant="outline" aria-label={`Link ${good} from ${hub} to ${island}`} onClick={link}>
-        {feeders.length ? `Link pooled supply from ${hub}` : `From ${hub}`}
+      <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${island}`} onClick={link}>
+        {feeders.length ? `Record shipments via ${hub}` : `Record shipment from ${hub}`}
       </Button> : <span>Check incoming supply and route limits</span>}
   </span>;
 }

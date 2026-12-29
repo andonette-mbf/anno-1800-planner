@@ -114,7 +114,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
       </div>}
       {via && game === "anno1800" && <p>This preview routes all new matches through {via} where possible.
         Use Distribution circuits to compare one good at a time.</p>}
-      {central && <p>Proposed cargo assumes feeders deliver to {central} first. Confirm stock before loading. Your ledger only counts linked routes.</p>}
+      {central && <p>These suggestions assume other islands send their spare goods to {central} first. Check stock before loading. Only recorded shipments count towards supply.</p>}
       {plans.length > 0 ? <>
         {setup ? <label className="routeReserve">Keep back
           <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"

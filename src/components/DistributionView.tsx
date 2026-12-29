@@ -56,7 +56,7 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
     <div className="card p-4">
       <DistributionSwitch />
       {data.islands.length < 2 ? <p>Add at least two islands to plan transfers.</p> : !hub ?
-        <p>Choose a hub to compare island surpluses before planning new buildings. With Central dist off, construction advice uses local supply and recorded deliveries.</p> :
+        <p>Choose a hub to compare island surpluses before planning new buildings. With central distribution off, construction advice uses local supply and recorded deliveries.</p> :
         <>
           <div className="my-3 flex flex-wrap items-center gap-2">
             <Dropdown ariaLabel="Island goods" value={island} onChange={select}
@@ -68,7 +68,7 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
             ]} />
           </div>
           <p>{island === hub ? "Only local production and shortages appear here. Cargo passing through the hub is shown under Hub routes." :
-            `Export spare goods to ${hub}. Use pooled supply to cover shortages here before building more.`}
+            `Choose which goods ${island} can send to or receive from ${hub}. Record actual shipments below.`}
             {" "}Changes update suggestions and tasks. Recorded routes stay in place.</p>
           <div className="my-3 max-h-[55vh] overflow-auto rounded-md border border-border">
             <table className="w-full text-left text-sm tabular-nums [&_th]:static! [&_td]:whitespace-normal! [&_th]:text-center! [&_td]:text-center! [&_td:first-child]:text-left! [&_th:first-child]:text-left!" aria-label={island+" goods"}>
@@ -102,9 +102,9 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
                     <td className="p-2">
                       <Label className="inline-flex cursor-pointer items-center gap-2">
                         <Checkbox checked={exporting ? shared : usePoolFor(data,island,g)}
-                          aria-label={exporting ? `Export surplus ${g} from ${island}` : `Use pooled ${g} on ${island}`}
+                          aria-label={exporting ? `Export surplus ${g} from ${island}` : `Allow deliveries of ${g} to ${island}`}
                           onCheckedChange={on => change(g,exporting ? "keepLocal" : "noPool",on === true)} />
-                        {exporting ? "Export surplus" : "Use pooled supply"}
+                        {exporting ? `Allow exports to ${hub}` : `Allow deliveries from ${hub}`}
                       </Label>
                     </td>
                   </tr>;
@@ -114,7 +114,7 @@ export function DistributionView({ ledgers, full, suggestions, working }: {
               </tbody>
             </table>
           </div>
-          <p>Rates reflect current staffing. Construction plans assume full staffing and include inputs for proposed buildings. A planned shipment counts as delivered only after you link it.</p>
+          <p>Rates reflect current staffing. Construction plans assume full staffing and include inputs for proposed buildings. Ticking a box changes suggestions only.</p>
         </>}
     </div>
     {hub && <>

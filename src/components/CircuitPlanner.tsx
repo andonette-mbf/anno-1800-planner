@@ -142,7 +142,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
       {id === "loop" && !!lap && !!values.direct && lap > values.direct &&
         <p>Extra stops add {fmt(lap-values.direct)} min per lap. The first island waits {fmt((lap-values.direct)/ships)} min longer between visits.</p>}
       {result.needed && <p>For the requested interval, space {result.needed} ships evenly on this run.
-        {via && " The feeder is separate."} Check bunching and port queues before adding ships.</p>}
+        {via && " The trip to the hub is separate."} Check bunching and port queues before adding ships.</p>}
       <p>Ongoing shortfall {rate(result.demand)} · {via ? "Potential hub supply" : "Output after sales"} {rate(throughput)}</p>
       {result.demand > Math.min(result.ceiling ?? Infinity, throughput ?? Infinity) + 1e-9 &&
         <strong>Ongoing demand exceeds supply or lift. Protect essential stops with a dedicated slot or separate run.</strong>}
@@ -181,7 +181,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
     </div>
     {planned && <p><strong>Planned hub · {region}</strong> · Unsettled. No stock or arrivals counted.
       After settlement, choose the settled island above. Until then, use direct deliveries for urgent needs.</p>}
-    {hub === source && <p>Load available stock at your hub without a feeder.</p>}
+    {hub === source && <p>Load available stock at your hub without a separate trip.</p>}
     <p>{source} · {good} · After trade {rate(local.net)} · After sales {rate(local.remaining)} ·
       Above reserve {weight(local.available)}. Record stock, commitments and sales in Surplus management.</p>
     {(existing.length > 0 || !!row(source)?.exp?.length) &&
@@ -241,21 +241,21 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
         {compare("direct","Direct run",direct)}
         {calls.length > 1 && compare("loop","Producer circuit",calls)}
         {hub && hub !== source && <div className="grid gap-2 border-t border-neutral-300 pt-2">
-          <strong>{planned && "Future "}Feeder · {source} → {hub} → {source}</strong>
-          {field("feeder","Feeder lap (min)",1e5,0,true)}
+          <strong>{planned && "Future "}Delivery to hub · {source} → {hub} → {source}</strong>
+          {field("feeder","Round trip to hub (min)",1e5,0,true)}
           <p>One {hull} · {slots} dedicated slots · Keep at least {weight(feeder.keep)} at {source}.
             {planned ? "Potential load" : "Load"} {weight(feed.trips.flat().every(s=>s.load!=null) ? feed.trips.flat().reduce((a,s)=>a+s.load!,0) : undefined)} ·
             Space at {hub} {weight(values["free:"+hub] ?? hubBalance.free)} · Can unload now {weight(feed.delivered)}.</p>
           <p>Wait to unload ON at {hub}. Leave a berth free for distribution ships.
             Protect local use, builds and targets. Stage {weight(capacity)} for the next ship.
-            Only recorded hub stock counts for onward loads. Recount after the feeder unloads.</p>
+            Only recorded hub stock counts for onward loads. Recount after the ship unloads at the hub.</p>
           {planned ? <p>Preview the port order and timing only. Outbound loads wait for settlement and a verified stock count.</p> :
             field("staged",hub+" confirmed stock after protection (t)")}
           {transfer.blocked ? <strong>Hub policy prevents redistribution.</strong> :
             onward.length ? <>
               {compare("relay","Hub circuit",onward,true)}
-              <p>Hub efficiency includes one feeder lap and counts only onward deliveries.
-                A feeder delay can reduce supply. Compare the same destinations when timing the two options.</p>
+              <p>Hub efficiency includes one round trip to the hub and counts only onward deliveries.
+                A late arrival at the hub can reduce supply. Compare the same destinations when timing the two options.</p>
             </> : <p>Add a destination beyond {hub} to test redistribution.</p>}
         </div>}
       </>}
