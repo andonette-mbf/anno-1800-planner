@@ -314,9 +314,9 @@ check(
   // Goods are listed A–Z, not in the order the hold was filled — the board is
   // scanned, and a stable order is what makes two runs comparable.
   "both goods are on it A\u2013Z, with their pictures",
-  [...legs()[0].querySelectorAll(".routegoods .cargochip")].map((c) => c.textContent).join("|") ===
+  [...legs()[0].querySelectorAll(".routegoods .cargochip b")].map((c) => c.textContent).join("|") ===
     "Cotton|Rum" && !!legs()[0].querySelector(".routegoods img.gicon"),
-  [...legs()[0].querySelectorAll(".routegoods .cargochip")].map((c) => c.textContent).join("|")
+  [...legs()[0].querySelectorAll(".routegoods .cargochip b")].map((c) => c.textContent).join("|")
 );
 check(
   "the hull is named with its type",
@@ -350,7 +350,9 @@ await closeEditorAt(0);
 // the run is sized — a Clipper's 4 slots x 50 t, lapped every 4.5 minutes, is
 // 4 x 50 / 4.5 = 44.44 t/min.
 const lapChip = () => legs()[0].querySelector(".laptime");
-check("an untimed hull asks for a lap", lapChip().textContent.includes("time a lap"), lapChip().textContent);
+check("cargo without resident demand leaves timing optional", !lapChip());
+await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
+check("an untimed hull offers a short time button", lapChip().textContent==="+ Time", lapChip().textContent);
 await fire(lapChip());
 const lapBox = () => document.querySelector(".laptime input");
 check("it opens a box to type into", !!lapBox());
@@ -371,7 +373,7 @@ check(
 await fire(lapChip());
 await fire([...document.querySelectorAll(".laptime button")].find((b) => b.textContent === "\uD83D\uDDD1"));
 check("the bin forgets it", stored()[0]?.rt === undefined, JSON.stringify(stored()[0]));
-check("and the chip goes back to asking", lapChip().textContent.includes("time a lap"), lapChip().textContent);
+check("and the chip goes back to asking", lapChip().textContent.includes("+ Time"), lapChip().textContent);
 
 const reminder = () => document.querySelector('details[aria-label="Journey times"]');
 check("no automatic prompt for a trader without residents", !reminder());
@@ -802,6 +804,23 @@ await setValue(reminder().querySelector('[aria-label="Bessie previous drop"]'),"
 await setValue(reminder().querySelector('[aria-label="Bessie latest drop"]'),"5");
 await fire(reminder().querySelector("button"));
 check("three observations save the average and both intervals",stored()[0].rt===46 && stored()[0].laps.join()==="43,49");
+
+await act(async()=>app.unmount());
+localStorage.setItem("anno_island_checks",JSON.stringify({Home:[{t:"Fishery",done:true},{t:"Sawmill",done:true}]}));
+localStorage.setItem("anno_ships",JSON.stringify([
+  {name:"Rio Grande",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Fish"]},
+  {name:"Ganges",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Timber","Wood"]},
+]));
+app=await mount();
+const manifest=name=>document.querySelector('.carrierPair[aria-label="'+name+'"]');
+check("cargo is grouped by hull with resident timing first",
+  manifest("Rio Grande")?.textContent.includes("Fish") && !manifest("Rio Grande").textContent.includes("Wood") &&
+  manifest("Rio Grande").textContent.includes("+ Time") && !manifest("Ganges").textContent.includes("+ Time"));
+check("plain supply states come before rates",manifest("Ganges").textContent.includes("No surplus") &&
+  manifest("Ganges").textContent.includes("For storage") && !manifest("Ganges").textContent.includes("t/min"));
+await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
+check("rates and optional timing are available together",manifest("Ganges").textContent.includes("t/min") &&
+  manifest("Ganges").textContent.includes("+ Time"));
 
 await act(async()=>app.unmount());
 let bad = 0;

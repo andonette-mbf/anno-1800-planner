@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 346 · Add ships by type</span>
+      <span style={{ opacity: 0.55 }}>build 347 · Cargo by ship</span>
     </div>
   );
 }

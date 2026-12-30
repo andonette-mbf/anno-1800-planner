@@ -856,7 +856,7 @@ thead th{top:var(--pinned)}
 .fleetBoard .shipread{border-radius:0}
 @media(max-width:620px){
   .routeBoard .hd{display:grid;grid-template-columns:1fr auto;gap:3px}
-  .routeBoard .hd button{grid-column:2;grid-row:1/3;padding:9px 10px}
+  .routeBoard .hd button{grid-column:2;grid-row:auto;padding:9px 10px}
   .carrierTools>span{flex-basis:100%}
   .carrierTools .ddbtn{flex:1 1 120px}
 }
@@ -1143,4 +1143,41 @@ thead th{top:var(--pinned)}
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 4px;
   align-content: start;
+}
+
+/* The trading leg is the heading. Align each vessel with its own cargo. */
+.routeBoard .routeleg{container-type:inline-size;border-left:1px solid var(--line)}
+.routeBoard .routeTitle{align-items:center;margin-bottom:10px}
+.routeBoard .routeState{padding:3px 9px;border-radius:12px;background:#e3f3ea;color:#175535;font-weight:600}
+.routeBoard .routebad .routeState{background:#fff0d5;color:#894404}
+.routeBoard .routeidea .routeState{background:#e6f1ff;color:#234c7f}
+.routeManifest .carrierPair{display:grid;grid-template-columns:minmax(145px,1fr) minmax(0,4fr) minmax(110px,1fr);gap:14px;align-items:center;padding:10px 0;border-top:1px solid #dedede}
+.routeManifest .routeship{justify-content:flex-start;text-align:left;gap:10px;padding:5px 2px;font-size:14px;overflow-wrap:anywhere;flex-wrap:nowrap}
+.routeManifest .routeship svg{color:#496276;font-size:16px;flex:none}
+.routeManifest .routeship em{display:block;font-size:12px;font-weight:400}
+.routeManifest .routegoods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0!important;align-items:stretch}
+.routeManifest .cargochip{display:flex;align-items:center;gap:8px;min-width:0;border-radius:5px;background:#f5f6f8;padding:7px 9px;line-height:1.35;overflow-wrap:anywhere}
+.routeManifest .cargochip .gicon{flex:none}
+.routeManifest .cargochip small,.routeManifest .cargochip em{display:block;font-size:11px;margin-top:2px}
+.routeManifest .cargochip small{color:#536173}
+.routeManifest [data-tone=warn]{background:#fff0dc}
+.routeManifest [data-tone=warn] small{color:#903e09;font-weight:650}
+.routeManifest [data-tone=covered]{background:#e9f6ee}
+.routeManifest [data-tone=covered] small{color:#146137}
+.routeManifest [data-tone=relay]{background:#e9f2ff}
+.routeManifest [data-tone=relay] small{color:#26578c}
+.routeTiming{text-align:right;overflow-wrap:anywhere;min-width:0}
+.routeTiming small:not([hidden]){display:block;font-size:11px;color:var(--dim)}
+@container (max-width:940px){
+  .routeManifest .carrierPair{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .routeManifest .routegoods{grid-column:1/-1;grid-row:2}
+  .routeTiming{grid-area:1/2;max-width:180px}
+}
+@container (max-width:610px){
+  .routeManifest .routegoods{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .routeTiming{max-width:115px}
+}
+@container (max-width:310px){
+  .routeManifest .routegoods{grid-template-columns:minmax(0,1fr)}
+  .routeManifest .routeship svg{display:none}
 }

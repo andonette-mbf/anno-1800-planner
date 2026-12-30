@@ -6,9 +6,11 @@ import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
 import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { RouteBoard, RouteShipRef } from "@/lib/routes";
+import { residentRate } from "@/lib/journey";
 import { lapMinutes } from "@/lib/shipping";
 import { nextShipLabel, useCompanion, type ShipItem } from "@/lib/store";
-import { Fa, faPlus } from "@/lib/fa";
+import type { Ledgers } from "./trackerShared";
+import { Fa, faPlus, faShip } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Chip } from "./ui/Chip";
 import { Dropdown } from "./ui/Dropdown";
@@ -72,10 +74,10 @@ const CLEAR = "__none";
  *  place: a number only the player can see, typed once, after which the app
  *  can do arithmetic it otherwise can't. Accepts "4", "4.5" or "4:30". */
 function LapChip({
-  ship,
+  ship, rates,
   onSave,
 }: {
-  ship: RouteShipRef;
+  ship: RouteShipRef; rates:boolean;
   onSave: (rt: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -97,9 +99,7 @@ function LapChip({
                 ship.moves
               )} t/min. Press to change it.`
             : ship.holds === undefined
-              ? `Time a lap and this could size the run — but ${
-                  ship.type || "this hull"
-                } isn't one whose cargo slots the app knows, so it can't.`
+              ? `Record a round trip for ${ship.name}. Cargo capacity is unknown for this ship type.`
               : `How long ${ship.name} takes to get there, unload and come back. Watch one lap — near enough will do.`
         }
         onClick={() => {
@@ -107,12 +107,12 @@ function LapChip({
           setOpen(true);
         }}
       >
-        {ship.rt ? `⏱ ${ship.measured ? "≈ " : ""}${fmt(ship.rt)} min${ship.moves !== undefined ? " · max " + fmt(ship.moves) + " t/min" : ""}` : "⏱ time a lap"}
+        {ship.rt ? `⏱ ${ship.measured ? "≈ " : ""}${fmt(ship.rt)} min${rates && ship.moves !== undefined ? " · max " + fmt(ship.moves) + " t/min" : ""}` : "+ Time"}
       </Chip>
     );
   return (
     <Chip as="span" lit className="schip teachform laptime">
-      one lap takes
+      Round trip
       <Input
         placeholder="min"
         title="Minutes there and back, including loading — 4, 4.5 or 4:30"
@@ -171,12 +171,70 @@ function AssignCarrier({ leg, onFleet }: { leg: RouteBoard["legs"][number]; onFl
   );
 }
 
+// The board estimates allocation from island ledgers. A lap time is a
+// separate capacity check, never evidence that a delivery actually arrived.
+function RouteManifest({leg,game,ledgers,onShip,onTime,rates}:{
+  leg:RouteBoard["legs"][number]; game:Game; ledgers:Ledgers; rates:boolean;
+  onShip:(idx:number)=>void; onTime:(idx:number,rt:number)=>void;
+}) {
+  const norm=(s:string)=>s.trim().toLowerCase();
+  const rows=(name:string)=>ledgers[name] ?? ledgers[Object.keys(ledgers).find(n=>norm(n)===norm(name)) ?? ""] ?? [];
+  const source=rows(leg.from), destination=rows(leg.to);
+  const cargo=leg.goods.map(g=>{
+    const row=destination.find(r=>norm(r.name)===norm(g.good));
+    const origin=source.find(r=>norm(r.name)===norm(g.good));
+    const onward=(row?.exp ?? []).some(e=>e.tpm>1e-9);
+    const short=row && !row.traded && row.net < -1e-9;
+    const idle=g.tpm!==undefined && g.tpm<=1e-9;
+    const state = !g.ships.length ? ["warn","No ship"] :
+      g.tpm===undefined ? ["unknown","No estimate"] :
+      idle ? ["warn",origin && origin.net<=1e-9 ? "No surplus" : "No transfer"] :
+      short ? ["warn","Still short"] :
+      onward ? ["relay","Onward supply"] :
+      !row || row.net>=g.tpm-1e-9 ? ["stock","For storage"] :
+      ["covered","Demand covered"];
+    return {g,state};
+  });
+  const carriers = new Map<string,RouteShipRef | undefined>(leg.ships.map(sh=>[sh.name,sh]));
+  for (const {g} of cargo) for (const name of g.ships.length ? g.ships : [""])
+    if (!carriers.has(name)) carriers.set(name,undefined);
+  return <div className="routeManifest">
+    {[...carriers].map(([name,sh])=>{
+      const goods=cargo.filter(({g})=>name ? g.ships.includes(name) : !g.ships.length);
+      const forResidents=goods.some(({g})=>[...sh?.via ?? [],leg.to].some(to=>
+        residentRate(ledgers,leg.from,to,g.good)>1e-9));
+      return <div key={sh ? "ship"+sh.idx : "other"+name} className="carrierPair" role="group"
+        aria-label={name || "Unassigned goods"}>
+        {sh ? <Button variant="ghost" className="routeship" title={"Open "+name+" in Fleet"} onClick={()=>onShip(sh.idx)}>
+          <Fa icon={faShip}/><span><strong>{name}</strong>{sh.type && <em>{sh.type}</em>}</span>
+        </Button> : <strong>{name || "Unassigned"}</strong>}
+        <div className="routegoods">
+          {!goods.length && <span className="muted">No cargo selected</span>}
+          {goods.map(({g,state:[tone,label]})=>
+            <span key={g.good} className="cargochip" data-tone={tone}
+              title={g.good+" · "+label+" at "+(label==="No surplus" ? leg.from : leg.to)+(g.ships.length>1 ? " · Shared by "+g.ships.join(", ") : "")}>
+              <GoodIcon name={g.good} game={game} size={24}/>
+              <span><b>{g.good}</b><small>{tone==="warn" && "⚠ "}{label}</small>
+                {rates && g.tpm!==undefined && <em>{g.tpm>1e-9 && g.tpm<0.01 ? "<0.01" : fmt(g.tpm)} t/min{g.ships.length>1 && " total"}</em>}
+              </span>
+            </span>)}
+        </div>
+        {sh && !!GAME_CONTENT[game].slotTons && <div className="routeTiming">
+          {(rates || forResidents || sh.rt) && <LapChip ship={sh} rates={rates} onSave={(rt)=>onTime(sh.idx,rt)} />}
+          {sh.load && <small hidden={!rates}>Planned load {fmt(sh.load.tons)} t/lap · {fmt(sh.load.percent)}% by weight · {sh.load.slots}/{sh.holds} slots</small>}
+        </div>}
+      </div>;
+    })}
+  </div>;
+}
+
 export function RouteBoardCard({
-  board, game, onShip, onTime, reviewIsland, onFleet, visit, onVisited,
+  board, game, ledgers, onShip, onTime, reviewIsland, onFleet, visit, onVisited,
 }: {
   visit?: RouteVisit;
   onVisited?: () => void;
   board: RouteBoard;
+  ledgers: Ledgers;
   game: Game;
   onShip: (idx: number) => void;
   onTime: (idx: number, rt: number) => void;
@@ -185,6 +243,7 @@ export function RouteBoardCard({
 }) {
   const { data } = useCompanion();
   const [query, setQuery] = useState("");
+  const [rates, setRates] = useState(false);
   const [setup, setSetup] = useState(false);
   const groups = {
     All: board.legs,
@@ -229,11 +288,13 @@ export function RouteBoardCard({
       <div className="hd">
         <h2>Trade routes</h2>
         <span className="muted text-[12px]!">{tally || "No routes yet"}</span>
+        <Button variant="outline" aria-pressed={rates} onClick={()=>setRates(!rates)}>{rates ? "Hide rates" : "Show rates"}</Button>
         <Button variant="primary" aria-expanded={setup} onClick={() => setSetup(!setup)}>
           {setup ? "Close" : "Assign a ship"}
         </Button>
       </div>
       <div className="bd doc">
+        {!!board.legs.length && <small className="muted">Supply estimates from island production and demand</small>}
         {setup && <div className="routeSetup">
           <p>Pick a ship to edit its job, ports and cargo. Each ship can run one route.</p>
           <div className="carrierTools">
@@ -280,78 +341,20 @@ export function RouteBoardCard({
                 <p className="routehd">
                   {endpoint(l.from)} <span className="routearrow">→</span> {endpoint(l.to)}
                 </p>
-                <span>{l.notes.some(n => !n.idea) ? "Needs attention" : l.notes.length ? "Suggestion" : "Running fine"}</span>
+                <span className="routeState">{l.notes.some(n => !n.idea) ? "Needs attention" : l.notes.length ? "Suggestion" : "No flags"}</span>
                 </div>
-                {l.goods.length > 0 && (
-                  <p className="routegoods">
-                    {l.goods.map((g) => (
-                      <span
-                        className={
-                          "chip schip cargochip" +
-                          (g.ships.length ? "" : " routeloose") +
-                          // Construction materials read quieter (build 137):
-                          // a late brick costs time, a late loaf costs people.
-                          (g.urgency === "build" ? " routewait" : "")
-                        }
-                        key={g.good}
-                        title={
-                          (g.catLbl
-                            ? `A ${g.catLbl} at ${l.to} — residents eat it. `
-                            : g.urgency === "build"
-                              ? `Construction material — nobody eats it, so it can wait. `
-                              : g.urgency === "industry"
-                                ? `Feeds a factory at ${l.to}. `
-                                : "") +
-                          (g.ships.length
-                            ? `Carried by ${g.ships.join(", ")}`
-                            : "Linked, but no ship on this run is carrying it")
-                        }
-                      >
-                        <GoodIcon name={g.good} game={game} />
-                        {g.good}
-                        {g.ships.includes("Charter") && <em>Charter</em>}
-                        {g.tpm !== undefined && <em>{fmt(g.tpm)} t/min</em>}
-                      </span>
-                    ))}
-                  </p>
-                )}
-                {l.ships.length > 0 && (
-                  <p className="routeships">
-                    {l.ships.map((sh) => (
-                      <span className="carrierPair" key={sh.idx}>
-                        <Chip
-                          className="schip routeship"
-                          title={`Open ${sh.name} in Fleet${
-                            sh.holds === undefined ? "" : ` — ${sh.type} holds ${sh.holds}`
-                          }`}
-                          onClick={() => onShip(sh.idx)}
-                        >
-                          🚢 {sh.name}
-                          {sh.type && <em>{sh.type}</em>}
-                        </Chip>
-                        {/* Only worth asking for a lap time on a game that can
-                            use one — no tons-per-slot, no arithmetic. */}
-                        {!!GAME_CONTENT[game].slotTons && (
-                          <LapChip ship={sh} onSave={(rt) => onTime(sh.idx, rt)} />
-                        )}
-                        {sh.load && <span className="muted">
-                          Planned load {fmt(sh.load.tons)} t/lap · {fmt(sh.load.percent)}% by weight · {sh.load.slots}/{sh.holds} slots
-                        </span>}
-                      </span>
-                    ))}
-                  </p>
-                )}
+                <RouteManifest leg={l} game={game} ledgers={ledgers} rates={rates} onShip={onShip} onTime={onTime}/>
                 {/* What it has to shift against what it can (build 135). Only
                     once every hull is timed — a part-timed figure is a floor,
                     and showing it as the answer would read as a shortfall that
                     isn't there. */}
                 {l.needed > 0 && l.ships.length > 0 && !l.untimed.length && l.capacity > 0 && (
-                  <p className="routecap">
+                  <p className="routecap" hidden={!rates}>
                     Cargo <b>{fmt(l.needed)}</b> t/min · Max capacity <b>{fmt(l.capacity)}</b> t/min before slot rounding
                   </p>
                 )}
                 <AssignCarrier leg={l} onFleet={onFleet} />
-                {l.notes.map((n, i) => (
+                {l.notes.filter(n=>n.kind!=="empty").map((n, i) => (
                   <p className={"routenote" + (n.idea ? " routetip" : "")} key={i}>
                     {n.idea ? "💡" : "⚠"} {n.text}
                   </p>

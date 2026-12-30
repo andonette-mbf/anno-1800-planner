@@ -141,7 +141,7 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
         <ImportedRoutes open={openShip} />
-        <RouteBoardCard visit={visit} onVisited={finishVisit} board={board} game={game} onShip={openShip}
+        <RouteBoardCard ledgers={ledgers} visit={visit} onVisited={finishVisit} board={board} game={game} onShip={openShip}
           onTime={(i, rt) => setShip(i, { rt })} reviewIsland={reviewIsland}
           onFleet={() => navigate("fleet")} />
       </div>
