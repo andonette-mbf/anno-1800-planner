@@ -29,7 +29,7 @@ import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
 import { settledLedgers, skipped, madeFor, type Slice } from "./settlement";
 export { settledLedgers, madeFor } from "./settlement";
-import { productionPlan, pooledConstruction, constructionRows } from "./productionPlan";
+import { productionOrders, productionPlan, pooledConstruction, constructionRows } from "./productionPlan";
 
 /** island → building → how many the ledger says to build. */
 export type BuildNeeds = Record<string, Record<string, number>>;
@@ -126,6 +126,23 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
   const out: Record<string, Record<string, BuildWhy>> = {};
   const ledgers = settledLedgers(d, game, true);
   const pool = pooledConstruction(d,game);
+  const deliveries = pool ? productionOrders(d,game)?.deliveries ?? [] : [];
+  // A planned factory can draw on a route already carrying this good.
+  // The allocator has checked link limits. Count each spare tonne only once
+  // across destinations, and never credit hypothetical staffing or buildings.
+  function coveredByRoute(to: string, good: string, quantity: number) {
+    const orders = deliveries.filter(o=>o.to===to && o.good===good);
+    return orders.length > 0 && orders.reduce((sum,o)=>sum+o.tpm,0)+1e-9 >= quantity &&
+      orders.every(o=>{
+        if (o.extra > 0) return false;
+        const source = settledLedgers(actual,game)[o.from]?.find(r=>r.name===good);
+        const reserved = deliveries.filter(x=>x.from===o.from && x.good===good)
+          .reduce((sum,x)=>sum+x.tpm-x.extra,0);
+        const sent = source?.exp?.find(e=>e.to===to)?.tpm ?? 0;
+        const expected = ledgers[o.from]?.find(r=>r.name===good)?.exp?.find(e=>e.to===to)?.tpm ?? 0;
+        return sent > 0 && sent+1e-9 >= expected && (source?.net ?? 0)+1e-9 >= reserved;
+      });
+  }
   const empire = empirePop(d.islandPop);
   for (const n of d.islands || []) {
     const pop = (d.islandPop || {})[n] || {};
@@ -163,6 +180,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
     };
     for (const step of steps) {
       if (!step.building) {
+        if (step.pooled && step.pooled+1e-9 >= step.importTpm && coveredByRoute(n,step.good,step.importTpm)) continue;
         if (step.importTpm >= 0.005)
           need[SHIP_IN + step.good] = {
             priority: step.priority, forGoods: step.forGoods, count: 1, good: step.good, root: rootOf(step.good), tpm: step.importTpm,

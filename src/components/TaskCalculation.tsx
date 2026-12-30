@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { LedgerRow } from "@/lib/ledger";
+import { itemGood, type LedgerRow } from "@/lib/ledger";
 import { fmt, SILO_FEED } from "@/lib/data";
 import { upgradeHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
@@ -179,6 +179,21 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
   });
   const capped = incoming.filter(r=>data.islandLinks.some(l=>l.to===island && l.from===r.from &&
     l.good===good && l.tpm!=null && r.tpm>=l.tpm-1e-9));
+  if (!actions.length && !capped.length) {
+    for (const {from} of incoming) {
+      const live = settledLedgers(data,game)[from]?.find(r=>r.name===good);
+      const full = settledLedgers(data,game,true)[from]?.find(r=>r.name===good);
+      if (!live || !full || full.produced <= live.produced+1e-9) continue;
+      const producer = data.islandChecks[from]?.find(c=>{
+        const id = c.done && !c.off && itemGood(c.t,game);
+        return id && DATASETS[game].goods[id]?.name===good && buildStaffing(data,from,c.t,0,game)?.extra;
+      });
+      const staff = producer && buildStaffing(data,from,producer.t,0,game);
+      if (staff?.extra) return {starting:false, wait:undefined, site:undefined, good,
+        title:`Add ${staff.extra} ${staff.label} on ${from}`,
+        next:`For ${good} → ${island}`, status:`${staff.have} ${staff.label} · ${staff.employed} jobs on ${from}`, timing:""};
+    }
+  }
   const ships = data.ships.filter(s=>s.from && incoming.some(r=>r.from===s.from) &&
     (s.to===island || s.via?.includes(island)) && s.cargo?.includes(good) &&
     s.doing!=="Destroyed" && s.doing!=="Decommissioned");

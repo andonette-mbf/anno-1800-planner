@@ -240,3 +240,19 @@ assert.equal(api.data.islandPop.Mufasa.shepherds,50);
 assert(!api.data.islandLinks.length);
 await act(async()=>r.unmount());
 console.log("Verified ordinary supplier construction with a workforce shortage");
+
+// An existing route can supply the next factory from spare stock at its source.
+const { taskBuildSteps } = await import("./build/lib/autotasks.js");
+const { importProgress } = await import("./build/components/TaskCalculation.js");
+const linked = structuredClone(api.data);
+linked.islandSetups.Mufasa = {distribution:{enabled:true,extras:[],hubs:{en:"Mufasa"}}};
+linked.islandChecks.Mufasa.find(c=>c.t==="Indigo Farm").n=4;
+linked.islandLinks=[{from:"Mufasa",to:"Taborime",good:"Indigo"}];
+const indigoStep = state=>taskBuildSteps(state,"anno1800").Taborime["Ship in Indigo"];
+assert.equal(importProgress(linked,"anno1800","Taborime",indigoStep(linked)).title,"Add 75 Shepherds on Mufasa");
+const staffed=structuredClone(linked);
+staffed.islandPop.Mufasa.shepherds=125;
+assert(!indigoStep(staffed));
+assert(indigoStep({...staffed,islandLinks:[]}));
+assert(indigoStep({...staffed,islandLinks:[{...staffed.islandLinks[0],tpm:2}]}));
+console.log("Verified staffing, covered future imports, absent route and capped route");
