@@ -105,6 +105,8 @@ const managed = { ...budget, policy: "share" };
 setups.Pennytown.stocks.Bricks = managed;
 ledgers.Crown = [{ ...row, produced: 0, used: 7, net: -7 }];
 const match = () => surplusTrades(d,ledgers,[]);
+assert.deepEqual(match(), [], "build local bricks first");
+setups.Crown.importOnly=["Bricks"];
 assert.deepEqual(match(), [{ from: "Pennytown", to: "Crown", good:"Bricks", tpm:2.5 }]);
 assert.deepEqual(surplusTrades(d,ledgers,match()), []);
 assert.equal(docklandsPlan([row], { stocks: { Bricks: { ...managed, stock: undefined } }, minutes: 10 }).exports.length, 0);

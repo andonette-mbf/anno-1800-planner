@@ -1,3 +1,4 @@
+import { requiredImports } from "./localSupply";
 import { centralHub } from "./distribution";
 import { allocateProduction, reserveOutput, type Orders, type ProductionOrders } from "./productionOrders";
 import { plannedSeeds } from "./seeds";
@@ -102,7 +103,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
     steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
       siloRoom(items, game, region, empire), placedSwaps(game, d.islandItems?.[name]), undefined,
-      depositRoom(game, d.islandItems?.[name], items), setup.importOnly, plannedSeeds(d,name), orders, inputs);
+      depositRoom(game, d.islandItems?.[name], items), requiredImports(d,name,game), plannedSeeds(d,name), orders, inputs);
     const added = steps.flatMap(s => s.building && !s.silo ? [{ t: s.building, n: s.count, done: true }] : []);
     warnings.clear();
     for (const output of outputs) if (rows.some(r => r.name === output.good && r.traded) ||
@@ -190,7 +191,7 @@ function forecast(d: Slice, game: Game): Forecast {
         constructionSteps(reserveOutput(live[n],orders.exports.get(n)),game,GAME_CONTENT[game].regionNum[region] || 0,
           [...(d.islandTrade?.[n] ?? []), ...skipped(d,n), ...madeFor(d,n)],
           siloRoom(items,game,region,empire),placedSwaps(game,d.islandItems?.[n]),undefined,
-          depositRoom(game,d.islandItems?.[n],items),d.islandSetups[n]?.importOnly,plannedSeeds(d,n),
+          depositRoom(game,d.islandItems?.[n],items),requiredImports(d,n,game),plannedSeeds(d,n),
           orders.imports.get(n),used);
       }
       // Rebuild holds from scratch. A fully protected input may now have

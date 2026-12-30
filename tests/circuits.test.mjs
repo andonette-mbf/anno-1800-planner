@@ -332,7 +332,10 @@ if (!process.argv.includes("--stdin")) {
   const emptyMulti={...multi,islandLinks:[]};
   const fullMulti=settledLedgers(emptyMulti,"anno1800",true);
   const preview=projectedCargo(emptyMulti,fullMulti,surplusTrades(emptyMulti,fullMulti,[]));
-  assert.equal(preview.find(l=>l.good==="Fish" && l.to==="Pennytown").from,"Isla Del Islas");
+  assert(!preview.some(l=>l.good==="Fish" && l.to==="Pennytown"), "Pennytown can fish locally");
+  const chosenFish={...emptyMulti,islandSetups:{...emptyMulti.islandSetups,Pennytown:{importOnly:["Fish"]}}};
+  assert.equal(projectedCargo(chosenFish,fullMulti,surplusTrades(chosenFish,fullMulti,[]))
+    .find(l=>l.good==="Fish" && l.to==="Pennytown").from,"Isla Del Islas");
   assert.equal(JSON.stringify([api.data.islandLinks,api.data.ships]),routesBefore);
   await pick("Hub for New World","Inherit · Taborime");
   await pick("Hub for "+ow+" · Agriculture","Inherit · Taborime");

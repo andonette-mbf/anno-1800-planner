@@ -1,8 +1,8 @@
+import { localBuilding, prefersLocal, requiredImports } from "./localSupply";
 import { destination, exportSpare, usePoolFor } from "./distribution";
 import { depositRoom } from "./fertility";
 import { exportGoals } from "./islandSetup";
-import { itemGood, itemNameForGood, lineBase, type LedgerRow, type TradeSuggestion } from "./ledger";
-import { GAME_CONTENT } from "./games";
+import { itemGood, lineBase, type LedgerRow, type TradeSuggestion } from "./ledger";
 import { GOODS } from "./data";
 import { madeFor, skipped, type Slice } from "./settlement";
 import { balance } from "./stock";
@@ -19,7 +19,6 @@ export interface ProductionOrders {
   deliveries: ProductionOrder[];
 }
 
-const recipes = new Map(Object.values(GOODS).map(g=>[g.region+"|"+g.name, g.id]));
 const eps = 1e-9;
 const norm = (s: string) => s.trim().toLowerCase();
 const key = (...parts: string[]) => JSON.stringify(parts.map(norm));
@@ -79,23 +78,30 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
     const setup = d.islandSetups[name];
     const checks = d.islandChecks?.[name] ?? [];
     const room = depositRoom("anno1800",d.islandItems?.[name],checks);
-    const region = GAME_CONTENT.anno1800.regionNum[d.islandRegions[name]];
     const makers = new Map<string,number>();
-    const paused = new Set<string>();
     for (const c of checks) {
       if (!c.done) continue;
       const id = itemGood(c.t);
       const good = id && GOODS[id]?.name;
       if (!good) continue;
-      if (c.off) { paused.add(good); continue; }
+      if (c.off) continue;
       const slots = room?.[norm(c.t)];
       const capacity = slots == null || good === "Coal" ? Infinity : slots * lineBase(c.t);
       makers.set(good, Math.max(makers.get(good) ?? 0,capacity));
     }
     const goals = exportGoals(setup?.purpose);
+    // An explicit production goal can start a new line at its named site.
+    for (const {good} of goals) {
+      if (makers.has(good) || setup?.sleep || setup?.growth?.paused) continue;
+      const building = localBuilding(d,name,good);
+      if (building && !checks.some(c=>c.done && c.off && norm(c.t)===norm(building))) {
+        const slots = room?.[norm(building)];
+        makers.set(good,slots==null || good==="Coal" ? Infinity : slots*lineBase(building));
+      }
+    }
     const excluded = new Set([...(d.islandTrade?.[name] ?? []), ...madeFor(d,name), ...skipped(d,name)].map(norm));
     const rows = new Map(demand[name].map(r=>[r.name,r]));
-    return { name, setup, makers, paused, goals, excluded, rows, region, room };
+    return { name, setup, makers, goals, excluded, rows, imports:requiredImports(d,name) };
   });
   const goods = new Set(Object.values(demand).flatMap(rows => rows.filter(r=>r.net < -eps).map(r=>r.name)));
   for (const good of goods) {
@@ -117,30 +123,16 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       const reserved = Math.max(0,target-shipped);
       const spare = shareableRate(d,name,{ ...row, net:row.net+reserved });
       let capacity = makers.get(good) ?? 0;
-      // If nobody makes it yet, combine the orders at a site already
-      // planning to make it for its own needs or an explicit export goal.
-      if (!makers.has(good) && !i.paused.has(good) && row.net < -eps &&
-          (reserved || usePoolFor(d,name,good)) && !setup?.sleep && !setup?.growth?.paused) {
-        const recipe = recipes.get(i.region+"|"+good);
-        const building = recipe && itemNameForGood(recipe);
-        if (building && i.room?.[norm(building)] == null) capacity = Infinity;
-      }
-      if (setup?.importOnly?.includes(good)) capacity = 0;
       const goal = target > 0;
-      const established = goal || makers.has(good);
+      if (i.imports.includes(good)) capacity = 0;
       const linked = routes.has(key(good,name,hub));
       const growth = Math.max(0,capacity + Math.min(0,row.net));
       const committed = capacity > 0 ? Math.max(0,reserved-spare-(b.sold ?? 0)) : 0;
-      return [{ name, spare, growth, committed, goal, established, linked, row, sold:b.sold ?? 0 }];
+      return [{ name, spare, growth, committed, goal, linked, row, sold:b.sold ?? 0 }];
     });
-    // Never split a first production line between several prospective
-    // makers or send a proposed factory its own output via a round trip.
-    const first = sources.filter(s=>!s.established && s.growth>0)
-      .sort((a,b)=>Number(a.name===hub)-Number(b.name===hub) || a.row.net-b.row.net)[0];
-    const established = sources.some(s=>s.established && s.growth>0);
     const needs = islands.filter(i => {
       const row = i.rows.get(good);
-      return row && row.net < -eps && !row.traded && !i.excluded.has(norm(good)) &&
+      return row && row.net < -eps && !prefersLocal(d,i.name,row) && !row.traded && !i.excluded.has(norm(good)) &&
         !i.goals.some(g=>g.good===good) && usePoolFor(d,i.name,good);
     }).sort((a,b)=>Number(b.name===hub)-Number(a.name===hub) ||
       (a.setup?.stocks?.[good]?.priority ?? Infinity) - (b.setup?.stocks?.[good]?.priority ?? Infinity) ||
@@ -161,7 +153,10 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       const sorted = [...sources].sort((a,b) => (!expand && Number(b.name===hub)-Number(a.name===hub)) ||
         rank(b)-rank(a) || b.row.produced-a.row.produced);
       for (const src of sorted) {
-        if (expand && !src.established && (established || src!==first)) continue;
+        // A factory alone is not an assignment to supply the empire.
+        // Use spare output freely for imports, but grow only a supplier
+        // with a recorded route or a deliberate production target.
+        if (expand && !src.goal && !src.linked && !routes.has(key(good,src.name,to))) continue;
         const from = src.name;
         if (from===to || (from!==hub && !usePoolFor(d,hub,good))) continue;
         if (from!==hub && to!==hub && (port.rows.get(good)?.net ?? 0) +

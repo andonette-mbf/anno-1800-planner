@@ -1,3 +1,4 @@
+import { prefersLocal } from "./localSupply";
 import { centralHub, destination } from "./distribution";
 import { GAME_CONTENT } from "./games";
 import type { LedgerRow, TradeSuggestion } from "./ledger";
@@ -41,7 +42,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
     const atHub=via ? row(via) : undefined;
     const stock=via ? stockFor(d,via,good) : undefined;
     const held=balance(good,atHub,stock);
-    const own=atHub && !atHub.traded ? Math.max(0,-atHub.net) : 0;
+    const own=atHub && !prefersLocal(d,via!,atHub) && !atHub.traded ? Math.max(0,-atHub.net) : 0;
     const spare=atHub && via ? shareableRate(d,via,atHub) : 0;
     // If the hub already has spare output, use it before asking a feeder.
     const relay=Math.max(0,total(outward)-spare);

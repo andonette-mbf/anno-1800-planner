@@ -1,3 +1,4 @@
+import { prefersLocal } from "./localSupply";
 import { centralHub, destination, exportSpare, usePoolFor } from "./distribution";
 import { planningRegion } from "./empire";
 import { suggestTrades, type LedgerRow, type TradeFlow } from "./ledger";
@@ -35,7 +36,7 @@ export function shareableRate(d: Snapshot, island: string, row: LedgerRow) {
 export function surplusTrades(d: Snapshot, ledgers: Ledgers, flows: TradeFlow[]) {
   const adjusted: Ledgers = {};
   for (const [island, rows] of Object.entries(ledgers)) {
-    adjusted[island] = rows.map(r => {
+    adjusted[island] = rows.filter(r=>r.net>=0 || !prefersLocal(d,island,r)).map(r => {
       if (r.net <= 0) return r;
       return { ...r, net: shareableRate(d, island, r) };
     });
@@ -150,7 +151,7 @@ export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, 
     let left = incoming + Math.min(0,b.net - (b.sold ?? 0));
     const gaps = d.islands.flatMap(to => {
       const r = ledgers[to]?.find(x => x.name === good);
-      if (!usePoolFor(d,to,good) || !r || r.traded || r.net >= -1e-9 || to === hub || r.exp?.some(e => e.to === hub)) return [];
+      if (!usePoolFor(d,to,good) || !r || prefersLocal(d,to,r) || r.traded || r.net >= -1e-9 || to === hub || r.exp?.some(e => e.to === hub)) return [];
       const linked = r.imp?.find(i => i.from === hub);
       const limit = d.islandLinks.find(l => l.good === good && l.from === hub && l.to === to)?.tpm;
       const proposed = result.find(s => s.from === hub && s.to === to && s.good === good);

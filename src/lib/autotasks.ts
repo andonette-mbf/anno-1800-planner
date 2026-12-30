@@ -1,3 +1,4 @@
+import { requiredImports } from "./localSupply";
 import { plannedSeeds } from "./seeds";
 // Build 144: the to-do list writes itself. Enter an island's residents and
 // the ledger knows what they eat and what the island can't make; each "⚠ Short
@@ -146,7 +147,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]), undefined,
-      kilnOnly ? { ...room, "coal mine": 0 } : room, d.islandSetups?.[n]?.importOnly, plannedSeeds(d,n), pool?.get(n));
+      kilnOnly ? { ...room, "coal mine": 0 } : room, requiredImports(d,n,game), plannedSeeds(d,n), pool?.get(n));
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];

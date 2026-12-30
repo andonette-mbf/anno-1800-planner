@@ -1,5 +1,6 @@
 "use client";
 
+import { prefersLocal } from "@/lib/localSupply";
 import { usePlannerMenus, type Screen, type Target } from "./PlannerMenu";
 import { Button } from "./ui/button";
 import { ProductionOrders } from "./ProductionOrders";
@@ -129,6 +130,7 @@ export function DistributionView({ screen, selectDestination, ledgers, full, sug
                         {!!row?.exp?.length && " · Ships to "+row.exp.map(x=>x.to).join(", ")}
                         {!!row?.imp?.length && " · From "+row.imp.map(x=>x.from).join(", ")}
                       </div>
+                      {!exporting && prefersLocal(data,island,row) && <small>Plan locally · Choose Import only in Island purpose to request deliveries.</small>}
                       {pooled > 0 && <div className="text-xs font-medium">Plan to ship {rate(pooled)} t/min{gap > 1e-9 && ` · ${rate(gap)} still needed`}</div>}
                       {exporting && policy && policy !== "share" && <small>Enabling export replaces the current stock policy.</small>}
                     </td>

@@ -128,18 +128,25 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   const home = {farmers:10};
   const factory = n => [{t:"Sewing Machine Factory",done:true,n}];
   const setup = {enabled:true,extras:[]};
-  const d = {
+  const localPlan = {
     islands:["Mill","Hub","Town","Cape"], islandRegions:{Mill:"ow",Hub:"ct",Town:"ow",Cape:"ct"},
     islandSetups:{Hub:{distribution:setup}}, islandPop:{Town:home,Cape:home}, ships:[], islandTrade:{},
     islandChecks:{Mill:[{t:"Furnace",done:true,n:4}],Town:factory(5)}, quests:[], islandLinks:[], popCfg:{}
   };
   const steps = data => A.taskBuildSteps(data,"anno1800");
+  const localSteps=steps(localPlan);
+  check("a hub and a remote furnace do not override local steel production",
+    localSteps.Town.Furnace?.count===5 && !localSteps.Mill.Furnace && !localSteps.Town["Ship in Steel"]);
+  const d={...localPlan,islandSetups:{...localPlan.islandSetups,Town:{importOnly:["Steel"]},Cape:{importOnly:["Steel"]}},
+    islandLinks:[{good:"Steel",from:"Mill",to:"Hub"}]};
+  check("an import preference alone cannot expand an unrelated producer",
+    !steps({...d,islandLinks:[]}).Mill.Furnace);
   const partial = steps(d);
   check("8 spare against 10 expands the existing mill by one furnace",
     !partial.Town.Furnace && partial.Town["Ship in Steel"]?.tpm===10 &&
     partial.Mill.Furnace?.count===1 && partial.Mill["Iron Mine"]?.count===3,partial);
   const full = {...d,islandChecks:{...d.islandChecks,Town:factory(3)}};
-  const alternate = {...full,islandSetups:{Hub:{distribution:{...setup,hubs:{"ow/industry":"Cape"}}}}};
+  const alternate = {...full,islandLinks:[],islandSetups:{...d.islandSetups,Hub:{distribution:{...setup,hubs:{"ow/industry":"Cape"}}}}};
   const viaCape = steps(alternate).Town;
   check("steel can use a different industrial hub", !viaCape.Furnace && viaCape["Ship in Steel"]?.tpm===6);
   const covered = steps(full).Town;
@@ -149,7 +156,7 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   for (const extra of [{Hub:{distribution:{...setup,enabled:false}}},{Mill:{keepLocal:["Steel"]}},
     {Town:{noPool:["Steel"]}},{Mill:{stocks:{Steel:{policy:"local"}}}},
     {Mill:{stocks:{Steel:{reserve:5,stock:3,sales:"none"}}}}]) {
-    const local = steps({...full,islandSetups:{...full.islandSetups,...extra}}).Town;
+    const local = steps({...full,islandLinks:[],islandSetups:{...localPlan.islandSetups,...extra}}).Town;
     check("disabled mode or excluded steel stays local "+JSON.stringify(extra),local.Furnace?.count===3 && !local["Ship in Steel"]);
   }
   const shared = steps({...full,islandChecks:{...full.islandChecks,Cape:factory(3)}});
@@ -158,7 +165,7 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
     shared.Mill.Furnace?.count===2);
   const P = await import(path.join(out,"lib/productionPlan.js"));
   const {deliveryLegs} = await import(path.join(out,"lib/productionOrders.js"));
-  const linkedDemand = {...d,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]};
+  const linkedDemand = {...localPlan,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]};
   const orders = P.productionOrders(linkedDemand,"anno1800");
   check("a loaded feeder and onward run only ask for the missing two",
     deliveryLegs(orders.deliveries).filter(l=>l.good==="Steel").map(l=>l.tpm).join(",")==="2,2" &&
@@ -166,7 +173,8 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   const capped = {...linkedDemand,islandLinks:linkedDemand.islandLinks.map(l=>({...l,tpm:8}))};
   check("a route at its limit cannot fund a remote expansion",
     !steps(capped).Mill.Furnace && steps(capped).Town.Furnace?.count===1);
-  const upstream = {...d, islands:[...d.islands,"Mine"],islandRegions:{...d.islandRegions,Mine:"ow"},
+  const upstream = {...d, islandSetups:{...d.islandSetups,Mill:{importOnly:["Iron"]}},
+    islandLinks:[...d.islandLinks,{good:"Iron",from:"Mine",to:"Hub"}], islands:[...d.islands,"Mine"],islandRegions:{...d.islandRegions,Mine:"ow"},
     islandChecks:{...d.islandChecks,Mine:[{t:"Iron Mine",done:true}]}};
   const more = steps(upstream);
   check("unpopulated producers expand inputs across islands",
@@ -178,19 +186,19 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   const small = {...d,islandChecks:{...d.islandChecks,Town:factory(2),Cape:factory(2),
     Mill:[{t:"Furnace",done:true,n:4,productivity:{percent:90,covered:4}}]}};
   check("round only the combined deficit",steps(small).Mill.Furnace?.count===1);
-  const off = {...d,islandChecks:{...d.islandChecks,Mill:[{t:"Furnace",done:true,off:true}]}};
+  const off = {...localPlan,islandChecks:{...d.islandChecks,Mill:[{t:"Furnace",done:true,off:true}]}};
   check("a paused furnace is not an established supplier",steps(off).Town.Furnace?.count===5);
   const bought = {...d,islandTrade:{Town:["Steel"]}};
   check("external supply generates no expansion",!steps(bought).Mill.Furnace);
   const change = A.buildTaskPlan(full,d,"anno1800");
   check("a larger town creates the mill task",change?.add.some(q=>q.t==="Mill: build 1× Furnace"));
-  const start = {...d,islandChecks:{Town:factory(2),Cape:factory(1)}};
+  const start = {...localPlan,islandChecks:{Town:factory(2),Cape:factory(1)}};
   const combined = steps(start);
-  check("two first builds share the larger local order and its ingredients",
-    combined.Town.Furnace?.count===3 && !combined.Cape.Furnace && combined.Cape["Ship in Steel"]?.tpm===2);
+  check("two islands without a supplier each start their own production",
+    combined.Town.Furnace?.count===2 && combined.Cape.Furnace?.count===1 && !combined.Cape["Ship in Steel"]);
   const oreLimit = {...upstream,islandItems:{ Mine:{deposits:["Iron:1"]} }};
   check("an exhausted mine can send its output but cannot expand",
-    !steps(oreLimit).Mine?.["Iron Mine"] && steps(oreLimit).Mill["Ship in Iron"]?.tpm===4);
+    !steps(oreLimit).Mine?.["Iron Mine"] && P.productionOrders(oreLimit,"anno1800").deliveries.find(o=>o.good==="Iron" && o.to==="Mill")?.tpm===4);
   const noDemand = {...d,islandChecks:{Mill:d.islandChecks.Mill}};
   check("no customers means no planned movement of surplus Steel",
     !P.productionOrders(noDemand,"anno1800").deliveries.some(o=>o.good==="Steel"));
@@ -206,9 +214,31 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   const linked = steps({...full,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]}).Town;
   check("recorded inbound and outbound settle once",!linked.Furnace && !linked["Ship in Steel"]);
   const future = steps({...full,islandChecks:{Mill:d.islandChecks.Mill},
-    islandSetups:{...d.islandSetups,Town:{purpose:{output:{good:"Sewing Machines",tpm:4}}}}}).Town;
+    islandSetups:{...d.islandSetups,Town:{importOnly:["Steel"],purpose:{output:{good:"Sewing Machines",tpm:4}}}}}).Town;
   check("pooled steel covers inputs for a planned production target including workforce demand",future["Sewing Machine Factory"]?.count===3 &&
     !future.Furnace && future["Ship in Steel"]?.tpm===6,future);
+}
+
+// A mill elsewhere is not an assignment. Keep even tiny lifestyle
+// needs local, unless a route or a choice says to import the good.
+{
+  const g="anno1800";
+  const d={islands:["Mill","Hub","Cape"],islandRegions:{Mill:"ow",Hub:"ow",Cape:"ct"},
+    islandSetups:{Hub:{distribution:{enabled:true,extras:[]}}},
+    islandChecks:{Mill:[{t:"Flour Mill",done:true,n:3}]},islandItems:{Cape:{fert:["Grain"]}},
+    islandPop:{Mill:{farmers:1392,workers:1000},Hub:{farmers:100},Cape:{farmers:50}},
+    popCfg:{lifestyle:true},islandTrade:{},quests:[],ships:[],islandLinks:[]};
+  const steps=x=>A.taskBuildSteps(x,g);
+  const local=steps(d);
+  check("hub and Cape each mill flour for their own farmers",local.Hub["Flour Mill"] && local.Cape["Flour Mill"] &&
+    !local.Mill["Flour Mill"] && !local.Cape["Ship in Flour"],local);
+  const without={...d,islandItems:{Cape:{fert:["Hops"]}}};
+  check("missing fertility imports grain but keeps the mill local",steps(without).Cape["Ship in Grain"] &&
+    !steps(without).Cape["Grain Farm"] && steps(without).Cape["Flour Mill"]);
+  const seeded={...d,islandItems:{Cape:{fert:["Hops"],tu:["Grain Seeds"]}}};
+  check("seeds restore a local crop",steps(seeded).Cape["Grain Farm"] && !steps(seeded).Cape["Ship in Grain"]);
+  const chosen=steps({...d,islandSetups:{...d.islandSetups,Cape:{importOnly:["Flour"]}}});
+  check("import only overrides a local mill",chosen.Cape["Ship in Flour"] && !chosen.Cape["Flour Mill"]);
 }
 
 // --- the pure plan -----------------------------------------------------------

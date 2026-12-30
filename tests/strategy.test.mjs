@@ -83,7 +83,7 @@ assert.equal(fleet("10").extra,0);
 assert.equal(fleet("10").idle,1);
 const source=process.argv.includes("--stdin") ? JSON.parse(readFileSync(0,"utf8")) : {
   islands:["West","Hub","South"],islandRegions:{West:"ow",Hub:"ow",South:"ow"},
-  islandSetups:{Hub:{distribution:{enabled:true,extras:[]}}},
+  islandSetups:{Hub:{distribution:{enabled:true,extras:[]}},South:{importOnly:["Fish"]}},
   islandChecks:{West:[{t:"Fishery",done:true,n:2}]},islandPop:{South:{farmers:150}}
 };
 for (const [key, value] of Object.entries(source))
@@ -141,6 +141,7 @@ if (process.argv.includes("--stdin")) {
 console.log(panel.textContent.slice(0,1150));
 assert.equal(JSON.stringify(api.data),before);
 if (!process.argv.includes("--stdin")) {
+  await act(async()=>api.addIslandLink("Fish","West","Hub"));
   await act(async()=>api.setIslandPop("South","farmers",4000));
   const forecast = [...document.querySelectorAll("summary")].find(el=>el.textContent.startsWith("Production for other islands"));
   assert(forecast);
