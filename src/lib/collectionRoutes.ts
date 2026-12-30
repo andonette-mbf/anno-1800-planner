@@ -16,7 +16,7 @@ const premium: Record<string,string> = {
 };
 type Pickup = {good:string; rate:number; keep:number; priority:number; buyer?:string};
 type Group = {from:string; hub:string; cargo:Pickup[]};
-type Route = Group & {ship?:string; type:string; trader:string; special:string[]; maxLap:number};
+export type CollectionRun = Group & {ship?:string; type:string; trader:string; special:string[]; maxLap:number};
 const same = (a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 
 export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goodsOverview>,
@@ -29,9 +29,12 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
     if (!hub) { held.push(name+" · choose a current hub"); continue; }
     if (data.islandRegions[hub]!=="ow") continue;
     if (!total) { held.push(name+" · no recorded output"); continue; }
+    // Recorded pickups have already been deducted from the source ledger.
+    const recorded = data.ships.filter(s=>s.collection && s.to===hub && s.cargo?.includes(name));
     const sources = total.entries.filter(e=>e.island!==hub && e.row && localSurplus(e.row)>1e-9);
-    if (!sources.length) { held.push(name+" · no spare local production"); continue; }
+    if (!sources.length) { if (!recorded.length) held.push(name+" · no spare local production"); continue; }
     for (const {island:from,row,sales} of sources) {
+      if (recorded.some(s=>s.from===from)) continue;
       const setup = data.islandSetups[from];
       const stock = setup?.stocks?.[name];
       const reason = (why:string)=>held.push(name+" · "+from+" · "+why);
@@ -64,7 +67,7 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
 
   const idle = data.ships.filter(s=>availableCarrier(s) && !s.returnCargo?.length && hulls.has(s.type?.toLowerCase() ?? ""))
     .sort((a,b)=>hulls.get(b.type!.toLowerCase())!-hulls.get(a.type!.toLowerCase())!);
-  const routes:Route[] = [];
+  const routes:CollectionRun[] = [];
   for (const group of groups.values()) {
     const remaining = group.cargo.sort((a,b)=>a.priority-b.priority || a.good.localeCompare(b.good));
     while (remaining.length) {

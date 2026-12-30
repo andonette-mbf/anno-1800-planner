@@ -84,3 +84,12 @@ assert.equal(ideas()[0].cargo[0].rate,1);
 save.islandLinks=[{good:"Soap",from,to:hub}];
 assert.equal(ideas().length,0);
 console.log("Collection routes verified");
+
+// Confirming one run should not hide other pickups on the same leg.
+save.islandLinks=[];
+save.goodsPlans={Schnapps:plan,"Work Clothes":plan,Bread:plan};
+save.ships=[{name:"Schooner #1",type:"Schooner",doing:"Trade route",from,to:hub,
+  cargo:["Schnapps","Work Clothes"],collection:{trader:"Eli Bleakworth",minimums:[49,45]}}];
+const confirmed=collectionRoutes(save,goodsOverview(save,live));
+assert.deepEqual(confirmed.routes.flatMap(r=>r.cargo.map(c=>c.good)),["Bread"]);
+assert.deepEqual(confirmed.held,[]);

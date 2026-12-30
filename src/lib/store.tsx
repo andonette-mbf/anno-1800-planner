@@ -1,4 +1,5 @@
 "use client";
+import { salePorts } from "./traderStops";
 import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
 import { logPurchase, recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
@@ -235,6 +236,9 @@ export interface QuestItem {
  *  than dropping. A trade route is the exception, and gets its own three: the
  *  two islands it runs between and what it carries. */
 export interface ShipItem {
+  // The overflow stop belongs to this hull, since other runs on the same leg
+  // may carry goods for a different trader. Reserves follow cargo slot order.
+  collection?: { trader: string; minimums: number[] };
   bought?: true;
   a7sId?: string;
   a7sRoute?: string;
@@ -385,6 +389,7 @@ function parseShips(raw: unknown): ShipItem[] {
         from?: unknown;
         to?: unknown;
         cargo?: unknown;
+        collection?: ShipItem["collection"];
         returnCargo?: unknown;
         bought?: unknown;
         items?: unknown;
@@ -403,6 +408,12 @@ function parseShips(raw: unknown): ShipItem[] {
       const to = String(o?.to ?? "").trim();
       const cargo = parseCargo(o?.cargo);
       const returnCargo = parseCargo(o?.returnCargo);
+      const c = o?.collection;
+      const collection = c && from && to && cargo.length && doing==="Trade route" &&
+        salePorts.some(p=>p.name===c.trader && p.region==="ow") &&
+        Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
+        c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
+        ? {trader:c.trader,minimums:c.minimums} : undefined;
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);
@@ -423,6 +434,7 @@ function parseShips(raw: unknown): ShipItem[] {
         ...(from ? { from } : {}),
         ...(to ? { to } : {}),
         ...(cargo.length ? { cargo } : {}),
+        ...(collection && {collection}),
         ...(returnCargo.length && from && to && cargo.length ? { returnCargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
@@ -1797,7 +1809,7 @@ interface CompanionCtx {
   /** Fleet list (build 75). Ships are named, so `name` is the row's identity;
    *  re-adding a name you already have is refused rather than silently
    *  duplicating it. */
-  addShip: (name: string, type?: string, route?: Required<Pick<ShipItem, "doing" | "from" | "to" | "cargo">>) => void;
+  addShip: (name: string, type?: string, route?: Required<Pick<ShipItem, "doing" | "from" | "to" | "cargo">> & Pick<ShipItem,"collection">) => void;
   setShip: (i: number, patch: Partial<ShipItem>) => void;
   removeShip: (i: number) => void;
   /** Link a good's flow between two islands (build 96): the source ledger
@@ -3178,6 +3190,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (c.length) next.cargo = c;
             else delete next.cargo;
           }
+          if (next.from!==ships[i].from || next.to!==ships[i].to || next.doing!==ships[i].doing ||
+              JSON.stringify(next.cargo)!==JSON.stringify(ships[i].cargo) || patch.via?.length) delete next.collection;
+          if (patch.collection) next.collection = patch.collection;
           // Socketed items likewise — but never comma-split (names have them).
           if ("items" in patch) {
             const it = parseBlockers(patch.items);

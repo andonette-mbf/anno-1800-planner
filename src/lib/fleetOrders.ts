@@ -37,6 +37,8 @@ export function fleetTasks(plans: Run[], ships: ShipItem[], label: (type: string
         const after: ShipItem = { ...(before ?? { name, type: l.type }), doing: "Trade route",
           from: reverse ? run.to : run.from, to: reverse ? run.from : run.to,
           cargo: cargo.map(c => c.good) };
+        if (before?.from!==after.from || before?.to!==after.to || back.length || run.via?.length ||
+            JSON.stringify(before?.cargo)!==JSON.stringify(after.cargo)) delete after.collection;
         if (back.length) after.returnCargo = back.map(c => c.good);
         else delete after.returnCargo;
         if (!reverse && run.via?.length && cargo.length === 1) after.via = run.via;
@@ -67,6 +69,7 @@ export function fleetTasks(plans: Run[], ships: ShipItem[], label: (type: string
       const before = named.get(key(name));
       if (!before || used.has(key(name)) || before.a7sRoute || before.observed || before.via?.length) continue;
       const after = { ...before, doing: "Idle" };
+      delete after.collection;
       delete after.from; delete after.to; delete after.cargo; delete after.returnCargo;
       delete after.laps; delete after.rt;
       tasks.push({ before, after, title: "Release " + name + " from " + route(before),

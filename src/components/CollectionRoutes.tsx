@@ -1,15 +1,46 @@
 import { useState } from "react";
 import { fmt } from "@/lib/data";
-import { collectionHulls, collectionRoutes, slotSize } from "@/lib/collectionRoutes";
+import { collectionHulls, collectionRoutes, type CollectionRun } from "@/lib/collectionRoutes";
 import type { goodsOverview } from "@/lib/goodsOverview";
-import { useCompanion } from "@/lib/store";
+import { nextShipLabel, useCompanion } from "@/lib/store";
 import { salePorts } from "@/lib/traderStops";
 import { GoodIcon } from "./GoodIcon";
 
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { Dropdown } from "./ui/Dropdown";
 
+function StartRun({run,report}:{run:CollectionRun;report:(message:string)=>void}) {
+  const {data,addShip,setShip} = useCompanion();
+  const [name,rename] = useState("");
+  const {from,hub,type,ship,trader,cargo} = run;
+  const vessel = ship ?? (name.trim() || nextShipLabel(data.ships,type));
+  const duplicate = !ship && data.ships.some(s=>s.name.toLowerCase()===vessel.toLowerCase());
+  function record() {
+    if (duplicate) return;
+    const route = {doing:"Trade route", from, to:hub, cargo:cargo.map(c=>c.good),
+      collection:{trader,minimums:cargo.map(c=>c.keep)}};
+    if (ship) setShip(data.ships.findIndex(s=>s.name===ship),route);
+    else addShip(vessel,type,route);
+    report(vessel+" running · "+route.cargo.join(" + "));
+  }
+  return <div className="goods-run-head mt-2">
+    <small>{specialLabel(run)} · Max lap {fmt(Math.floor(run.maxLap*10)/10,1)} min</small>
+    <div className="flex flex-wrap items-center gap-2">
+      {!ship && <Input aria-label={"Ship name for "+cargo.map(c=>c.good).join(" and ")}
+        className="w-40!" placeholder={vessel} value={name} onChange={e=>rename(e.target.value)}/>}
+      <Button variant="primary" disabled={duplicate} onClick={record}>Mark as running</Button>
+    </div>
+    {duplicate && <span role="alert">That name is already in your fleet.</span>}
+  </div>;
+}
+
+const specialLabel = (run:CollectionRun) => run.special.length ? "Premium for "+run.special.join(", ") : "Standard sale";
+
 export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>}) {
-  const {data} = useCompanion();
+  const {data,setShip} = useCompanion();
+  const [message,report] = useState("");
+  const running = data.ships.filter(s=>s.collection && s.cargo?.length && s.from && s.to);
 
   const [hull,setHull] = useState("Schooner");
   const [buffer,setBuffer] = useState("5");
@@ -17,7 +48,23 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
   const [ordinary,setTrader] = useState("eli");
   const {routes,held} = collectionRoutes(data,goods,hull,Number(buffer),ordinary,Number(construction));
   return <div className="goods-collections">
-      <p>Unload at the hub first. Sell only what stays aboard. These Old World suggestions use goods marked Store or Sell with a destination hub.</p>
+      <p>Sell only the overflow after unloading at the hub. Leave ship names blank to use the suggested names.</p>
+      <div role="status">{message}</div>
+      {!!running.length && <section aria-label="Running routes">
+        <h2 className="text-lg font-semibold">Running routes ({running.length})</h2>
+        {running.map(s=><div className="goods-run" key={s.name}>
+          <div className="goods-run-head">
+            <strong>{s.name} · {s.from} → {s.to} → {s.collection!.trader} → {s.from}</strong>
+            <Button variant="outline" onClick={()=>{
+              setShip(data.ships.indexOf(s),{doing:"Idle",from:"",to:"",cargo:[],rt:undefined});
+              report(s.name+" returned to idle");
+            }}>Stop tracking route</Button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-4">{s.cargo!.map((good,j)=>
+            <span key={good}><GoodIcon name={good} size={22}/> {good} · min {s.collection!.minimums[j]}</span>)}</div>
+        </div>)}
+      </section>}
+      <h2 className="my-2 text-lg font-semibold">Suggested routes ({routes.length})</h2>
       <div className="goods-settings">
         <label>When no ship is free
           <Dropdown ariaLabel="Suggested ship type" value={hull} onChange={setHull}
@@ -37,9 +84,11 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
         </label>
       </div>
       {routes.length ? <>
-        <p>Set the suggested minimum stock at the source before loading. Adjust reserves to fit your storage. Leave wait to load, wait to unload and discard cargo off.</p>
-        {routes.map(({from,hub,ship,type,trader,cargo,special,maxLap},i)=>
-          <div className="goods-run" key={JSON.stringify([from,hub,i])}>
+
+        {routes.map((run,i)=>{
+          const {from,hub,ship,type,trader,cargo} = run;
+          return (
+          <div className="goods-run" key={JSON.stringify([from,hub,ship,type,cargo.map(c=>c.good)])}>
             <div className="goods-run-head">
               <strong>{i+1}. {from} → {hub} → {trader} → {from}</strong>
               <span>{ship ? ship+" · "+type : type+" needed"}</span>
@@ -51,13 +100,12 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
                 <span>+{rate<0.0005?"<0.001":fmt(rate,3)}</span><strong>{keep}</strong>
               </div>)}
             </div>
-            <p>Load up to {slotSize} per slot at {from}. Unload {slotSize} at {hub}. Sell up to {slotSize} remaining per slot at {trader}.</p>
-            <small>{special.length ? "Premium buyer for "+special.join(", ") : "Standard sale · choose the shortest detour"} · Aim for a lap under {fmt(Math.floor(maxLap*10)/10,1)} min including the trader.</small>
-          </div>)}
+            <StartRun run={run} report={report}/>
+          </div>);})}
       </> : <p>No pickups ready. Choose a hub for a locally produced good with spare output on another Old World island.</p>}
       {!!held.length && <section><strong>Skipped pickups ({held.length})</strong>
         {held.map(line=><div key={line}>{line}</div>)}
       </section>}
-      <p>These settings reset when you leave this page. Your fleet and recorded shipments stay unchanged.</p>
+      <p>Suggested reserves reset when you leave. Running routes are saved in your fleet.</p>
   </div>;
 }

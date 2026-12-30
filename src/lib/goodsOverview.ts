@@ -60,7 +60,7 @@ const catalogue = hubGoods.map(name => {
     tier: starter ? -1 : first ? TIER_ORDER[first[0]] : Infinity,
     count: first?.[1] ?? 0,
     recipe: recipes.indexOf(variants[0]),
-    label: starter ? "Start" : first ? first[1]+" "+POP[first[0]].lbl : "Milestone unknown",
+    label: starter ? "Start" : first ? first[1]+" "+(first[1]===1 ? POP[first[0]].lbl.replace(/s$/, "") : POP[first[0]].lbl) : "Milestone unknown",
   };
   return {name, gates, tiers, uses, unlock};
 });
