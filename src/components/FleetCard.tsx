@@ -378,6 +378,7 @@ export function RouteBoardCard({
                 {l.notes.filter(n=>n.kind!=="empty" && n.kind!=="no-ship").map((n, i) => (
                   <p className={"routenote" + (n.idea ? " routetip" : "")} key={i}>
                     {n.idea ? "💡" : "⚠"} {n.text}
+                    {rates && n.detail && <small> · {n.detail}</small>}
                   </p>
                 ))}
               </div>

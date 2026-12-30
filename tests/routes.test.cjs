@@ -386,7 +386,7 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const leg = legOf(b, "Yard", "Town");
   const note = leg && leg.notes.find((n) => n.kind === "short");
   if (!note) fail(`a 600-minute lap cannot keep up: ${JSON.stringify(kinds(leg))}`);
-  else if (!note.text.includes("slower building rather than unhappy residents"))
+  else if (!note.detail?.includes("Slower construction"))
     fail(`a construction-only shortfall should say what it really costs: ${note.text}`);
   ok("short — a construction-only shortfall is time lost, not population");
 }
@@ -401,7 +401,7 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   });
   const leg = legOf(b, "Yard", "Town");
   const note = leg && leg.notes.find((n) => n.kind === "short");
-  if (!note || !note.text.includes("Bread (a need) is on it"))
+  if (!note || !note.detail?.includes("Bread (a need)"))
     fail(`the need at stake should be named: ${note && note.text}`);
   ok("short — a need on the run is named as what's at stake");
 }
@@ -567,7 +567,9 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const leg = legOf(b, "Woodhaven", "Millport");
   const note = leg && leg.notes.find((n) => n.kind === "short");
   if (!note) fail(`3.33 t/min of hull against 4 t/min of cargo is short: ${JSON.stringify(kinds(leg))}`);
-  else if (!note.text.includes("0.67 short") || !note.text.includes("1 more Clipper"))
+  else if (note.text !== "Demand not met. Add a second ship or more slots.")
+    fail(`unexpected shortfall summary: ${note.text}`);
+  else if (!note.detail?.includes("0.67 t/min short") || !note.detail.includes("1 more Clipper"))
     fail(`the note should say how short and what would fix it: ${note.text}`);
   ok("capacity — a slow lap is called short, and priced in more hulls");
 }

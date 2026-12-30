@@ -62,6 +62,7 @@ export type RouteNoteKind =
 export interface RouteNote {
   kind: RouteNoteKind;
   text: string;
+  detail?: string;
   /** A suggestion rather than a fault — counted and tinted apart. */
   idea?: boolean;
 }
@@ -521,13 +522,15 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const slotsFor = (minutes: number) => sizedGoods.reduce((sum, g) =>
       sum + cargoSlots(sizedRate(g), minutes, slotTons!), 0);
     const lap = d.ships[0]?.rt;
+    const shortText = `Demand not met. Add ${d.ships.length === 1 ? "a second" : "another"} ship or more slots.`;
     if (slotTons && lap && !untimed.length && d.ships.every(sh => sh.rt === lap) &&
         capacity + EPS >= needed) {
       const slots = slotsFor(lap);
       const available = d.ships.reduce((sum, sh) => sum + (sh.holds || 0), 0);
       if (slots > available) notes.push({
         kind: "short",
-        text: `Separate goods need ${slots} slots per lap. This run has ${available}.`,
+        text: shortText,
+        detail: `${slots} slots needed · ${available} available`,
       });
     }
     if (!untimed.length && d.ships.length && needed > EPS && capacity + EPS < needed) {
@@ -544,21 +547,16 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       // stalled brick run as an emergency — and stops it burying a real one.
       const popGoods = byUrgency.filter((g) => g.urgency === "pop");
       const stake = popGoods.length
-        ? ` ${list(popGoods.map(withCat))} ${popGoods.length === 1 ? "is" : "are"} on it.`
-        : byUrgency.some((g) => g.urgency === "build") &&
-            byUrgency.every((g) => g.urgency !== "pop")
-          ? " Nothing here is a population good, so this is slower building rather than unhappy residents."
-          : "";
+        ? list(popGoods.map(withCat))
+        : byUrgency.some((g) => g.urgency === "build") ? "Slower construction" : "";
       notes.push({
         kind: "short",
-        text:
-          `This run has to shift ${round(needed)} t/min and its ${
-            d.ships.length === 1 ? "hull moves" : "hulls move"
-          } ${round(capacity)} — ${round(gap)} short.` +
-          (more
-            ? ` ${plural(more, `more ${best.type || "hull"}`, `more ${best.type || "hull"}s`)} would cover it.`
-            : "") +
+        text: shortText,
+        detail: [
+          `${round(gap)} t/min short`,
+          more ? plural(more, `more ${best.type || "ship"}`, `more ${best.type || "ship"}s`) : "",
           stake,
+        ].filter(Boolean).join(" · "),
       });
     }
 
