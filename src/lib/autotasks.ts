@@ -28,7 +28,7 @@ import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
 import { settledLedgers, skipped, madeFor, type Slice } from "./settlement";
 export { settledLedgers, madeFor } from "./settlement";
-import { productionPlan, pooledConstruction } from "./productionPlan";
+import { productionPlan, pooledConstruction, constructionRows } from "./productionPlan";
 
 /** island → building → how many the ledger says to build. */
 export type BuildNeeds = Record<string, Record<string, number>>;
@@ -140,7 +140,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
     const room = depositRoom(game, d.islandItems?.[n], d.islandChecks?.[n] || []);
     // Before Coal Mines unlock, use the same kiln fallback as an exhausted deposit.
     const kilnOnly = game === "anno1800" && (empire[coalUnlock[0]] || 0) < Number(coalUnlock[1]);
-    const steps = plan?.steps ?? constructionSteps(ledgers[n] || [], game, region, [
+    const steps = plan?.steps ?? constructionSteps(constructionRows(d,game,n,ledgers[n] || []), game, region, [
       ...(d.islandTrade?.[n] || []),
       ...skipped(d, n),
       ...madeFor(d, n),

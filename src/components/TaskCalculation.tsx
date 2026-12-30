@@ -9,7 +9,7 @@ import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from 
 import { DATASETS } from "@/lib/dataset";
 import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
-import { productionPlan, pooledConstruction } from "@/lib/productionPlan";
+import { productionPlan, pooledConstruction, constructionRows, productionOrders } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
 import { shortRate } from "./trackerShared";
@@ -122,7 +122,7 @@ function taskScenario(data: CompanionData, game: Game) {
 export function taskBalance(data: CompanionData, game: Game, island: string, root: string) {
   const scenario = taskScenario(data, game);
   const plan = productionPlan(scenario, game, island);
-  return (plan?.rows ?? settledLedgers(scenario, game, true)[island])?.find(r => r.name === root);
+  return (plan?.rows ?? constructionRows(scenario,game,island,settledLedgers(scenario,game,true)[island] ?? [])).find(r => r.name === root);
 }
 
 const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3));
@@ -152,6 +152,9 @@ export function taskPurpose(data: CompanionData, game: Game, island: string, ste
   if (step.shared) return `${step.good} for ${tier(step.shared.tier)} and ${step.root}`;
   if (step.root !== step.good) return `${step.good} for ${step.root}`;
   const row = taskBalance(data, game, island, step.good);
+  const orders = productionOrders(taskScenario(data,game),game)?.deliveries.filter(o =>
+    o.from===island && o.good===step.good && o.extra>0);
+  if (orders?.length) return `${step.good} for ${list.format(orders.map(o=>o.to))}`;
   const buyers = row?.consumers?.map(c => tier(c.tier)).filter(Boolean) ?? [];
   if (buyers.length) return `${step.good} for ${buyers.length > 3 ? "residents" : list.format(buyers)}`;
   if (row?.exp?.length) return `${step.good} for ${list.format(row.exp.map(e => e.to))}`;
@@ -232,7 +235,9 @@ export function TaskCalculation({ island, step, review }: {
   const exports = (row.exp || []).reduce((n, x) => n + x.tpm, row.dockOut || 0);
   const reserve = goal?.good === row.name ? Math.max(0, goal.tpm - exports) : 0;
   const local = Math.max(0, row.produced - imports);
-  const industry = row.used - (row.res || 0) - exports;
+  const orders = productionOrders(taskScenario(data,game),game);
+  const reserved = orders?.exports.get(island)?.get(row.name) ?? 0;
+  const industry = row.used - (row.res || 0) - exports - reserved;
   const live = settledLedgers(data, game)[island]?.find(r => r.name === row.name);
   return (
     <details className="my-2 text-sm">
@@ -248,6 +253,10 @@ export function TaskCalculation({ island, step, review }: {
         })}
         {industry > 1e-9 && <div>Production inputs · {rate(industry)} t/min</div>}
         {row.exp?.map((x,i) => <div key={i}>To {x.to} · {rate(x.tpm)} t/min</div>)}
+        {reserved > 0 && <div>Reserved for distribution · {rate(reserved)} t/min
+          {orders?.deliveries.filter(x => x.from===island && x.good===row.name).map(x =>
+            <div key={x.to}>For {x.to} · {rate(x.tpm)} t/min{x.extra>0 && ` · ${rate(x.extra)} extra needed`}</div>)}
+        </div>}
         {!!row.dockOut && <div>Docklands · {rate(row.dockOut)} t/min</div>}
         {reserve > 0 && <div>Additional exports · {rate(reserve)} t/min</div>}
         <div>Local capacity at full staffing · {rate(local)} t/min</div>

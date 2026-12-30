@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductionOrders } from "./ProductionOrders";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { centralHub, destination, distributes, exportSpare, usePoolFor } from "@/lib/distribution";
@@ -74,6 +75,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
         <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} selectFrom={select} />
       </div>
       <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>
+      {hub && <ProductionOrders/>}
       <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
       <details className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Suggested deliveries and goods settings</summary>

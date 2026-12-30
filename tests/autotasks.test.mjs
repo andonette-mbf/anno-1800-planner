@@ -104,9 +104,10 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
     islandChecks:{Mill:[{t:"Furnace",done:true,n:4}],Town:factory(5)}, quests:[], islandLinks:[], popCfg:{}
   };
   const steps = data => A.taskBuildSteps(data,"anno1800");
-  const partial = steps(d).Town;
-  check("8 spare against 10 means ship 8 and build one furnace",
-    partial.Furnace?.count===1 && partial["Ship in Steel"]?.tpm===8 && partial["Iron Mine"]?.count===1,partial);
+  const partial = steps(d);
+  check("8 spare against 10 expands the existing mill by one furnace",
+    !partial.Town.Furnace && partial.Town["Ship in Steel"]?.tpm===10 &&
+    partial.Mill.Furnace?.count===1 && partial.Mill["Iron Mine"]?.count===3,partial);
   const full = {...d,islandChecks:{...d.islandChecks,Town:factory(3)}};
   const alternate = {...full,islandSetups:{Hub:{distribution:{...setup,hubs:{"ow/industry":"Cape"}}}}};
   const viaCape = steps(alternate).Town;
@@ -122,9 +123,56 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
     check("disabled mode or excluded steel stays local "+JSON.stringify(extra),local.Furnace?.count===3 && !local["Ship in Steel"]);
   }
   const shared = steps({...full,islandChecks:{...full.islandChecks,Cape:factory(3)}});
-  check("two islands spend the eight tonnes once",
-    [shared.Town,shared.Cape].reduce((sum,r)=>sum+(r["Ship in Steel"]?.tpm??0),0)===8 &&
-    [shared.Town,shared.Cape].reduce((sum,r)=>sum+(r.Furnace?.count??0),0)===2);
+  check("two islands spend the eight tonnes once and expand by four",
+    [shared.Town,shared.Cape].every(r=>r["Ship in Steel"]?.tpm===6 && !r.Furnace) &&
+    shared.Mill.Furnace?.count===2);
+  const P = await import(path.join(out,"lib/productionPlan.js"));
+  const {deliveryLegs} = await import(path.join(out,"lib/productionOrders.js"));
+  const linkedDemand = {...d,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]};
+  const orders = P.productionOrders(linkedDemand,"anno1800");
+  check("a loaded feeder and onward run only ask for the missing two",
+    deliveryLegs(orders.deliveries).filter(l=>l.good==="Steel").map(l=>l.tpm).join(",")==="2,2" &&
+    steps(linkedDemand).Mill.Furnace?.count===1);
+  const capped = {...linkedDemand,islandLinks:linkedDemand.islandLinks.map(l=>({...l,tpm:8}))};
+  check("a route at its limit cannot fund a remote expansion",
+    !steps(capped).Mill.Furnace && steps(capped).Town.Furnace?.count===1);
+  const upstream = {...d, islands:[...d.islands,"Mine"],islandRegions:{...d.islandRegions,Mine:"ow"},
+    islandChecks:{...d.islandChecks,Mine:[{t:"Iron Mine",done:true}]}};
+  const more = steps(upstream);
+  check("unpopulated producers expand inputs across islands",
+    more.Mine["Iron Mine"]?.count===2 && more.Mill["Ship in Iron"]?.tpm===10 && !more.Mill["Iron Mine"]);
+  const expanded = {...upstream,islandChecks:{...upstream.islandChecks,Mill:[{t:"Furnace",done:true,n:5}]}};
+  check("recording the extra furnace retires the build but keeps delivery and inputs",
+    !steps(expanded).Mill.Furnace && steps(expanded).Town["Ship in Steel"]?.tpm===10 &&
+    steps(expanded).Mine["Iron Mine"]?.count===2);
+  const small = {...d,islandChecks:{...d.islandChecks,Town:factory(2),Cape:factory(2),
+    Mill:[{t:"Furnace",done:true,n:4,productivity:{percent:90,covered:4}}]}};
+  check("round only the combined deficit",steps(small).Mill.Furnace?.count===1);
+  const off = {...d,islandChecks:{...d.islandChecks,Mill:[{t:"Furnace",done:true,off:true}]}};
+  check("a paused furnace is not an established supplier",steps(off).Town.Furnace?.count===5);
+  const bought = {...d,islandTrade:{Town:["Steel"]}};
+  check("external supply generates no expansion",!steps(bought).Mill.Furnace);
+  const change = A.buildTaskPlan(full,d,"anno1800");
+  check("a larger town creates the mill task",change?.add.some(q=>q.t==="Mill: build 1× Furnace"));
+  const start = {...d,islandChecks:{Town:factory(2),Cape:factory(1)}};
+  const combined = steps(start);
+  check("two first builds share the larger local order and its ingredients",
+    combined.Town.Furnace?.count===3 && !combined.Cape.Furnace && combined.Cape["Ship in Steel"]?.tpm===2);
+  const oreLimit = {...upstream,islandItems:{ Mine:{deposits:["Iron:1"]} }};
+  check("an exhausted mine can send its output but cannot expand",
+    !steps(oreLimit).Mine?.["Iron Mine"] && steps(oreLimit).Mill["Ship in Iron"]?.tpm===4);
+  const noDemand = {...d,islandChecks:{Mill:d.islandChecks.Mill}};
+  check("no customers means no planned movement of surplus Steel",
+    !P.productionOrders(noDemand,"anno1800").deliveries.some(o=>o.good==="Steel"));
+  const cans = { ...d,islands:["Mill","Hub","Town"],islandRegions:{Mill:"ow",Hub:"ow",Town:"en"},
+    islandChecks:{Mill:[{t:"Cannery",done:true}]},islandPop:{Town:{shepherds:1200},Mill:{artisans:700}},
+    islandLinks:[{from:"Mill",to:"Hub",good:"Canned Food"}],popCfg:{lifestyle:true} };
+  const food = steps(cans);
+  check("imported lifestyle demand expands a Cannery and its upstream farms",
+    food.Mill.Cannery && food.Mill["Artisanal Kitchen"] && food.Mill["Red Pepper Farm"] &&
+    food.Mill["Cattle Farm"] && food.Town["Ship in Canned Food"]?.tpm>1);
+  check("opting out of lifestyle imports cancels that expansion",
+    !steps({...cans,popCfg:{lifestyle:false}}).Mill.Cannery);
   const linked = steps({...full,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]}).Town;
   check("recorded inbound and outbound settle once",!linked.Furnace && !linked["Ship in Steel"]);
   const future = steps({...full,islandChecks:{Mill:d.islandChecks.Mill},

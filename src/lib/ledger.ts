@@ -1395,6 +1395,7 @@ export function constructionSteps(
           if (Math.abs(d) < 1e-9) continue;
           balances.set(name, (balances.get(name) || 0) + d);
           grainFor(name, fix.building, -d, k, true);
+          if (inputs && d < 0) inputs.set(name, (inputs.get(name) ?? 0) - d);
           if (name !== good && (balances.get(name) || 0) < -1e-9) cover(name, priority, good);
         }
         visiting.delete(good);
@@ -1447,6 +1448,7 @@ export function constructionSteps(
             const name = index.goodName(feed);
             step.feed = name;
             grainFor(name, fix.building, extra * index.siloFeedRate, extra, true);
+            if (inputs) inputs.set(name, (inputs.get(name) ?? 0) + extra * index.siloFeedRate);
             balances.set(name, (balances.get(name) || 0) - extra * index.siloFeedRate);
             visiting.add(good);
             cover(name, priority, good);

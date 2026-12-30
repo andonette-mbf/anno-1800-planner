@@ -140,5 +140,18 @@ if (process.argv.includes("--stdin")) {
 }
 console.log(panel.textContent.slice(0,1150));
 assert.equal(JSON.stringify(api.data),before);
+if (!process.argv.includes("--stdin")) {
+  await act(async()=>api.setIslandPop("South","farmers",4000));
+  const forecast = [...document.querySelectorAll("summary")].find(el=>el.textContent.startsWith("Production for other islands"));
+  assert(forecast);
+  const details = forecast.parentElement;
+  const unchanged = JSON.stringify(api.data);
+  await act(async()=>{details.open=true;details.dispatchEvent(new dom.window.Event("toggle"));});
+  assert.match(details.textContent,/Increase output on West/);
+  assert.match(details.textContent,/West → Hub → South/);
+  await input("Production round trip","10");
+  assert.match(details.textContent,/extra ships? needed/);
+  assert.equal(JSON.stringify(api.data),unchanged);
+}
 await act(async()=>r.unmount());
 console.log("Demand caps, direct, feeder, circuit, reserve, return loads and read-only UI verified");

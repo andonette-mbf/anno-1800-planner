@@ -934,6 +934,13 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const short = (net) => [{ name: "Pigs", net }];
   const plain = L.constructionSteps(short(-0.5), "anno1800", OW);
   if (plain.map(s => `${s.count} ${s.building}`).join() !== "1 Pig Farm") fail("without silos: another farm");
+  // Both silo upgrades and new silo-equipped farms reserve feed in the
+  // shared distribution forecast, even when a different island supplies it.
+  for (const [gap, free] of [[0.5,room()],[2,{}]]) {
+    const inputs = new Map();
+    L.constructionSteps(short(-gap),"anno1800",OW,[],free,undefined,undefined,undefined,[],undefined,undefined,inputs);
+    if (inputs.get("Grain") !== 0.2) fail("missing planned silo feed for "+gap+" Pigs");
+  }
   const withSilo = L.constructionSteps(short(-0.5), "anno1800", OW, [], room());
   if (withSilo.map(s => `${s.count} ${s.silo ? "silo " : ""}${s.building}`).join() !== "1 Grain Farm,1 silo Pig Farm")
     fail("with a bare farm: its feed, then the silo — got " + JSON.stringify(withSilo));

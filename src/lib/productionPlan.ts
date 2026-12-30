@@ -1,5 +1,5 @@
-import { centralHub, destination } from "./distribution";
-import { projectedCargo, surplusTrades } from "./surplus";
+import { centralHub } from "./distribution";
+import { allocateProduction, reserveOutput, type Orders, type ProductionOrders } from "./productionOrders";
 import { plannedSeeds } from "./seeds";
 import { GOODS, POP } from "./data";
 import { GAME_CONTENT, type Game } from "./games";
@@ -48,12 +48,13 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
   if (!plans) cache.set(d, plans = new Map());
   if (plans.has(name)) return plans.get(name);
   if (!exportGoals(d.islandSetups?.[name]?.purpose).length || game !== "anno1800") return;
-  const plan = priceProduction(d,game,name,pooledConstruction(d,game)?.get(name));
+  const orders = productionOrders(d,game);
+  const plan = priceProduction(d,game,name,orders?.imports.get(name),undefined,orders?.exports.get(name));
   if (plan) plans.set(name,plan);
   return plan;
 }
 
-function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inputs?: Rates): Plan | undefined {
+function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inputs?: Rates, reserve?: Rates): (Plan & { base: LedgerRow[] }) | undefined {
   const setup = d.islandSetups?.[name];
   const outputs = exportGoals(setup?.purpose);
   if (!outputs.length || game !== "anno1800") return;
@@ -95,7 +96,8 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
     // Seed the first pass with existing jobs and the export chain alone.
     // Otherwise factories with no consumers yet run flat out, inflating
     // temporary input shortages and permanently raising the housing target.
-    const demand = pass ? rows : rows.map(r => products.has(r.name) || r.net >= 0 ? r : { ...r, net: 0 });
+    const planned = reserveOutput(rows,reserve);
+    const demand = pass ? planned : planned.map(r => products.has(r.name) || r.net >= 0 ? r : { ...r, net: 0 });
     inputs?.clear();
     steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
@@ -133,68 +135,67 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
   }
   if (staff.some(w => w.target > w.have) && (islandPaused(setup) || setup.hidePop))
     warnings.add("Growth tasks are paused or hidden. Check resident settings before relying on this plan.");
-  const result = { rows, steps, staff, warnings: [...warnings] };
+  const result = { rows: reserveOutput(rows,reserve), base: rows, steps, staff, warnings: [...warnings] };
   return result;
 }
 
 type Rates = Map<string,number>;
-type Orders = Map<string,Rates>;
-const orderCache = new WeakMap<Slice,Orders>();
+const orderCache = new WeakMap<Slice,ProductionOrders>();
+
+export function pooledConstruction(d: Slice, game: Game) {
+  return productionOrders(d,game)?.imports;
+}
+
+export function constructionRows(d: Slice, game: Game, name: string, rows: LedgerRow[]) {
+  return reserveOutput(rows,productionOrders(d,game)?.exports.get(name));
+}
+
+function sameRates(a: Orders, b: Orders) {
+  return a.size === b.size && [...a].every(([name,rates]) =>
+    b.get(name)?.size === rates.size && [...rates].every(([good,v]) =>
+      Math.abs((b.get(name)?.get(good) ?? 0)-v) <= 1e-9));
+}
 
 // Use the construction forecast (full staffing) without crediting hypothetical
 // ships or buildings to the live ledger. Price the whole save in one pass so
 // the same furnace cannot supply two islands with its entire surplus.
-export function pooledConstruction(d: Slice, game: Game): Orders | undefined {
+export function productionOrders(d: Slice, game: Game): ProductionOrders | undefined {
   if (game !== "anno1800") return;
   const hub = centralHub(d);
   if (!hub) return;
   const orderCached = orderCache.get(d);
   if (orderCached) return orderCached;
   const live = settledLedgers(d,game,true);
-  const flows = [...(d.islandLinks ?? []), ...(d.ships ?? []).flatMap(s =>
-    s.from && s.to ? (s.cargo ?? []).map(good => ({good,from:s.from!,to:s.to!})) : [])];
   const empire = empirePop(d.islandPop);
   const goals = new Map(d.islands.map(n => [n,exportGoals(d.islandSetups[n]?.purpose)]));
-  let orders: Orders = new Map();
+  let orders: ProductionOrders = { imports:new Map(), exports:new Map(), deliveries:[] };
   // Removing a proposed factory also removes its demand for ingredients.
   // Reprice from the original ledgers until the downstream chains settle.
   for (let pass = 0; pass < 12; pass++) {
     const demand: Record<string,LedgerRow[]> = {};
     for (const n of d.islands) {
       const used: Rates = new Map();
-      const plan = goals.get(n)!.length ? priceProduction(d,game,n,orders.get(n),used) : undefined;
+      const plan = goals.get(n)!.length ? priceProduction(d,game,n,orders.imports.get(n),used,orders.exports.get(n)) : undefined;
       if (!plan) {
         const region = d.islandRegions[n] || "";
         const items = d.islandChecks?.[n] ?? [];
-        constructionSteps(live[n],game,GAME_CONTENT[game].regionNum[region] || 0,
+        constructionSteps(reserveOutput(live[n],orders.exports.get(n)),game,GAME_CONTENT[game].regionNum[region] || 0,
           [...(d.islandTrade?.[n] ?? []), ...skipped(d,n), ...madeFor(d,n)],
           siloRoom(items,game,region,empire),placedSwaps(game,d.islandItems?.[n]),undefined,
           depositRoom(game,d.islandItems?.[n],items),d.islandSetups[n]?.importOnly,plannedSeeds(d,n),
-          orders.get(n),used);
+          orders.imports.get(n),used);
       }
-      const rows = new Map((plan?.rows ?? live[n]).map(r => [r.name,r]));
+      const rows = new Map((plan?.base ?? live[n]).map(r => [r.name,r]));
       for (const [good,amount] of used) {
         const r = rows.get(good) ?? {name:good,produced:0,used:0,net:0};
         rows.set(good,{...r,used:r.used+amount,net:r.net-amount});
       }
-      // A local export goal must be produced locally, even if another
-      // island can make the same good.
-      demand[n] = [...rows.values()].filter(r => !goals.get(n)!.some(g => g.good === r.name && r.net < 0));
+      demand[n] = [...rows.values()];
     }
-    const proposals = projectedCargo(d,demand,surplusTrades(d,demand,flows));
-    const next: Orders = new Map();
-    for (const {good,from,to,tpm} of proposals) {
-      const port = destination(d,good);
-      if (!port || (from !== port && to !== port)) continue;
-      const gap = -(demand[to].find(r => r.name === good)?.net ?? 0);
-      if (gap <= 1e-9) continue;
-      const rates = next.get(to) ?? new Map<string,number>();
-      rates.set(good,Math.min(gap,(rates.get(good) ?? 0)+tpm));
-      next.set(to,rates);
-    }
-    if (next.size === orders.size && [...next].every(([n,rates]) =>
-      orders.get(n)?.size === rates.size && [...rates].every(([g,v]) => orders.get(n)?.get(g) === v))) break;
+    const next = allocateProduction(d,demand);
+    const stable = sameRates(orders.imports,next.imports) && sameRates(orders.exports,next.exports);
     orders = next;
+    if (stable) break;
   }
   orderCache.set(d,orders);
   return orders;

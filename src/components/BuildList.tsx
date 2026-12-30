@@ -11,7 +11,7 @@ import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
 import { buildingWorkforce, labourPool, localWorkforce, poolWorkforce } from "@/lib/workforce";
-import { productionPlan, pooledConstruction } from "@/lib/productionPlan";
+import { productionPlan, pooledConstruction, constructionRows } from "@/lib/productionPlan";
 import { madeFor } from "@/lib/autotasks";
 import { isShort, shortRate, siloLabel } from "./trackerShared";
 import { useCompanion, type CheckItem, type CompanionData } from "@/lib/store";
@@ -29,7 +29,7 @@ export function supplySteps(data: CompanionData, game: Game, island: string, reg
   const items = data.islandChecks?.[island] || [];
   // Build 176: once silos are unlocked, one on a farm you already have is
   // offered before another farm.
-  return productionPlan(data, game, island)?.steps ?? constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
+  return productionPlan(data, game, island)?.steps ?? constructionSteps(constructionRows(data,game,island,rows), game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]), undefined,
     depositRoom(game, data.islandItems?.[island], items), data.islandSetups?.[island]?.importOnly, plannedSeeds(data,island), pooledConstruction(data,game)?.get(island));
@@ -201,7 +201,7 @@ export function BuildList({ island, game, region, rows, all }: {
               {can ? `${count} × ${what}` : paused ? building : good}
             </div>
             <div className="text-muted-foreground">
-              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${pooled ? fmt(pooled,3) + " t/min available via central distribution" : full ? "every deposit here is taken" : "nothing here can make it"}`}
+              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${pooled ? fmt(pooled,3) + " t/min planned via distribution" : full ? "every deposit here is taken" : "nothing here can make it"}`}
             </div>
             {!can && !paused && !silo && swapOptions(game, good, around, data.islandItems?.[island]).slice(0, 2).map(a => (
               <div key={a.item} className="text-muted-foreground">
