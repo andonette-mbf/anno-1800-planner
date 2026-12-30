@@ -97,7 +97,11 @@ export function usePlannerMenus(working="") {
   const visit=group("islands","Choose an island");
   for (const name of islands) visit(name,{island:{name}});
 
-  if (anno) group("goods")("Goods overview",{},"surplus unlocked policies");
+  if (anno) {
+    const goods=group("goods");
+    goods("Goods overview",{anchor:"goods-overview"},"surplus unlocked policies");
+    goods("Collection routes",{anchor:"goods-collections"},"hub pickups overflow neutral trader");
+  }
   const tasks=group("tasks");
   tasks("All tasks");
   tasks("Add a task",{taskTool:"task"});
