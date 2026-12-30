@@ -1876,6 +1876,21 @@ await act(async () => navigation.unmount());
   const links = () => JSON.parse(localStorage.getItem("anno_island_links") || "[]");
   check("ship in Ponchos can select an empty Queen Anne as hub directly on the task",
     links().some(l=>l.from==="Queen Anne" && l.to==="Taborime" && l.good==="Ponchos" && !l.make),links());
+  const sourceButton = () => answer("Plan Ponchos for Taborime");
+  check("saved hub replaces Choose source on a still-short task",sourceButton()?.textContent==="From Queen Anne");
+  await fire(sourceButton(),"click");
+  const sourcePanel = () => document.querySelector(".pickupPlan");
+  check("the saved link is distinct from extra supply",sourcePanel().textContent.includes("Source saved.") &&
+    sourcePanel().textContent.includes("0 t/min extra") && !sourcePanel().textContent.includes("no surplus"));
+  await typeBuilding(answer("Ponchos stock at Queen Anne"),"50");
+  await fire(btn(sourcePanel(),"Save stock"),"click");
+  check("stock gives temporary cover without creating a second link",sourcePanel().textContent.includes("50 t recorded") &&
+    sourcePanel().textContent.includes("min if used only") && links().length===1,sourcePanel().textContent);
+  await fire(btn(sourcePanel(),"Done · source saved"),"click");
+  await fire(sourceButton(),"click");
+  check("reopening keeps warehouse stock and ongoing shortage",sourcePanel().textContent.includes("50 t in stock") &&
+    sourcePanel().textContent.includes("still needs"));
+  await fire(btn(sourcePanel(),"Done · source saved"),"click");
   const feeder = answer("Record shipment of Ponchos from Queen Anne to Taborime");
   check("the open import shows pooled supply at the empty hub",feeder &&
     feeder.closest(".questrow").textContent.includes("St Matthew → Queen Anne") &&
@@ -1886,6 +1901,29 @@ await act(async () => navigation.unmount());
       links().some(l=>l.from==="St Matthew" && l.to==="Queen Anne" && l.good==="Ponchos") &&
       !answer("Record shipment of Ponchos from Queen Anne to Taborime"),links());
   }
+  await act(async()=>root.unmount());
+}
+
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  localStorage.setItem("anno_islands", JSON.stringify(["Tallulaville","Manchester","Manola"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Tallulaville:"ow",Manchester:"ow",Manola:"nw"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Manola:{jornaleros:630},Tallulaville:{farmers:500}}));
+  localStorage.setItem("anno_pop_cfg",JSON.stringify({supply:{Manola:{basic:true,wants:"all",lifestyle:"all"}}}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({Manchester:{distribution:{enabled:true,extras:[]}},
+    Manola:{houses:{jornaleros:63}}}));
+  localStorage.setItem("anno_island_checks",JSON.stringify({Tallulaville:[{t:"Framework Knitters",done:true,n:3}]}));
+  localStorage.setItem("anno_island_links",JSON.stringify([
+    {from:"Tallulaville",to:"Manchester",good:"Work Clothes",tpm:0.585},
+    {from:"Manchester",to:"Manola",good:"Work Clothes"}]));
+  localStorage.setItem("anno_quests",JSON.stringify([{...seed("Manola: ship in Work Clothes"),note:BUILD_TASK_NOTE}]));
+  const root = createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  await fire(answer("Plan Work Clothes for Manola"),"click");
+  const panel = document.querySelector(".pickupPlan");
+  check("a partial hub delivery sizes the full load once",panel.textContent.includes("0.585 t/min allocated") &&
+    panel.textContent.includes("still needs 0.36 t/min") && panel.textContent.includes("Plan for 0.945 t/min"),panel.textContent);
   await act(async()=>root.unmount());
 }
 
