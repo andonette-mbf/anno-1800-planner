@@ -607,7 +607,8 @@ thead th{top:var(--pinned)}
   :root{--nav:84px}
   .playNav{flex-wrap:wrap;justify-content:center;align-content:center}
   .playNav button{height:42px;flex:1 0 24%}
-  .playNav button:nth-last-child(-n+3){flex-basis:30%}
+  .playNav:has(button:nth-child(8)) button{min-width:0;padding-inline:0;font-size:11px}
+  .playNav:not(:has(button:nth-child(8))) button:nth-last-child(-n+3){flex-basis:30%}
 }
 
 /* Island management and production */

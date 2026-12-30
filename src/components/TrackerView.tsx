@@ -4,6 +4,7 @@ import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
+import { GoodsTab } from "./GoodsTab";
 import { settledLedgers } from "@/lib/autotasks";
 import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
@@ -36,7 +37,7 @@ export function TrackerView({
   jump?:import("./PlannerMenu").Jump; onJump?:()=>void;
   onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
-  section: "distribution" | "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
+  section: "goods" | "distribution" | "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
@@ -142,6 +143,7 @@ export function TrackerView({
           <JourneyPrompt key={"journeys-"+selectionKey} board={routes} ledgers={allLedgers} />
           {(journeys || screen===undefined) && <JourneyChecks board={routes} ledgers={allLedgers} />}
         </>}
+      {section === "goods" && game === "anno1800" && <GoodsTab key={selectionKey} ledgers={allLedgers} />}
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
           review={reviewIsland} reviewRoute={({from,to,ship})=>{

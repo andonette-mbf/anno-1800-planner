@@ -19,10 +19,10 @@ import { PlannerMenu, screenFor, type Screen, type Jump, type Target } from "./P
 import { Segmented } from "./ui/Segmented";
 
 import {
-  Fa, faLink, faScaleBalanced, faPlus, faHouse, faShip, faListCheck, faLandmark, faCalculator, faUmbrellaBeach,
+  Fa, faWheatAwn, faLink, faScaleBalanced, faPlus, faHouse, faShip, faListCheck, faLandmark, faCalculator, faUmbrellaBeach,
 } from "@/lib/fa";
 
-export type TrackerSection = "overview" | "islands" | "tasks" | "ships" | "distribution" | "culture";
+export type TrackerSection = "goods" | "overview" | "islands" | "tasks" | "ships" | "distribution" | "culture";
 type View = "calc" | TrackerSection;
 
 function jumpTo(id: string) {
@@ -33,6 +33,7 @@ function jumpTo(id: string) {
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
   ["overview", "Overview", faHouse],
   ["islands", "Islands", faUmbrellaBeach],
+  ["goods", "Goods", faWheatAwn],
   ["tasks", "Tasks", faListCheck],
   ["distribution", "Distribution", faScaleBalanced],
   ["ships", "Trade & Ships", faShip],
@@ -109,11 +110,11 @@ export function AppShell() {
   // switched games while on it) — calc falls to Tasks, culture to Islands,
   // where that tab's things live.
   const shown: View =
-    view === "distribution" && game !== "anno1800" ? "islands" :
+    (view === "goods" || view === "distribution") && game !== "anno1800" ? "islands" :
     !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
   const calculating = shown === "calc";
   const destinations: [View, string, typeof faHouse][] = SECTIONS.filter(([id]) =>
-    (id !== "culture" || hasCulture) && (id !== "distribution" || game === "anno1800"));
+    (id !== "culture" || hasCulture) && ((id !== "goods" && id !== "distribution") || game === "anno1800"));
   if (hasCalc) destinations.push(["calc", "Calculator", faCalculator]);
 
   // A saved position belongs to this game and playthrough only. The

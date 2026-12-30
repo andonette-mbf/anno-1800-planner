@@ -1,0 +1,102 @@
+import { Fragment, useMemo, useState } from "react";
+import { fmt, POP } from "@/lib/data";
+import { goodsOverview, policies } from "@/lib/goodsOverview";
+import type { LedgerRow } from "@/lib/ledger";
+import { useCompanion } from "@/lib/store";
+import { GoodIcon, hasGoodIcon } from "./GoodIcon";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/input";
+
+
+const options = (values: string[]) => values.map(value=>({value,label:value}));
+const actions = [{value:"",label:"Undecided"}, ...options(policies)];
+const categories = ["Need","Want","Lifestyle","Construction","Input"];
+const filters = ["All goods","Surplus","Shortage","Unbuilt","Undecided",...categories];
+const amount = (n:number) => Math.abs(n)<1e-9 ? "0" : Math.abs(n)<0.0005 ? "<0.001" : fmt(Math.abs(n),3);
+function Balance({value}:{value:number}) {
+  const sign = value>1e-9 ? "+" : value< -1e-9 ? "−" : "";
+  return <strong className={sign==="+" ? "goods-positive" : sign ? "goods-negative" : "goods-dim"}>{sign}{amount(value)}</strong>;
+}
+
+export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
+  const {data,setGoodsPlan} = useCompanion();
+  const [locked,showLocked] = useState(false);
+  const [search,find] = useState("");
+  const [filter,select] = useState(filters[0]);
+  const [open,expand] = useState("");
+  const goods = useMemo(()=>goodsOverview(data,ledgers),[data,ledgers]);
+  const hubs = [{value:"",label:"No hub"},...data.islands.flatMap(label=>{
+    const value = data.islandSetups[label]?.id;
+    return value ? [{value,label}] : [];
+  })];
+  const unlocked = goods.filter(g=>g.unlocked);
+  const rows = (locked ? goods : unlocked).filter(g=>{
+    if (!g.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    switch(filter) {
+      case "All goods": return true;
+      case "Surplus": return g.balance>1e-9;
+      case "Shortage": return g.balance< -1e-9;
+      case "Unbuilt": return !g.built;
+      case "Undecided": return !g.plan.action;
+      default: return g.uses.includes(filter);
+    }
+  });
+  return <section className="goods-page" aria-label="Goods overview">
+    <header><h1>Goods</h1><span>{unlocked.length} unlocked · {unlocked.filter(g=>g.built).length} built</span></header>
+    <div className="goods-tools">
+      <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
+      <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
+      <label><Checkbox checked={locked} onCheckedChange={v=>showLocked(v===true)}/> Show locked goods</label>
+    </div>
+    <p>Grey icons mean no producer recorded. Select a number to see the island breakdown.</p>
+    <table aria-label="Goods and surplus"><thead><tr>
+      <th>Good</th><th>Used for</th><th>Est. surplus</th><th>Surplus action</th><th>Destination hub</th>
+    </tr></thead><tbody>
+    {rows.map(({name,built,uses,tiers,gates,unlocked,automatic,plan,total,balance})=>{
+      const expanded = open===name;
+      return <Fragment key={name}><tr>
+        <td><div className="goods-good">
+          <span className={!built ? "goods-grey" : ""} title={built ? "Built" : "No producer recorded"}>
+            {hasGoodIcon(name) ? <GoodIcon name={name} size={28}/> : name[0]}
+          </span>
+          <b>{name}</b>
+          {!automatic && <Button variant="outline" onClick={()=>setGoodsPlan(name,{unlocked:!unlocked})}
+            aria-label={(unlocked?"Undo unlock for ":"Unlock ")+name}>{unlocked?"Undo unlock":"Unlock"}</Button>}
+        </div></td>
+        <td><div className="goods-uses">{uses.map(u=><span key={u} data-use={u}
+          title={tiers[categories.indexOf(u)]?.join(", ")}>{u}</span>)}</div></td>
+        <td><Button aria-expanded={expanded} aria-label={name+" island breakdown"} onClick={()=>expand(expanded?"":name)}>
+          <Balance value={balance}/> <span aria-hidden>{expanded?"▴":"▾"}</span>
+        </Button>
+          {total && total.afterSales==null && <small>Sales unknown</small>}
+          {!!total?.short && balance>=0 && <small>Local shortage</small>}
+        </td>
+        <td><Dropdown ariaLabel={name+" surplus action"} value={plan.action ?? ""} options={actions}
+          onChange={action=>setGoodsPlan(name,{action})}/></td>
+        <td><Dropdown ariaLabel={name+" destination hub"} value={hubs.find(h=>h.value===plan.hubId)?.value ?? ""}
+          options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/></td>
+      </tr>
+      {expanded && <tr className="goods-detail"><td colSpan={5}>
+        <b>{name} by island</b>
+        {total ? <div className="goods-figures">
+          <b>Island</b><b>Supply</b><b>Used</b><b>Sales</b><b>Balance</b>
+          {total.entries.map(e=><Fragment key={e.island}>
+            <span>{e.island}</span><span>{amount(e.row?.produced ?? 0)}</span><span>{amount(e.row?.used ?? 0)}</span>
+            <span>{e.sales==null?"?":amount(e.sales)}</span><Balance value={e.net-(total.sales==null?0:e.sales!)}/>
+          </Fragment>)}
+          <b>Empire</b><span/><span/><span/><Balance value={balance}/>
+        </div> : <p>No supply or consumption recorded.</p>}
+        {total && total.sales==null && <p>Some sales are unknown. All balances for this good are shown before sales.</p>}
+        {tiers.map((names,i)=>names.length>0 && <p key={i}><b>{categories[i]}</b> · {names.join(", ")}</p>)}
+        {!unlocked && !!gates.length && <p>Unlocks at {[...new Set(gates.map(([tier,n])=>n+" "+(POP[tier]?.lbl ?? tier)))].join(" or ")}</p>}
+      </td></tr>}
+      </Fragment>;
+    })}
+    </tbody></table>
+    {!rows.length && <p>No matching goods. Try another filter or show locked goods.</p>}
+    <p>Estimates use recorded production, trade, consumption and known sales. Storage limits and unrecorded sales can change what’s available.</p>
+    <p>Actions and hubs are saved plans. They leave shipments and island settings unchanged.</p>
+  </section>;
+}

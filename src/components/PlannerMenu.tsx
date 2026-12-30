@@ -72,7 +72,7 @@ export function usePlannerMenus(working="") {
   const routes=[...runs.values()].map(({from,to,terms,via}):Entry=>({
     name:[from,...via??[],to].join(" → "),target:{view:"ships",route:{from,to}},hint:[...terms].join(" "),
   })).sort((a,b)=>alphabetic(a.name,b.name));
-  const menus:Record<Page,Group[]>={overview:[],islands:[],tasks:[],distribution:[],ships:[],culture:[],calc:[]};
+  const menus:Record<Page,Group[]>={overview:[],goods:[],islands:[],tasks:[],distribution:[],ships:[],culture:[],calc:[]};
   function group(view:Page,label?:string) {
     const items:Entry[]=[];
     menus[view].push({label,items});
@@ -97,6 +97,7 @@ export function usePlannerMenus(working="") {
   const visit=group("islands","Choose an island");
   for (const name of islands) visit(name,{island:{name}});
 
+  if (anno) group("goods")("Goods overview",{},"surplus unlocked policies");
   const tasks=group("tasks");
   tasks("All tasks");
   tasks("Add a task",{taskTool:"task"});

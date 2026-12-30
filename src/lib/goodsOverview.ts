@@ -1,0 +1,68 @@
+import { GOODS, POP, SILO } from "./data";
+import { hubGoods } from "./distribution";
+import { empireBalance } from "./empireBalance";
+import { itemGood, type LedgerRow } from "./ledger";
+import type { CompanionData } from "./store";
+import unlocks from "./unlocks-1800.json";
+
+export const policies = ["Keep locally", "Store", "Sell", "Discard"];
+export type GoodsPlan = { action?: string; hubId?: string; unlocked?: boolean };
+
+export function parseGoodsPlans(raw: unknown): Record<string, GoodsPlan> {
+  const plans: Record<string, GoodsPlan> = {};
+  if (!raw || typeof raw !== "object") return plans;
+  for (const [name, value] of Object.entries(raw)) {
+    if (!hubGoods.includes(name) || !value || typeof value !== "object") continue;
+    const { action, hubId, unlocked } = value as GoodsPlan;
+    const plan: GoodsPlan = {};
+    if (action && policies.includes(action)) plan.action = action;
+    if (typeof hubId === "string" && hubId) plan.hubId = hubId;
+    if (unlocked === true) plan.unlocked = true;
+    if (Object.keys(plan).length) plans[name] = plan;
+  }
+  return plans;
+}
+
+const recipes = Object.values(GOODS);
+const inputs = new Set([...recipes.flatMap(g=>g.inputs.map(i=>i.good)), ...Object.values(SILO)]
+  .map(id=>GOODS[id]?.name));
+const catalogue = hubGoods.map(name => {
+  const variants = recipes.filter(g=>g.name===name);
+  const buildings = new Set(variants.flatMap(g=>[g.building,...g.alts.map(a=>a.building)]));
+  const gates = (unlocks as [string,number,string,number][]).filter(([, ,b])=>buildings.has(b));
+  const tiers: string[][] = [[],[],[]];
+  for (const tier of Object.values(POP)) {
+    for (const {id} of variants) {
+      const need = tier.n[id];
+      if (need && !tiers[need[1]].includes(tier.lbl)) tiers[need[1]].push(tier.lbl);
+    }
+  }
+  const uses = tiers.map((names,i)=>names.length ? ["Need","Want","Lifestyle"][i] : "").filter(Boolean);
+  if (!uses.length && variants.some(g=>g.isFinal)) uses.push("Construction");
+  if (inputs.has(name) || !uses.length) uses.push("Input");
+  return {name, gates, tiers, uses};
+});
+
+export function goodsOverview(data: CompanionData, ledgers: Record<string,LedgerRow[]>) {
+  const totals = new Map(empireBalance(data,ledgers).goods.map(g=>[g.name,g]));
+  const built = new Set<string>();
+  const peaks: Record<string,number> = {};
+  for (const island of data.islands) {
+    for (const pop of [data.islandPop[island], data.islandSetups[island]?.growth?.peak]) {
+      for (const [tier,n] of Object.entries(pop ?? {})) peaks[tier] = Math.max(peaks[tier] ?? 0,n);
+    }
+    for (const line of data.islandChecks[island] ?? []) {
+      const id = line.done && itemGood(line.t);
+      if (id && GOODS[id]) built.add(GOODS[id].name);
+    }
+  }
+  return catalogue.map(g=>{
+    const total = totals.get(g.name);
+    const plan = data.goodsPlans?.[g.name] ?? {};
+    const automatic = g.name==="Wood" || g.name==="Timber" || built.has(g.name)
+      || g.gates.some(([tier,count])=>(peaks[tier] ?? 0)>=count)
+      || !!total?.entries.some(e=>e.row && (e.row.used || e.row.produced || e.row.exp?.length));
+    return {...g, plan, automatic, unlocked: automatic || !!plan.unlocked, built: built.has(g.name),
+      total, balance: total?.afterSales ?? total?.net ?? 0};
+  });
+}
