@@ -184,7 +184,8 @@ export function pooledConstruction(d: Slice, game: Game): Orders | undefined {
     const proposals = projectedCargo(d,demand,surplusTrades(d,demand,flows));
     const next: Orders = new Map();
     for (const {good,from,to,tpm} of proposals) {
-      if (!destination(d,good) || (from !== hub && to !== hub)) continue;
+      const port = destination(d,good);
+      if (!port || (from !== port && to !== port)) continue;
       const gap = -(demand[to].find(r => r.name === good)?.net ?? 0);
       if (gap <= 1e-9) continue;
       const rates = next.get(to) ?? new Map<string,number>();

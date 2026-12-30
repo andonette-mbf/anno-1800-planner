@@ -709,6 +709,16 @@ check("one ship carries both directions", $(".shipLoad").length===1 && round.inc
 await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
 check("both ports unload before reloading",orders().includes("Unload 9 t") && orders().includes("Load 18 t") &&
   orders().includes("Unload 18 t") && orders().includes("Load 9 t") && !orders().includes("Return empty"),orders());
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_setups", JSON.stringify({
+  A:{distribution:{enabled:true,extras:[]},traderStops:[{to:"B",trader:"ketema"}]},
+}));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("final stop sells only the remaining outbound load",orders().includes("Emperor Ketema") &&
+  orders().includes("Slot 1 · Sell remaining Wool") && orders().includes("Slot 2 · Keep Wood aboard for A") &&
+  !orders().includes("Sell remaining Wood"),orders());
+localStorage.removeItem("anno_island_setups");
 localStorage.setItem("anno_island_checks", JSON.stringify({
   A: [{ t: "Sheep Farm", done: true }], B: [{ t: "Framework Knitters", done: true }],
 }));

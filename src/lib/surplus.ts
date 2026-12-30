@@ -135,14 +135,14 @@ export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offe
 // Cargo preview only. Allocate potential feeder arrivals once, after the
 // hub's own deficit and sales. Existing deliveries are already in the ledger.
 export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, ledgers: Ledgers, suggestions: ReturnType<typeof surplusTrades>) {
-  const hub = centralHub(d);
-  if (!hub) return suggestions;
+  if (!centralHub(d)) return suggestions;
   const result = [...suggestions];
   const supply = new Map<string, number>();
   for (const s of suggestions) {
-    if (s.to === hub && destination(d,s.good)) supply.set(s.good,(supply.get(s.good) ?? 0) + s.tpm);
+    if (s.to === destination(d,s.good)) supply.set(s.good,(supply.get(s.good) ?? 0) + s.tpm);
   }
   for (const [good, incoming] of supply) {
+    const hub = destination(d,good)!;
     const row = ledgers[hub]?.find(r => r.name === good);
     const stock = d.islandSetups[hub]?.stocks?.[good];
     const b = balance(good,row,stockFor(d,hub,good));

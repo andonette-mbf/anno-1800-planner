@@ -91,7 +91,7 @@ export function strategyFleet(d:CompanionData, ledgers:Ledgers, board:RouteBoard
   const estimates:Record<string,string>={};
   if (trial && trial<=10000) for (const l of [...board.legs,...legs])
     estimates[JSON.stringify([norm(l.from),norm(l.to)])]=raw;
-  const {plans,missing}=shippingPlan({central:centralHub(d),setups:d.islandSetups,board,suggestions:legs,ledgers,fleet:d.ships,holds:shipHolds!,
+  const {plans,missing}=shippingPlan({central:centralHub(d),hubFor:good=>destination(d,good),setups:d.islandSetups,board,suggestions:legs,ledgers,fleet:d.ships,holds:shipHolds!,
     tons:slotTons!,upkeep:shipUpkeep,hub:"",extraType:type,estimates});
   const runs=plans.map(p=>{
     const unknown=p.unknown.length || p.unsized.length || p.needsEstimate || (p.needsTime && !p.estimate);

@@ -1,5 +1,5 @@
 import { GAME_CONTENT } from "@/lib/games";
-import { centralHub } from "@/lib/distribution";
+import { centralHub, destination } from "@/lib/distribution";
 import { useSyncExternalStore } from "react";
 import { useCompanion } from "@/lib/store";
 
@@ -16,9 +16,9 @@ function subscribe(refresh: () => void) {
   };
 }
 export const futureHub = "Future industrial island · Cape Trelawney";
-export function useDistributionHub() {
+export function useDistributionHub(good?:string) {
   const {data,saveId} = useCompanion();
-  const active = centralHub(data);
+  const active = (good && destination(data,good)) || centralHub(data);
   const site=data.plannedSites?.find(s=>s.hub);
   const region=GAME_CONTENT.anno1800.regionLabels[site?.region ?? "ct"];
   const preview=site ? "Planned · "+site.name+" · "+region : futureHub;

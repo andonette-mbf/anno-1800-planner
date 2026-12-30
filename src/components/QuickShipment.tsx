@@ -1,3 +1,4 @@
+import { destination } from "@/lib/distribution";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT } from "@/lib/games";
@@ -25,7 +26,9 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
   const [target, setTarget] = useState("");
   const [saved, report] = useState("");
   const destinations = data.islands.filter(n => n !== from);
-  const to = destinations.includes(target) ? target : hub && hub !== from ? hub : destinations[0];
+  const assigned = [...new Set(cargo.map(g=>destination(data,g)).filter(n=>n && n!==from))];
+  const suggested = assigned.length===1 ? assigned[0] : hub;
+  const to = destinations.includes(target) ? target : suggested && suggested !== from ? suggested : destinations[0];
   const free = data.ships.filter(availableCarrier);
   const ship = free.find(s => choice === "ship:" + s.name);
   const creating = choice === "new";
@@ -91,6 +94,8 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
         </Label>)}
         {!goods.length && <span>{q ? "No matching goods." : "Nothing spare yet. Search to add cargo."}</span>}
       </div>
+      {assigned.some(n=>n!==to) && <p>Selected cargo has other assigned hubs. Check the destination or split this shipment.
+        {" "}{cargo.map(g=>g+" → "+(destination(data,g) ?? "direct")).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" className="disabled:opacity-50" disabled={!ready} onClick={send}>Send to {to}</Button>
         {(choice || cargo.length > 0 || query) && <Button variant="ghost" onClick={reset}>Cancel</Button>}

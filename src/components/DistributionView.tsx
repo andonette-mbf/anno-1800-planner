@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { fmt } from "@/lib/data";
-import { centralHub, distributes, exportSpare, usePoolFor } from "@/lib/distribution";
+import { centralHub, destination, distributes, exportSpare, usePoolFor } from "@/lib/distribution";
 import { pooledConstruction } from "@/lib/productionPlan";
 import { localSurplus, shareableRate } from "@/lib/surplus";
 import { useCompanion } from "@/lib/store";
 import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
+import { HubAssignments } from "./HubAssignments";
 import { DistributionStrategy } from "./DistributionStrategy";
 import type { RouteBoard } from "@/lib/routes";
 import { TraderStops } from "./TraderStops";
@@ -61,6 +62,11 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
   return <section className="overview">
     <h2>Distribution</h2>
     {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
+      <details className="card my-4 p-4">
+        <summary className="cursor-pointer font-semibold">Hubs by region and goods{hub && " · Default "+hub}</summary>
+        <div className="mt-3"><DistributionSwitch /></div>
+        {hub && <HubAssignments hub={hub}/>}
+      </details>
       <RecordedShipments ledgers={ledgers} board={board} review={review} />
       <div className="card my-4 p-4">
         <h3>Record a shipment</h3>
@@ -70,8 +76,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
       <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>
       <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
       <details className="card my-4 p-4">
-        <summary className="cursor-pointer font-semibold">Hub settings and suggested deliveries{hub && " · "+hub}</summary>
-        <div className="mt-3"><DistributionSwitch /></div>
+        <summary className="cursor-pointer font-semibold">Suggested deliveries and goods settings</summary>
         {!hub ? <p>Choose a hub to plan deliveries between islands.</p> : <>
           <h3>Suggestions for {island}</h3>
           <p>Change the departure island above to see another island. These checkboxes only control suggestions. Use Record a shipment to assign cargo.</p>
@@ -96,6 +101,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
                 {matches.map(row => {
                   const g = row.name;
                   const exporting = row.net > 0;
+                  const port = destination(data,g);
                   const spare = localSurplus(row);
                   const available = shareableRate(data,island,row);
                   const pooled = exporting ? 0 : planned?.get(g) ?? 0;
@@ -119,7 +125,8 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
                         <Checkbox checked={exporting ? shared : usePoolFor(data,island,g)}
                           aria-label={exporting ? `Export surplus ${g} from ${island}` : `Allow deliveries of ${g} to ${island}`}
                           onCheckedChange={on => change(g,exporting ? "keepLocal" : "noPool",on === true)} />
-                        {exporting ? `Allow exports to ${hub}` : `Allow deliveries from ${hub}`}
+                        {port===island ? (exporting ? "Supply other islands" : "Accept incoming surplus") :
+                          exporting ? `Allow exports to ${port}` : `Allow deliveries from ${port}`}
                       </Label>
                     </td>
                   </tr>;
@@ -130,7 +137,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
             </table>
           </div>
           <p>Rates reflect current staffing. Construction plans assume full staffing and include inputs for proposed buildings.</p>
-          <h3>Shipments without a ship · {hub}</h3>
+          <h3>Shipments without a ship</h3>
           <CentralDistribution key={hub} ledgers={ledgers} suggestions={suggestions} manual={false} />
         </>}
       </details>

@@ -1,3 +1,4 @@
+import { parseHubRules } from "./distribution";
 import { parseTraderStops, type TraderStop } from "./traderStops";
 import { parseStocks, saleRate, balance, type Stocks } from "./stock";
 import { needLimit } from "./needLimit";
@@ -65,7 +66,7 @@ export interface IslandSetup {
   keepLocal?: string[];
   noPool?: string[];
   /** Presence designates the central hub. Only extra goods need storing. */
-  distribution?: { enabled: boolean; extras: string[]; selective?: boolean };
+  distribution?: { hubs?: Record<string,string>; enabled: boolean; extras: string[]; selective?: boolean };
   importOnly?: string[];
   /** M14 stage 1: the island's permanent id — the key of its database row.
    *  Minted once (store.tsx `newIslandId`), never shown, never reused. */
@@ -174,12 +175,13 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
       Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
     const stocks = parseStocks(s.stocks);
+    const hubs = parseHubRules(s.distribution?.hubs);
     const traderStops = parseTraderStops(s.traderStops);
     result[name] = {
       ...(stocks && { stocks }),
       ...(traderStops.length && { traderStops }),
       ...(Array.isArray(s.distribution?.extras) && {
-        distribution: { enabled: s.distribution.enabled === true, ...(s.distribution.selective === true && { selective: true }),
+        distribution: { ...(hubs && { hubs }), enabled: s.distribution.enabled === true, ...(s.distribution.selective === true && { selective: true }),
           extras: [...new Set(s.distribution.extras.filter(g => typeof g === "string" && g.trim()))] },
       }),
       ...(s.mainCapital === true && { mainCapital:true }),

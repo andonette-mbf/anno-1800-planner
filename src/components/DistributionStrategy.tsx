@@ -1,3 +1,4 @@
+import { activeHubs } from "@/lib/distribution";
 import { useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { distributionStrategy, strategyFleet } from "@/lib/distributionStrategy";
@@ -59,7 +60,7 @@ function Fleet({board,ledgers,strategy}:Pick<Props,"board"|"ledgers"> & {strateg
       <summary className="cursor-pointer"><strong>Fleet, return cargo and reserves</strong></summary>
       <div className="flex flex-col gap-2 pt-2">
         {compare && <Dropdown ariaLabel="Strategy routes" value={mode} onChange={select} options={[
-          {value:"recommended",label:"Suggested runs"},{value:"pooled",label:"Via "+strategy.hub}]}/>}
+          {value:"recommended",label:"Suggested runs"},{value:"pooled",label:activeHubs(data).length>1 ? "Via assigned hubs" : "Via "+strategy.hub}]}/>}
         <div className="flex flex-wrap items-center gap-2">
           <label>Trial round trip <Input className="w-28!" aria-label="Strategy round trip" value={raw}
             onChange={e=>set(e.target.value)} placeholder="min or m:ss"/></label>

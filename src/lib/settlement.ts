@@ -123,13 +123,14 @@ function settle(
     const seen = new Set<string>();
     const cargo = flows.filter(f => {
       if ("make" in f && f.make) return false;
-      if (!hub || (lc(f.from) !== lc(hub) && lc(f.to) !== lc(hub))) return true;
+      const port = hub && destination(d,f.good);
+      if (!port || (lc(f.from) !== lc(port) && lc(f.to) !== lc(port))) return true;
       const key = JSON.stringify([lc(f.from), lc(f.to), lc(f.good)]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    const outbound = (f: typeof cargo[number]) => hub && lc(f.from) === lc(hub) && destination(d, f.good) === hub;
+    const outbound = (f: typeof cargo[number]) => hub && lc(f.from) === destination(d,f.good)?.toLowerCase();
     // Finish incoming links first, regardless of entry order. Only real net
     // arrivals or local production can fund the hub's onward deliveries.
     applyTrade(ledgers, regions, hub ? cargo.filter(f => !outbound(f)) : cargo, game);

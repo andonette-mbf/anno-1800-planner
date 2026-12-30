@@ -1,4 +1,4 @@
-import { centralHub } from "@/lib/distribution";
+import { centralHub, destination } from "@/lib/distribution";
 import { GAME_CONTENT } from "@/lib/games";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
@@ -40,7 +40,7 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
     legs.set(id,leg);
   }
   for (const leg of board.legs) add(leg.from,leg.to,leg.goods.map(g=>g.good),true);
-  for (const s of projectedCargo(data,ledgers,suggestions)) if (s.from===hub || s.to===hub)
+  for (const s of projectedCargo(data,ledgers,suggestions)) if (s.from===destination(data,s.good) || s.to===destination(data,s.good))
     add(s.from,s.to,[s.good],false);
   // Keep inactive choices editable even if demand temporarily disappears.
   for (const name of data.islands) for (const stop of data.islandSetups[name]?.traderStops ?? [])
@@ -48,16 +48,16 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
   const routes=[...legs.values()].filter(({from,to,goods})=>{
     if (saleStop(data.islandSetups,from,to)) return true;
     if (!goods.size || saleStop(data.islandSetups,to,from)) return false;
-    return hub ? from===hub : !legs.has(key(to,from)) || from.localeCompare(to)<0;
+    return !hub || [...goods].some(g=>destination(data,g)===from);
   });
-  if (!routes.length) return null;
+  if (!routes.length) return hub ? <p className="my-3 text-sm">Final trader stops appear here when a hub has a delivery to make.</p> : null;
   return <section className="card my-4 p-4 text-sm" aria-label="Final trader stops">
     <h3>Final trader stops</h3>
     <p>Choose where to sell undelivered goods after each delivery. Include the stop in the round trip time, even on laps with nothing to sell.</p>
     {routes.map(({from,to,goods,recorded})=>{
       const trader=saleStop(data.islandSetups,from,to);
       const back=legs.get(key(to,from))?.goods ?? new Set<string>();
-      const sell=[...goods].filter(g=>!back.has(g));
+      const sell=[...goods].filter(g=>destination(data,g)!==to && ![...back].some(x=>x.toLowerCase()===g.toLowerCase()));
       return <div className="mt-3 border-t border-border pt-3" key={key(from,to)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>{from} → {to}{trader && " → "+label(trader)} → {from}</strong>
@@ -65,6 +65,7 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
         </div>
         {!recorded && <small>{goods.size ? "Suggested delivery" : "No outbound cargo currently planned"}</small>}
         {trader && <>
+          {[...goods].some(g=>destination(data,g)===to) && <div>Keep unsent hub supplies · {[...goods].filter(g=>destination(data,g)===to).join(", ")}</div>}
           <div>Sell leftovers only · {sell.join(", ") || "None"}</div>
           <div>Keep for {from} · {[...back].join(", ") || "No return cargo planned"}</div>
           <small>Leave “Wait to unload” and “Discard cargo” off at {to}. Use separate slots for pickups. Check slot numbers in Trade &amp; Ships → Route setup.</small>

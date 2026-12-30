@@ -1,5 +1,5 @@
 import { TraderPicker } from "./TraderStops";
-import { centralHub } from "@/lib/distribution";
+import { activeHubs, centralHub, destination } from "@/lib/distribution";
 import { projectedCargo } from "@/lib/surplus";
 import { taskBuildSteps, SHIP_IN } from "@/lib/autotasks";
 import { SupplyPickup } from "./SupplyPickup";
@@ -65,7 +65,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
   const central = game === "anno1800" ? centralHub(data) : undefined;
   const via = !central && data.islands.includes(hub) ? hub : "";
   const { plans, missing } = shippingPlan({
-    central, setups: game === "anno1800" ? data.islandSetups : undefined,
+    central, hubFor:central ? good=>destination(data,good) : undefined, setups: game === "anno1800" ? data.islandSetups : undefined,
     board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
   });
@@ -102,7 +102,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
           <Dropdown ariaLabel="Route to set up" value={current.id} onChange={select}
             options={plans.map(p => ({ value:p.id, label:routeName(p) }))} />
         </div>}
-        {central ? <div>Central dist · <b>{central}</b></div> : <div>New shipments
+        {central ? <div>Distribution hubs · <b>{activeHubs(data).join(", ")}</b></div> : <div>New shipments
           <Dropdown value={via} onChange={hub => change({ hub })} ariaLabel="Distribution hub"
             options={[{ value: "", label: "Direct routes" }, ...data.islands.map(value =>
               ({ value, label: `Via ${value}` }))]} />
@@ -116,7 +116,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
       </div>}
       {via && game === "anno1800" && <p>This preview routes all new matches through {via} where possible.
         Use Distribution circuits to compare one good at a time.</p>}
-      {central && <p>These suggestions assume other islands send their spare goods to {central} first. Check stock before loading. Only recorded shipments count towards supply.</p>}
+      {central && <p>These suggestions assume other islands send spare goods to the assigned hub first. Check stock before loading. Only recorded shipments count towards supply.</p>}
       {plans.length > 0 ? <>
         {setup ? <label className="routeReserve">Keep back
           <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"
@@ -144,12 +144,13 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
                   onChange={e => change({ estimates: { ...estimates, [p.id]: e.target.value, [p.reverseId]: e.target.value } })} />
               </label>
             </header>
-            {setup && (p.trader || (central === p.from && data.islands.includes(p.to))) &&
+            {setup && (p.trader || (central && p.goods.some(g=>destination(data,g.good)===p.from) && data.islands.includes(p.to))) &&
               <div className="flex flex-wrap items-center gap-2">Final trader
                 <TraderPicker from={p.from} to={p.to}/>
               </div>}
             {p.trader && <p>After {p.to} · sell outbound leftovers at {p.trader.name} ({GAME_CONTENT.anno1800.regionLabels[p.trader.region]}).
-              Keep return cargo in separate slots. Include this stop in measured and estimated laps.</p>}
+              Keep return cargo in separate slots. Include this stop in measured and estimated laps.
+              {!!p.protectedGoods.length && <b> Never sell hub supplies · {p.protectedGoods.join(", ")}</b>}</p>}
             {[p.goods, p.returns].map((goods, index) => {
               const target = index ? p.from : p.to;
               if (!goods.length) return null;

@@ -84,7 +84,7 @@ function Setup({initial}:{initial:Location[]}) {
         {pick("Central hub","hub")}
         {groups.map(g=>pick(regionTitle(g)+" capital","capital",g))}
         <strong>Island roles</strong>
-        <p>Open an island to choose one or more roles. The central hub above controls distribution.</p>
+        <p>Open an island to choose one or more roles. The central hub is the default. Assign regions and goods separately in Distribution.</p>
         {draft.map(s=>{
           const actual=draft.filter(x=>x.settled && x.region===s.region);
           return <details key={s.key} className="border-t border-neutral-300 pt-2" open={!s.settled || undefined}>

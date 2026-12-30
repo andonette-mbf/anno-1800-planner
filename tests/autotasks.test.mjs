@@ -91,6 +91,9 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   check("8 spare against 10 means ship 8 and build one furnace",
     partial.Furnace?.count===1 && partial["Ship in Steel"]?.tpm===8 && partial["Iron Mine"]?.count===1,partial);
   const full = {...d,islandChecks:{...d.islandChecks,Town:factory(3)}};
+  const alternate = {...full,islandSetups:{Hub:{distribution:{...setup,hubs:{"ow/industry":"Cape"}}}}};
+  const viaCape = steps(alternate).Town;
+  check("steel can use a different industrial hub", !viaCape.Furnace && viaCape["Ship in Steel"]?.tpm===6);
   const covered = steps(full).Town;
   check("no furnace or furnace inputs when the pool covers the whole gap",
     !covered.Furnace && !covered["Iron Mine"] && !covered["Charcoal Kiln"] && covered["Ship in Steel"]?.tpm===6);

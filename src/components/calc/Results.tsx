@@ -117,7 +117,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 331 · Final trader stops</span>
+      <span style={{ opacity: 0.55 }}>build 332 · Hubs by goods type</span>
     </div>
   );
 }

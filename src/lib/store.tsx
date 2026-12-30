@@ -2657,13 +2657,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         return next;
       }),
       setDistribution: (hub, extras, enabled = true, limited) => update(d => {
-        const selective = limited ?? d.islandSetups[configuredHub(d) ?? ""]?.distribution?.selective;
+        const previous = d.islandSetups[configuredHub(d) ?? ""]?.distribution;
+        const selective = limited ?? previous?.selective;
         if (game !== "anno1800" || (hub && !d.islands.includes(hub))) return d;
         const islandSetups = { ...d.islandSetups };
         for (const name of d.islands) {
           if (islandSetups[name]?.distribution == null && name !== hub) continue;
           islandSetups[name] = { ...islandSetups[name] };
-          if (name === hub) islandSetups[name].distribution = { enabled, extras: [...new Set(extras)], ...(selective && { selective: true }) };
+          if (name === hub) islandSetups[name].distribution = { ...(previous?.hubs && {hubs:previous.hubs}), enabled, extras: [...new Set(extras)], ...(selective && { selective: true }) };
           else delete islandSetups[name].distribution;
         }
         return { ...d, islandSetups };
@@ -2736,6 +2737,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               const traderStops = setup.traderStops.filter(s=>![...(s.via ?? []),s.to].some(port=>port.toLowerCase()===n));
               if (traderStops.length !== setup.traderStops.length) islandSetups[k] = { ...setup, traderStops };
             }
+          }
+          for (const [k,setup] of Object.entries(islandSetups)) {
+            const rule=setup.distribution;
+            if (!rule?.hubs || !Object.values(rule.hubs).some(port=>port.toLowerCase()===n)) continue;
+            const hubs=Object.fromEntries(Object.entries(rule.hubs).filter(([,port])=>port.toLowerCase()!==n));
+            islandSetups[k]={...setup,distribution:{...rule,hubs}};
           }
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))

@@ -82,7 +82,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
   const [source, setSource] = useState(() => offers[0]?.from ?? [...islands].sort((a,b) =>
     (row(b)?.net ?? 0) - (row(a)?.net ?? 0) || Number(hubRole(b) ?? false) - Number(hubRole(a) ?? false))[0]);
   const others = islands.filter(n => n !== source);
-  const {hub, planned, selectHub, preview, region} = useDistributionHub();
+  const {hub, planned, selectHub, preview, region} = useDistributionHub(good);
   const [order, reorder] = useState<string[]>();
   const stops = order ?? offers.filter(o => o.from === source).map(o => o.to);
   const [hull, setHull] = useState("Schooner");
@@ -125,7 +125,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
     const start = via ? hub : source;
     const last = route[route.length-1].name;
     const through = route.slice(0,-1).map(c=>c.name);
-    const canSell = islands.includes(start) && !route.some(c=>c.name===centralHub(data));
+    const canSell = islands.includes(start) && !route.some(c=>c.name===destination(data,good));
     const trader = canSell && saleStop(data.islandSetups,start,last,through);
     const supply = via ? transfer : producer(lap && lap / ships);
     const result = circuit({...fleet,lap}, supply.available, route, via && planned ? [] : carry);

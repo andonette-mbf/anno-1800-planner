@@ -55,7 +55,7 @@ import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
 import { siloLabel, savedLabelOf, growthTiers as tiersForSave, isShort, shortRate, houses, useCheckIn } from "./trackerShared";
-import { centralHub, configuredHub, distributes, usePoolFor } from "@/lib/distribution";
+import { centralHub, configuredHub, destination, distributes, usePoolFor } from "@/lib/distribution";
 import type { Ledgers, TradeIdea } from "./trackerShared";
 
 // Anno 1800 quests are mostly procedurally generated, so a complete built-in
@@ -347,11 +347,20 @@ function TaskTransfer({ island, good, all, suggestions }: {
   island: string; good: string; all: Ledgers; suggestions: TradeIdea[];
 }) {
   const { data, setDistribution, makeOn, addIslandLink } = useCompanion();
-  const hub = centralHub(data);
+  const hub = destination(data,good);
   if (!hub) {
+    if (centralHub(data)) return null;
     const saved = configuredHub(data);
     const extras = saved ? data.islandSetups[saved].distribution!.extras : [];
     if (data.islands.length < 2 || (saved && !distributes(data,saved,good))) return null;
+    if (saved && data.islandSetups[saved].distribution?.hubs) {
+      const port = destination(data,good,saved);
+      if (!port || island===port || data.islandSetups[island]?.noPool?.includes(good)) return null;
+      return <Button variant="outline" onClick={()=>{
+        setDistribution(saved,extras);
+        makeOn(good,port,island);
+      }}>Enable distribution and ship from {port}</Button>;
+    }
     return <Dropdown className="w-auto! text-xs!" value="" placeholder="Choose a hub to ship from…"
       ariaLabel={`Set hub and ship ${good} to ${island}`}
       title="Enable central distribution for this save and record this shipment"
