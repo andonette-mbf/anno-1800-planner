@@ -9,6 +9,7 @@ import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
 import { routeBoard } from "@/lib/routes";
 import { DistributionView } from "./DistributionView";
+import { JourneyPrompt } from "./JourneyPrompt";
 import { ShipsView } from "./ShipsView";
 import { DECOMMISSIONED, DESTROYED, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
@@ -102,6 +103,8 @@ export function TrackerView({
   const savedLabel = savedLabelOf(sync);
   return (
     <div className="docwrap">
+      {game === "anno1800" && (section === "ships" || section === "distribution") &&
+        <JourneyPrompt key={"journeys-"+selectionKey} board={routes} />}
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
           review={reviewIsland} reviewRoute={({from,to,ship})=>{

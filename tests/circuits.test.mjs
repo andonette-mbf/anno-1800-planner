@@ -378,6 +378,8 @@ if (!process.argv.includes("--stdin")) {
   assert(label("Load Sails").disabled);
   assert(!api.data.ships.some(s=>s.name==="Swift"));
   await click("Send to Taborime");
+  assert.match(label("Quick shipment").textContent,/After two drops at Taborime/);
+  assert(label("Swift previous drop") && label("Swift latest drop"));
   const swift = api.data.ships.find(s=>s.name==="Swift");
   assert.deepEqual(swift,{name:"Swift",type:"Schooner",doing:"Trade route",from:"Pennytown",to:"Taborime",cargo:["Wood","Schnapps"]});
   assert.equal(JSON.stringify(api.data.islandLinks),priorLinks);

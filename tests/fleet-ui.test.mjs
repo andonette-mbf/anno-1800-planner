@@ -373,6 +373,27 @@ await fire([...document.querySelectorAll(".laptime button")].find((b) => b.textC
 check("the bin forgets it", stored()[0]?.rt === undefined, JSON.stringify(stored()[0]));
 check("and the chip goes back to asking", lapChip().textContent.includes("time a lap"), lapChip().textContent);
 
+const reminder = () => document.querySelector('details[aria-label="Journey times"]');
+check("reminder names the ship and its cargo", reminder()?.textContent.includes("Bessie") && reminder().textContent.includes("Cotton"));
+await fire(reminder().querySelector("summary"));
+const previous = reminder().querySelector('input[aria-label="Bessie previous drop"]');
+const latest = reminder().querySelector('input[aria-label="Bessie latest drop"]');
+const record = reminder().querySelector("button");
+await setValue(previous, "4:30");
+check("one drop leaves the trip pending", record.disabled && !stored()[0].rt);
+await setValue(latest, "5");
+check("reversed ages cannot be saved", record.disabled);
+await setValue(latest, "0:60");
+check("invalid seconds cannot be saved", record.disabled);
+await setValue(latest, "1:15");
+check("the preview subtracts the latest age", record.textContent.includes("3.25"));
+await setValue(latest, "0");
+await fire(record);
+check("a drop just now is valid and clears the reminder", stored()[0].rt === 4.5 && !reminder());
+await fire(lapChip());
+await fire(document.querySelector('.laptime button[title^="Forget"]'));
+check("clearing a trip restores the prompt", !!reminder());
+
 // --- a name you already own ----------------------------------------------
 await setValue(addRow().querySelectorAll("input")[1], "bessie");
 check(
