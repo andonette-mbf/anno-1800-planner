@@ -60,7 +60,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
   return <section className="overview">
     <h2>Distribution</h2>
     {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
-      <RecordedShipments board={board} review={review} />
+      <RecordedShipments ledgers={ledgers} board={board} review={review} />
       <div className="card my-4 p-4">
         <h3>Record a shipment</h3>
         <p>Use this for a route you run in game. Saving it updates your fleet and both islands’ goods.</p>

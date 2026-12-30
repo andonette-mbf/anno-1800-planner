@@ -276,7 +276,7 @@ const list = (xs: string[]) =>
 
 // With one slot per good, the shortest time to fill any allocation
 // limits the lap. Only adding a slot to that bottleneck can raise the limit.
-function maxLapSeconds(rates: number[], holds: number, tons: number) {
+export function maxLapSeconds(rates: number[], holds: number, tons: number) {
   if (!rates.length || holds < rates.length) return 0;
   const slots = rates.map(() => 1);
   for (let used = rates.length; used < holds; used++) {

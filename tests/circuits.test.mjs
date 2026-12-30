@@ -38,6 +38,36 @@ const E = await import(path.join(out, "lib/engine.js"));
 const TV = await import(path.join(out, "components/TrackerView.js"));
 const TrackerView = TV.TrackerView ?? TV.default?.TrackerView;
 const { circuit, measured, distributionAdvice, pickup, staging } = await import("./build/lib/circuits.js");
+const {shipmentCheck}=await import("./build/lib/shipmentCheck.js");
+{
+  const ship={goods:["Steel","Bricks"],holds:2};
+  const leg={from:"West",to:"East",goods:ship.goods.map((good,i)=>({good,tpm:i?2:1,ships:["Swift"]}))};
+  const data={islands:["West","East"],islandSetups:{
+    West:{stocks:{Steel:{stock:45,reserve:10,committed:3,sales:"both",harbour:0.5,trader:2,lap:5}}},
+    East:{stocks:{Steel:{stock:38,capacity:50,target:40}}}
+  }};
+  const ledgers={West:[{name:"Steel",used:4,net:0},{name:"Bricks",used:2,net:0}],East:[]};
+  const check=(minutes,s=ship)=>shipmentCheck(data,ledgers,leg,s,minutes);
+  assert.equal(check().seconds,1500);
+  assert.equal(check().required,undefined);
+  assert.equal(check(25).required,2);
+  assert.equal(check(26).required,3);
+  assert.equal(check(26,{...ship,rt:10}).required,2);
+  const [steel,bricks]=check(10).cargo;
+  // 3 t/min of other use + 0.5 harbour, then 3 committed and 2 for a trader.
+  assert.deepEqual([steel.load,steel.keep,steel.available,steel.room,steel.short],[10,40,5,2,true]);
+  assert.equal(bricks.keep,0);
+  assert.equal(bricks.available,undefined);
+  assert.equal(check(10,{...ship,holds:undefined}).seconds,undefined);
+  leg.goods[0].ships.push("Another");
+  assert.equal(check(10).cargo[0].load,undefined);
+  assert.equal(check(10).required,undefined);
+  leg.goods[0].ships.pop();
+  leg.goods[0].tpm=0;
+  assert.equal(check(26).required,3);
+  leg.goods[0].tpm=undefined;
+  assert.equal(check(10).seconds,undefined);
+}
 const fleet = {ships:1, slots:1, tons:50, lap:15, interval:5};
 const calls = ["Crown Falls","Full port","Project"].map((name,i)=>({name,free:[30,0,12][i],demand:0}));
 assert.match(distributionAdvice("Pennytown","Bricks",[]),/Keep Bricks at Pennytown/);
@@ -313,6 +343,16 @@ if (!process.argv.includes("--stdin")) {
   assert.match(recorded,/Pennytown → Taborime.*Swift.*Wood.*Schnapps/);
   assert.match(recorded,/Pennytown → St Matthew.*Gull.*Bricks.*Sails/);
   assert(recorded.includes("Estimated per minute"));
+  const beforeCheck=JSON.stringify(api.data);
+  const trial="Trial time Pennytown to St Matthew";
+  const details=label(trial).closest("details");
+  assert(!details.open);
+  await act(async()=>details.querySelector("summary").click());
+  await input(trial,"10:99");
+  assert(details.querySelector('[role="alert"]'));
+  await input(trial,"10:00");
+  assert.match(details.textContent,/10 min trial/);
+  assert.equal(JSON.stringify(api.data),beforeCheck);
   console.log("Verified checkbox cargo, slot limits, new and existing ships and destination changes");
   console.log("Verified a delivery removes the covered shortage");
   console.log("Verified island policies, existing routes and separate saves");

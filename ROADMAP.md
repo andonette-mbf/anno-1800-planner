@@ -1219,6 +1219,11 @@ is in CLAUDE.md.
   the hub. Preview feeders, return cargo, fleet needs and reserves without
   recording routes. Run `npm run test:strategy` for the planner and UI.
 
+- [x] Build 330 added Empire Advisor phase 14. Distribution → Recorded
+  shipments → Check loads and reserves checks each ship’s assigned cargo,
+  longest feasible round trip and home reserves. A trial time fills missing
+  times for that route without changing the fleet. Run `npm run test:circuits`.
+
 ### M17 — Improve Anno reference data
 
 - [ ] Keep game packs versioned and available offline. Give goods,
