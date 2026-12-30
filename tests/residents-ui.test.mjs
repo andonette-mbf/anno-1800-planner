@@ -101,13 +101,13 @@ check("…and does not warn while there are enough", !/short/.test(text(".taskpo
 
 // --- the lifestyle switch, where the residents are typed -------------------
 const life = () => document.querySelector(`#taskpop [aria-label="Count lifestyle needs on ${ISLE}"]`);
-check("lifestyle needs start off", life()?.getAttribute("aria-pressed") === "false");
-check("…so no lifestyle good is asked for", !/Flour/.test(text(".taskpopshort")));
+check("populated islands start with unlocked lifestyle needs", life()?.getAttribute("aria-pressed") === "true");
+check("Farmers count Flour once there are 150 Workers", /Flour/.test(text(".taskpopshort")), text(".taskpopshort"));
 await click(life());
-check("pressing it counts them", life()?.getAttribute("aria-pressed") === "true");
-check("…and Farmers' Flour goes short", /Flour/.test(text(".taskpopshort")), text(".taskpopshort"));
+check("an explicit island opt-out leaves Flour out", !/Flour/.test(text(".taskpopshort")));
 await click(life());
-check("pressing again leaves them out", !/Flour/.test(text(".taskpopshort")));
+check("the island can opt back in", /Flour/.test(text(".taskpopshort")));
+await click(life());
 
 // --- houses: a residence eats for its full capacity ------------------------
 // 100 Farmer houses (1,000) + 75 Worker houses (1,500) = 2,500 × 0.0025 = 6.25
@@ -212,6 +212,19 @@ await click([...housing.querySelectorAll("button")].find(b => b.textContent === 
 check("adding three new farmhouses after upgrades leaves the Worker total alone",
   box(`Farmers houses on ${ISLE}`).value === "48" && box(`Workers houses on ${ISLE}`).value === "45");
 await act(async () => r.unmount());
+
+// The old save-wide false was the default. A per-island empty list is an opt-out.
+let api;
+function DefaultsProbe() { api=S.useCompanion(); return null; }
+const probe = createRoot(document.getElementById("root"));
+await act(async()=>probe.render(React.createElement(S.AppProviders,null,React.createElement(DefaultsProbe))));
+check("an island opt-out survives reload",api.data.popCfg.supply[ISLE].lifestyle.length===0);
+await act(async()=>api.addIsland("New Harbour",[],"ow"));
+check("an uninhabited hub has no lifestyle policy",!api.data.popCfg.supply["New Harbour"]);
+await act(async()=>api.setIslandPop("New Harbour","farmers",100));
+check("first residents opt into unlocked needs without overriding another island",
+  api.data.popCfg.supply["New Harbour"]?.lifestyle==="all" && api.data.popCfg.supply[ISLE].lifestyle.length===0);
+await act(async()=>probe.unmount());
 
 localStorage.clear();
 // The ordinary Worker total box is a second way to upgrade, even when a

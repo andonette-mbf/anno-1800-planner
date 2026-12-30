@@ -762,8 +762,23 @@ function fieldOrder(quests: QuestItem[]): QuestItem[] {
   return hit ? out : quests;
 }
 
+// Old saves wrote lifestyle:false even if no player preference was ever set.
+// Island choices (including an empty list) are explicit. Give only inhabited
+// islands without a choice the unlocked lifestyle needs, before pricing tasks.
+function residentDefaults(d: CompanionData, game: Game): CompanionData {
+  if (game !== "anno1800" || d.popCfg.lifestyle) return d;
+  let supply: Record<string, IslandSupply> | undefined;
+  for (const [name, tiers] of Object.entries(d.islandPop)) {
+    if (d.popCfg.supply?.[name] || !Object.values(tiers).some(n=>n>0)) continue;
+    supply ??= { ...d.popCfg.supply };
+    supply[name] = { basic:true, wants:"all", lifestyle:"all" };
+  }
+  return supply ? { ...d, popCfg:{ ...d.popCfg, supply } } : d;
+}
+
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
   if (prev === next) return next;
+  next = residentDefaults(next, game);
   let plan = buildTaskPlan(prev, next, game);
   if (next.islandChecks !== prev.islandChecks) {
     for (const q of next.quests) {
@@ -1434,7 +1449,7 @@ function loadGame(game: Game): GameSaves {
   const list = stored.length ? stored : [{ id: "", name: DEFAULT_SAVE_NAME }];
   const want = ls.get(curSaveKey(game)) ?? "";
   const data: Record<string, CompanionData> = {};
-  for (const s of list) data[s.id] = loadLocal(game, s.id);
+  for (const s of list) data[s.id] = residentDefaults(loadLocal(game, s.id), game);
   return { list, cur: list.some((s) => s.id === want) ? want : list[0].id, data };
 }
 
@@ -1480,7 +1495,7 @@ function toBlob(all: Record<Game, GameSaves>): SyncBlob {
 }
 function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, GameSaves> {
   const { g117, saves, ...rest } = blob;
-  const norm = (d: CompanionData) => ({
+  const norm = (d: CompanionData, game: Game) => residentDefaults({
     ...d,
     // Server blobs bypass loadLocal, so re-run item normalization (e.g. the
     // legacy "(silo)" name → silo-flag migration).
@@ -1504,7 +1519,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
       const { fleet, ...rest } = q;
       return fleet ? { ...rest, ...parseFleetOrder(fleet) } : q;
     }))),
-  });
+  }, game);
   const forGame = (game: Game, legacy: CompanionData | undefined): GameSaves => {
     const lo = local[game];
     const srv = saves?.[game];
@@ -1512,7 +1527,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     if (list.length) {
       const data: Record<string, CompanionData> = {};
       for (const s of list)
-        data[s.id] = norm({ ...(lo.data[s.id] || EMPTY_DATA), ...(srv?.data?.[s.id] || {}) });
+        data[s.id] = norm({ ...(lo.data[s.id] || EMPTY_DATA), ...(srv?.data?.[s.id] || {}) }, game);
       const cur = srv && list.some((s) => s.id === srv.cur) ? srv.cur : list[0].id;
       return { list, cur, data };
     }
@@ -1524,7 +1539,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
         ? lo.list
         : [{ id: "", name: DEFAULT_SAVE_NAME }, ...lo.list],
       cur: lo.cur,
-      data: { ...lo.data, "": norm({ ...(lo.data[""] || EMPTY_DATA), ...legacy }) },
+      data: { ...lo.data, "": norm({ ...(lo.data[""] || EMPTY_DATA), ...legacy }, game) },
     };
   };
   // Which legacy mirror (if any) each game reads when the blob predates
@@ -1660,7 +1675,7 @@ export function parseSaveExport(raw: unknown): ParsedImport | null {
   return {
     game: o.game,
     name: String(o.name ?? "").trim() || "Imported save",
-    data: parseSaveData(o.data),
+    data: residentDefaults(parseSaveData(o.data), o.game),
   };
 }
 
@@ -2254,7 +2269,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         updateSaves((g) => {
           if (g.cur !== gs.cur) return g;
           const was = g.data[g.cur] ?? EMPTY_DATA;
-          const next = mergeIslands(was, matches, known);
+          const next = residentDefaults(mergeIslands(was, matches, known), game);
           if (guide) {
             const planned = guideImport(snapshot ? mergeFleet(next, matches, snapshot) : next, game, matches);
             const one = refreshAudit(was, tidyTasks(planned, was));
@@ -2322,7 +2337,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // backup lands in ITS OWN game's list, which may be the other one.
       importSave: ({ game: g, name, data: raw }) => {
         const id = newSaveId();
-        const d = stripIds(raw);
+        const d = residentDefaults(stripIds(raw), g);
         setAll((prev) => {
           const gsave = prev[g];
           // The save you're on is never touched: a name clash makes a new
