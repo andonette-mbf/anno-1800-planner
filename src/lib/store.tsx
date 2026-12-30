@@ -1,4 +1,5 @@
 "use client";
+import { recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
@@ -171,6 +172,7 @@ export interface IslandPlan {
 }
 
 export interface QuestItem {
+  fleet?: FleetOrder & { batch: string };
   t: string;
   done: boolean;
   passed?: number; // newer tasks completed while this one was ready
@@ -245,6 +247,7 @@ export interface ShipItem {
   // goods (build 80). Free text typed before that is split on commas so a
   // "Rum, Coffee" turns into two goods rather than one odd one.
   cargo?: string[];
+  returnCargo?: string[];
   // What's socketed aboard (M11b) — item names from the ship-items pack.
   // Distinct from cargo: cargo is the hold, these are the crew slots. NOT
   // comma-split like cargo, because item names legitimately contain commas.
@@ -351,13 +354,21 @@ function parseRecipes(raw: unknown): UserRecipe[] {
 
 // The manifest, route editor and older saves identify a vessel by name.
 // Give an unnamed hull a unique, editable label in the same field.
+export function shipLabels(ships: ShipItem[]) {
+  const used = new Set(ships.map(s => s.name.trim().toLowerCase()));
+  const next = new Map<string, number>();
+  return (type: string) => {
+    const hull = type.trim(), key = hull.toLowerCase();
+    if (!hull) return "";
+    let i = next.get(key) ?? 1;
+    while (used.has(key + " #" + i)) i++;
+    next.set(key, i + 1);
+    return hull + " #" + i;
+  };
+}
+
 export function nextShipLabel(ships: ShipItem[], type: string) {
-  const hull = type.trim();
-  if (!hull) return "";
-  const used = new Set(ships.map(s=>s.name.trim().toLowerCase()));
-  let i = 1;
-  while (used.has(hull.toLowerCase()+" #"+i)) i++;
-  return hull+" #"+i;
+  return shipLabels(ships)(type);
 }
 
 function parseShips(raw: unknown): ShipItem[] {
@@ -372,6 +383,7 @@ function parseShips(raw: unknown): ShipItem[] {
         from?: unknown;
         to?: unknown;
         cargo?: unknown;
+        returnCargo?: unknown;
         items?: unknown;
         rt?: unknown;
         via?: unknown;
@@ -387,6 +399,7 @@ function parseShips(raw: unknown): ShipItem[] {
       const from = String(o?.from ?? "").trim();
       const to = String(o?.to ?? "").trim();
       const cargo = parseCargo(o?.cargo);
+      const returnCargo = parseCargo(o?.returnCargo);
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);
@@ -406,6 +419,7 @@ function parseShips(raw: unknown): ShipItem[] {
         ...(from ? { from } : {}),
         ...(to ? { to } : {}),
         ...(cargo.length ? { cargo } : {}),
+        ...(returnCargo.length && from && to && cargo.length ? { returnCargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
         ...(rt && laps.length ? { laps } : {}),
@@ -707,7 +721,7 @@ function tidyTasks(d: CompanionData, was?: CompanionData): CompanionData {
 /** A task's fields in the one order a loaded task has them (`parseQuests`),
  *  whichever edits added them — so the same list is the same bytes on every
  *  device, and a save that comes back from a file compares equal. */
-const QUEST_FIELDS = ["t", "done", "added", "passed", "deferredAt", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
+const QUEST_FIELDS = ["t", "fleet", "done", "added", "passed", "deferredAt", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
 function fieldOrder(quests: QuestItem[]): QuestItem[] {
   let hit = false;
   const out = quests.map((q) => {
@@ -1162,6 +1176,15 @@ function parseRegions(raw: unknown): Record<string, string> {
   ) as Record<string, string>;
 }
 
+function parseFleetOrder(raw: unknown): Pick<QuestItem, "fleet"> {
+  const order = raw as QuestItem["fleet"];
+  if (!order || typeof order.batch !== "string" || !TASK_ID.test(order.batch)) return {};
+  const [after] = parseShips([order.after]);
+  const [before] = parseShips([order.before]);
+  if (!after || (order.before && before?.name !== after.name)) return {};
+  return { fleet: { batch: order.batch, ...(before && { before }), after } };
+}
+
 // Stored quests back into QuestItems, tolerating every older shape (see the
 // field comments on QuestItem). Timers that ran out while the data was at rest
 // ring on the way in — the point of a timer is that the task comes back on its
@@ -1171,6 +1194,7 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
   const quests = raw
     .map((x) => ({
       t: String(x?.t ?? ""),
+      ...parseFleetOrder(x?.fleet),
       done: !!x?.done,
       added: Number(x?.added) || 0,
       ...(Number.isSafeInteger(x?.passed) && x.passed > 0 ? { passed: x.passed } : {}),
@@ -1454,7 +1478,10 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     ships: parseShips(d.ships),
     islandLinks: parseLinks(d.islandLinks),
     userRecipes: parseRecipes(d.userRecipes),
-    quests: ringTimers(healBlockers(d.quests || [])),
+    quests: ringTimers(healBlockers((d.quests || []).map(q => {
+      const { fleet, ...rest } = q;
+      return fleet ? { ...rest, ...parseFleetOrder(fleet) } : q;
+    }))),
   });
   const forGame = (game: Game, legacy: CompanionData | undefined): GameSaves => {
     const lo = local[game];
@@ -1673,6 +1700,8 @@ interface CompanionCtx {
   resetShutdown: () => void;
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
+  queueFleet: (tasks: FleetTask[]) => void;
+  closeFleet: (batch: string, undo: boolean) => void;
   addQuest: (t: string, note?: string) => void;
   /** `built` (build 198): how many buildings ticking this records, when the
    *  row's counter says other than what the task asked for. */
@@ -2341,6 +2370,32 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         t.trim() ? update((d) => ({ ...d, parkinglot: [...d.parkinglot, t.trim()] })) : undefined,
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
+      queueFleet: tasks => {
+        const batch = newTaskId(), added = Date.now();
+        const orders = tasks.map(({ title, note, before, after }) => ({
+          id: newTaskId(), t: title, note, done: false, added,
+          fleet: { batch, ...(before && { before }), after },
+        }));
+        update(d => {
+          if (!orders.length || d.quests.some(q => q.fleet)) return d;
+          const quests = d.quests.slice();
+          quests.splice(openEnd(quests), 0, ...orders.map(q => ({ ...q, sess: d.sessions || 0 })));
+          return { ...d, quests };
+        });
+      },
+      closeFleet: (batch, undo) => update(d => {
+        const next = undo ? undoFleet(d, batch) : d;
+        if (!next) return d;
+        const removed = new Set(d.quests.filter(q => q.fleet?.batch === batch && (undo || !q.done)));
+        let quests = d.quests.filter(q => !removed.has(q)).map(q => {
+          if (q.fleet?.batch !== batch) return q;
+          const copy = { ...q };
+          delete copy.fleet;
+          return copy;
+        });
+        for (const q of removed) quests = freeBlockedBy(quests, q);
+        return { ...next, quests };
+      }),
       addQuest: (t, note) => {
         if (!t.trim()) return;
         // Minted here, outside the updater — a typed task has its id at once.
@@ -2389,6 +2444,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q);
+          if (q.fleet) {
+            const recorded = recordOrder(d, q.fleet, done);
+            return recorded ? { ...recorded, quests } : d;
+          }
           const updated = done ? completeConstruction(d, q, game, built) : unbuy(d, q);
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
@@ -3108,6 +3167,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (it.length) next.items = it;
             else delete next.items;
           }
+          if (next.from !== ships[i].from || next.to !== ships[i].to ||
+              next.doing !== ships[i].doing || !next.cargo?.length) delete next.returnCargo;
           if (next.from!==ships[i].from || next.to!==ships[i].to || next.cargo?.length!==1) {
             if (next.via?.length) { delete next.rt; delete next.laps; }
             delete next.via;

@@ -5,7 +5,7 @@ import { buildStaffing } from "./workforce";
 import { exportGoals, islandPaused } from "./islandSetup";
 import { itemGood, lineBase, lineInputs, type LedgerRow, type TradeSuggestion } from "./ledger";
 import { GOODS } from "./data";
-import { madeFor, skipped, type Slice } from "./settlement";
+import { shipFlows, madeFor, skipped, type Slice } from "./settlement";
 import { balance } from "./stock";
 import { shareableRate } from "./surplus";
 
@@ -73,8 +73,7 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       remaining.set(id, l.make ? 0 : Math.max(0,l.tpm! - sent));
     }
   }
-  for (const s of d.ships ?? []) if (s.from && s.to)
-    for (const g of s.cargo ?? []) routes.add(key(g,s.from,s.to));
+  for (const flow of (d.ships ?? []).flatMap(shipFlows)) routes.add(key(flow.good, flow.from, flow.to));
 
   const islands = d.islands.map(name => {
     const setup = d.islandSetups[name];

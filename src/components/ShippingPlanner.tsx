@@ -10,7 +10,9 @@ import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { Button } from "./ui/button";
 import { routeInstructions, shippingPlan } from "@/lib/shipping";
-import { useCompanion } from "@/lib/store";
+import { shipLabels, useCompanion } from "@/lib/store";
+import { fleetBatch, fleetTasks, recordOrder, undoFleet } from "@/lib/fleetOrders";
+import { Checkbox } from "./ui/checkbox";
 import { GoodIcon } from "./GoodIcon";
 import { Input } from "./ui/input";
 import { Dropdown } from "./ui/Dropdown";
@@ -96,6 +98,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
       {setup ? <p>Follow these orders in the game. Times include sailing, loading and unloading. Saved ship times take priority.</p> :
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
         Changes here leave your routes and ships untouched.</p>}
+      <FleetChecklist plans={plans} />
       {!!pickups.length && <div className="flex flex-wrap items-center gap-2 mb-3">
         <strong>Imports</strong>
         {pickups.map(p=><SupplyPickup key={JSON.stringify([p.island,p.good])} {...p}
@@ -211,7 +214,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
             ))}
           </section>
         ))}
-        <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Assign ships and cargo separately." :
+        <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Tick fleet tasks after making the changes in game." :
           "Loads are per ship. The preview leaves assignments unchanged. Ships sitting out still cost upkeep."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
       </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
       {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
@@ -222,6 +225,59 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
       </details>}
     </section>
   );
+}
+
+function FleetChecklist({ plans }: { plans: ReturnType<typeof shippingPlan>["plans"] }) {
+  const { data, queueFleet, closeFleet, toggleQuest } = useCompanion();
+  const tasks = fleetBatch(data.quests);
+  const batch = tasks[0]?.fleet?.batch;
+  if (!batch) {
+    const ready = plans.filter(p => p.loads.length && !p.needsEstimate);
+    if (!ready.length) return null;
+    const imported = ready.some(p => p.ships.some(s => {
+      const ship = data.ships[s.idx];
+      return ship?.a7sRoute || ship?.observed;
+    }));
+    // Keep batched extra loads compact while the player types lap times.
+    const count = ready.reduce((sum, p) => sum + p.loads.reduce((n, l) => n + l.count, 0), 0);
+    const apply = () => queueFleet(fleetTasks(ready, data.ships, shipLabels(data.ships)));
+    const actionable = !imported || ready.some(p => p.loads.some(l => l.kind !== "assigned") ||
+      p.ships.some(s => !data.ships[s.idx]?.a7sRoute && !data.ships[s.idx]?.observed));
+    return <div className="fleetChecklist my-3">
+      {actionable && count > 0 && <>
+        <Button variant="outline" onClick={apply}>Apply as tasks</Button>
+        <p>Only sized runs are included. Build or assign ships in game, then tick each task to update Fleet.
+          New ships use the selected extra ship type.</p>
+      </>}
+      {imported && <p>Imported ships keep their recorded routes. Review those in game separately.</p>}
+    </div>;
+  }
+  const done = tasks.filter(q => q.done).length;
+  const canUndo = !done || !!undoFleet(data, batch);
+  return <section className="fleetChecklist my-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <strong>In-game fleet tasks · {done}/{tasks.length}</strong>
+      <Button variant="outline" disabled={!canUndo} onClick={() => closeFleet(batch, true)}>Undo fleet plan</Button>
+      {(!canUndo || done === tasks.length) &&
+        <Button variant="outline" onClick={() => closeFleet(batch, false)}>
+          {done === tasks.length ? "Finish plan" : "Keep changes and cancel pending tasks"}
+        </Button>}
+    </div>
+    <p>Tick here or in Tasks after each change in game. Undo removes these tasks and restores the recorded ships in the planner only.</p>
+    {!canUndo && <p role="alert">A completed ship has changed since you ticked it. Undo is disabled to protect your edits.</p>}
+    {tasks.map(q => {
+      const conflict = !recordOrder(data, q.fleet!, !q.done);
+      return <div key={q.id} className="my-2">
+        <div className="flex items-center gap-2">
+          <Checkbox checked={q.done} disabled={conflict} aria-label={q.t}
+            onCheckedChange={value => toggleQuest(data.quests.indexOf(q), value === true)} />
+          <strong>{q.t}</strong>
+        </div>
+        <div className="muted">{q.note}</div>
+        {conflict && <div role="alert">Ship or island changed. Review the fleet and replan.</div>}
+      </div>;
+    })}
+  </section>;
 }
 
 function duration(minutes: number) {

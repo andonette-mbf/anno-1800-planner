@@ -77,6 +77,7 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
       delete ship.from;
       delete ship.to;
       delete ship.cargo;
+      delete ship.returnCargo;
       if (first) {
         ship.from = first.from;
         ship.to = first.to;
@@ -108,6 +109,7 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
     delete ship.from;
     delete ship.to;
     delete ship.cargo;
+    delete ship.returnCargo;
     delete ship.rt;
     return [ship];
   });

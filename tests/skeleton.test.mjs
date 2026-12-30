@@ -131,9 +131,11 @@ const blob = () => ({
   check("a parked task was not passed over",!recordPasses({...before,quests:[{...older,w:true},newer]},next).quests[0].passed);
   const doc = blob();
   const slot = doc.saves.anno1800;
-  slot.data[slot.cur].quests = [counted.quests[0],{...newer,deferredAt:7000}];
+  const fleet = {batch:"tbatch123",after:{name:"Dove",cargo:["Wood"],returnCargo:["Wool"]}};
+  slot.data[slot.cur].quests = [counted.quests[0],{...newer,deferredAt:7000,fleet}];
   const {compact,tables} = splitTasks(doc);
   const saved = joinTasks(JSON.parse(JSON.stringify(compact)),tables).saves.anno1800.data[slot.cur];
+  check("fleet orders survive the task table round trip",saved.quests.find(t=>t.id===newer.id)?.fleet?.after.returnCargo[0]==="Wool");
   check("queue history and deferrals survive a task table round trip",
     saved.quests.find(t=>t.id===older.id)?.passed===1 && saved.quests.find(t=>t.id===newer.id)?.deferredAt===7000);
 }

@@ -8,7 +8,7 @@ import { placedSwaps } from "./items";
 import { policyCut } from "./policies";
 import { applyExternalTrade, applyTrade, constructionSteps, islandLedger, siloRoom, type LedgerRow } from "./ledger";
 import { empirePop } from "./lifestyle";
-import type { CompanionData } from "./store";
+import type { CompanionData, ShipItem } from "./store";
 import { needLimit } from "./needLimit";
 
 export type Slice = Pick<
@@ -50,6 +50,14 @@ export function forecastTrade(d: Slice, game: Game, inputs?: Map<string,Map<stri
   return inputs?.size ? settle(d,game,true,inputs) : settledLedgers(d,game,true);
 }
 
+export function shipFlows(s: ShipItem) {
+  if (!s.from || !s.to) return [];
+  return [
+    ...(s.cargo ?? []).map(good => ({ good, from: s.from!, to: s.to! })),
+    ...(s.returnCargo ?? []).map(good => ({ good, from: s.to!, to: s.from! })),
+  ];
+}
+
 function settle(
   d: Slice, game: Game,
   /** Build 180: ignore staffing — every building at full output. Build advice
@@ -62,11 +70,7 @@ function settle(
   // — a recorded route already says the same thing.
   const flows = [
     ...(d.islandLinks || []),
-    ...(d.ships || []).flatMap((s) =>
-      s.from && s.to && s.cargo?.length
-        ? s.cargo.map((g) => ({ good: g, from: s.from!, to: s.to! }))
-        : []
-    ),
+    ...(d.ships || []).flatMap(shipFlows),
   ];
   // Build 186: "make it on…" links. What the destination lacks is asked of the
   // source as demand, so the SOURCE's ledger goes short and gets the build

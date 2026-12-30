@@ -379,6 +379,9 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       idx,
     });
     for (const g of cargo) addGood(d, g, s.name);
+    // The same hull unloads before collecting its return goods. Attribute
+    // the reverse flow without giving the planner a second copy of the ship.
+    for (const g of s.returnCargo ?? []) addGood(leg(s.to!, s.from!), g, s.name);
   });
 
   const rowOf = ledgerLookup(ledgers);
@@ -565,7 +568,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
         const slots = rates.reduce((a, rate) => a + cargoSlots(rate, sh.rt!, slotTons), 0);
         sh.load = { tons, slots, percent: 100 * tons / (sh.holds! * slotTons) };
         if (notes.length || sh.upkeep === undefined || d.ships.length !== 1 ||
-            sh.goods.length !== goods.length || ships[sh.idx].a7sRoute) continue;
+            sh.goods.length !== goods.length || ships[sh.idx].returnCargo?.length || ships[sh.idx].a7sRoute) continue;
         const alternative = spare.find(c => c.cost < sh.upkeep! && c.size >= slots);
         if (!alternative) continue;
         const seconds = maxLapSeconds(rates, alternative.size, slotTons);
@@ -597,7 +600,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // holds one good, so it needs at least as many as the run has goods. And
     // tonnage, WHEN the run is timed — a cheap small hull that can't shift
     // what the run has to shift is not a saving, it's a blocked run.
-    if (d.ships.length > 1) {
+    if (d.ships.length > 1 && !d.ships.some(s => ships[s.idx].returnCargo?.length)) {
       const all = new Set<string>();
       for (const sh of d.ships) for (const g of sh.goods) all.add(norm(g));
       const sized = !untimed.length && needed > EPS;

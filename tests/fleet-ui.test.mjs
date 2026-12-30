@@ -719,6 +719,64 @@ check("one ship carries both directions", $(".shipLoad").length===1 && round.inc
 await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
 check("both ports unload before reloading",orders().includes("Unload 9 t") && orders().includes("Load 18 t") &&
   orders().includes("Unload 18 t") && orders().includes("Load 9 t") && !orders().includes("Return empty"),orders());
+const fleetButton = text => $(".fleetChecklist button").find(b => b.textContent.startsWith(text));
+const fleetTick = () => document.querySelector('.fleetChecklist [role="checkbox"]');
+const fleetQuests = () => JSON.parse(localStorage.getItem("anno_quests") || "[]").filter(q=>q.fleet);
+await fire(fleetButton("Apply as tasks"));
+check("apply queues an open task without pretending the ship has sailed",
+  fleetQuests().length===1 && !fleetQuests()[0].done && stored()[0].doing==="Idle" &&
+  fleetQuests()[0].note.includes("Wood 18 t") && fleetQuests()[0].note.includes("Wool 9 t"));
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+check("pending orders survive reload and cannot be duplicated", fleetTick() && !fleetButton("Apply as tasks"));
+await fire(fleetTick());
+check("in-game confirmation records outbound and return without inventing a lap",
+  stored()[0].cargo?.[0]===(stored()[0].from==="A" ? "Wool" : "Wood") &&
+  stored()[0].returnCargo?.[0]===(stored()[0].to==="A" ? "Wool" : "Wood") &&
+  !stored()[0].rt && fleetQuests()[0].done,
+  JSON.stringify(stored()));
+await fire(fleetTick());
+check("unticking restores the former assignment",stored()[0].doing==="Idle" && !stored()[0].cargo);
+await fire(fleetTick());
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Undo fleet plan"));
+check("undo restores the ship and removes only the fleet batch across reload",
+  !fleetQuests().length && stored()[0].doing==="Idle" && !stored()[0].returnCargo);
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Apply as tasks"));
+check("no existing fleet still produces a build task", !stored().length && fleetQuests()[0].t.includes("Build and assign Cargo Ship #1"));
+await fire(fleetTick());
+check("only a confirmed build creates a ship", stored().length===1 && stored()[0].name==="Cargo Ship #1");
+await fire(fleetButton("Undo fleet plan"));
+check("undo removes the confirmed new hull", !stored().length && !fleetQuests().length);
+// At 180 minutes the larger direction needs 720 t, or 15 slots
+// across three six-slot Cargo Ships. Confirming one leaves two pending.
+await setValue(document.querySelector(".shipPlanner input"), "180");
+await fire(fleetButton("Apply as tasks"));
+check("a grouped load creates separate named builds",fleetQuests().length===3 &&
+  new Set(fleetQuests().map(q=>q.fleet.after.name)).size===3 && stored().length===0);
+await fire(fleetTick());
+check("partial builds only count confirmed hulls",stored().length===1 && fleetQuests().filter(q=>!q.done).length===2);
+await fire(fleetButton("Undo fleet plan"));
+check("one undo clears confirmed and pending builds",!stored().length && !fleetQuests().length);
+await setValue(document.querySelector(".shipPlanner input"), "4:30");
+await fire(fleetButton("Apply as tasks"));
+await fire(fleetTick());
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships", JSON.stringify([{...stored()[0], items:["Later edit"]}]));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+check("batch undo protects later ship edits",fleetButton("Undo fleet plan").disabled && fleetTick().disabled);
+await fire(fleetButton("Finish plan"));
+check("finishing leaves edits and the completed task in place",stored()[0].items[0]==="Later edit" &&
+  JSON.parse(localStorage.getItem("anno_quests")).some(q=>q.done && q.t.includes("Build and assign Cargo Ship #1") && !q.fleet));
+localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
 await act(async () => app.unmount());
 localStorage.setItem("anno_island_setups", JSON.stringify({
   A:{distribution:{enabled:true,extras:[]},traderStops:[{to:"B",trader:"ketema"}]},

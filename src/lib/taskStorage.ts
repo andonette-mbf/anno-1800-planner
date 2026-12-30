@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { skeletonOf, type Tables, type TaskRow } from "./skeleton";
 import { orderKeys } from "./taskKey";
 
-type QueueInfo = { passed?: number; deferredAt?: number };
+type Field = string | number | boolean | Field[] | { [key: string]: Field };
+type QueueInfo = { fleet?: { [key: string]: Field }; passed?: number; deferredAt?: number };
 type Quest = QueueInfo & { id?: string; p?: string; t: string; done?: boolean; w?: boolean; wb?: string[]; wq?: string[] };
 type Slot = { quests?: Quest[]; queueInfo?: Record<string, QueueInfo> };
 type GameSlots = { list: { id: string; name: string }[]; cur: string; data: Record<string, Slot> };
@@ -71,7 +72,7 @@ export function splitTasks(data: unknown) {
   // Keep optional queue history in the save alongside the task tables.
   for (const slot of all.values()) {
     const info = Object.fromEntries((slot.quests ?? []).flatMap(q =>
-      q.id && (q.passed || q.deferredAt) ? [[q.id, { passed: q.passed, deferredAt: q.deferredAt }]] : []));
+      q.id && (q.passed || q.deferredAt || q.fleet) ? [[q.id, { ...(q.fleet && { fleet: q.fleet }), passed: q.passed, deferredAt: q.deferredAt }]] : []));
     if (Object.keys(info).length) slot.queueInfo = info;
     else delete slot.queueInfo;
     delete slot.quests;
@@ -114,7 +115,7 @@ export function joinTasks(data: unknown, tables: Pick<Tables, "tasks" | "links">
     if (!slot) throw new InvalidSave("Task belongs to an unknown save");
     const info = slot.queueInfo?.[t.id];
     slot.quests!.push({ ...quest(t, deps.get(t.id)), ...(info?.passed && { passed: info.passed }),
-      ...(info?.deferredAt && { deferredAt: info.deferredAt }) });
+      ...(info?.deferredAt && { deferredAt: info.deferredAt }), ...(info?.fleet && { fleet: info.fleet }) });
   }
   for (const slot of all.values()) delete slot.queueInfo;
   const mirror = (g: GameSlots) => (g.data[""] ?? g.data[g.cur]).quests;
