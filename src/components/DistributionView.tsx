@@ -1,5 +1,7 @@
 "use client";
 
+import { usePlannerMenus, type Screen, type Target } from "./PlannerMenu";
+import { Button } from "./ui/button";
 import { ProductionOrders } from "./ProductionOrders";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
@@ -26,7 +28,8 @@ import { Segmented } from "./ui/Segmented";
 const rate = (value: number) => value > 0 && value < 0.001 ? "<0.001" : fmt(value,3);
 type Filter = "all" | "spare" | "short" | "custom";
 
-export function DistributionView({ ledgers, full, suggestions, working, board, review }: {
+export function DistributionView({ screen, selectDestination, ledgers, full, suggestions, working, board, review }: {
+  screen?:Screen | ""; selectDestination?:(target:Target)=>void;
   review?: (leg:RouteVisit)=>void;
   ledgers: Ledgers; full: Ledgers; suggestions: TradeIdea[]; working: string; board: RouteBoard;
 }) {
@@ -60,26 +63,33 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
       ...(share && { stocks: { ...setup.stocks, [good]: { ...stock, policy: "share" } } }),
     });
   }
+  const showPanel = (id:Screen) => screen===undefined || screen===id;
   return <section className="overview">
     <h2>Distribution</h2>
     {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
-      <details id="goto-hubs" className="card my-4 p-4">
+      {screen==="" && selectDestination && <DistributionHome working={working} select={selectDestination}
+        routes={board.legs.length} hub={hub} />}
+      {showPanel("hubs") && <details id="goto-hubs" className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Hubs by region and goods{hub && " · Default "+hub}</summary>
         <div className="mt-3"><DistributionSwitch /></div>
         {hub && <HubAssignments hub={hub}/>}
-      </details>
-      <RecordedShipments ledgers={ledgers} board={board} review={review} />
-      <div id="goto-send" className="card my-4 p-4">
+      </details>}
+      {showPanel("recorded") && <RecordedShipments ledgers={ledgers} board={board} review={review} />}
+      {showPanel("send") && <div id="goto-send" className="card my-4 p-4">
         <h3>Record a shipment</h3>
         <p>Use this for a route you run in game. Saving it updates your fleet and both islands’ goods.</p>
         <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} selectFrom={select} />
-      </div>
-      <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>
-      {hub && <ProductionOrders/>}
-      <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
-      <details id="goto-deliveries" className="card my-4 p-4">
+      </div>}
+      {showPanel("traders") && <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>}
+      {showPanel("orders") && (hub ? <ProductionOrders/> : screen && <p>Choose a distribution hub to plan production for other islands.</p>)}
+      {showPanel("strategy") && <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>}
+      {showPanel("deliveries") && <details id="goto-deliveries" className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Suggested deliveries and goods settings</summary>
         {!hub ? <p>Choose a hub to plan deliveries between islands.</p> : <>
+          {screen && <Label className="mt-3 flex items-center gap-2">Departure island
+            <Dropdown ariaLabel="Departure island" value={island} onChange={select}
+              options={data.islands.map(value=>({value,label:value}))} />
+          </Label>}
           <h3>Suggestions for {island}</h3>
           <p>Change the departure island above to see another island. These checkboxes only control suggestions. Use Record a shipment to assign cargo.</p>
           <details className="my-2">
@@ -142,7 +152,23 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
           <h3>Shipments without a ship</h3>
           <CentralDistribution key={hub} ledgers={ledgers} suggestions={suggestions} manual={false} />
         </>}
-      </details>
+      </details>}
     </>}
   </section>;
+}
+
+function DistributionHome({working,select,routes,hub}:{
+  working:string; select:(target:Target)=>void; routes:number; hub?:string|null;
+}) {
+  const {menus,islands}=usePlannerMenus(working);
+  return <div className="card p-4">
+    <p>{hub ? "Default hub · "+hub : "No default hub"} · {islands.length} islands · {routes} route legs</p>
+    {menus.distribution.map(group=><section key={group.label ?? "shipments"}>
+      <h3>{group.label ?? "Shipments"}</h3>
+      <div className="flex flex-wrap gap-2">
+        {group.items.map(({name,target})=>typeof target!=="string" && target.anchor &&
+          <Button key={name} variant="outline" onClick={()=>select(target)}>{name}</Button>)}
+      </div>
+    </section>)}
+  </div>;
 }

@@ -12,6 +12,16 @@ import type { ShipView } from "./ShipsView";
 import { Menubar, MenubarContent, MenubarGroup, MenubarItem, MenubarLabel,
   MenubarMenu, MenubarSeparator, MenubarTrigger } from "./ui/menubar";
 
+const screens = {
+  distribution:["send","recorded","hubs","deliveries","orders","strategy","traders"],
+  tasks:["taskpop","taskNotes"], ships:["journeys"],
+} as const;
+export type Screen = typeof screens[keyof typeof screens][number];
+export function screenFor(view:string, anchor?:string):Screen | undefined {
+  if (view==="distribution" || view==="tasks" || view==="ships")
+    return screens[view].find(id=>id===anchor);
+}
+
 export type Jump = { view: TrackerSection | "calc"; panel?: ShipView; anchor?: string;
   island?: IslandVisit; route?: {from:string; to:string}; collection?: string;
   taskTool?: "task" | "building"; addIsland?: boolean };

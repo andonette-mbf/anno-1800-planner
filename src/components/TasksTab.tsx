@@ -397,7 +397,7 @@ export function TasksTab({
   active,
   allLedgers,
   suggestions = [],
-  scopedIsland, working, choose,
+  screen, scopedIsland, working, choose,
   masterVisit,
   openMaster,
   reviewIsland,
@@ -408,6 +408,7 @@ export function TasksTab({
   /** Every island's settled ledger, worked out once in TrackerView. */
   allLedgers: Ledgers;
   suggestions?: TradeIdea[];
+  screen?: import("./PlannerMenu").Screen | "";
   scopedIsland?: string;
   working?: string;
   choose?: (name: string) => void;
@@ -524,7 +525,7 @@ export function TasksTab({
       .map(t => questIsland(t, data.islands))
   ), [catchPlan, data.islands]);
   const filterIslands = islands.filter((n) => anyTagged.has(n) || owed.has(n));
-  const effFilter = scopedIsland ?? (isleFilter && filterIslands.includes(isleFilter) ? isleFilter : null);
+  const effFilter = screen==="taskpop" ? null : scopedIsland ?? (isleFilter && filterIslands.includes(isleFilter) ? isleFilter : null);
   const changes = useMemo(() => effFilter ? catchUpPlan(data, game, effFilter) : catchPlan, [data, game, effFilter, catchPlan]);
   const catchN = changes.add.length + changes.retext.length;
   // The 🏝 picker on the add row STAYS picked (build 138). It used to type
@@ -944,6 +945,7 @@ export function TasksTab({
   );
   return (
     <>
+      {!screen && <>
       <div className="card taskBoard">
         <div className="hd taskHeading">
           {scopedIsland ? <>
@@ -1787,8 +1789,9 @@ export function TasksTab({
           editable here, beside the list it feeds, with the next unlock named.
           Same store call as the island card's editor; nothing new is stored. */}
       <ImportsCard review={reviewIsland} why={why} all={allLedgers} filter={effFilter || null} />
-      {!scopedIsland && GROWTH_TIERS.length > 0 && islands.length > 0 && (
-      <details className="card taskExtra" id="taskpop">
+      </>}
+      {(screen===undefined || screen==="taskpop") && !scopedIsland && GROWTH_TIERS.length > 0 && islands.length > 0 && (
+      <details open={screen==="taskpop"} className="card taskExtra" id="taskpop">
         <summary>Residents <span>Updates supply and unlock tasks</span></summary>
         <div className="bd doc">
           {/* Build 155: pick which islands this card lists. Lit = listed. The
@@ -1962,8 +1965,8 @@ export function TasksTab({
           sync kept carrying, so old blobs surface their notes again here.
           Rides the save: a duplicated save keeps its notes, a fresh one
           starts clean. */}
-      {!scopedIsland && (
-      <details className="card taskExtra" id="taskNotes">
+      {(screen===undefined || screen==="taskNotes") && !scopedIsland && (
+      <details open={screen==="taskNotes"} className="card taskExtra" id="taskNotes">
         <summary>Notes <span>Saved with this playthrough</span></summary>
         <div className="bd doc">
           {(data.parkinglot || []).map((n, i) => (

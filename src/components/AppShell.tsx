@@ -15,7 +15,7 @@ import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManage
 import { GoTo } from "./GoTo";
 import { TrackerView } from "./TrackerView";
 import { Button } from "./ui/button";
-import { PlannerMenu, type Jump, type Target } from "./PlannerMenu";
+import { PlannerMenu, screenFor, type Screen, type Jump, type Target } from "./PlannerMenu";
 import { Segmented } from "./ui/Segmented";
 
 import {
@@ -58,6 +58,7 @@ function initialStates(): Record<Game, CalcState> {
 
 export function AppShell() {
   const { game, setGame, saveId, data:saveData, setPopCfg } = useCompanion();
+  const [screen,setScreen] = useState<Screen>();
   const [jump,setJump] = useState<Jump>();
   const [view, setView] = useState<View>("islands");
   const [savePage, setSavePage] = useState<SavePage | null>(null);
@@ -86,7 +87,7 @@ export function AppShell() {
     } else {
       try {
         const v = normalizeView(history.state?.plannerView ?? null);
-        if (v) setView(v);
+        if (v) { setView(v); setScreen(screenFor(v,history.state?.plannerScreen)); }
       } catch {}
     }
     setHydrated(true);
@@ -119,19 +120,20 @@ export function AppShell() {
   // calculator is independent of saves. Re-selecting a view goes to its top.
   const positions = useRef(new Map<string, number>());
   const pendingScroll = useRef<number | null>(null);
-  const navigate = useCallback((v: View, back = false, reset = false) => {
-    const key = (id: View) => JSON.stringify([game, id === "calc" ? null : saveId, id]);
-    if (v === shown) {
+  const navigate = useCallback((v: View, back = false, reset = false, next?:Screen) => {
+    const key = (id: View, page?:Screen) => JSON.stringify([game, id === "calc" ? null : saveId, id, page]);
+    if (v === shown && next === screen) {
       window.scrollTo(0, 0);
       return;
     }
-    positions.current.set(key(shown), window.scrollY);
-    pendingScroll.current = reset ? 0 : positions.current.get(key(v)) ?? 0;
+    positions.current.set(key(shown,screen), window.scrollY);
+    pendingScroll.current = reset ? 0 : positions.current.get(key(v,next)) ?? 0;
     if (!back) {
-      try { history.pushState({ plannerView: v }, "", location.href); } catch {}
+      try { history.pushState({ plannerView: v, plannerScreen:next }, "", location.href); } catch {}
     }
+    setScreen(next);
     setView(v);
-  }, [game, saveId, shown]);
+  }, [game, saveId, shown, screen]);
   function selectDestination(target:Target) {
     if (typeof target==="string") { setSavePage(target); return; }
     if (target.view==="calc") {
@@ -144,7 +146,7 @@ export function AppShell() {
       navigate(target.view);
       return;
     }
-    go(target.view);
+    navigate(target.view,false,true,screenFor(target.view,target.anchor));
     setJump({...target});
   }
   const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
@@ -153,13 +155,13 @@ export function AppShell() {
       window.scrollTo(0, pendingScroll.current);
       pendingScroll.current = null;
     }
-  }, [view]);
+  }, [view,screen]);
   useEffect(() => {
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
     const restore = (event: PopStateEvent) => {
       const v = normalizeView(event.state?.plannerView);
-      if (v) navigate(v, true);
+      if (v) navigate(v, true, false, screenFor(v,event.state?.plannerScreen));
     };
     window.addEventListener("popstate", restore);
     return () => {
@@ -174,13 +176,13 @@ export function AppShell() {
     const hash = h === encodeHash(initialStates()[game]) ? "" : "#" + h;
     try {
       history.replaceState(
-        { ...history.state, plannerView: view, trackerHash: view === "calc" ? null : hash },
+        { ...history.state, plannerView: view, plannerScreen:screen, trackerHash: view === "calc" ? null : hash },
         "", location.pathname + location.search + hash
       );
     } catch {
       // Browsers can throttle history changes during rapid slider edits.
     }
-  }, [st, game, view, hydrated]);
+  }, [st, game, view, screen, hydrated]);
 
   const patch = useCallback(
     (p: Partial<CalcState>) => setStates((s) => ({ ...s, [game]: { ...s[game], ...p } })),
@@ -279,7 +281,7 @@ export function AppShell() {
           {/* Kept mounted rather than swapped, so the boxes you were half way
               through typing in survive a tab change. */}
           <div style={{ display: shown === "calc" ? "none" : "block" }}>
-            <TrackerView jump={jump} onJump={()=>setJump(undefined)}
+            <TrackerView screen={screen ?? ""} selectDestination={selectDestination} jump={jump} onJump={()=>setJump(undefined)}
               onWorkingIsland={setWorkingIsland}
               calcState={st}
               section={shown}

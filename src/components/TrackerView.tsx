@@ -26,11 +26,13 @@ import { CultureTab } from "./CultureTab";
 // route board) once, and keeps every tab mounted so half-typed boxes survive
 // a tab change.
 export function TrackerView({
-  jump,onJump,onWorkingIsland,
+  screen,selectDestination,jump,onJump,onWorkingIsland,
   calcState,
   section,
   go,
 }: {
+  screen?:import("./PlannerMenu").Screen | "";
+  selectDestination?:(target:import("./PlannerMenu").Target)=>void;
   jump?:import("./PlannerMenu").Jump; onJump?:()=>void;
   onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
@@ -102,20 +104,26 @@ export function TrackerView({
     setFocusIsland({ name, panel });
     go?.("islands");
   };
+  // Standalone tracker embeds omit screen and retain the combined layout.
+  // History restores a screen without replaying a menu action.
+  React.useLayoutEffect(()=>{
+    if (!screen) return;
+    const node=document.getElementById(section==="tasks" ? screen : "goto-"+screen);
+    if (node?.tagName==="DETAILS") (node as HTMLDetailsElement).open=true;
+    if (screen==="journeys") {
+      const prompt=document.querySelector<HTMLDetailsElement>("details[aria-label='Journey times']");
+      if (prompt) prompt.open=true;
+    }
+  },[screen,section,selectionKey,jump,islands.length,routes.legs.length]);
   React.useEffect(()=>{
     if (!jump || section!==jump.view) return;
     if (jump.collection!==undefined) setCultureTarget(t=>({name:jump.collection!,visit:t.visit+1}));
     if (jump.island) setFocusIsland(jump.island);
     if (jump.route) visitRoute({key:selectionKey,leg:jump.route});
-    if (jump.anchor) {
+    if (jump.anchor && !screen) {
       const node=document.getElementById(section==="tasks" ? jump.anchor : "goto-"+jump.anchor);
       if (node?.tagName==="DETAILS") (node as HTMLDetailsElement).open=true;
-      if (jump.anchor==="journeys") {
-        const prompt=document.querySelector<HTMLDetailsElement>("details[aria-label='Journey times']");
-        if (prompt) prompt.open=true;
-      }
-      const timing = jump.anchor==="journeys" && document.querySelector<HTMLElement>("details[aria-label='Journey times'] > summary");
-      const focus=timing || (node?.tagName==="DETAILS" ? node.querySelector<HTMLElement>("summary") : node);
+      const focus=node?.tagName==="DETAILS" ? node.querySelector<HTMLElement>("summary") : node;
       if (focus) {
         if (focus.tabIndex<0) focus.tabIndex=-1;
         focus.focus({preventScroll:true});
@@ -123,14 +131,16 @@ export function TrackerView({
       }
     }
     onJump?.();
-  },[jump,section,selectionKey,onJump]);
+  },[jump,screen,section,selectionKey,onJump]);
+  const journeys = section==="ships" && game==="anno1800" && screen==="journeys";
   const savedLabel = savedLabelOf(sync);
   return (
     <div className="docwrap">
-      {game === "anno1800" && (section === "ships" || section === "distribution") &&
+      {journeys && <h2>Journey times and route checks</h2>}
+      {game === "anno1800" && (section === "ships" || (section === "distribution" && !screen)) &&
         <>
           <JourneyPrompt key={"journeys-"+selectionKey} board={routes} ledgers={allLedgers} />
-          <JourneyChecks board={routes} ledgers={allLedgers} />
+          {(journeys || screen===undefined) && <JourneyChecks board={routes} ledgers={allLedgers} />}
         </>}
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
@@ -139,10 +149,11 @@ export function TrackerView({
             go("ships");
           }} />
       )}
-      {section === "distribution" && game === "anno1800" && <DistributionView board={routes} key={selectionKey}
+      {section === "distribution" && game === "anno1800" && <DistributionView screen={screen} selectDestination={selectDestination} board={routes} key={selectionKey}
         review={go && (leg => {visitRoute({key:selectionKey,leg}); go("ships");})}
         ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
-      <TasksTab menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      {section==="tasks" && screen==="taskpop" && !islands.length && <p>Add an island to record residents.</p>}
+      <TasksTab screen={screen} menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab addFromMenu={jump?.addIsland}
         working={working} choose={choose}
         active={section === "islands"}
@@ -161,8 +172,8 @@ export function TrackerView({
       />
       <CultureTab key={JSON.stringify([game, saveId, cultureTarget.visit])} active={section === "culture"}
         initialIsland={cultureTarget.name} reviewIsland={go && reviewIsland} openIslands={() => go?.("islands")} />
-      <ShipWorkspace key={JSON.stringify([game, saveId])} active={section === "ships"}>
-        <ShipsView jump={jump} board={routes} suggestions={suggestions} ledgers={allLedgers}
+      <ShipWorkspace key={JSON.stringify([game, saveId])} active={section === "ships" && !journeys}>
+        <ShipsView jump={journeys ? undefined : jump} board={routes} suggestions={suggestions} ledgers={allLedgers}
           visit={section === "ships" && routeVisit?.key === selectionKey ? routeVisit.leg : undefined}
           onVisited={()=>visitRoute(undefined)}
           savedLabel={savedLabel} reviewIsland={go && reviewIsland} />

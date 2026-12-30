@@ -428,7 +428,7 @@ await act(async()=>r.unmount());
 console.log("Verified producer, hub, manual counts, reordering and unchanged save in Ships");
 if (!process.argv.includes("--stdin")) {
   localStorage.clear();
-  const {PlannerMenu}=await import("./build/components/PlannerMenu.js");
+  const {PlannerMenu,screenFor}=await import("./build/components/PlannerMenu.js");
   const {faHouse}=await import("./build/lib/fa.js");
   const {GoTo}=await import("./build/components/GoTo.js");
   const {residentRate,journeyCheck}=await import("./build/lib/journey.js");
@@ -472,11 +472,12 @@ if (!process.argv.includes("--stdin")) {
     const [section,move]=React.useState("tasks");
     const [jump,send]=React.useState();
     const pages=[["islands","Islands"],["tasks","Tasks"],["distribution","Distribution"],["ships","Trade & Ships"]];
-    const pick=t=>{move(t.view);send(t)};
+    const [screen,show]=React.useState("");
+    const pick=t=>{move(t.view);show(screenFor(t.view,t.anchor)??"");send(t)};
     return React.createElement(React.Fragment,null,
       React.createElement(PlannerMenu,{pages:pages.map(p=>[...p,faHouse]),shown:section,working:"Manchester",select:pick}),
       React.createElement(GoTo,{pages,pick}),
-      React.createElement(TrackerView,{section,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
+      React.createElement(TrackerView,{section,screen,selectDestination:pick,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
   }
   r=createRoot(document.getElementById("root"));
   await act(async()=>r.render(React.createElement(S.AppProviders,null,React.createElement(MenuTest))));
@@ -504,8 +505,17 @@ if (!process.argv.includes("--stdin")) {
   assert.deepEqual(items.slice(-3),["Manchester","Manola","St Matthew"]);
   await menuPick("Tasks","Notes");
   assert(document.getElementById("taskNotes").open);
+  assert(!document.querySelector(".taskBoard, #taskpop"));
+  await menuPick("Tasks","Residents");
+  assert(document.getElementById("taskpop").open);
+  assert(!document.querySelector(".taskBoard, #taskNotes"));
+  await menuPick("Distribution","Distribution overview");
+  assert(!document.querySelector("#goto-send, #goto-hubs"));
+  await click("Record a shipment");
+  assert(document.getElementById("goto-send"));
   await menuPick("Distribution","Hubs by region and goods");
   assert(document.getElementById("goto-hubs").open);
+  assert(!document.querySelector("#goto-send, #goto-strategy, #goto-recorded"));
   await menuPick("Trade & Ships","Cargo planner");
   assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));
   console.log("Verified ordered dropdowns, keyboard open and section switching");
@@ -514,6 +524,7 @@ if (!process.argv.includes("--stdin")) {
   assert.match(label("Route checks").textContent,/Manola 47 t · St Matthew 20 t/);
   await jumpTo("hub","Hubs by region and goods");
   assert(document.getElementById("goto-hubs").open);
+  assert(!document.querySelector("#goto-send, #goto-strategy, #goto-recorded"));
   await jumpTo("cargo","Cargo planner");
   assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));
   await jumpTo("clothing","Manchester → Manola → St Matthew");
