@@ -92,10 +92,10 @@ export function startSupply(d: CompanionData, rows: Ledgers, to: string, good: s
   const preferred = d.islandSetups[to]?.buildOn?.[good] ??
     d.islands.map(n=>d.islandSetups[n]?.buildOn?.[good]).find(Boolean);
   const selected = sites.find(s=>s.name===preferred) ?? sites[0];
-  if (selected?.wait) return {wait:selected.wait, title:selected.wait, site:undefined,
-    workforce:selected.staffing && {from:selected.name, building:selected.building, staff:selected.staffing}};
+  // A shortage affects staffing, but an unlocked building can still be built.
+  if (selected?.wait && !selected.staffing) return {wait:selected.wait, title:selected.wait, site:undefined};
   if (!selected) return {title:`Find a source of ${good}`, site:undefined};
   const {building, name:from} = selected;
   const title = "Build " + (/^[aeiou]/i.test(building) ? "an " : "a ") + building;
-  return {title, site:{from,building,sites:sites.filter(s=>!s.wait),step:{count:1,newSilos:undefined}}};
+  return {title, wait:selected.wait, site:{from,building,sites:sites.filter(s=>!s.wait || s.staffing),step:{count:1,newSilos:undefined}}};
 }
