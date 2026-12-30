@@ -107,7 +107,7 @@ function LapChip({
           setOpen(true);
         }}
       >
-        {ship.rt ? `⏱ ${ship.measured ? "≈ " : ""}${fmt(ship.rt)} min${rates && ship.moves !== undefined ? " · max " + fmt(ship.moves) + " t/min" : ""}` : "+ Time"}
+        {ship.rt ? `⏱ ${ship.measured ? "≈ " : ""}${fmt(ship.rt)} min${ship.via?.length ? " round trip" : ""}${rates && ship.moves !== undefined ? " · max " + fmt(ship.moves) + " t/min" : ""}` : "+ Time"}
       </Chip>
     );
   return (
@@ -148,32 +148,48 @@ function LapChip({
   );
 }
 
-// Only offer unused ships here. A ship with a stored route or lap time
-// needs an explicit edit, even if the player has since marked it idle.
-function AssignCarrier({ leg, onFleet }: { leg: RouteBoard["legs"][number]; onFleet: () => void }) {
-  const { data, setShip } = useCompanion();
+// A new hull takes only unassigned cargo. Keep the remaining goods
+// available for another ship when the chosen type has fewer slots.
+function AssignCarrier({ leg, game, onFleet }: {
+  leg: RouteBoard["legs"][number]; game: Game; onFleet: () => void
+}) {
+  const { data, setShip, addShip } = useCompanion();
   const [name, setName] = useState("");
   const cargo = leg.goods.filter(g => !g.ships.length).map(g => g.good);
   if (!cargo.length) return null;
   const free = data.ships.filter(availableCarrier);
   const selected = free.find(s => s.name === name);
-  if (!free.length) return <Button variant="outline" onClick={onFleet}>Manage ships</Button>;
+  const {shipTypes,shipHolds} = GAME_CONTENT[game];
+  const route = (type?:string) => {
+    const slots = Object.entries(shipHolds ?? {}).find(([key])=>key.toLowerCase()===type?.toLowerCase())?.[1];
+    return { doing:TRADE_JOB, from:leg.from, to:leg.to, cargo:cargo.slice(0,slots ?? cargo.length) };
+  };
   return (
     <div className="carrierTools">
-      <span>Unassigned · {cargo.join(", ")}</span>
-      <Dropdown ariaLabel={`Carrier from ${leg.from} to ${leg.to}`} placeholder="Choose ship"
-        value={selected?.name || ""} onChange={setName}
-        options={free.map(s => ({ value: s.name, label: [s.name, s.type].filter(Boolean).join(" · ") }))} />
-      <Button variant="outline" disabled={!selected} onClick={() => {
-        if (selected) setShip(data.ships.indexOf(selected), { doing: TRADE_JOB, from: leg.from, to: leg.to, cargo });
-      }}>Assign ship</Button>
+      {!!free.length && <>
+        <Dropdown ariaLabel={`Carrier from ${leg.from} to ${leg.to}`} placeholder="Choose ship"
+          value={selected?.name || ""} onChange={setName}
+          options={free.map(s => ({ value: s.name, label: [s.name, s.type].filter(Boolean).join(" · ") }))} />
+        <Button variant="outline" disabled={!selected} onClick={() => {
+          if (selected) setShip(data.ships.indexOf(selected), route(selected.type));
+        }}>Assign ship</Button>
+      </>}
+      {shipTypes.length ? <Dropdown ariaLabel={`Add ship by type from ${leg.from} to ${leg.to}`}
+        placeholder="+ Add ship" value="" hints
+        options={shipTypes.map(type=>{
+          const load = route(type).cargo;
+          return {value:type,label:type,title:load.length<cargo.length ? load.join(", ") : undefined};
+        })}
+        onChange={type=>{if (type) addShip("",type,route(type));}} />
+        : <Button variant="outline" onClick={onFleet}>+ Add ship</Button>}
     </div>
   );
 }
 
 // The board estimates allocation from island ledgers. A lap time is a
 // separate capacity check, never evidence that a delivery actually arrived.
-function RouteManifest({leg,game,ledgers,onShip,onTime,rates}:{
+function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
+  multiStop: Map<string,RouteShipRef>;
   leg:RouteBoard["legs"][number]; game:Game; ledgers:Ledgers; rates:boolean;
   onShip:(idx:number)=>void; onTime:(idx:number,rt:number)=>void;
 }) {
@@ -197,7 +213,7 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates}:{
   });
   const carriers = new Map<string,RouteShipRef | undefined>(leg.ships.map(sh=>[sh.name,sh]));
   for (const {g} of cargo) for (const name of g.ships.length ? g.ships : [""])
-    if (!carriers.has(name)) carriers.set(name,undefined);
+    if (!carriers.has(name)) carriers.set(name,multiStop.get(name));
   return <div className="routeManifest">
     {[...carriers].map(([name,sh])=>{
       const goods=cargo.filter(({g})=>name ? g.ships.includes(name) : !g.ships.length);
@@ -251,10 +267,15 @@ export function RouteBoardCard({
     Ideas: board.legs.filter(l => l.notes.some(n => n.idea)),
     "Running fine": board.legs.filter(l => !l.notes.length),
   };
+  // Intermediate stops reference the same hull by name. Resolve it only
+  // for display so capacity is still counted once, on the main leg.
+  const multiStop = new Map<string,RouteShipRef>();
+  for (const leg of board.legs) for (const ship of leg.ships)
+    if (ship.via?.length) multiStop.set(ship.name,ship);
   const term = query.trim().toLowerCase();
   const [filter, setFilter] = useState<keyof typeof groups>("All");
   const shown = groups[filter].filter(l =>
-    [l.from, l.to, ...l.goods.map(g => g.good), ...l.ships.flatMap(s => [s.name, s.type])]
+    [l.from, l.to, ...l.goods.flatMap(g => [g.good,...g.ships]), ...l.ships.flatMap(s => [s.name, s.type])]
       .some(v => v?.toLowerCase().includes(term)));
   const destination = useRef<HTMLDivElement>(null);
   const target = visit && board.legs.find(l => l.from === visit.from && l.to === visit.to);
@@ -341,9 +362,9 @@ export function RouteBoardCard({
                 <p className="routehd">
                   {endpoint(l.from)} <span className="routearrow">→</span> {endpoint(l.to)}
                 </p>
-                <span className="routeState">{l.notes.some(n => !n.idea) ? "Needs attention" : l.notes.length ? "Suggestion" : "No flags"}</span>
+                {!!l.notes.length && <span className="routeState">{l.notes.some(n => !n.idea) ? "Needs attention" : "Suggestion"}</span>}
                 </div>
-                <RouteManifest leg={l} game={game} ledgers={ledgers} rates={rates} onShip={onShip} onTime={onTime}/>
+                <RouteManifest leg={l} multiStop={multiStop} game={game} ledgers={ledgers} rates={rates} onShip={onShip} onTime={onTime}/>
                 {/* What it has to shift against what it can (build 135). Only
                     once every hull is timed — a part-timed figure is a floor,
                     and showing it as the answer would read as a shortfall that
@@ -353,8 +374,8 @@ export function RouteBoardCard({
                     Cargo <b>{fmt(l.needed)}</b> t/min · Max capacity <b>{fmt(l.capacity)}</b> t/min before slot rounding
                   </p>
                 )}
-                <AssignCarrier leg={l} onFleet={onFleet} />
-                {l.notes.filter(n=>n.kind!=="empty").map((n, i) => (
+                <AssignCarrier leg={l} game={game} onFleet={onFleet} />
+                {l.notes.filter(n=>n.kind!=="empty" && n.kind!=="no-ship").map((n, i) => (
                   <p className={"routenote" + (n.idea ? " routetip" : "")} key={i}>
                     {n.idea ? "💡" : "⚠"} {n.text}
                   </p>

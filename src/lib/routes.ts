@@ -442,18 +442,8 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
 
     // --- goods with nobody carrying them --------------------------------
     const uncarried = goods.filter((g) => !g.ships.length).map((g) => g.good);
-    if (uncarried.length && !d.ships.length)
-      notes.push({
-        kind: "no-ship",
-        text: `No ship on this run — ${list(uncarried)} ${
-          uncarried.length === 1 ? "is" : "are"
-        } linked but nothing is carrying ${uncarried.length === 1 ? "it" : "them"}.`,
-      });
-    else if (uncarried.length)
-      notes.push({
-        kind: "no-ship",
-        text: `${list(uncarried)} ${uncarried.length === 1 ? "is" : "are"} linked but not in any ship's hold on this run.`,
-      });
+    if (uncarried.length)
+      notes.push({ kind: "no-ship", text: `No ship · ${list(uncarried)}` });
 
     // --- a trader here that never said what it carries ------------------
     for (const s of d.ships)

@@ -225,6 +225,8 @@ check(
   rows()[0].className
 );
 await edit();
+// Let the job menu restore focus before focusing the port input.
+await act(async () => new Promise(resolve=>setTimeout(resolve,0)));
 const ends = await offered(rows()[0].querySelector(".shipfrom"), "");
 check(
   "your islands are suggested for the route's ends",
@@ -728,6 +730,28 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
   A: [{ t: "Sheep Farm", done: true }], B: [{ t: "Framework Knitters", done: true }],
 }));
 
+// Assign a new ship without opening Fleet or entering a name.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_links", JSON.stringify(["Rum","Wool","Fish"].map(good=>({from:"A",to:"B",good}))));
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+const addByType = () => document.querySelector('[aria-label="Add ship by type from A to B"]');
+check("unassigned goods have one short warning and an inline action",addByType() &&
+  !legs()[0].textContent.includes("linked but") && !legs()[0].textContent.includes("Manage ships") &&
+  legs()[0].textContent.includes("No ship"));
+const addSchooner = async () => {
+  await fire(addByType());
+  await fire($(".ddpop .ddopt").find(b=>b.textContent.startsWith("Schooner")));
+};
+await addSchooner();
+check("a type-only ship fills two slots and stays on the route", stored().length===1 &&
+  stored()[0].name==="Schooner #1" && stored()[0].doing==="Trade route" &&
+  stored()[0].from==="A" && stored()[0].to==="B" && stored()[0].cargo.length===2 && !!addByType());
+await addSchooner();
+check("another ship takes only the remaining good", stored()[1].name==="Schooner #2" &&
+  stored()[1].cargo.length===1 && stored().flatMap(s=>s.cargo).sort().join()==="Fish,Rum,Wool" &&
+  !addByType() && !legs()[0].textContent.includes("No ship"));
+
 // The route shortcut must never replace an existing assignment or saved time.
 await act(async () => app.unmount());
 localStorage.setItem("anno_island_links", JSON.stringify([{ from: "A", to: "B", good: "Wool" }]));
@@ -747,6 +771,7 @@ await setValue(search, "wOoL");
 check("cargo search ignores case", legs().length === 1);
 await fire($(".carrierTools .ddbtn")[0]);
 const available = $(".ddpop .ddopt");
+check("adding by type is available alongside unused ships", !!addByType());
 check("only an unused ship is offered", available.length === 1 && available[0].textContent.includes("Spare"));
 await fire(available[0]);
 check("choosing a carrier is a preview", stored()[1].doing === "Idle");
@@ -822,6 +847,24 @@ await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
 check("rates and optional timing are available together",manifest("Ganges").textContent.includes("t/min") &&
   manifest("Ganges").textContent.includes("+ Time"));
 
+await act(async()=>app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands",JSON.stringify(["Manchester","Manola","St Matthew"]));
+localStorage.setItem("anno_island_regions",JSON.stringify({Manchester:"ow",Manola:"nw","St Matthew":"nw"}));
+localStorage.setItem("anno_island_pop",JSON.stringify({Manola:{jornaleros:100}}));
+localStorage.setItem("anno_island_links",JSON.stringify([{from:"Manchester",to:"Manola",good:"Work Clothes"}]));
+localStorage.setItem("anno_ships",JSON.stringify([{name:"New World",type:"Schooner",doing:"Trade route",
+  from:"Manchester",via:["Manola"],to:"St Matthew",cargo:["Work Clothes"],rt:46}]));
+app=await mount();
+const stopTime=to=>document.querySelector('.routeleg[aria-label="Manchester → '+to+'"] .laptime');
+check("both stops show the same round trip without a No flags label",
+  ["Manola","St Matthew"].every(to=>stopTime(to)?.textContent.includes("46 min round trip")) &&
+  !legs().some(l=>l.textContent.includes("No flags")));
+await fire(stopTime("Manola"));
+await setValue(document.querySelector(".laptime input"),"42");
+await fire(document.querySelector('.laptime button[title="Save this lap time"]'));
+check("editing an intermediate stop updates one hull and both times",stored().length===1 &&
+  stored()[0].rt===42 && ["Manola","St Matthew"].every(to=>stopTime(to)?.textContent.includes("42 min")));
 await act(async()=>app.unmount());
 let bad = 0;
 for (const x of results) {
