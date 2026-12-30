@@ -1,4 +1,4 @@
-import { farmSeed, type plannedSeeds } from "./seeds";
+import { farmSeed, woodAshCoverage, withWoodAsh, type plannedSeeds } from "./seeds";
 // Island production ledger (M3): maps the island inventory's building names
 // back to the goods they produce and sums, per island, what its ticked
 // buildings make and what those buildings' own chains consume — in t/min at
@@ -836,6 +836,7 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  tu?: string[];
   /** Task forecasts only. Live demand still includes every enabled need. */
   deferFirstHouseLifestyle?: string[];
   through?: { tier: string; at: number };
@@ -1077,6 +1078,7 @@ export function islandLedger(
   // Build 181: what each line CAN make and what a ton of it eats. How hard it
   // actually runs is settled below, once everything wanted is known.
   const inputs = new Map<string, Set<string>>();
+  const ash = game === "anno1800" ? woodAshCoverage(items, ctx?.tu) : undefined;
   const seedRates = new Map<string, number>();
   const lines: { g: string; out: number; inputs: { nm: string; q: number }[] }[] = [];
   const note = (goodId: string, name: string) => {
@@ -1095,7 +1097,8 @@ export function islandLedger(
       if (!Object.keys(D.regions).some(r=>D.recipes({...DEFAULT_STATE,regionFilter:+r},v.good).some(x=>x.building.toLowerCase()===name))) continue;
     }
     let n = Math.max(1, c.n || 1);
-    let mod = c.productivity;
+    const ashCount = ash?.get(c);
+    let mod = withWoodAsh(c, ashCount).productivity;
     if (game==="anno117" && mod?.specialist && knownSpecialist(mod.specialist)) {
       const run=normalRun(mod.specialist,c.t,region,cfg?.romePacks??0);
       if (run) {
@@ -1144,7 +1147,7 @@ export function islandLedger(
     const out = ((units - seen) * (ctx?.staff?.(c.t) ?? 1) + seen) * v.rate;
     const gname = I.goodName(v.good);
     const seed = game === "anno1800" && farmSeed(c);
-    if (seed && mod?.covered === (c.n || 1)) seedRates.set(gname, seed.percent);
+    if (seed && mod?.covered === (c.n || 1)) seedRates.set(gname, ashCount === n ? mod.percent : seed.percent);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);
     const line = { g: gname, out, inputs: [] as { nm: string; q: number }[] };

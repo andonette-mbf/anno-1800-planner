@@ -62,6 +62,20 @@ const rows = (items, region) => L.islandLedger(items, "anno1800", region);
   const partial = {t:"Red Pepper Farm",done:true,n:2,productivity:{specialist:"Red Pepper Seeds",percent:85,covered:1}};
   if (S.resizedProductivity(partial,3).covered !== 1 || S.newFarmSeeds([partial]).size ||
     Math.abs(L.lineOut(partial)-0.925)>1e-9) fail("partial seed coverage must stay limited");
+  const farm = { ...partial, productivity:{ ...partial.productivity, covered:2 } };
+  const tu = ["Wood Ash","Red Pepper Seeds"];
+  const crops = [farm,{ t:"Potato Farm",done:true },{ t:"Cattle Farm",done:true }];
+  const ledger = (lines, items) => L.islandLedger(lines,"anno1800",OW,undefined,undefined,undefined,undefined,{tu:items});
+  const pepper = lines => ledger(lines,tu).find(r=>r.name==="Red Peppers").produced;
+  const covered = k => ({...farm,productivity:{...farm.productivity,ashCovered:k}});
+  if (Math.abs(pepper(crops)-1.15)>1e-9 || pepper([covered(1)])!==1 || pepper([covered(0)])!==0.85 ||
+      S.newFarmSeeds(crops,tu).get("red pepper farm").percent!==115)
+    fail("Wood Ash stacks only over covered seeds");
+  for (const row of ledger(crops,tu).filter(r=>r.name!=="Red Peppers"))
+    if (row.produced!==ledger(crops,[]).find(r=>r.name===row.name).produced) fail("unrelated "+row.name);
+  const potato = {t:"Potato Farm",done:true,productivity:{specialist:"Potato Sprouts",percent:85,covered:1}};
+  if (pepper([farm,potato])!==0.85 || Math.abs(pepper([covered(2),potato])-1.15)>1e-9)
+    fail("pooled Wood Ash needs explicit coverage for multiple seeded lines");
   ok("seeded farm yields, new farm counts and partial coverage");
 }
 

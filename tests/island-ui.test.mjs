@@ -906,6 +906,23 @@ check("standard seeds supply fertility separately and reduce output",saved()[0].
   socket().tu.includes("Red Pepper Seeds") && !socket().fert &&
   blockFor("Crown Falls").textContent.includes("Red Peppers 85%"),JSON.stringify(saved()));
 check("two seeded farms leave one more to build",!!control("Build 1 × Red Pepper Farm"));
+const ashInput = control("Specialist working in Red Pepper Farm");
+await act(async () => {
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set.call(ashInput,"Wood Ash");
+  ashInput.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+});
+await fire(control("Fit specialist in Red Pepper Farm"));
+const ashBox = () => control("Wood Ash coverage for Red Pepper Farm");
+const outputPepper = () => control("Tonnes per minute for Red Pepper Farm").placeholder;
+check("Wood Ash covers both seeded farms",ashBox().value==="2" && outputPepper()==="1.15" &&
+  !control("Build 1 × Red Pepper Farm") && blockFor("Crown Falls").textContent.includes("Red Peppers 115%"));
+await commitNumber(ashBox(),1);
+check("one covered pepper farm balances two kitchens",outputPepper()==="1");
+await commitNumber(ashBox(),0);
+check("zero coverage keeps the seed penalty",outputPepper()==="0.85" && !!control("Build 1 × Red Pepper Farm"));
+await commitNumber(ashBox(),2);
+await fire(control("Remove Wood Ash from Red Pepper Farm"));
+check("removing Wood Ash retains the seed",!ashBox() && outputPepper()==="0.85" && !!control("Build 1 × Red Pepper Farm"));
 await selectSeed("Quality Red Pepper Seeds");
 check("quality seeds replace ordinary seeds and clear the extra farm",saved()[0].productivity?.percent === 100 &&
   socket().tu.length === 1 && !control("Build 1 × Red Pepper Farm"));

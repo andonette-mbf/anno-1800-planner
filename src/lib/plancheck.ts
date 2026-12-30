@@ -95,7 +95,7 @@ export function planCheck(
   // (including alternate producers), including Trade Union seeds on future farms.
   // Settled production already includes imports. Reserve outgoing cargo
   // once, without subtracting local demand already represented by the plan.
-  const output = new Map((settled ?? islandLedger(items, D.game)).map(r => [
+  const output = new Map((settled ?? islandLedger(items, D.game, 0, undefined, undefined, undefined, undefined, { tu })).map(r => [
     r.name, r.produced - (r.dockOut || 0) - (r.exp ?? []).reduce((sum, leg) => sum + leg.tpm, 0),
   ]));
   const seeds = D.game === "anno1800" ? newFarmSeeds(items, tu) : undefined;

@@ -1,3 +1,4 @@
+import { itemsTouching } from "./items";
 import pack from "./items-1800.json";
 import type { CheckItem, CompanionData, Productivity } from "./store";
 
@@ -24,6 +25,35 @@ export function farmSeed(line: CheckItem) {
   return seed?.targets.includes(key(line.t)) ? seed : undefined;
 }
 
+// The inventory pools all Trade Unions. Only infer overlap for a single
+// eligible seeded line. Other crops need explicit coverage, never an
+// island-wide multiplier. Leave the stored seed percentage untouched.
+const ashTargets = new Map<string, boolean>();
+export function woodAshCoverage(lines: CheckItem[], tu?: string[]) {
+  const result = new Map<CheckItem, number>();
+  if (!tu?.some(name => key(name) === "wood ash")) return result;
+  const eligible = lines.filter(line => {
+    if (!farmSeed(line)) return false;
+    const name = key(line.t);
+    if (!ashTargets.has(name))
+      ashTargets.set(name, itemsTouching("anno1800", line.t).some(x => x.item.n === "Wood Ash"));
+    return ashTargets.get(name);
+  });
+  for (const line of eligible) {
+    const { covered, ashCovered } = line.productivity!;
+    result.set(line, Math.min(covered, ashCovered ?? (eligible.length === 1 ? covered : 0)));
+  }
+  return result;
+}
+
+// Average the extra percentage points over the seeded buildings only.
+// The ledger still applies staffing and equipment to the original counts.
+export function withWoodAsh(line: CheckItem, count = 0): CheckItem {
+  const mod = line.productivity;
+  if (!mod || !count) return line;
+  return { ...line, productivity: { ...mod, percent: mod.percent + 30 * count / mod.covered } };
+}
+
 type Island = Pick<CompanionData,"islandChecks"> & Partial<Pick<CompanionData,"islandItems">>;
 export function islandSeeds(d: Island, island: string) {
   return farmSeeds(d.islandChecks?.[island] || [], d.islandItems?.[island]?.tu);
@@ -35,9 +65,11 @@ function farmSeeds(lines: CheckItem[], tu: string[] = []) {
     const seed = seedItem(name);
     if (seed) for (const t of seed.targets) result.set(t, seed);
   }
+  const ash = woodAshCoverage(lines, tu);
   for (const line of lines) {
     const seed = farmSeed(line);
-    if (seed) result.set(key(line.t), seed);
+    if (seed) result.set(key(line.t), ash.get(line) === (line.n || 1)
+      ? { ...seed, percent: seed.percent + 30 } : seed);
   }
   return result;
 }

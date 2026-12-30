@@ -104,6 +104,7 @@ function settle(
           deferFirstHouseLifestyle: d.deferFirstHouseLifestyle?.[n],
           through: needLimit(purpose?.through), empire, region: regions[n], flatOut, extra: extra[n],
           quarters: d.islandSetups?.[n]?.quarters,
+          tu: d.islandItems?.[n]?.tu,
           swap: placedSwaps(game, d.islandItems?.[n]),
           eatLess: policyCut(game, d.islandItems?.[n]),
           staff: Object.keys(ratio).length

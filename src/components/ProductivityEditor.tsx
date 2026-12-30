@@ -1,4 +1,4 @@
-import { farmSeed, seeds, seedItem } from "@/lib/seeds";
+import { withWoodAsh, farmSeed, seeds, seedItem } from "@/lib/seeds";
 import { useMemo } from "react";
 import { normalRun, specialists,rome } from "@/lib/rome";
 import { GAME_CONTENT,type Game } from "@/lib/games";
@@ -9,7 +9,8 @@ import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 
-export function ProductivityEditor({ line, game, region, placed, packs=0,onChange }: {
+export function ProductivityEditor({ ashCount, line, game, region, placed, packs=0,onChange }: {
+  ashCount?: number;
   line: CheckItem;
   game: Game;
   packs?:number;
@@ -35,15 +36,16 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
     for (const socket of islandSockets(game)) {
       const hits = suggestItems(socket, [{ name: line.t, n: 1, kind: "prod" }], [], Infinity, region, Infinity);
       for (const { item } of hits) {
+        if (farmSeed(line) && item.n === "Wood Ash") continue;
         const match = item.fx?.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
         if (match) bonuses.set(item.n, Number(match[1] || match[2]));
       }
     }
     return bonuses;
-  }, [game, region, line.t,packs]);
+  }, [game, region, line,packs]);
   const here = new Set(Object.values(placed).flat());
   const base = lineBase(line.t, game);
-  const made = Number(lineOut(line, game,packs,GAME_CONTENT[game].regionNum[region]).toFixed(3));
+  const made = Number(lineOut(withWoodAsh(line, ashCount), game,packs,GAME_CONTENT[game].regionNum[region]).toFixed(3));
   const seed = game === "anno1800" && farmSeed(line);
   const typed = !!mod && !mod.specialist;
   return <div className="productionEdit">
@@ -98,8 +100,23 @@ export function ProductivityEditor({ line, game, region, placed, packs=0,onChang
       /> of {n}</label>
       <Button variant="outline" onClick={() => onChange()}>Reset</Button>
     </>}
+    {seed && mod && ashCount !== undefined && <>
+      <label>Wood Ash +30% <Input type="number" min={0} max={covered}
+        aria-label={`Wood Ash coverage for ${line.t}`}
+        key={`ash:${ashCount}`} defaultValue={ashCount}
+        onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        onBlur={e => {
+          const count = Math.max(0, Math.min(covered, Math.floor(Number(e.currentTarget.value))));
+          e.currentTarget.value = String(count);
+          if (count !== ashCount) onChange({ ...mod, ashCovered: count });
+        }}
+      /> of {covered} seeded farms</label>
+      <small className="muted">Trade Union items are pooled. {mod.ashCovered == null
+        ? ashCount ? "Assuming all seeded farms are in range." : "Set how many are in range."
+        : "Using your coverage."} Count only farms with the extra 15% fields. Set 0 for none.</small>
+    </>}
     {seed ? <small className="muted">{seed.crop} via Trade Union · {covered === n
-      ? `New farms planned at ${seed.percent}%` : "Only the selected farms use this seed"}</small> :
+      ? `New farms planned at ${seed.percent + (ashCount === n ? 30 : 0)}%` : "Only the selected farms use this seed"}</small> :
     <small className="muted">Type what the game shows, as t/min or as a %. It replaces power, silos and
       worker shortages for those buildings; inputs follow the output.</small>}
   </div>;

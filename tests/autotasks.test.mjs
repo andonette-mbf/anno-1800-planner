@@ -40,6 +40,23 @@ const A = await import(path.join(out, "lib/autotasks.js"));
 const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 
+{
+  const old = {t:"Tallulaville: build 1× Red Pepper Farm",note:A.BUILD_TASK_NOTE,done:false};
+  const town = ash => ({
+    islands:["Tallulaville"], islandRegions:{Tallulaville:"ow"}, islandPop:{Tallulaville:{farmers:100}},
+    islandItems:{Tallulaville:{tu:ash ? ["Red Pepper Seeds","Wood Ash"] : ["Red Pepper Seeds"]}},
+    islandChecks:{Tallulaville:[
+      {t:"Red Pepper Farm",n:2,done:true,productivity:{specialist:"Red Pepper Seeds",percent:85,covered:2}},
+      {t:"Artisanal Kitchen",n:2,done:true}
+    ]}, quests:[old],ships:[],islandLinks:[],islandTrade:{}
+  });
+  const row = A.settledLedgers(town(true),"anno1800",true).Tallulaville.find(r=>r.name==="Red Peppers");
+  check("Wood Ash supplies both kitchens at full staffing",Math.abs(row.produced-1.15)<1e-9 && row.used===1);
+  check("withdraw obsolete pepper task only while covered",
+    A.staleBuildTasks(town(true),"anno1800").drop.includes(old) &&
+    A.buildNeeds(town(false),"anno1800",true).Tallulaville["Red Pepper Farm"]===1);
+}
+
 // One Artisan residence can tip an exactly balanced wool supply over
 // capacity. Only defer the optional part, never the running knitters.
 {

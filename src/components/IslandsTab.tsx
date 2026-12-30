@@ -40,7 +40,7 @@ import { BuildingSpecialists } from "./BuildingSpecialists";
 import PatronBlock from "./PatronBlock";
 import { IslandPause } from "./IslandPause";
 import { islandPaused } from "@/lib/islandSetup";
-import { islandSeeds, seedItem } from "@/lib/seeds";
+import { woodAshCoverage, islandSeeds, seedItem } from "@/lib/seeds";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Fa, faMinus, faPlus, faEllipsis, faXmark } from "@/lib/fa";
@@ -794,6 +794,7 @@ export function IslandsTab({
             <ItemGroup aria-label="Your islands">
             {(working ? [working, ...islands.filter(n => n !== working)] : islands).map(name => {
               const items = (data.islandChecks || {})[name] || [];
+              const ash = game === "anno1800" ? woodAshCoverage(items, data.islandItems?.[name]?.tu) : undefined;
               const have = items.filter((c) => c.done).length;
               const region = (data.islandRegions || {})[name] || "";
               const chipRegion = REGION_ALIAS[region] || region;
@@ -1262,6 +1263,8 @@ export function IslandsTab({
                     if (bonus) mods.push((bonus.specialist
                       ? `${bonus.specialist} ${bonus.percent >= 100 ? "+" : ""}${bonus.percent - 100}%`
                       : `${typedOut} t/min typed (${Number(bonus.percent.toFixed(1))}% total)`) + ` · ${bonus.covered}/${nb}`);
+                    const ashCount = ash?.get(c);
+                    if (ashCount) mods.push(`Wood Ash +30% · ${ashCount}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
                     const pic = iconGoodName(c.t, game);
@@ -1351,7 +1354,7 @@ export function IslandsTab({
                           <span className="invmods">{mods.filter((m) => !/ typed \(/.test(m)).join(" · ")}</span>
                         )}
                         {open && itemGood(c.t, game) && (
-                          <ProductivityEditor packs={data.popCfg?.romePacks} line={c} game={game} region={chipRegion}
+                          <ProductivityEditor ashCount={ashCount} packs={data.popCfg?.romePacks} line={c} game={game} region={chipRegion}
                             placed={data.islandItems?.[name] || {}}
                             onChange={mod => setProductivity(name, i, mod)} />
                         )}

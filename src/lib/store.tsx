@@ -138,6 +138,7 @@ function stripIds(d: CompanionData): CompanionData {
 }
 
 export interface Productivity {
+  ashCovered?: number; // seeded farms also in Wood Ash range, zero opts out
   percent: number; // total % for manual entries, base + bonus for specialists
   covered: number;
   specialist?: string;
@@ -969,6 +970,7 @@ function parseChecks(raw: unknown): CheckItem[] {
       const productivity = mod && Number.isFinite(mod.percent) && mod.percent > 0 &&
         Number.isInteger(mod.covered) && mod.covered > 0 ? {
           percent: mod.percent, covered: Math.min(n, mod.covered),
+          ...(Number.isInteger(mod.ashCovered) && mod.ashCovered! >= 0 ? { ashCovered: mod.ashCovered } : {}),
           ...(typeof mod.specialist === "string" && mod.specialist ? { specialist: mod.specialist } : {}),
         } : undefined;
       // Electrified count (build 52) — no older form to migrate.
