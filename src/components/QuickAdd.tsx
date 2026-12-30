@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { buildingOptionsFor } from "@/lib/ledger";
-import { useCompanion } from "@/lib/store";
+import { nextShipLabel, useCompanion } from "@/lib/store";
 import { growthTiers } from "./trackerShared";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
@@ -239,7 +239,7 @@ export function QuickAdd({ go, preferred }: { preferred?: string; go: (tab: Quic
   const canAdd =
     kind === "pop"
       ? !!isle && !!tid && count.trim() !== ""
-      : !!name.trim() && !dupe && (kind === "ship" || !!isle);
+      : kind === "ship" ? !!(name.trim() || type.trim()) && !dupe : !!name.trim() && !!isle;
   const add = () => {
     if (!canAdd) return;
     if (kind === "pop") {
@@ -257,7 +257,7 @@ export function QuickAdd({ go, preferred }: { preferred?: string; go: (tab: Quic
     const n = name.trim();
     if (kind === "ship") {
       addShip(n, type);
-      setSaid({ text: `${n} joined the fleet`, tab: "ships" });
+      setSaid({ text: `${n || nextShipLabel(data.ships,type)} joined the fleet`, tab: "ships" });
     } else {
       // Re-adding a building you already have bumps its count, which is what
       // ×4 (or tapping ＋ four times) for four sawmills should do.
@@ -377,13 +377,13 @@ export function QuickAdd({ go, preferred }: { preferred?: string; go: (tab: Quic
                 options={kind === "building" ? buildings : []}
                 className="qaname"
                 placeholder={
-                  kind === "ship" ? "name it as the game does…" : "building… e.g. Sawmill"
+                  kind === "ship" ? "Ship name (optional)" : "building… e.g. Sawmill"
                 }
                 value={name}
                 aria-label={kind === "ship" ? "Name of the ship" : "Building to add"}
                 title={
                   kind === "ship"
-                    ? "What you called it in game — the fleet is read by name."
+                    ? "Leave blank to add by type. Rename in Fleet."
                     : "Adding one you already have bumps its count, so pressing it four times is four sawmills."
                 }
                 onChange={(e) => setName(e.target.value)}

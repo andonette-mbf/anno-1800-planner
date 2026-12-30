@@ -349,6 +349,17 @@ function parseRecipes(raw: unknown): UserRecipe[] {
   return out;
 }
 
+// The manifest, route editor and older saves identify a vessel by name.
+// Give an unnamed hull a unique, editable label in the same field.
+export function nextShipLabel(ships: ShipItem[], type: string) {
+  const hull = type.trim();
+  if (!hull) return "";
+  const used = new Set(ships.map(s=>s.name.trim().toLowerCase()));
+  let i = 1;
+  while (used.has(hull.toLowerCase()+" #"+i)) i++;
+  return hull+" #"+i;
+}
+
 function parseShips(raw: unknown): ShipItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -3053,10 +3064,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           popCfg: parsePopCfg({ ...(d.popCfg || DEFAULT_POP_CFG), ...patch }),
         })),
       addShip: (name, type, route) => {
-        const n = name.trim();
-        if (!n) return;
+        if (!name.trim() && !type?.trim()) return;
         update((d) => {
           const ships = d.ships || [];
+          const n = name.trim() || nextShipLabel(ships,type ?? "");
           // You'd never own two ships of the same name, and a duplicate row is
           // worse than a refused tap — the fleet is read by name.
           if (ships.some((s) => s.name.toLowerCase() === n.toLowerCase())) return d;
@@ -3074,7 +3085,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             const v = String(patch[key] ?? "").trim();
             // A blanked name would leave an unidentifiable row, so it stands.
             if (key === "name") {
-              if (v) next.name = v;
+              if (v && !ships.some((s,j)=>j!==i && s.name.toLowerCase()===v.toLowerCase())) next.name = v;
             } else if (v) next[key] = v;
             else delete next[key];
           }

@@ -249,6 +249,11 @@ check(
 );
 check("only one Bessie is stored", ships().length === 1, JSON.stringify(ships()));
 
+await setValue(nameBox(),"");
+await fire(addBtn());
+await fire(addBtn());
+check("type-only additions get unique names",ships().slice(1).map(s=>s.name).join()==="Clipper #1,Clipper #2");
+
 // --- nothing was written anywhere else ------------------------------------
 check(
   "the Rome side is untouched",

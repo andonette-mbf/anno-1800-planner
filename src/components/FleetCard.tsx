@@ -7,7 +7,7 @@ import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shi
 import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { RouteBoard, RouteShipRef } from "@/lib/routes";
 import { lapMinutes } from "@/lib/shipping";
-import { useCompanion, type ShipItem } from "@/lib/store";
+import { nextShipLabel, useCompanion, type ShipItem } from "@/lib/store";
 import { Fa, faPlus } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Chip } from "./ui/Chip";
@@ -535,7 +535,7 @@ export function FleetCard({
         .some(v => v?.toLowerCase().includes(term))))
     .sort((a, b) => cmpShips(sort, a, b));
   const add = () => {
-    if (!draft.trim() || dupe) return;
+    if ((!draft.trim() && !draftType.trim()) || dupe) return;
     setQuery("");
     setJob("");
     addShip(draft, draftType);
@@ -587,7 +587,7 @@ export function FleetCard({
             onChange={(e) => setDraftType(e.target.value)}
           />
           <Input
-            aria-label="New ship name" placeholder="Ship name"
+            aria-label="New ship name" placeholder={draftType.trim() ? nextShipLabel(ships,draftType)+" · optional name" : "Ship name (optional)"}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -596,7 +596,7 @@ export function FleetCard({
           />
           <Button variant="primary"
             className="addShip"
-            disabled={!draft.trim() || dupe}
+            disabled={(!draft.trim() && !draftType.trim()) || dupe}
             title={dupe ? `You already have a ${draft.trim()}` : "Add it to the fleet"}
             onClick={add}
           >
@@ -811,7 +811,15 @@ export function FleetCard({
               aria-label={`Name of ship ${i + 1}`}
               title="What you called it in game"
               placeholder="Ship name"
-              onBlur={(e) => setShip(i, { name: e.target.value })}
+              onFocus={e=>e.currentTarget.select()}
+              onBlur={e=>{
+                const name=e.currentTarget.value.trim();
+                if (!name || ships.some((other,j)=>i!==j && other.name.toLowerCase()===name.toLowerCase())) {
+                  e.currentTarget.value=s.name;
+                  return;
+                }
+                if (name!==s.name) setShip(i,{name});
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
               }}

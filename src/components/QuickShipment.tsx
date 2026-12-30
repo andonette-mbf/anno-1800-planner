@@ -4,7 +4,7 @@ import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT } from "@/lib/games";
 import { availableCarrier } from "@/lib/routes";
-import { useCompanion } from "@/lib/store";
+import { nextShipLabel, useCompanion } from "@/lib/store";
 import { shareableRate } from "@/lib/surplus";
 import type { Ledgers } from "./trackerShared";
 import { GOOD_NAMES_BY_GAME, TRADE_JOB } from "./FleetCard";
@@ -33,7 +33,7 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
   const free = data.ships.filter(availableCarrier);
   const ship = free.find(s => choice === "ship:" + s.name);
   const creating = choice === "new";
-  const vessel = creating ? name.trim() : ship?.name;
+  const vessel = creating ? name.trim() || nextShipLabel(data.ships,type) : ship?.name;
   const duplicate = creating && data.ships.some(s => s.name.toLowerCase() === name.trim().toLowerCase());
   const hull = creating ? type : ship?.type;
   const slots = Object.entries(shipHolds ?? {}).find(([k]) => k.toLowerCase() === hull?.toLowerCase())?.[1];
@@ -53,7 +53,7 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
     if (!ready || !vessel) return;
     const route = {doing:TRADE_JOB, from, to, cargo};
     if (ship) setShip(data.ships.indexOf(ship),route);
-    else if (creating) addShip(vessel,type,route);
+    else if (creating) addShip(name,type,route);
     report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}.` +
       (cargo.some(g=>residentRate(ledgers,from,to,g)>1e-9) ? ` After two drops at ${to}, open Record round trips above.` : ""));
     reset();
@@ -75,9 +75,9 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
       {!creating && <Button variant={free.length ? "outline" : "primary"} onClick={()=>{choose("new");report("");}}>+ Add ship</Button>}
       {!creating && !free.length && <small>No idle ships. Add one here or edit a recorded ship.</small>}
       {creating && <>
-        <Input aria-label="Shipment ship name" className="w-40!" placeholder="Ship name" value={name} onChange={e=>rename(e.target.value)} />
         <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment ship type" value={type} onChange={setType}
           options={shipTypes.map(value=>({value,label:value}))} />
+        <Input aria-label="Shipment ship name" className="w-40!" placeholder="Name (optional)" value={name} onChange={e=>rename(e.target.value)} />
       </>}
       {duplicate && <span role="alert">That ship already exists. Edit its route in Fleet.</span>}
     </div>
@@ -102,7 +102,7 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
         <Button variant="primary" className="disabled:opacity-50" disabled={!ready} onClick={send}>Send to {to}</Button>
         {(choice || cargo.length > 0 || query) && <Button variant="ghost" onClick={reset}>Cancel</Button>}
         <span role="status">{saved && !choice && !cargo.length ? saved :
-          !creating && !ship ? "Choose a ship or add one." : !vessel ? "Enter the ship’s name." :
+          !creating && !ship ? "Choose a ship or add one." : !vessel ? "Choose a ship type." :
           duplicate ? "" : !cargo.length ? "Tick the goods this ship carries." :
           slots && cargo.length > slots ? "Untick goods to fit the ship." :
           vessel+" · "+from+" → "+to+" · "+cargo.join(", ")}</span>

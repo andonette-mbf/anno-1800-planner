@@ -400,6 +400,17 @@ if (!process.argv.includes("--stdin")) {
   assert.match(recorded,/Pennytown → Taborime.*Swift.*Wood.*Schnapps/);
   assert.match(recorded,/Pennytown → St Matthew.*Gull.*Bricks.*Sails/);
   assert(recorded.includes("Estimated per minute"));
+  await click("+ Add ship");
+  await input("Find cargo","Fish");
+  await click("Load Fish");
+  await click("Send to St Matthew");
+  const index=api.data.ships.findIndex(s=>s.name==="Schooner #1");
+  assert(index>=0);
+  await act(async()=>api.setShip(index,{rt:12,laps:[11,13]}));
+  const originalHull=api.data.ships[index];
+  await act(async()=>api.setShip(index,{name:"Willow"}));
+  assert.deepEqual(api.data.ships[index],{...originalHull,name:"Willow"});
+  assert.deepEqual(originalHull.cargo,["Fish"]);
   const beforeCheck=JSON.stringify(api.data);
   const trial="Trial time Pennytown to St Matthew";
   const details=label(trial).closest("details");
