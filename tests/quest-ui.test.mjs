@@ -977,6 +977,23 @@ await act(async () => legacyRoot.unmount());
 {
   const { residentFirst, checklistOrder } = await import(path.join(out,"components/NextAction.js"));
   const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  {
+    const quests=["Manola: build 1× Brewery","Taborime: ship in Indigo"].map((t,i)=>({...seed(t),note:BUILD_TASK_NOTE,added:100+i}));
+    const data={islands:["Manola","Taborime"],quests,islandRegions:{Manola:"nw",Taborime:"en"},islandPop:{Taborime:{elders:300}}};
+    const steps={Manola:{Brewery:{good:"Beer",root:"Beer",priority:1}},Taborime:{"Ship in Indigo":{good:"Indigo",root:"Tapestries",priority:1}}};
+    const order=(produced)=>residentFirst(quests.map((q,i)=>({q,i})),data,steps,{Manola:[],Taborime:[
+      {name:"Ceramics",inputs:["Indigo"],produced:2,used:0.5,res:0.5,cat:0,net:1.5},
+      {name:"Indigo",produced,used:2,net:produced-2}
+    ]},"anno1800");
+    check("blocked Ceramics beats older wants before first service",order(0)[0].i===1 && !order(0)[0].risk);
+    check("enough Ceramics despite partial inputs preserves queue age",order(1)[0].i===0);
+    quests[1].deferredAt=500;
+    check("deliberately deferred ingredients stay deferred",order(0)[0].i===0);
+    const {buildingChoices}=await import(path.join(out,"lib/progression.js"));
+    const clay=items=>buildingChoices({...data,islandChecks:{Taborime:items}},"anno1800","Taborime").filter(c=>c.name.startsWith("Clay "));
+    check("Clay Harvester replaces unlock alias and is offered only once",clay([])[0]?.name==="Clay Harvester" &&
+      !clay([{t:"Clay Harvester",done:true}]).length);
+  }
   const { GROW_NOTE } = await import(path.join(out,"lib/progression.js"));
   {
     const build = (t,added) => ({...seed(t),added,note:BUILD_TASK_NOTE});
@@ -1950,13 +1967,34 @@ await act(async () => navigation.unmount());
   for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
   const root=createRoot(document.getElementById("root"));
   await switchSection(root,"tasks");
-  const row=answer("Plan Ponchos for Taborime")?.closest(".questrow");
-  check("a saved Poncho route stays open and identifies the upstream production gap",
-    row?.textContent.includes("Ponchos · Route saved") && row.textContent.includes("1.0475 of 1.28 t/min · 0.2325 short") &&
-    row.textContent.includes("Manola · +1 × Poncho Darner") && row.querySelector('[aria-label="Lifestyle"]')?.textContent==="L",row?.textContent);
+  const location=()=>answer("Choose where to build for Taborime · Ponchos");
+  const row=location()?.closest(".questrow");
+  check("Ponchos shows the build and suggested island without shipment maths",
+    row?.textContent.includes("Build a Poncho Darner") && location().textContent.includes("Manola") &&
+    row.textContent.includes("Ponchos running low on Taborime") && !row.textContent.includes("t/min") &&
+    row.querySelector('[aria-label="Lifestyle"]')?.textContent==="L",row?.textContent);
   await fire(answer("More for "+task),"click");
-  check("a saved link without a ship explains the separate capacity check",
+  check("shipment figures and capacity stay available in details",
     row?.textContent.includes("Assign a ship in Fleet to check capacity.") &&
+    row.textContent.includes("1.0475 of 1.28 t/min · 0.2325 short"));
+  await fire(location(),"click");
+  await fire($(".ddpop .ddopt").find(el=>el.textContent.includes("St Matthew")),"click");
+  check("override moves production, leaving the route intact",
+    location()?.textContent.includes("St Matthew") &&
+    JSON.parse(localStorage.getItem("anno_island_setups")).Taborime.buildOn.Ponchos==="St Matthew" &&
+    JSON.parse(localStorage.getItem("anno_island_links")).length===2 &&
+    JSON.parse(localStorage.getItem("anno_quests")).some(q=>!q.done && q.t==="St Matthew: build 1× Poncho Darner"));
+  await fire(location(),"click");
+  await fire($(".ddpop .ddopt").find(el=>el.textContent.includes("Use recommendation")),"click");
+  check("automatic choice restores Manola",location()?.textContent.includes("Manola"));
+  check("the same Darner appears just once in All tasks",
+    openRows().filter(r=>r.textContent.includes("Poncho Darner")).length===1);
+  await fire(location().closest(".questrow").querySelector(".recordTask"),"click");
+  const recorded = JSON.parse(localStorage.getItem("anno_island_checks"));
+  check("checking the shipment build adds one Darner and never buys Ponchos",
+    recorded.Manola.find(c=>c.t==="Poncho Darner").n===3 && !location() &&
+    !JSON.parse(localStorage.getItem("anno_island_trade")||"{}").Taborime?.includes("Ponchos") &&
+    !JSON.parse(localStorage.getItem("anno_quests")).some(q=>!q.done && q.t==="Manola: build 1× Poncho Darner") &&
     JSON.parse(localStorage.getItem("anno_island_links")).length===2);
   await act(async()=>root.unmount());
 }

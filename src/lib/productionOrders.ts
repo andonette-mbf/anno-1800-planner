@@ -1,8 +1,9 @@
 import { localBuilding, prefersLocal, requiredImports } from "./localSupply";
 import { destination, exportSpare, usePoolFor } from "./distribution";
 import { depositRoom } from "./fertility";
-import { exportGoals } from "./islandSetup";
-import { itemGood, lineBase, type LedgerRow, type TradeSuggestion } from "./ledger";
+import { buildStaffing } from "./workforce";
+import { exportGoals, islandPaused } from "./islandSetup";
+import { itemGood, lineBase, lineInputs, type LedgerRow, type TradeSuggestion } from "./ledger";
 import { GOODS } from "./data";
 import { madeFor, skipped, type Slice } from "./settlement";
 import { balance } from "./stock";
@@ -11,7 +12,8 @@ import { shareableRate } from "./surplus";
 type Rates = Map<string, number>;
 export type Orders = Map<string, Rates>;
 type Ledgers = Record<string, LedgerRow[]>;
-export type ProductionOrder = TradeSuggestion & { hub: string; extra: number };
+type Site = { name: string; reason: string };
+export type ProductionOrder = TradeSuggestion & { hub: string; extra: number; sites?: Site[] };
 export interface ProductionOrders {
   imports: Orders;
   // Additional output to reserve in construction calculations only.
@@ -101,7 +103,7 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
     }
     const excluded = new Set([...(d.islandTrade?.[name] ?? []), ...madeFor(d,name), ...skipped(d,name)].map(norm));
     const rows = new Map(demand[name].map(r=>[r.name,r]));
-    return { name, setup, makers, goals, excluded, rows, imports:requiredImports(d,name) };
+    return { name, setup, room, checks, makers, goals, excluded, rows, imports:requiredImports(d,name) };
   });
   const goods = new Set(Object.values(demand).flatMap(rows => rows.filter(r=>r.net < -eps).map(r=>r.name)));
   for (const good of goods) {
@@ -111,7 +113,10 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
     if (!port) continue;
     const sources = islands.flatMap(i => {
       const {name,setup,makers,rows,excluded} = i;
-      const row = rows.get(good);
+      const building = localBuilding(d,name,good);
+      const possible = building && !islandPaused(setup) && !i.imports.includes(good) &&
+        !i.checks.some(c=>c.done && c.off && norm(c.t)===norm(building));
+      const row: LedgerRow | undefined = rows.get(good) ?? (possible ? {name:good,produced:0,used:0,net:0} : undefined);
       if (!row || row.traded || excluded.has(norm(good)) || !exportSpare(d,name,good)) return [];
       const stock = setup?.stocks?.[good];
       const b = balance(good,row,stock);
@@ -128,7 +133,20 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       const linked = routes.has(key(good,name,hub));
       const growth = Math.max(0,capacity + Math.min(0,row.net));
       const committed = capacity > 0 ? Math.max(0,reserved-spare-(b.sold ?? 0)) : 0;
-      return [{ name, spare, growth, committed, goal, linked, row, sold:b.sold ?? 0 }];
+      // An override may start a new production line. It never creates a
+      // route, removes an export cap or spends the same spare output twice.
+      const room = building ? i.room?.[norm(building)] : undefined;
+      const manual = possible && building ? Math.max(0, (room == null || good==="Coal" ?
+        Infinity : room * lineBase(building)) + Math.min(0,row.net)) : 0;
+      const staff = building && (growth || manual) ? buildStaffing(d,name,building,1,"anno1800") : null;
+      const workers = staff ? staff.have - staff.employed - staff.jobs : 0;
+      const inputs = building ? lineInputs(building) : [];
+      const supplied = inputs.length > 0 && inputs.every(input=>(rows.get(input)?.net ?? 0)>eps);
+      const established = makers.has(good);
+      const reason = workers < 0 ? "Needs more " + staff!.label : established ? "Already makes " + good :
+        supplied ? "Inputs available" : staff ? "Workers available" : "New production";
+      return [{ name, spare, growth, committed, goal, linked, row, sold:b.sold ?? 0,
+        manual, workers, supplied, established, reason, maintenance:!!setup?.hold }];
     });
     const needs = islands.filter(i => {
       const row = i.rows.get(good);
@@ -147,35 +165,54 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       if (gap <= eps || (to !== hub && !relay)) continue;
       // Keep local production local when this island already makes the good.
       if (expand && dest.makers.get(good) && !dest.setup?.importOnly?.includes(good)) continue;
-      const rank = (s: typeof sources[number]) =>
-        Number(s.goal)*8 + Number(s.linked)*4 + Number(s.name===hub)*2 +
-        Number(d.islandRegions[s.name]===d.islandRegions[to]);
-      const sorted = [...sources].sort((a,b) => (!expand && Number(b.name===hub)-Number(a.name===hub)) ||
-        rank(b)-rank(a) || b.row.produced-a.row.produced);
-      for (const src of sorted) {
-        // A factory alone is not an assignment to supply the empire.
-        // Use spare output freely for imports, but grow only a supplier
-        // with a recorded route or a deliberate production target.
-        if (expand && !src.goal && !src.linked && !routes.has(key(good,src.name,to))) continue;
+      const preferred = dest.setup?.buildOn?.[good];
+      const candidates = sources.flatMap(src=>{
         const from = src.name;
-        if (from===to || (from!==hub && !usePoolFor(d,hub,good))) continue;
+        if (from===to || (from!==hub && !usePoolFor(d,hub,good))) return [];
         if (from!==hub && to!==hub && (port.rows.get(good)?.net ?? 0) +
-            amount(imports,hub,good) < (held.sold ?? 0)-eps) continue;
+            amount(imports,hub,good) < (held.sold ?? 0)-eps) return [];
         const legs = [[from,hub],[hub,to]].filter(([a,b])=>a!==b);
-        if (legs.some(([a,b])=>routes.has(key(good,b,a)))) continue;
+        if (legs.some(([a,b])=>routes.has(key(good,b,a)))) return [];
         const ids = legs.map(([a,b])=>key(good,a,b));
-        const tpm = Math.min(gap,expand ? src.growth+src.committed : src.spare,...ids.map(id=>remaining.get(id) ?? Infinity));
+        const limit = Math.min(...ids.map(id=>remaining.get(id) ?? Infinity));
+        if (limit <= eps) return [];
+        const assigned = src.goal || src.linked || routes.has(key(good,from,to));
+        const auto = assigned && src.growth + src.committed > eps;
+        const rank = Number(src.goal)*64 + Number(src.linked)*32 + Number(from===hub)*16 +
+          Number(d.islandRegions[from]===d.islandRegions[to])*8;
+        return [{src,ids,auto,rank}];
+      });
+      candidates.sort((a,b)=> {
+        const x=a.src, y=b.src;
+        if (!expand) return Number(y.name===hub)-Number(x.name===hub) || b.rank-a.rank || y.row.produced-x.row.produced;
+        // Preserve explicit assignments. Among established suppliers prefer
+        // a staffed line with inputs, then the larger relevant labour pool.
+        return Number(b.auto)-Number(a.auto) || Number(y.goal)-Number(x.goal) ||
+          Number(x.maintenance)-Number(y.maintenance) || Number(y.workers>=0)-Number(x.workers>=0) ||
+          Number(y.established)-Number(x.established) || Number(y.supplied)-Number(x.supplied) ||
+          b.rank-a.rank || y.workers-x.workers || y.row.produced-x.row.produced;
+      });
+      const sites = expand ? candidates.filter(c=>c.auto || c.src.manual>eps)
+        .map(({src})=>({name:src.name,reason:src.reason})) : [];
+      if (expand && preferred) candidates.sort((a,b)=>Number(b.src.name===preferred)-Number(a.src.name===preferred));
+      for (const {src,ids,auto} of candidates) {
+        const from = src.name;
+        if (expand && !auto && from!==preferred) continue;
+        const available = auto ? src.growth+src.committed : src.manual;
+        const tpm = Math.min(gap,expand ? available : src.spare,...ids.map(id=>remaining.get(id) ?? Infinity));
         if (tpm <= eps) continue;
         for (const id of ids) remaining.set(id,(remaining.get(id) ?? Infinity)-tpm);
         add(imports,to,good,tpm);
         const prior = deliveries.find(x=>x.from===from && x.to===to && x.good===good);
-        const order = prior ?? {good,from,to,hub,tpm:0,extra:0};
+        const order: ProductionOrder = prior ?? {good,from,to,hub,tpm:0,extra:0};
         if (!prior) deliveries.push(order);
         order.tpm += tpm;
         if (expand) {
+          order.sites = sites;
           const covered = Math.min(src.committed,tpm);
           src.committed -= covered;
-          src.growth -= tpm-covered;
+          src.growth = Math.max(0,src.growth-(tpm-covered));
+          src.manual = Math.max(0,src.manual-(tpm-covered));
           order.extra += tpm;
           // The first extra tonne follows all existing spare capacity,
           // including any stock reserved for ongoing sales.

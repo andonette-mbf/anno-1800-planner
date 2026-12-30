@@ -67,6 +67,8 @@ export interface IslandSetup {
   traderStops?: TraderStop[];
   keepLocal?: string[];
   noPool?: string[];
+  /** Preferred producer for extra pooled demand, by good. */
+  buildOn?: Record<string,string>;
   /** Presence designates the central hub. Only extra goods need storing. */
   distribution?: { hubs?: Record<string,string>; enabled: boolean; extras: string[]; selective?: boolean };
   importOnly?: string[];
@@ -192,6 +194,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
       Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
     const stocks = parseStocks(s.stocks);
+    const buildOn = parseHubRules(s.buildOn);
     const hubs = parseHubRules(s.distribution?.hubs);
     const traderStops = parseTraderStops(s.traderStops);
     result[name] = {
@@ -210,6 +213,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(Object.keys(capitalGoal).length && [0,1,2,3].includes(s.capitalBand ?? -1) && { capitalBand: s.capitalBand }),
       ...(importOnly.length && { importOnly }),
       ...(keepLocal.length && { keepLocal }),
+      ...(buildOn && { buildOn }),
       ...(noPool.length && { noPool }),
       ...(Object.keys(purpose).length && { purpose }),
       ...(Object.keys(servedNeeds).length && { servedNeeds }),

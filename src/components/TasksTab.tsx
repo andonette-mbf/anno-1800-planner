@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
+import { RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -895,7 +895,18 @@ export function TasksTab({
     || (!ready.length ? elsewhere[0] : undefined);
   const ranked = residentFirst(visible, data, why, allLedgers, game);
   const byIndex = new Map(ranked.map(x => [x.i, x]));
-  const visOpen = game === "anno1800" ? bricksFirst(checklistOrder(ranked, visible), data, allLedgers, game) : visible;
+  // Show one checkbox for a supplier and its delivery when both are
+  // visible. The producer keeps its own task in its island and search views.
+  const imports = new Map<number, ReturnType<typeof importProgress>>();
+  const represented = new Set<string>();
+  for (const row of ranked) {
+    if (!row.step || !row.island || !row.building?.startsWith(SHIP_IN)) continue;
+    const progress = importProgress(data,game,row.island,row.step);
+    imports.set(row.i,progress);
+    if (progress?.site) represented.add(JSON.stringify([progress.site.from,progress.site.building]));
+  }
+  const separate = (x: typeof ranked[number]) => x.risk || !represented.has(JSON.stringify([x.island,x.building]));
+  const visOpen = game === "anno1800" ? bricksFirst(checklistOrder(ranked, visible).filter(separate), data, allLedgers, game) : visible;
   const pinned = ranked.filter(x => x.risk).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
@@ -1311,7 +1322,7 @@ export function TasksTab({
             </p>
           )}
           {compactMaterials && !!materials.length && <section aria-label="Construction materials" className="flex flex-wrap items-center gap-3">
-            <strong className="text-sm">Plan materials</strong>
+            <strong className="text-sm">Plan materials · {effFilter || islands[0]}</strong>
             {materials.map(askBuild)}
           </section>}
           {!!visOpen.length && <StaffingCheck compact filter={effFilter} />}
@@ -1321,16 +1332,16 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { risk, step, restoring, root, building, firstWindows, category } = byIndex.get(i)!;
+                const { risk, step, restoring, root, building, firstWindows, category, blocked } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
-                const purpose = here && step ? taskPurpose(data, game, here, step)
+                const purpose = blocked && step && root ? `${step.good} for ${root}` : here && step ? taskPurpose(data, game, here, step)
                   : build ? buildingPurpose(build.name, q, game) : undefined;
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // Only the display changes. Timers and dependencies use the stored wording.
-                const progress = shipIn && here && step ? importProgress(data,game,here,step) : undefined;
+                const progress = imports.get(i);
                 const text = progress ? progress.title : build && quantity ? buildTitle(build.name, quantity, step?.newSilos) : growthTitle(q, title);
                 const record = build ? `Record ${quantity} × ${build.name}${siloLabel(quantity ?? build.n, step?.newSilos)} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Mark milestone reached for ${q.t}` :
@@ -1339,7 +1350,7 @@ export function TasksTab({
                 <Collapsible key={id} asChild open={expanded} onOpenChange={open => setMoreTask(open ? id : null)}>
                 <Item id={"ready-task-" + i} data-focused={!scopedIsland && focus.value && highlighted.has(i) ? "true" : undefined} className={"questrow checklistRow" + (expanded ? " expanded" : "")}>
                   <div className="qmain">
-                    {shipIn && here && step?.tpm && GAME_CONTENT[game].slotTons ? (
+                    {progress?.site ? <RecordSupplyBuild site={progress.site} /> : shipIn && here && step?.tpm && GAME_CONTENT[game].slotTons ? (
                       <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />
                     ) : shipIn ? (
                       <Button variant="outline" className="sourceChoice" aria-expanded={expanded}
@@ -1352,15 +1363,15 @@ export function TasksTab({
                         title={record} aria-label={record} onCheckedChange={() => complete(i, q)} />
                     )}
                     <span className="taskSummary">
-                      {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
+                      {here && !scopedIsland && !progress?.site && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
                       <NeedBadge category={category} />
-                      {progress && <small className="text-xs tabular-nums">{progress.status} · <b>{progress.next}</b></small>}
-                      {game === "anno1800" && shipIn && here && <TaskTransfer island={here}
+                      {progress && here && <BuildLocation island={here} progress={progress} />}
+                      {!progress?.site && game === "anno1800" && shipIn && here && <TaskTransfer island={here}
                         good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
                       {risk && (category===0 || category===undefined) && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
-                      {purpose && <small className="muted text-[13px]">{purpose}</small>}
+                      {purpose && !progress && <small className="muted text-[13px]">{purpose}</small>}
                     </span>
                   </div>
                   <ItemActions className="taskShortcuts">
@@ -1408,6 +1419,8 @@ export function TasksTab({
                       {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
+                      {progress?.site && here && step?.tpm && <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
+                      {progress && <small>{progress.status}</small>}
                       {progress?.timing && <small>{progress.timing}</small>}
                       {dependencyCount(q)}
                       {q.passed ? <small>{queueHistory(q)}</small> : null}

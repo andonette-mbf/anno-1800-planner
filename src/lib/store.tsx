@@ -2769,10 +2769,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             }
           }
           for (const [k,setup] of Object.entries(islandSetups)) {
+            if (setup.buildOn && Object.values(setup.buildOn).some(site=>site.toLowerCase()===n))
+              islandSetups[k] = {...setup, buildOn:Object.fromEntries(Object.entries(setup.buildOn).filter(([,site])=>site.toLowerCase()!==n))};
             const rule=setup.distribution;
             if (!rule?.hubs || !Object.values(rule.hubs).some(port=>port.toLowerCase()===n)) continue;
             const hubs=Object.fromEntries(Object.entries(rule.hubs).filter(([,port])=>port.toLowerCase()!==n));
-            islandSetups[k]={...setup,distribution:{...rule,hubs}};
+            islandSetups[k]={...islandSetups[k],distribution:{...rule,hubs}};
           }
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))

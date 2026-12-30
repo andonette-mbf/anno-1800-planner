@@ -90,14 +90,14 @@ const optional = new Set([
   "Sailing Shipyard", "Steam Shipyard", "Pier", "Repair Crane", "Sailmakers",
   "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty", "Weapon Factory",
   "Heavy Weapons Factory", "Saltpetre Works", "Dynamite Factory", "Motor Assembly Line",
-  "Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House", "Steelworks",
+  "Clay Pit", "Clay Harvester", "Brick Factory", "Brick Dry-House", "Steelworks",
   "Charcoal Kiln", "Coal Mine", "Furnace", "Sand Mine", "Glassmakers", "Window Makers",
   "Limestone Quarry", "Concrete Factory", "Oil Refinery", "Oil Harbour", "Oil Store",
   "Oil Power Plant", "Power Station", "Arctic Gas Mine", "Radio Tower",
 ]);
 // The unlock catalogue also supports old planned tasks. Only offer projects
 // and construction materials automatically, in either task view.
-export const construction = new Set(["Clay Pit", "Clay Collector", "Brick Factory", "Brick Dry-House",
+export const construction = new Set(["Clay Pit", "Clay Harvester", "Brick Factory", "Brick Dry-House",
   "Steelworks", "Window Makers", "Concrete Factory"]);
 export function showSuggestion(name: string) {
   return !retiredSuggestions.has(name) && (!optional.has(name) || construction.has(name) ||
@@ -155,8 +155,9 @@ function steps(d: CompanionData, island: string, tier: string) {
   // Each row pins the building page's revision on the Anno 1800 Wiki.
   // Only single-condition population gates are included. The production
   // ledger owns quantities, so never issue a second construction order.
-  for (const [id, at, name] of buildings as [string, number, string, number][]) {
-    if (id !== tier || g?.off?.includes(name)) continue;
+  for (const [id, at, original] of buildings as [string, number, string, number][]) {
+    const name = original === "Clay Collector" ? "Clay Harvester" : original;
+    if (id !== tier || g?.off?.includes(original) || g?.off?.includes(name)) continue;
     // Not built here yet, so the to-do is to build it (build 153 wording).
     let action = services.has(name) && !optional.has(name) && !done(name) ? "Build " + name : undefined;
     if (name === "Docklands" && !setup?.full && !done(harbour)) action = "Plan Docklands harbour";
@@ -182,6 +183,8 @@ export function buildingChoices(d: CompanionData, game: Game, island: string) {
   if (!GAME_CONTENT[game].populationGoals || islandPaused(setup)) return [];
   const taken = new Set(d.quests.map(q => q.t.trim().toLowerCase()));
   const built = new Set(d.islandChecks?.[island]?.filter(c => c.done).map(c => c.t.trim().toLowerCase()));
+  if (built.has("clay collector") || taken.has(island.toLowerCase()+": build clay collector"))
+    built.add("clay harvester");
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : [...line];
   const choices = [];

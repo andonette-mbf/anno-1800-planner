@@ -14,7 +14,7 @@ import { running } from "@/lib/islandSetup";
 import { lineInputs } from "@/lib/ledger";
 import { Fa, faEllipsis } from "@/lib/fa";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
-import { importProgress, BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
+import { RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { iconGoodName, isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
@@ -136,7 +136,8 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
       r.name === step.root && (r.res ?? 0) > 0 && isShort(r)) : undefined;
     const promotion = game === "anno1800" && island && readyPromotion(data, q, island, ledgers[island] || []);
     const risk = island && step && q.deferredAt == null ? riskFor?.(island, step.good) : undefined;
-    const supply = island && step ? priority?.(island, step.good) ?? priority?.(island, step.root) : undefined;
+    const direct = island && step ? priority?.(island, step.good) : undefined;
+    const supply = direct ?? (island && step ? priority?.(island, step.root) : undefined);
     const service = priority && island ? serviceNeed(q, data, island) : undefined;
     const settling = !!(priority && island && firstSettlement(data, island, q));
     const rank = risk ? -1 : settling ? 0 : promotion ? 0.5 : service ?? supply?.rank ?? shortage?.cat ??
@@ -147,7 +148,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
     const category = priority && island ? serviceCategory(q,data,island) ?? supply?.cat ?? shortage?.cat ?? step?.priority : undefined;
-    return { q, i, island, building, step, shortage, risk, rank, root, category, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : risk || rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    return { q, i, island, building, step, shortage, risk, rank, root, category, blocked: direct?.blocked, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : risk || rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -236,7 +237,8 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     // most skipped step once, so longer recipes get no automatic advantage.
     const passed = Math.max(...batch.map(x => x.q.passed ?? 0),
       end.firstWindows && cannery ? cannery.q.passed ?? 0 : 0);
-    return { batch, risk: batch.some(x => !!x.risk), since, growth, resume,
+    const blocked = batch.some(x => x.blocked) && !batch.some(x => x.q.deferredAt != null);
+    return { batch, blocked, risk: batch.some(x => !!x.risk), since, growth, resume,
       island: end.island, passed, priority: priorityTime(since, passed) };
   });
   const dated = pending.filter(b => b.since > 0);
@@ -256,7 +258,7 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     }
     pending.sort((a,b) => Number(b.risk) - Number(a.risk) ||
       (a.risk && b.risk ? a.batch[0].level - b.batch[0].level : 0) || Number(b.resume) - Number(a.resume) ||
-      a.priority - b.priority || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
+      Number(b.blocked) - Number(a.blocked) || a.priority - b.priority || Number(a.growth) - Number(b.growth) || b.passed - a.passed);
     // Waiting credit must not put a new happiness chain before a basic
     // service on the same island. Reorder only their slots, keeping other
     // islands, player reminders, urgent repairs and explicit moves in place.
@@ -358,13 +360,13 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
       <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
         <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
         <div className="min-w-0 [overflow-wrap:anywhere]">
-          {island && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} />
+          {island && !progress?.site && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} />
             {game === "anno1800" && isCapital(data, island) && " · Regional capital"}
             {data.islandSetups[island]?.hold && " · Maintenance"}
           </div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} /></h3>
-          {progress && <div>{progress.status} · <b>{progress.next}</b></div>}
-          {island && step ? <div>{taskPurpose(data, game, island, step)}</div>
+          {progress && island && <BuildLocation island={island} progress={progress} />}
+          {progress ? null : island && step ? <div>{current.blocked && current.root ? `${step.good} for ${current.root}` : taskPurpose(data, game, island, step)}</div>
             : build && current.category===undefined && <div>{buildingPurpose(build.name, q, game)}</div>}
           <Collapsible key={q.t}>
             <CollapsibleTrigger asChild>
@@ -375,6 +377,8 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {build && <ConstructionRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
               {q.passed ? <small>{queueHistory(q)}</small> : null}
+              {progress?.site && island && step?.tpm && <SupplyPickup island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />}
+              {progress && <small>{progress.status}</small>}
               {progress?.timing && <small>{progress.timing}</small>}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
               {current.restoring && <small>Restores an existing supply of {current.root}</small>}
@@ -385,7 +389,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {ship && island && step?.tpm && game === "anno1800"
+        {progress?.site ? <RecordSupplyBuild site={progress.site} /> : ship && island && step?.tpm && game === "anno1800"
           ? <SupplyPickup island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />
           : <Button variant="primary" onClick={() => { setPicked(undefined); complete(i); }}>{label}</Button>}
         {queue.length > 1 && <Button variant="outline" onClick={() => setPicked(queue[(at + 1) % queue.length].q.id)}>

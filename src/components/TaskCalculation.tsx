@@ -7,7 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
 import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
-import { preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
+import { taskKey } from "@/lib/taskKey";
+import { Checkbox } from "./ui/checkbox";
+import { BUILD_TASK_NOTE, findTask, preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
 import { productionPlan, pooledConstruction, constructionRows, productionOrders } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
@@ -132,10 +134,15 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
   const amount = (x:number)=> x>0 && x<0.0001 ? "<0.0001" : fmt(x,4);
   const orders = productionOrders(taskScenario(data,game),game)?.deliveries
     .filter(o=>o.to===island && o.good===good && o.extra>1e-9) ?? [];
-  const actions = orders.map(o=>{
-    const build = Object.entries(taskBuildSteps(data,game)[o.from] ?? {})
-      .find(([,s])=>s.good===good && s.count>0);
-    return build ? `${o.from} · +${build[1].count} × ${build[0]}` : `Increase ${good} output on ${o.from}`;
+  const builds = orders.map(o=>Object.entries(taskBuildSteps(data,game)[o.from] ?? {})
+    .find(([name,s])=>s.good===good && s.count>0 && !/^(Ship in |Silo on )/.test(name)));
+  const actions = orders.map((o,i)=>{
+    const build = builds[i];
+    if (!build) return `Increase ${good} output on ${o.from}`;
+    const [name, { count }] = build;
+    const article = /^[aeiou]/i.test(name) ? "an" : "a";
+    const label = count === 1 ? `Build ${article} ${name}` : `Build ${count} × ${name}`;
+    return orders.length === 1 ? label : label + " on " + o.from;
   });
   const capped = incoming.filter(r=>data.islandLinks.some(l=>l.to===island && l.from===r.from &&
     l.good===good && l.tpm!=null && r.tpm>=l.tpm-1e-9));
@@ -148,8 +155,50 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
   const next = actions.length ? actions.join(" · ") : capped.length ?
     "Check the shipment limit from "+capped.map(r=>r.from).join(", ") :
     "Check spare supply at "+incoming.map(r=>r.from).join(", ");
-  return {title:`${good} · Route saved`,
-    status:`Planned ${amount(sent)} of ${amount(target)} t/min · ${amount(step.tpm)} short`, next, timing};
+  const order = orders.length === 1 ? orders[0] : undefined;
+  const site = order?.sites?.length && builds[0] ? { ...order, building:builds[0][0], step:builds[0][1] } : undefined;
+  return {title:site ? next : `${good} running low`, site, good,
+    status:`Route saved · Planned ${amount(sent)} of ${amount(target)} t/min · ${amount(step.tpm)} short`, next, timing};
+}
+
+// Complete the producer task. Ticking the import itself means buying
+// from a trader, which would bypass the factory and its ingredients.
+export function RecordSupplyBuild({site}: {site: NonNullable<NonNullable<ReturnType<typeof importProgress>>["site"]>}) {
+  const { data, toggleQuest, recordBuilt } = useCompanion();
+  const { from, building, step } = site;
+  const label = `Record ${step.count} × ${building} built on ${from}`;
+  return <Checkbox className="recordTask" checked={false} aria-label={label} title={label} onCheckedChange={()=>{
+    const at = findTask(data.quests,from,building,taskKey("build",data.islandSetups[from]?.id,building));
+    if (at >= 0 && data.quests[at].note === BUILD_TASK_NOTE) {
+      toggleQuest(at,true);
+      return;
+    }
+    const line = data.islandChecks[from]?.find(c=>c.t.trim().toLowerCase()===building.toLowerCase());
+    recordBuilt(from,building,(line?.done ? line.n || 1 : 0)+step.count,step.newSilos);
+  }} />;
+}
+
+export function BuildLocation({ island, progress }: {
+  island: string; progress: NonNullable<ReturnType<typeof importProgress>>;
+}) {
+  const { data, setIslandSetup } = useCompanion();
+  const { site, good, next } = progress;
+  if (!site?.sites) return <small>{next}</small>;
+  const saved = data.islandSetups[island]?.buildOn;
+  return <>
+    <Dropdown className="w-auto! text-sm!" ariaLabel={`Choose where to build for ${island} · ${good}`}
+      value={site.from} hints
+      options={[...site.sites.map(({name,reason},i)=>({value:name,label:name,
+        title:(i===0 ? "Recommended · " : "")+reason})),
+        ...(saved?.[good] ? [{value:"",label:"Use recommendation"}] : [])]}
+      onChange={name=>{
+        const buildOn = {...saved};
+        if (name) buildOn[good]=name;
+        else delete buildOn[good];
+        setIslandSetup(island,{buildOn});
+      }} />
+    <small>{good} running low on {island}</small>
+  </>;
 }
 
 export function taskBalance(data: CompanionData, game: Game, island: string, root: string) {

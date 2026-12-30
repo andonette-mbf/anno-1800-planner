@@ -117,6 +117,23 @@ export const NEW_TIER_SUPPLY = 0.9;
 export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers, data?: CompanionData) {
   const priorities = new Map<string, { rank: number; root: string; level: number; cat: number }>();
   const share = coverage(ledgers);
+  // Follow only active, under-supplied recipes. A newly built factory
+  // can be starved before its first delivery is recorded in servedNeeds.
+  const blocked = new Map<string, { root: string; level: number }>();
+  const traced = new Map<string, number>();
+  function trace(island: string, good: string, root: string, level: number, ingredient = false) {
+    const id = key(island, good);
+    const row = ledgers[island]?.find(r => r.name === good);
+    if (!row || row.traded || share(island, good) >= 1 - 1e-9) return;
+    const seen = ingredient ? blocked.get(id)?.level : traced.get(id);
+    if (seen != null && seen <= level) return;
+    if (ingredient) {
+      blocked.set(id, { root, level });
+    } else traced.set(id, level);
+    for (const input of row.inputs || []) trace(island, input, root, level, true);
+    for (const imp of row.imp || [])
+      if (imp.tpm > 0) trace(imp.from, good, root, level, ingredient);
+  }
   for (const [island, rows] of Object.entries(ledgers)) {
     const inputs = new Map<string, Set<string>>();
     const link = (output: string, input: string) => {
@@ -164,6 +181,7 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
       // Cover the lower tier that supplies upgradeable houses before a
       // higher tier's equally urgent basic need. Shared inputs inherit it.
       const level = rank === 0 && levels.length ? Math.min(...levels) : 0;
+      if (cat === 0) trace(island, row.name, row.name, level);
       const chain = new Set([row.name]);
       for (const good of chain) {
         const id = key(island, good);
@@ -174,7 +192,12 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
       }
     }
   }
-  return (island: string, good: string) => priorities.get(key(island, good));
+  return (island: string, good: string) => {
+    const id = key(island, good);
+    const input = blocked.get(id);
+    return input ? { ...input, rank: 0, cat: 0, blocked: true }
+      : priorities.has(id) ? { ...priorities.get(id)!, blocked: false } : undefined;
+  };
 }
 
 // Move a newly available step once. Subsequent edits leave manual moves

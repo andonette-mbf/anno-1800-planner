@@ -460,7 +460,7 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   // Skipping a good is not building it either: those tasks are withdrawn.
   // So is a new house count — it moves what residents eat, nothing was built.
   const offs = (d: CompanionData) =>
-    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly, d.islandSetups?.[n]?.distribution, d.islandSetups?.[n]?.noPool, d.islandSetups?.[n]?.keepLocal]));
+    JSON.stringify((d.islands || []).map((n) => [skipped(d, n), d.islandSetups?.[n]?.houses, d.islandSetups?.[n]?.quarters, d.islandSetups?.[n]?.purpose, d.islandSetups?.[n]?.prepare, d.islandSetups?.[n]?.importOnly, d.islandSetups?.[n]?.distribution, d.islandSetups?.[n]?.buildOn, d.islandSetups?.[n]?.noPool, d.islandSetups?.[n]?.keepLocal]));
   const demandEdit = (beerChanged && prev.islandChecks === next.islandChecks) || cancelled || fresh.length > 0 || prev.islandRegions !== next.islandRegions || prev.islandPop !== next.islandPop || prev.popCfg !== next.popCfg ||
     // A fitted specialist changes what is wanted, not what was built or shipped.
     prev.islandItems !== next.islandItems ||
