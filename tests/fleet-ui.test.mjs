@@ -107,7 +107,7 @@ check("the ship tab's two cards are there", $(".card").length === 2, String($(".
 check(
   "the route board sits above the manifest",
   $(".card h2")[0].textContent.includes("Trade routes") &&
-    $(".card h2")[1].textContent.includes("Ship Manifest"),
+    ["Ship Manifest", "Fleet"].includes($(".card h2")[1].textContent.trim()),
   $(".card h2").map((h) => h.textContent).join(" | ")
 );
 check("nothing running yet, so no runs are drawn", legs().length === 0, String(legs().length));
@@ -750,7 +750,27 @@ localStorage.setItem("anno_ships","[]");
 app = await mount();
 await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 await fire(fleetButton("Apply as tasks"));
-check("no existing fleet still produces a build task", !stored().length && fleetQuests()[0].t.includes("Build and assign Cargo Ship #1"));
+check("no existing fleet still produces a build task", !stored().length && fleetQuests()[0].t.includes("Build or buy and assign Cargo Ship #1"));
+await fire(fleetButton("Log as bought"));
+check("buying adds an idle hull and leaves its route pending",stored()[0].bought && stored()[0].doing==="Idle" &&
+  !stored()[0].from && !fleetQuests()[0].done && fleetQuests()[0].t.includes("(bought)"));
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Undo purchase"));
+check("a purchase can be undone across reload", !stored().length && fleetQuests()[0].t.startsWith("Build or buy"));
+await fire(fleetButton("Log as bought"));
+await fire(fleetTick());
+check("assignment reuses the purchased hull",stored().length===1 && stored()[0].bought &&
+  stored()[0].doing==="Trade route" && !!stored()[0].cargo && fleetQuests()[0].done);
+await fire(fleetButton("Undo fleet plan"));
+check("undoing assignments keeps a purchased ship idle",stored().length===1 && stored()[0].doing==="Idle" &&
+  stored()[0].bought && !fleetQuests().length);
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Apply as tasks"));
 await fire(fleetTick());
 check("only a confirmed build creates a ship", stored().length===1 && stored()[0].name==="Cargo Ship #1");
 await fire(fleetButton("Undo fleet plan"));
@@ -775,7 +795,7 @@ await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner
 check("batch undo protects later ship edits",fleetButton("Undo fleet plan").disabled && fleetTick().disabled);
 await fire(fleetButton("Finish plan"));
 check("finishing leaves edits and the completed task in place",stored()[0].items[0]==="Later edit" &&
-  JSON.parse(localStorage.getItem("anno_quests")).some(q=>q.done && q.t.includes("Build and assign Cargo Ship #1") && !q.fleet));
+  JSON.parse(localStorage.getItem("anno_quests")).some(q=>q.done && q.t.includes("Build or buy and assign Cargo Ship #1") && !q.fleet));
 localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
 await act(async () => app.unmount());
 localStorage.setItem("anno_island_setups", JSON.stringify({

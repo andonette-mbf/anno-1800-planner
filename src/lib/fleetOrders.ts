@@ -3,7 +3,8 @@ import type { shippingPlan } from "./shipping";
 
 type Run = ReturnType<typeof shippingPlan>["plans"][number];
 export interface FleetOrder {
-  before?: ShipItem; // absent for a new build
+  before?: ShipItem; // absent until a new ship is acquired
+  purchaseTitle?: string; // original task for undoing a purchase
   after: ShipItem;
 }
 export type FleetTask = FleetOrder & { title: string; note: string };
@@ -48,7 +49,7 @@ export function fleetTasks(plans: Run[], ships: ShipItem[], label: (type: string
         // A preview time is never a measured lap. Imported itineraries can
         // include NPC calls that cannot be reconstructed from a paired run.
         if (before?.a7sRoute || before?.observed) continue;
-        const title = (build ? "Build and assign " : l.fromRun ? "Move " : "Assign ") + name + " · " + route(after);
+        const title = (build ? "Build or buy and assign " : l.fromRun ? "Move " : "Assign ") + name + " · " + route(after);
         const sale = run.trader && cargo.filter(c => !run.protectedGoods.includes(c.good) &&
           !run.returns.some(g => key(g.good) === key(c.good))).map(c => c.good);
         const note = [
@@ -89,6 +90,27 @@ export function recordOrder(d: CompanionData, order: FleetOrder, done: boolean):
   else if (target) ships[index] = target;
   else ships.splice(index, 1);
   return { ...d, ships };
+}
+
+// Buying a hull and sailing its route are two independent in-game acts.
+// The idle ship becomes the baseline for undoing the assignment.
+export function logPurchase(d: CompanionData, id: string, bought: boolean): CompanionData {
+  const q = d.quests.find(task => task.id === id);
+  const order = q?.fleet;
+  if (!q || q.done || !order || !order.after.type) return d;
+  const { name, type } = order.after;
+  const idle: ShipItem = { name, type, doing: "Idle", bought: true };
+  if (bought ? !!order.before : !order.purchaseTitle || snapshot(order.before) !== snapshot(idle)) return d;
+  const next = recordOrder(d, { after: idle }, bought);
+  if (!next) return d;
+  const after = { ...order.after };
+  if (bought) after.bought = true;
+  else delete after.bought;
+  const fleet = { batch: order.batch, after, ...(bought && { before: idle, purchaseTitle: q.t }) };
+  const t = bought
+    ? "Assign " + name + " (bought) · " + [after.from, ...(after.via ?? []), after.to].join(" → ")
+    : order.purchaseTitle!;
+  return { ...next, quests: d.quests.map(task => task === q ? { ...q, t, fleet } : task) };
 }
 
 export function undoFleet(d: CompanionData, batch: string): CompanionData | null {

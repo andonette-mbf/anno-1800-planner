@@ -1,5 +1,5 @@
 "use client";
-import { recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
+import { logPurchase, recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
@@ -234,6 +234,7 @@ export interface QuestItem {
  *  than dropping. A trade route is the exception, and gets its own three: the
  *  two islands it runs between and what it carries. */
 export interface ShipItem {
+  bought?: true;
   a7sId?: string;
   a7sRoute?: string;
   observed?: TradeSample;
@@ -384,6 +385,7 @@ function parseShips(raw: unknown): ShipItem[] {
         to?: unknown;
         cargo?: unknown;
         returnCargo?: unknown;
+        bought?: unknown;
         items?: unknown;
         rt?: unknown;
         via?: unknown;
@@ -414,6 +416,7 @@ function parseShips(raw: unknown): ShipItem[] {
       return {
         name,
         ...(type ? { type } : {}),
+        ...(o?.bought === true && { bought: true as const }),
         ...(doing ? { doing } : {}),
         ...(at ? { at } : {}),
         ...(from ? { from } : {}),
@@ -1182,7 +1185,9 @@ function parseFleetOrder(raw: unknown): Pick<QuestItem, "fleet"> {
   const [after] = parseShips([order.after]);
   const [before] = parseShips([order.before]);
   if (!after || (order.before && before?.name !== after.name)) return {};
-  return { fleet: { batch: order.batch, ...(before && { before }), after } };
+  const purchaseTitle = before?.bought && after.bought && typeof order.purchaseTitle === "string"
+    ? order.purchaseTitle : undefined;
+  return { fleet: { batch: order.batch, ...(before && { before }), after, ...(purchaseTitle && { purchaseTitle }) } };
 }
 
 // Stored quests back into QuestItems, tolerating every older shape (see the
@@ -1700,6 +1705,7 @@ interface CompanionCtx {
   resetShutdown: () => void;
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
+  setFleetPurchase: (id: string, bought: boolean) => void;
   queueFleet: (tasks: FleetTask[]) => void;
   closeFleet: (batch: string, undo: boolean) => void;
   addQuest: (t: string, note?: string) => void;
@@ -2370,6 +2376,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         t.trim() ? update((d) => ({ ...d, parkinglot: [...d.parkinglot, t.trim()] })) : undefined,
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
+      setFleetPurchase: (id, bought) => update(d => logPurchase(d, id, bought)),
       queueFleet: tasks => {
         const batch = newTaskId(), added = Date.now();
         const orders = tasks.map(({ title, note, before, after }) => ({

@@ -228,7 +228,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
 }
 
 function FleetChecklist({ plans }: { plans: ReturnType<typeof shippingPlan>["plans"] }) {
-  const { data, queueFleet, closeFleet, toggleQuest } = useCompanion();
+  const { data, queueFleet, closeFleet, toggleQuest, setFleetPurchase } = useCompanion();
   const tasks = fleetBatch(data.quests);
   const batch = tasks[0]?.fleet?.batch;
   if (!batch) {
@@ -246,7 +246,7 @@ function FleetChecklist({ plans }: { plans: ReturnType<typeof shippingPlan>["pla
     return <div className="fleetChecklist my-3">
       {actionable && count > 0 && <>
         <Button variant="outline" onClick={apply}>Apply as tasks</Button>
-        <p>Only sized runs are included. Build or assign ships in game, then tick each task to update Fleet.
+        <p>Only sized runs are included. Build or buy any extra ships, then tick each task after assigning the route in game.
           New ships use the selected extra ship type.</p>
       </>}
       {imported && <p>Imported ships keep their recorded routes. Review those in game separately.</p>}
@@ -264,6 +264,9 @@ function FleetChecklist({ plans }: { plans: ReturnType<typeof shippingPlan>["pla
         </Button>}
     </div>
     <p>Tick here or in Tasks after each change in game. Undo removes these tasks and restores the recorded ships in the planner only.</p>
+    {tasks.some(q => !q.fleet?.before || q.fleet?.purchaseTitle) && <p>
+      Bought a ship? Log it as idle now and tick the assignment when it sails. Undo fleet plan keeps purchased ships.
+    </p>}
     {!canUndo && <p role="alert">A completed ship has changed since you ticked it. Undo is disabled to protect your edits.</p>}
     {tasks.map(q => {
       const conflict = !recordOrder(data, q.fleet!, !q.done);
@@ -272,6 +275,12 @@ function FleetChecklist({ plans }: { plans: ReturnType<typeof shippingPlan>["pla
           <Checkbox checked={q.done} disabled={conflict} aria-label={q.t}
             onCheckedChange={value => toggleQuest(data.quests.indexOf(q), value === true)} />
           <strong>{q.t}</strong>
+          {!q.done && q.id && (!q.fleet!.before || q.fleet!.purchaseTitle) &&
+            <Button variant="outline" disabled={conflict}
+              aria-label={(q.fleet!.purchaseTitle ? "Undo purchase of " : "Log as bought · ") + q.fleet!.after.name}
+              onClick={() => setFleetPurchase(q.id!, !q.fleet!.purchaseTitle)}>
+              {q.fleet!.purchaseTitle ? "Undo purchase" : "Log as bought"}
+            </Button>}
         </div>
         <div className="muted">{q.note}</div>
         {conflict && <div role="alert">Ship or island changed. Review the fleet and replan.</div>}
