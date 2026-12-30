@@ -67,7 +67,7 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
 }
 
 export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
-  jump?: import("./GoTo").Jump;
+  jump?: import("./PlannerMenu").Jump;
   visit?: RouteVisit;
   onVisited?: () => void;
   board: RouteBoard;

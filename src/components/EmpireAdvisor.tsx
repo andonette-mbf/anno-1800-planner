@@ -16,7 +16,7 @@ const capital = (plan: RegionalPlan) => plan.members.find(m => m.id === plan.cap
 
 export function EmpireAdvisor({ children }: { children?: React.ReactNode }) {
   const { data } = useCompanion();
-  return <Item className="flex-col items-stretch gap-3" aria-label="Empire Advisor">
+  return <Item id="goto-advisor" className="flex-col items-stretch gap-3" aria-label="Empire Advisor">
     <h3>Empire Advisor</h3>
     <EmpireSetup/>
     {children}

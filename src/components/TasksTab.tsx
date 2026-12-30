@@ -392,6 +392,7 @@ function TaskTransfer({ island, good, all, suggestions }: {
 }
 
 export function TasksTab({
+  menuTool,
   focus,
   active,
   allLedgers,
@@ -410,6 +411,7 @@ export function TasksTab({
   scopedIsland?: string;
   working?: string;
   choose?: (name: string) => void;
+  menuTool?: "task" | "building";
   masterVisit?: number;
   openMaster?: () => void;
 }) {
@@ -451,6 +453,15 @@ export function TasksTab({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tool, setTool] = useState<"task" | "building" | null>(null);
   const adding = tool === "task";
+  useEffect(()=>{
+    if (!menuTool || !active) return;
+    setTool(menuTool);
+    requestAnimationFrame(()=>{
+      const target=document.getElementById(menuTool==="task" ? "newTask" : "menuBuilding");
+      target?.scrollIntoView({block:"nearest"});
+      target?.querySelector<HTMLElement>("input:not([type=hidden]),button")?.focus({preventScroll:true});
+    });
+  },[menuTool,active]);
   const [kind, setKind] = useState<TaskFilter>("all");
   const [query, setQuery] = useState("");
   const resetList = () => { setKind("all"); setQuery(""); };
@@ -970,9 +981,9 @@ export function TasksTab({
               cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={allLedgers[target] || []} />
           </div>}
           {!scopedIsland && toolbar}
-          {tool === "building" &&
+          {tool === "building" && <div id={scopedIsland ? undefined : "menuBuilding"}>
             <TaskBuildings fixed={!!scopedIsland || quickHousing} key={JSON.stringify([game, saveId, target])}
-              review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} />}
+              review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} /></div>}
           <div id="newTask" hidden={!adding}>
           <div className="plrow">
             {!scopedIsland && <Dropdown

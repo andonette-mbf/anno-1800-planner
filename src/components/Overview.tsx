@@ -112,7 +112,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
   return (
     <div className="overview">
       <h2>Playthrough overview</h2>
-      {game === "anno1800" && <SaveDrop key={saveId} />}
+      {game === "anno1800" && <div id="goto-import"><SaveDrop key={saveId} /></div>}
       <ItemGroup className="card divide-y divide-neutral-300">
         {(!!tasks.length || !!focus.value || !!lead) && (
           <Item className="flex-col items-stretch gap-3" aria-label="Next step">
@@ -178,7 +178,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
           </Item>
         )}
         {!!islands.length && (
-          <Item className="supplySummary flex-col items-stretch gap-3">
+          <Item id="goto-supply" className="supplySummary flex-col items-stretch gap-3">
             <div className="overviewHeading">
               <h3>Island supply</h3>
               <Button variant="outline" onClick={() => go("islands")}>Review islands</Button>
@@ -204,7 +204,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
               <Button variant="ghost" onClick={() => review(name)}>{name} · {next.title}</Button>
             </div>;
           })}
-          <details onToggle={e => setShowCoverage(e.currentTarget.open)}>
+          <details id="goto-coverage" onToggle={e => setShowCoverage(e.currentTarget.open)}>
             <summary className="cursor-pointer">Goods without a recorded source</summary>
             {coverage && <>
               <p>{coverage.total - coverage.missing.length} of {coverage.total} producible goods have a source somewhere in your empire.

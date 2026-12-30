@@ -397,6 +397,7 @@ interface SavedPlanRow {
 /** The 🏝 Islands tab: every island's inventory, residents and ledger. Kept
  *  mounted while another tab shows, like TasksTab. */
 export function IslandsTab({
+  addFromMenu,
   active,
   calcState,
   go,
@@ -412,6 +413,7 @@ export function IslandsTab({
   suggestions,
   routes,
 }: {
+  addFromMenu?: boolean;
   active: boolean;
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
@@ -481,6 +483,11 @@ export function IslandsTab({
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  useEffect(()=>{
+    if (!addFromMenu || !active) return;
+    setAdding(true);
+    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#createIsland input")?.focus());
+  },[addFromMenu,active]);
   const [purpose, setPurpose] = useState(blankPurpose);
   const [isleDraft, setIsleDraft] = useState("");
   const [isleRegion, setIsleRegion] = useState(ISLAND_STARTERS[0].key);
@@ -639,9 +646,18 @@ export function IslandsTab({
       return;
     }
     const card = document.getElementById(isleDomId(name));
-    const target = panel === "stock" ? card?.querySelector<HTMLDetailsElement>("details.stockPanel") : panel === "ledger" ? card?.querySelector<HTMLElement>(".productionLedger") : panel && card?.querySelector<HTMLDetailsElement>(panel === "resources" ? "details.fertblk" : "details.islandPurpose");
+    const panels:Record<NonNullable<IslandVisit["panel"]>,string>={
+      stock:"details.stockPanel", ledger:".productionLedger", resources:"details.fertblk",
+      purpose:"details.islandPurpose", inventory:".isletuck", residents:".islandHousing",
+    };
+    const target = panel && card?.querySelector<HTMLElement>(panels[panel]);
     if (target && "open" in target) target.open = true;
-    (target || card)?.scrollIntoView({ block: "start" });
+    const destination=target || card;
+    if (destination) {
+      if (destination.tabIndex<0) destination.tabIndex=-1;
+      destination.focus({preventScroll:true});
+      destination.scrollIntoView({block:"start"});
+    }
     setJumpIsland(null);
   }, [active, jumpIsland, working]);
   const openIsle = (name: string, panel?: IslandVisit["panel"]) => {
@@ -705,6 +721,8 @@ export function IslandsTab({
     });
   const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
     openIsle(name, panel);
+    if (panel==="residents") setPopOpen({[name]:true});
+    if (panel==="inventory" && isleTuck[name]) toggleTuck(name);
     if (ledgShut[name]) toggleLedg(name);
   };
   useLayoutEffect(() => {

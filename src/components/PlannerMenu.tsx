@@ -1,0 +1,160 @@
+"use client";
+
+import { useRef } from "react";
+import { Fa, faHouse } from "@/lib/fa";
+import { useCompanion } from "@/lib/store";
+import { cultureOn } from "@/lib/culture";
+import { GAME_CONTENT } from "@/lib/games";
+import { centralHub } from "@/lib/distribution";
+import type { IslandVisit } from "@/lib/advisor";
+import type { TrackerSection } from "./AppShell";
+import type { ShipView } from "./ShipsView";
+import { Menubar, MenubarContent, MenubarGroup, MenubarItem, MenubarLabel,
+  MenubarMenu, MenubarSeparator, MenubarTrigger } from "./ui/menubar";
+
+export type Jump = { view: TrackerSection | "calc"; panel?: ShipView; anchor?: string;
+  island?: IslandVisit; route?: {from:string; to:string}; collection?: string;
+  taskTool?: "task" | "building"; addIsland?: boolean };
+export type Target = Jump | "saves" | "backups";
+type Entry = { name:string; target:Target; hint?:string };
+type Group = { label?:string; items:Entry[] };
+type Page = Jump["view"];
+type Props = {
+  pages:[Page,string,typeof faHouse][];
+  shown:Page;
+  working:string;
+  select:(target:Target)=>void;
+};
+
+const alphabetic = (a:string,b:string)=>a.localeCompare(b,"en",{numeric:true,sensitivity:"base"});
+
+export function islandTools(name:string,anno:boolean):Entry[] {
+  function tool(title:string,panel?:IslandVisit["panel"],hint?:string):Entry {
+    return {name:title,target:{view:"islands",island:{name,panel}},hint};
+  }
+  return [
+    tool("Inventory","inventory","buildings farms"),
+    tool("Resident details","residents","population workforce houses"),
+    tool("Production ledger","ledger","goods supply"),
+    ...(anno ? [tool("Surplus management","stock","warehouse stock")] : []),
+    tool("Resources","resources","fertilities deposits"),
+    ...(anno ? [tool("Island purpose","purpose","export goals")] : []),
+  ];
+}
+
+// Keep the search results and the menu destinations in the same order.
+export function usePlannerMenus(working="") {
+  const {game,data}=useCompanion();
+  const anno=game==="anno1800";
+  const islands=[...data.islands].sort(alphabetic);
+  const runs=new Map<string,{from:string;to:string;terms:Set<string>;via?:string[]}>();
+  function add(from:string,to:string,terms:string[],via?:string[]) {
+    const key=JSON.stringify([from,to]);
+    const run=runs.get(key) ?? {from,to,terms:new Set<string>()};
+    terms.forEach(t=>run.terms.add(t));
+    runs.set(key,{...run,...(via?.length && {via})});
+  }
+  const active=data.ships.filter(s=>s.from && s.to && s.doing!=="Destroyed" && s.doing!=="Decommissioned");
+  for (const l of data.islandLinks) {
+    if (!active.some(s=>s.from===l.from && s.via?.includes(l.to) && s.cargo?.includes(l.good))) add(l.from,l.to,[l.good]);
+  }
+  for (const s of active) add(s.from!,s.to!,[s.name,...s.via??[],...s.cargo??[]],s.via);
+  const routes=[...runs.values()].map(({from,to,terms,via}):Entry=>({
+    name:[from,...via??[],to].join(" → "),target:{view:"ships",route:{from,to}},hint:[...terms].join(" "),
+  })).sort((a,b)=>alphabetic(a.name,b.name));
+  const menus:Record<Page,Group[]>={overview:[],islands:[],tasks:[],distribution:[],ships:[],culture:[],calc:[]};
+  function group(view:Page,label?:string) {
+    const items:Entry[]=[];
+    menus[view].push({label,items});
+    return (name:string,options:Omit<Jump,"view">={},hint?:string)=>items.push({name,target:{view,...options},hint});
+  }
+  const overview=group("overview");
+  overview("Playthrough overview");
+  if (islands.length) {
+    if (anno) overview("Empire advisor",{anchor:"advisor"},"capitals regions");
+    overview("Island supply",{anchor:"supply"},"shortages");
+    overview("Goods without a recorded source",{anchor:"coverage"});
+  }
+  const saves:Group={label:"Playthrough",items:[]};
+  if (anno) saves.items.push({name:"Import game save",target:{view:"overview",anchor:"import"},hint:"a7s"});
+  saves.items.push({name:"Manage saves",target:"saves"},{name:"Backups",target:"backups",hint:"restore export"});
+  menus.overview.push(saves);
+
+  const island=group("islands");
+  island("All islands");
+  island("Add an island",{addIsland:true});
+  if (islands.includes(working)) menus.islands.push({label:working,items:islandTools(working,anno)});
+  const visit=group("islands","Choose an island");
+  for (const name of islands) visit(name,{island:{name}});
+
+  const tasks=group("tasks");
+  tasks("All tasks");
+  tasks("Add a task",{taskTool:"task"});
+  if (islands.length) tasks("Record a building",{taskTool:"building"});
+  const planning=group("tasks","Planning");
+  if (islands.length) planning("Residents",{anchor:"taskpop"},"population houses workforce");
+  planning("Notes",{anchor:"taskNotes"});
+
+  const dist=group("distribution");
+  dist("Distribution overview");
+  if (islands.length>1) {
+    dist("Record a shipment",{anchor:"send"},"send ship");
+    dist("Recorded shipments",{anchor:"recorded"},"loads reserves");
+    const supply=group("distribution","Supply planning");
+    supply("Hubs by region and goods",{anchor:"hubs"},"central distro");
+    supply("Suggested deliveries and goods settings",{anchor:"deliveries"},"surplus imports");
+    if (centralHub(data)) supply("Production for other islands",{anchor:"orders"},"factories shortages");
+    supply("Distribution strategy",{anchor:"strategy"},"stock fleet");
+    supply("Final trader stops",{anchor:"traders"},"sell excess");
+  }
+  const ships=group("ships");
+  ships("Fleet",{panel:"fleet"},"ship names equipment");
+  ships("Trade routes",{panel:"routes"});
+  if (anno) ships("Journey times and route checks",{panel:"routes",anchor:"journeys"},"timings speed delivery drop offs round trips production capacity");
+  if (GAME_CONTENT[game].slotTons) {
+    const plan=group("ships","Planning");
+    plan("Route setup",{panel:"setup"},"assign imports");
+    plan("Cargo planner",{panel:"planner"},"ship slots");
+    if (anno) plan("Distribution circuits",{panel:"circuits"},"multiple stops");
+  }
+  menus.ships.push({label:"Recorded routes",items:routes});
+
+  const culture=group("culture");
+  culture("All collections",{collection:""},"zoo museum botanical garden");
+  const collection=group("culture","Collections by island");
+  for (const name of islands) if (cultureOn(data.islandChecks[name]??[],game).length) collection(name,{collection:name});
+  const calc=group("calc");
+  calc("Calculator inputs",{anchor:"calc-inputs"},"goods population");
+  calc("Calculation results",{anchor:"calc-results"},"production chains ratios");
+  return {menus,islands,anno};
+}
+
+export function PlannerMenu({pages,shown,working,select}:Props) {
+  const {menus}=usePlannerMenus(working);
+  const selected=useRef(false);
+  return <nav id="appnav" aria-label="Planner">
+    <Menubar className="playNav mx-auto flex items-center" aria-label="Planner sections">
+      {pages.map(([view,title,icon])=><MenubarMenu key={view} value={view}>
+        <MenubarTrigger current={shown===view}>
+          <Fa icon={icon} className="menuIcon"/>
+          <span>{view==="ships" ? <><span className="tradePrefix">Trade &amp; </span>Ships</> : title}</span>
+        </MenubarTrigger>
+        <MenubarContent align={view==="calc" || view==="culture" ? "end" : "start"}
+          onCloseAutoFocus={e=>{
+            // Escape restores the trigger. A selection hands focus to the destination.
+            if (selected.current) e.preventDefault();
+            selected.current=false;
+          }}>
+          {menus[view].filter(g=>g.items.length).map(({label,items},i)=><MenubarGroup key={i}>
+            {i>0 && <MenubarSeparator/>}
+            {label && <MenubarLabel>{label}</MenubarLabel>}
+            {items.map(({name,target})=><MenubarItem key={name} onSelect={()=>{
+              selected.current=true;
+              select(target);
+            }}>{name}</MenubarItem>)}
+          </MenubarGroup>)}
+        </MenubarContent>
+      </MenubarMenu>)}
+    </Menubar>
+  </nav>;
+}

@@ -12,10 +12,10 @@ import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd, QuickTimer } from "./QuickAdd";
 import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManager";
-import { GoTo, type Jump } from "./GoTo";
+import { GoTo } from "./GoTo";
 import { TrackerView } from "./TrackerView";
 import { Button } from "./ui/button";
-import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from "./ui/navigation-menu";
+import { PlannerMenu, type Jump, type Target } from "./PlannerMenu";
 import { Segmented } from "./ui/Segmented";
 
 import {
@@ -31,9 +31,9 @@ function jumpTo(id: string) {
   section?.scrollIntoView({ block: "start" });
 }
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
+  ["overview", "Overview", faHouse],
   ["islands", "Islands", faUmbrellaBeach],
   ["tasks", "Tasks", faListCheck],
-  ["overview", "Overview", faHouse],
   ["distribution", "Distribution", faScaleBalanced],
   ["ships", "Trade & Ships", faShip],
   ["culture", "Culture", faLandmark],
@@ -132,6 +132,21 @@ export function AppShell() {
     }
     setView(v);
   }, [game, saveId, shown]);
+  function selectDestination(target:Target) {
+    if (typeof target==="string") { setSavePage(target); return; }
+    if (target.view==="calc") {
+      go("calc");
+      if (target.anchor) requestAnimationFrame(()=>jumpTo(target.anchor!));
+      return;
+    }
+    if (!target.island && !target.route && !target.panel && !target.anchor && !target.taskTool &&
+        !target.addIsland && target.collection===undefined) {
+      navigate(target.view);
+      return;
+    }
+    go(target.view);
+    setJump({...target});
+  }
   const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
   useLayoutEffect(() => {
     if (pendingScroll.current !== null) {
@@ -218,25 +233,11 @@ export function AppShell() {
         </div>
       </header>
       <SaveManager page={savePage} change={setSavePage} />
-      <NavigationMenu aria-label="Planner" id="appnav" className="max-w-none">
-        <NavigationMenuList className="playNav m-0 p-0">
-          {destinations.map(([id, title, icon]) => (
-            <NavigationMenuItem key={id} className={id === "calc" ? "ml-auto" : undefined}>
-              <NavigationMenuLink asChild active={shown === id}>
-                <Button variant="nav" title={shown === id ? "Back to top" : title}
-                  onClick={() => navigate(id)}>
-                  <Fa icon={icon} />
-                  {id === "ships" ? <span><span className="tradePrefix">Trade &amp; </span>Ships</span> : id === "distribution" ? <span>Dist<span className="tradePrefix">ribution</span></span> : title}
-                </Button>
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-          ))}
-        </NavigationMenuList>
-      </NavigationMenu>
+      <PlannerMenu shown={shown} pages={destinations} working={workingIsland} select={selectDestination}/>
       <div className="wrap">
         <div className="workspaceTools flex-wrap">
           <GoTo pages={destinations.map(([v,title])=>[v,title])} manage={setSavePage}
-            pick={target=>{go(target.view); setJump(target.view==="calc" ? undefined : target);}} />
+            pick={selectDestination} />
           <SaveButton open={() => setSavePage("saves")} />
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
             aria-controls="quick-tools" onClick={() => setQuick(!quick)}>

@@ -428,6 +428,8 @@ await act(async()=>r.unmount());
 console.log("Verified producer, hub, manual counts, reordering and unchanged save in Ships");
 if (!process.argv.includes("--stdin")) {
   localStorage.clear();
+  const {PlannerMenu}=await import("./build/components/PlannerMenu.js");
+  const {faHouse}=await import("./build/lib/fa.js");
   const {GoTo}=await import("./build/components/GoTo.js");
   const {residentRate,journeyCheck}=await import("./build/lib/journey.js");
   const {routeBoard}=await import("./build/lib/routes.js");
@@ -469,8 +471,11 @@ if (!process.argv.includes("--stdin")) {
   function MenuTest(){
     const [section,move]=React.useState("tasks");
     const [jump,send]=React.useState();
+    const pages=[["islands","Islands"],["tasks","Tasks"],["distribution","Distribution"],["ships","Trade & Ships"]];
+    const pick=t=>{move(t.view);send(t)};
     return React.createElement(React.Fragment,null,
-      React.createElement(GoTo,{pages:[["tasks","Tasks"]],pick:t=>{move(t.view);send(t)}}),
+      React.createElement(PlannerMenu,{pages:pages.map(p=>[...p,faHouse]),shown:section,working:"Manchester",select:pick}),
+      React.createElement(GoTo,{pages,pick}),
       React.createElement(TrackerView,{section,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
   }
   r=createRoot(document.getElementById("root"));
@@ -482,6 +487,28 @@ if (!process.argv.includes("--stdin")) {
     assert(match,"No result for "+q);
     await act(async()=>match.click());
   }
+  async function menuPick(title,item) {
+    const trigger=[...document.querySelectorAll("#appnav button")].find(b=>b.textContent===title);
+    await act(async()=> {
+      trigger.focus();
+      trigger.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));
+    });
+    const entries=[...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+    const hit=entries.find(e=>e.textContent===item);
+    assert(hit,"Missing menu entry "+item);
+    await act(async()=>hit.click());
+    assert.equal(trigger.getAttribute("aria-current"),"page");
+    return entries.map(e=>e.textContent);
+  }
+  const items=await menuPick("Islands","Manchester");
+  assert.deepEqual(items.slice(-3),["Manchester","Manola","St Matthew"]);
+  await menuPick("Tasks","Notes");
+  assert(document.getElementById("taskNotes").open);
+  await menuPick("Distribution","Hubs by region and goods");
+  assert(document.getElementById("goto-hubs").open);
+  await menuPick("Trade & Ships","Cargo planner");
+  assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));
+  console.log("Verified ordered dropdowns, keyboard open and section switching");
   await jumpTo("timings","Journey times and route checks");
   assert(label("Route checks").open);
   assert.match(label("Route checks").textContent,/Manola 47 t · St Matthew 20 t/);

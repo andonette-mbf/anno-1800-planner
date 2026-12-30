@@ -31,7 +31,7 @@ export function TrackerView({
   section,
   go,
 }: {
-  jump?:import("./GoTo").Jump; onJump?:()=>void;
+  jump?:import("./PlannerMenu").Jump; onJump?:()=>void;
   onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
   section: "distribution" | "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
@@ -104,10 +104,11 @@ export function TrackerView({
   };
   React.useEffect(()=>{
     if (!jump || section!==jump.view) return;
+    if (jump.collection!==undefined) setCultureTarget(t=>({name:jump.collection!,visit:t.visit+1}));
     if (jump.island) setFocusIsland(jump.island);
     if (jump.route) visitRoute({key:selectionKey,leg:jump.route});
     if (jump.anchor) {
-      const node=document.getElementById("goto-"+jump.anchor);
+      const node=document.getElementById(section==="tasks" ? jump.anchor : "goto-"+jump.anchor);
       if (node?.tagName==="DETAILS") (node as HTMLDetailsElement).open=true;
       if (jump.anchor==="journeys") {
         const prompt=document.querySelector<HTMLDetailsElement>("details[aria-label='Journey times']");
@@ -141,8 +142,8 @@ export function TrackerView({
       {section === "distribution" && game === "anno1800" && <DistributionView board={routes} key={selectionKey}
         review={go && (leg => {visitRoute({key:selectionKey,leg}); go("ships");})}
         ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
-      <TasksTab suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
-      <IslandsTab
+      <TasksTab menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      <IslandsTab addFromMenu={jump?.addIsland}
         working={working} choose={choose}
         active={section === "islands"}
         calcState={calcState}

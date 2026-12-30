@@ -560,10 +560,17 @@ details.fertblk{display:block;border-top:1px solid var(--line);margin-top:14px;p
 .workspaceTools>button,.timerSlot button{height:40px;white-space:nowrap}
 .timerSlot button{width:96px;max-width:none;font-variant-numeric:tabular-nums}
 #appnav{position:sticky;top:var(--mast);z-index:35;height:var(--nav);background:var(--panel);border-bottom:1px solid #ccc}
-#appnav>div{width:min(100%,var(--workspace));padding-inline:16px}
-.playNav{justify-content:flex-start;gap:clamp(6px,1.5vw,20px)}
-.playNav button{height:var(--nav);white-space:nowrap;font-size:14px}
-main :is(button,input,summary,[id],.iledghead),.islandManager .isleblk{scroll-margin-top:calc(var(--pinned) + 12px)}
+#appnav>div{width:min(100%,var(--workspace));padding-inline:12px}
+.playNav{height:100%;gap:clamp(2px,.6vw,10px)}
+.playNav button{height:100%;white-space:nowrap;font-size:14px}
+.playNav button:last-child{margin-left:auto}
+@media(max-width:1000px){
+  .playNav{gap:2px;justify-content:space-between}
+  .playNav button{font-size:13px;padding-inline:5px}
+  .playNav button:last-child{margin-left:0}
+  .playNav .menuIcon{display:none}
+}
+main :is(button,input,summary,[id],.iledghead,.islandHousing,.productionLedger,.stockPanel,.islandPurpose),.islandManager .isleblk{scroll-margin-top:calc(var(--pinned) + 12px)}
 .stack{top:calc(var(--pinned) + 12px)}
 thead th{top:var(--pinned)}
 @media(max-height:500px){
@@ -590,12 +597,17 @@ thead th{top:var(--pinned)}
   :root{--mast:48px;--nav:54px}
   #appnav>div{padding-inline:2px}
   .playNav{gap:0}
-  .playNav li{flex:1;min-width:0}
   .timerSlot button{width:80px;font-size:12px;padding-inline:5px}
-  .playNav button{flex-direction:column;gap:4px;font-size:clamp(10px,2.85vw,12px);padding:7px 1px;width:100%}
-  .playNav button svg{font-size:15px}
+  .playNav button{gap:4px;font-size:12px;padding-inline:4px}
   .tradePrefix{display:none}
   #view-calc{grid-template-columns:minmax(0,1fr)}
+}
+
+@media(max-width:580px){
+  :root{--nav:84px}
+  .playNav{flex-wrap:wrap;justify-content:center;align-content:center}
+  .playNav button{height:42px;flex:1 0 24%}
+  .playNav button:nth-last-child(-n+3){flex-basis:30%}
 }
 
 /* Island management and production */
