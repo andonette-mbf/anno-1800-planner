@@ -5,27 +5,19 @@ import type { goodsOverview } from "@/lib/goodsOverview";
 import { useCompanion } from "@/lib/store";
 import { salePorts } from "@/lib/traderStops";
 import { GoodIcon } from "./GoodIcon";
-import { Button } from "./ui/button";
+
 import { Dropdown } from "./ui/Dropdown";
 
 export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>}) {
   const {data} = useCompanion();
-  const [show,toggle] = useState(false);
+
   const [hull,setHull] = useState("Schooner");
   const [buffer,setBuffer] = useState("5");
   const [construction,setConstruction] = useState("20");
   const [ordinary,setTrader] = useState("eli");
   const {routes,held} = collectionRoutes(data,goods,hull,Number(buffer),ordinary,Number(construction));
-  const hubs = [...new Set(routes.map(r=>r.hub))];
-  const count = routes.reduce((n,r)=>n+r.cargo.length,0);
   return <div className="goods-collections">
-    <Button className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
-      aria-expanded={show} onClick={()=>toggle(!show)}>
-      <strong>Collection routes{hubs.length===1 && " to "+hubs[0]}</strong>
-      <span>{routes.length} {routes.length===1?"route":"routes"} · {count} slots {show?"▴":"▾"}</span>
-    </Button>
-    {show && <>
-      <p>Old World goods marked Store or Sell with a hub. Unload there first and sell only what stays aboard. These are suggestions only. The settings below reset when you leave Goods.</p>
+      <p>Unload at the hub first. Sell only what stays aboard. These Old World suggestions use goods marked Store or Sell with a destination hub.</p>
       <div className="goods-settings">
         <label>When no ship is free
           <Dropdown ariaLabel="Suggested ship type" value={hull} onChange={setHull}
@@ -63,9 +55,9 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
             <small>{special.length ? "Premium buyer for "+special.join(", ") : "Standard sale · choose the shortest detour"} · Aim for a lap under {fmt(Math.floor(maxLap*10)/10,1)} min including the trader.</small>
           </div>)}
       </> : <p>No pickups ready. Choose a hub for a locally produced good with spare output on another Old World island.</p>}
-      {!!held.length && <details><summary>Skipped pickups ({held.length})</summary>
+      {!!held.length && <section><strong>Skipped pickups ({held.length})</strong>
         {held.map(line=><div key={line}>{line}</div>)}
-      </details>}
-    </>}
+      </section>}
+      <p>These settings reset when you leave this page. Your fleet and recorded shipments stay unchanged.</p>
   </div>;
 }

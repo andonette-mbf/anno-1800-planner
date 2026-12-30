@@ -143,7 +143,7 @@ export function TrackerView({
           <JourneyPrompt key={"journeys-"+selectionKey} board={routes} ledgers={allLedgers} />
           {(journeys || screen===undefined) && <JourneyChecks board={routes} ledgers={allLedgers} />}
         </>}
-      {section === "goods" && game === "anno1800" && <GoodsTab key={selectionKey} ledgers={allLedgers} />}
+      {section === "goods" && game === "anno1800" && <GoodsTab key={selectionKey} ledgers={allLedgers} destination={jump?.anchor} />}
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
           review={reviewIsland} reviewRoute={({from,to,ship})=>{

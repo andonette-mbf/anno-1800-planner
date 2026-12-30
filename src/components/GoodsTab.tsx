@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmt, POP, REGIONS } from "@/lib/data";
-import { goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
+import { byUnlock, goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { CollectionRoutes } from "./CollectionRoutes";
@@ -63,7 +63,15 @@ function ResidentBadge({good, use, names, active, setActive}:{
   </Popover>;
 }
 
-export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
+export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow[]>; destination?:string}) {
+  const [routes,showRoutes] = useState(destination==="goods-collections");
+  useLayoutEffect(()=>{
+    if (destination) showRoutes(destination==="goods-collections");
+  },[destination]);
+  const [sort,setSort] = useState("A–Z");
+  useEffect(()=>{
+    try { if (localStorage.getItem("anno_goods_sort")==="Unlock order") setSort("Unlock order"); } catch {}
+  },[]);
   const {data,setGoodsPlan} = useCompanion();
   const [badge,setBadge] = useState("");
   const [locked,showLocked] = useState(false);
@@ -87,26 +95,38 @@ export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
       default: return g.uses.includes(filter);
     }
   });
-  return <section className="goods-page" aria-label="Goods overview">
-    <header><h1>Goods</h1><span>{unlocked.length} unlocked · {unlocked.filter(g=>g.built).length} built</span></header>
+  if (sort==="Unlock order") rows.sort(byUnlock);
+  if (routes) return <section className="goods-page" aria-label="Collection routes">
+    <header><h1>Collection routes</h1>
+      <Button variant="outline" onClick={()=>{showRoutes(false); window.scrollTo(0,0);}}>← Goods overview</Button>
+    </header>
     <CollectionRoutes goods={goods}/>
+  </section>;
+  return <section className="goods-page" aria-label="Goods overview">
+    <header><h1>Goods</h1><span>{unlocked.length} unlocked · {unlocked.filter(g=>g.built).length} built</span>
+      <Button variant="outline" onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Collection routes →</Button>
+    </header>
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
+      <Dropdown ariaLabel="Sort goods" value={sort} options={options(["A–Z","Unlock order"])} onChange={value=>{
+        setSort(value);
+        try { localStorage.setItem("anno_goods_sort",value); } catch {}
+      }}/>
       <label><Checkbox checked={locked} onCheckedChange={v=>showLocked(v===true)}/> Show locked goods</label>
     </div>
     <p>Grey icons mean no producer recorded. Hover or tap Need, Want or Lifestyle to see who uses a good. Select a number for the island breakdown.</p>
     <table aria-label="Goods and surplus"><thead><tr>
       <th>Good</th><th>Used for</th><th>Est. surplus</th><th>Surplus action</th><th>Destination hub</th>
     </tr></thead><tbody>
-    {rows.map(({name,built,uses,tiers,gates,unlocked,automatic,plan,total,balance})=>{
+    {rows.map(({name,unlock,built,uses,tiers,gates,unlocked,automatic,plan,total,balance})=>{
       const expanded = open===name;
       return <Fragment key={name}><tr>
         <td><div className="goods-good">
           <span className={!built ? "goods-grey" : ""} title={built ? "Built" : "No producer recorded"}>
             {hasGoodIcon(name) ? <GoodIcon name={name} size={28}/> : name[0]}
           </span>
-          <b>{name}</b>
+          <div><b>{name}</b>{sort==="Unlock order" && <div className="text-xs text-muted-foreground">{unlock.label}</div>}</div>
           {!automatic && <Button variant="outline" onClick={()=>setGoodsPlan(name,{unlocked:!unlocked})}
             aria-label={(unlocked?"Undo unlock for ":"Unlock ")+name}>{unlocked?"Undo unlock":"Unlock"}</Button>}
         </div></td>

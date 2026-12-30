@@ -1,4 +1,4 @@
-import { GOODS, POP, SILO } from "./data";
+import { GOODS, POP, SILO, TIER_ORDER } from "./data";
 import { hubGoods } from "./distribution";
 import { empireBalance } from "./empireBalance";
 import { QUARTERS, itemGood, type LedgerRow } from "./ledger";
@@ -31,6 +31,9 @@ export const residentRegions = new Map(Object.values(POP).flatMap(tier=>[
 const recipes = Object.values(GOODS);
 const inputs = new Set([...recipes.flatMap(g=>g.inputs.map(i=>i.good)), ...Object.values(SILO)]
   .map(id=>GOODS[id]?.name));
+// Use the earliest production milestone in the planner’s tier order.
+// Keep the original recipe sequence for ties, including inputs in the same chain.
+const buildingKey = (s:string)=>s.replace(/[’'\u00ad]/g,"").replace("Saltpetre","Saltpeter").replace("Oil Lamps Factory","Oil Lamp Factory");
 const catalogue = hubGoods.map(name => {
   const variants = recipes.filter(g=>g.name===name);
   const buildings = new Set(variants.flatMap(g=>[g.building,...g.alts.map(a=>a.building)]));
@@ -47,8 +50,24 @@ const catalogue = hubGoods.map(name => {
   const uses = tiers.map((names,i)=>names.length ? ["Need","Want","Lifestyle"][i] : "").filter(Boolean);
   if (!uses.length && variants.some(g=>g.isFinal)) uses.push("Construction");
   if (inputs.has(name) || !uses.length) uses.push("Input");
-  return {name, gates, tiers, uses};
+  const keys = new Set([...buildings].map(buildingKey));
+  // Iron Mine has no separate gate in this pack. Group it with its first use in the Furnace.
+  if (name==="Iron") keys.add("Furnace");
+  const first = (unlocks as [string,number,string,number][]).filter(([, ,b])=>keys.has(buildingKey(b)))
+    .sort(([a,x],[b,y])=>TIER_ORDER[a]-TIER_ORDER[b] || x-y)[0];
+  const starter = name==="Wood" || name==="Timber";
+  const unlock = {
+    tier: starter ? -1 : first ? TIER_ORDER[first[0]] : Infinity,
+    count: first?.[1] ?? 0,
+    recipe: recipes.indexOf(variants[0]),
+    label: starter ? "Start" : first ? first[1]+" "+POP[first[0]].lbl : "Milestone unknown",
+  };
+  return {name, gates, tiers, uses, unlock};
 });
+
+export function byUnlock(a:typeof catalogue[number], b:typeof catalogue[number]) {
+  return a.unlock.tier-b.unlock.tier || a.unlock.count-b.unlock.count || a.unlock.recipe-b.unlock.recipe;
+}
 
 export function goodsOverview(data: CompanionData, ledgers: Record<string,LedgerRow[]>) {
   const totals = new Map(empireBalance(data,ledgers).goods.map(g=>[g.name,g]));

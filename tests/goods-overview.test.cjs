@@ -2,12 +2,16 @@
 const {execFileSync} = require("node:child_process");
 const assert = require("node:assert/strict");
 execFileSync("npx", ["tsc","-p","tests/tsconfig.quests.json"], {stdio:"inherit"});
-const {goodsOverview,parseGoodsPlans} = require("./build/lib/goodsOverview");
+const {goodsOverview,parseGoodsPlans,byUnlock} = require("./build/lib/goodsOverview");
 const data = {
   islands:["Main","South"], islandPop:{Main:{farmers:50}}, islandChecks:{},
   islandSetups:{}, islandRegions:{Main:"ow",South:"ow"}
 };
 const row = (name,ledgers={}) => goodsOverview(data,ledgers).find(g=>g.name===name);
+const ordered=goodsOverview(data,{}).sort(byUnlock).map(g=>g.name);
+assert.deepEqual(ordered.slice(0,7),["Wood","Timber","Fish","Potatoes","Schnapps","Wool","Work Clothes"]);
+assert.ok(ordered.indexOf("Iron")<ordered.indexOf("Steel"));
+assert.ok(ordered.indexOf("Steel")<ordered.indexOf("Beer"));
 assert.equal(row("Timber").unlocked,true);
 assert.equal(row("Fish").unlocked,true);
 assert.equal(row("Fish").built,false);
