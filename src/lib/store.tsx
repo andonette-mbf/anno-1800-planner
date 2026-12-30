@@ -2694,6 +2694,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 163: a new cap moves (or retires) the standing "reach …" task.
         // Build 165: so does pausing — the task goes, and comes back on resume.
         if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap ||
+            old?.growth?.capCount !== next.islandSetups[island]?.growth?.capCount ||
             islandPaused(d.islandSetups?.[island]) !== islandPaused(next.islandSetups[island]))
           return { ...next, quests: syncGrowth(next.quests || [], next, game, island, true) };
         return next;

@@ -9,7 +9,7 @@ import { empirePop } from "./lifestyle";
 import { placedSwaps } from "./items";
 import { depositRoom } from "./fertility";
 import { madeFor, settledLedgers, skipped, type Slice } from "./settlement";
-import { exportGoals, islandPaused } from "./islandSetup";
+import { exportGoals, islandPaused, growthCeiling, growthTier } from "./islandSetup";
 import { needLimit } from "./needLimit";
 import unlocks from "./unlocks-1800.json";
 
@@ -63,7 +63,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
   const products = new Set(outputs.map(o => o.good));
   const num = GAME_CONTENT[game].regionNum[region];
   const limit = needLimit(setup.purpose?.through);
-  const cap = limit?.tier ?? setup.growth?.cap ?? (setup.role === "workforce" && growthLines[region] === home ? "workers" : undefined);
+  const cap = growthTier(setup, growthLines[region] || []) ?? (setup.role === "workforce" && growthLines[region] === home ? "workers" : undefined);
   const tiers = growthLines[region] || [];
   const items = d.islandChecks[name] || [];
   const current = d.islandPop[name] || {};
@@ -119,7 +119,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
       const own = existing.find(w => w.tier === tier)?.need || 0;
       const local = Math.max(0, need + (shared?.need ?? own) - own - ((available[tier] ?? have) - have));
       const blocked = setup.role === "industry" || (cap && tiers.includes(cap) && tiers.indexOf(tier) > tiers.indexOf(cap));
-      const target = Math.min(local, blocked ? 0 : limit?.tier === tier ? limit.next - 1 : Infinity);
+      const target = Math.min(local, growthCeiling(setup, tier), blocked ? 0 : limit?.tier === tier ? limit.next - 1 : Infinity);
       if (local > Math.max(target, have))
         warnings.add(`Short ${local - Math.max(target, have)} ${POP[tier].lbl} at your limit. Import goods or share workforce.`);
       if (target > (pop[tier] || 0)) {

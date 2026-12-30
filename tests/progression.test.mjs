@@ -433,6 +433,33 @@ check("a Workers cap asks for Worker milestones, and stops there", grow("Capton"
 for (let k = 0; k < 8 && grow("Capton")[0]; k++) await tick(grow("Capton")[0].t);
 check("…never an Artisan one", !api.data.quests.some((q) => /^Capton: reach \d+ Artisans$/.test(q.t)), api.data.quests.filter((q) => q.t.startsWith("Capton: reach")).map((q) => q.t).join(" / "));
 
+// A numeric stop can fall between unlocks. It limits recommendations,
+// while the ledger and ordinary tasks still see everyone living here.
+{
+  const island = "Tallulaville";
+  await act(async () => api.addIsland(island, [], "ow"));
+  await set(island, "artisans", 699);
+  const limit = capCount => act(async () => api.setIslandSetup(island, {
+    growth: { ...api.data.islandSetups[island].growth, cap: "artisans", capCount }
+  }));
+  await limit(700);
+  check("custom cap becomes the last Artisan goal", grow(island)[0]?.t === island + ": reach 700 Artisans" &&
+    P.populationGoal(api.data,island).upcoming.length === 1);
+  await set(island, "artisans", 700);
+  check("at cap supply tasks remain, growth stops", !grow(island).length &&
+    open().some(t => t.startsWith(island + ": build ")));
+  await limit(701);
+  check("changing only the number updates the standing task", grow(island)[0]?.t === island + ": reach 701 Artisans");
+  await limit(700);
+  await set(island, "artisans", 702);
+  check("a cap never truncates recorded residents", !grow(island).length &&
+    api.data.islandPop[island].artisans === 702);
+  const {forecastTiers} = await import(path.join(out,"lib/projection.js"));
+  check("forecast honours the numeric cap", forecastTiers(api.data,"anno1800",island).find(t=>t.id==="artisans").max===700);
+  await limit(undefined);
+  check("clearing only the count resumes later Artisan milestones",grow(island).some(q=>q.t.endsWith(" Artisans")));
+}
+
 // --- build 165: lifestyle needs unlock one at a time; local only; pause ------
 const Ld = await import(path.join(out, "lib/ledger.js"));
 const Lf = await import(path.join(out, "lib/lifestyle.js"));

@@ -27,6 +27,8 @@ export interface Growth {
   /** Build 163: the highest tier this island should grow to (a tier id) —
    *  "Farmers only", "stop at Workers". Nothing past it is asked for. */
   cap?: string;
+  /** Last planned headcount in the highest tier. Actual residents still count. */
+  capCount?: number;
   /** Build 157: the island's first "reach …" task has been written once, so
    *  deleting it doesn't bring it straight back. */
   told?: boolean;
@@ -111,6 +113,19 @@ export const pausePatch = (s: IslandSetup | undefined, on: boolean): Partial<Isl
   growth: { ...s?.growth, paused: on ? true : undefined },
 });
 
+// A production need may already impose an earlier stop.
+export function growthTier(setup: IslandSetup | undefined, line: string[]) {
+  const through = needLimit(setup?.purpose?.through)?.tier;
+  const g = setup?.growth;
+  if (through && g?.cap && g.capCount && line.includes(g.cap) && line.indexOf(g.cap) < line.indexOf(through))
+    return g.cap;
+  return through ?? g?.cap;
+}
+
+export function growthCeiling(setup: IslandSetup | undefined, tier: string) {
+  return setup?.growth?.cap === tier ? setup.growth.capCount ?? Infinity : Infinity;
+}
+
 /** What an island id looks like: "i" + base-36. */
 export const ISLAND_ID = /^i[a-z0-9]{6,24}$/;
 
@@ -138,6 +153,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     if (g?.paused === true) growth.paused = true;
     if (g?.told === true) growth.told = true;
     if (typeof g?.cap === "string" && /^[a-z]+$/.test(g.cap)) growth.cap = g.cap;
+    if (growth.cap && g?.capCount && Number.isSafeInteger(g.capCount) && g.capCount > 0 && g.capCount <= 10000000)
+      growth.capCount = g.capCount;
     for (const key of ["peak", "target"] as const) {
       const entries = Object.entries(g?.[key] || {}).filter(([tier, n]) =>
         /^[a-z]+$/.test(tier) && positive(n) && Number.isSafeInteger(n));

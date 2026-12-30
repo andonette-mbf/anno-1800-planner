@@ -98,28 +98,49 @@ function LifestyleSummary({ island, tiers, rows, cfg }: {
 
 export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: string; lbl: string }[] }) {
   const { data, game, setIslandSetup, setIslandItem } = useCompanion();
+  const growth = data.islandSetups?.[name]?.growth;
+  const line = tierLine(data, name);
+  const cap = growth?.cap;
+  const label = tiers.find(t => t.tid === cap)?.lbl ?? cap;
   return <>
     {data.islandSetups?.[name]?.hold && <span className="muted text-xs">Housing on Hold · Edit in Overview</span>}
-    {tierLine(data, name).length > 1 && (
+    {line.length > 1 && (
       <Dropdown
         className="planlink taskpopcap"
         ariaLabel={`Highest tier to grow ${name} to`}
         title="How far this island should grow. Tasks for anything above it leave the to-do list — nothing is deleted, raise it later and they come back."
-        value={data.islandSetups?.[name]?.growth?.cap || ""}
+        value={cap || ""}
         onChange={(v) =>
           setIslandSetup(name, {
-            growth: { ...data.islandSetups?.[name]?.growth, cap: v || undefined },
+            growth: { ...growth, cap: v || undefined, capCount: v === cap ? growth?.capCount : undefined },
           })
         }
         options={[
           { value: "", label: "Grows to: any tier" },
-          ...tierLine(data, name).map((t, k) => ({
+          ...line.map((t, k) => ({
             value: t,
             label: `Grows to: ${tiers.find((x) => x.tid === t)?.lbl || t}${k === 0 ? " only" : ""}`,
           })),
         ]}
       />
     )}
+    {cap && line.includes(cap) && <label className="inline-flex items-center gap-1 text-xs">
+      Max {label}
+      <Input className="w-24!" type="number" min={1} max={10000000} step={1}
+        aria-label={`Population cap for ${label} on ${name}`}
+        title="Stops growth goals at this number. Supply and staffing still use actual counts. Clear for no numeric limit."
+        key={`${name}:${cap}:${growth?.capCount}`} defaultValue={growth?.capCount ?? ""} placeholder="No limit"
+        onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        onBlur={e => {
+          const input = e.currentTarget;
+          if (!input.validity.valid) {
+            input.value = String(growth?.capCount ?? "");
+            return;
+          }
+          const capCount = input.value ? input.valueAsNumber : undefined;
+          if (capCount !== growth?.capCount) setIslandSetup(name, { growth: { ...growth, capCount } });
+        }} />
+    </label>}
     {policiesFor(game, data.islandRegions?.[name] || "").map((p) => {
       const on = (data.islandItems?.[name]?.[POLICY_SOCKET] || []).includes(p.name);
       return (

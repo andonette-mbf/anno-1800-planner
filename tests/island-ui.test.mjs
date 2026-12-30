@@ -895,6 +895,20 @@ localStorage.setItem("anno_island_checks", JSON.stringify({ "Crown Falls": [
   { t:"Red Pepper Farm", done:true, n:2 }, { t:"Artisanal Kitchen", done:true, n:2 }
 ]}));
 app = await mount();
+if (popToggle("Crown Falls").getAttribute("aria-expanded") !== "true") await fire(popToggle("Crown Falls"));
+const chooseCap = async label => {
+  await fire(blockFor("Crown Falls").querySelector(".taskpopcap"));
+  await fire($(".ddpop .ddopt").find(o => o.textContent.includes(label)));
+};
+await chooseCap("Artisans");
+const maxArtisans = () => blockFor("Crown Falls").querySelector('[aria-label="Population cap for Artisans on Crown Falls"]');
+const capSetting = () => JSON.parse(localStorage.getItem("anno_island_setups"))["Crown Falls"].growth;
+await act(async () => { const input = maxArtisans(); input.focus(); input.value="700"; input.blur(); });
+check("resident details save an Artisan cap",capSetting().capCount===700 && maxArtisans().value==="700");
+await chooseCap("Workers");
+check("changing tier clears the previous headcount",!maxArtisans() && !capSetting().capCount);
+await chooseCap("any tier");
+await fire(popToggle("Crown Falls"));
 await openRow("Crown Falls", "Red Pepper Farm");
 const selectSeed = async name => {
   await fire(control("Specialist for Red Pepper Farm"));

@@ -3,7 +3,7 @@ import { GAME_CONTENT, type Game } from "./games";
 import { needLimit } from "./needLimit";
 import { growthLines as lines, productionPlan } from "./productionPlan";
 import { GOODS, POP } from "./data";
-import { describeGoals, exportGoals, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
+import { growthCeiling, growthTier, describeGoals, exportGoals, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 import { keyParts, taskKey, withKey } from "./taskKey";
 
@@ -63,8 +63,8 @@ const WHY: [string[], string][] = [
  *     nobody eats (bricks) is construction, and never hidden.
  *  No cap = never. Pure, a view rule like pause: nothing is deleted. */
 export function aboveCap(d: CompanionData, island: string, q: { t: string; note?: string }, root?: string): boolean {
-  const cap = needLimit(d.islandSetups?.[island]?.purpose?.through)?.tier ?? d.islandSetups?.[island]?.growth?.cap;
   const line = tierLine(d, island);
+  const cap = growthTier(d.islandSetups?.[island], line);
   const purpose = d.islandSetups?.[island]?.purpose;
   if (root && exportGoals(purpose).some(o => o.good === root)) return false;
   const limit = needLimit(purpose?.through);
@@ -75,7 +75,7 @@ export function aboveCap(d: CompanionData, island: string, q: { t: string; note?
   const lbl = gate?.[2];
   if (lbl && /: (Build|Plan|Prepare) /.test(q.t)) {
     const tier = Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === lbl.trim().toLowerCase());
-    return !!tier && !allowed.includes(tier);
+    return !!tier && (!allowed.includes(tier) || Number(gate![1]) > growthCeiling(d.islandSetups?.[island], tier));
   }
   if (!root) return false;
   const eaters = Object.keys(POP).filter(t =>
@@ -153,7 +153,7 @@ function track(d: CompanionData, island: string) {
   if (role === "industry") return [];
   // Build 163: a cap ends the line at that tier — its own milestones still
   // come, the next tier's never do.
-  const cap = needLimit(d.islandSetups?.[island]?.purpose?.through)?.tier ?? d.islandSetups?.[island]?.growth?.cap;
+  const cap = growthTier(d.islandSetups?.[island], line);
   if (cap && line.includes(cap)) return line.slice(0, line.indexOf(cap) + 1);
   if (role === "workforce" && line === home) return home.slice(0, 2);
   return line;
@@ -167,9 +167,10 @@ function steps(d: CompanionData, island: string, tier: string) {
   const g = setup?.growth;
   const done = (name: string) => d.islandChecks?.[island]?.some(c => c.done && c.t.toLowerCase() === name.toLowerCase());
   const limit = needLimit(setup?.purpose?.through);
+  const ceiling = growthCeiling(setup, tier);
   const map = new Map<number, Step>();
   function add(at: number, name: string, action?: string) {
-    if (limit?.tier === tier && at > limit.at) return;
+    if (at > ceiling || (limit?.tier === tier && at > limit.at)) return;
     if (setup?.purpose && action && !services.has(name)) action = undefined;
     const step = map.get(at) || { at, names: [], actions: [] };
     if (!step.names.includes(name)) step.names.push(name);
@@ -195,6 +196,7 @@ function steps(d: CompanionData, island: string, tier: string) {
     add(at, name + " expedition", "Prepare " + name + " expedition");
   }
   if (limit?.tier === tier) add(limit.at, limit.good);
+  if (Number.isFinite(ceiling)) add(ceiling, "Population cap");
   if (g?.target?.[tier]) add(g.target[tier], "Personal target");
   return [...map.values()].filter(s => !g?.skip?.includes(tier + "-" + s.at)).sort((a,b) => a.at - b.at);
 }

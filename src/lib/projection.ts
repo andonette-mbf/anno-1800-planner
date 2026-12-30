@@ -1,7 +1,7 @@
 import { datasetFor, DATASETS, DEFAULT_BAND } from "./dataset";
 import { growthSources, trackerPlan } from "./rome";
 import { GAME_CONTENT, type Game } from "./games";
-import { islandPaused } from "./islandSetup";
+import { islandPaused, growthCeiling, growthTier } from "./islandSetup";
 import { QUARTERS } from "./ledger";
 import { needLimit } from "./needLimit";
 import { populationGoal, tierLine } from "./progression";
@@ -14,7 +14,7 @@ export function forecastTiers(d: CompanionData, game: Game, island: string) {
   const setup = d.islandSetups[island];
   const line = tierLine(d, island);
   const limit = needLimit(setup?.purpose?.through);
-  const cap = limit?.tier || setup?.growth?.cap;
+  const cap = growthTier(setup, line);
   return Object.entries(datasetFor({game,rome:trackerPlan(d.popCfg?.romePacks)}).pop).flatMap(([id, t]) => {
     if (t.region !== region) return [];
     if (game === "anno1800") {
@@ -22,7 +22,7 @@ export function forecastTiers(d: CompanionData, game: Game, island: string) {
       if (cap && line.includes(cap) && (!line.includes(id) || line.indexOf(id) > line.indexOf(cap))) return [];
       if (setup?.role === "workforce" && region === 1 && !["farmers","workers"].includes(id)) return [];
     }
-    return [{ id, label: t.lbl, max: limit?.tier === id ? limit.next - 1 : Infinity }];
+    return [{ id, label: t.lbl, max: Math.min(growthCeiling(setup, id), limit?.tier === id ? limit.next - 1 : Infinity) }];
   });
 }
 
