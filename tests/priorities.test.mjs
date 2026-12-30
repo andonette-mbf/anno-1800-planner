@@ -193,3 +193,23 @@ assert.equal(document.activeElement.value,"Kestrel");
 assert.equal(JSON.stringify(api.data),saved);
 await act(async()=>r.unmount());
 console.log("Verified repair task, production ledger, filtered route, fleet editor and unchanged save");
+
+// The first supplier for an import is a build action, even before a route exists.
+localStorage.clear();
+for (const [key,value] of Object.entries({
+  islands:["Tallulaville","Manola"],
+  island_regions:{Tallulaville:"ow",Manola:"nw"},
+  island_pop:{Tallulaville:{workers:220},Manola:{jornaleros:630,obreros:1}},
+  island_checks:{Manola:[{t:"Hacienda",done:true,n:1}]},
+  pop_cfg:{supply:{Tallulaville:{basic:true,wants:"all",lifestyle:"all"}}},
+  quests:[{t:"Tallulaville: ship in Hot Sauce",done:false,note:BUILD_TASK_NOTE}]
+})) localStorage.setItem("anno_"+key,JSON.stringify(value));
+r=createRoot(document.getElementById("root"));
+await render("tasks");
+const farm="Hacienda Spice Farm";
+await click(`One more ${farm} built`);
+await click(`Record 2 × ${farm} built on Manola`);
+assert.equal(api.data.islandChecks.Manola.find(c=>c.t===farm && c.done)?.n,2);
+assert(label("Record 1 × Hacienda Hot Sauce Factory built on Manola"));
+await act(async()=>r.unmount());
+console.log("Verified two supplier farms and a fresh count for the next factory");

@@ -189,19 +189,39 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
 
 // Complete the producer task. Ticking the import itself means buying
 // from a trader, which would bypass the factory and its ingredients.
-export function RecordSupplyBuild({site}: {site: NonNullable<NonNullable<ReturnType<typeof importProgress>>["site"]>}) {
+type SupplySite = NonNullable<NonNullable<ReturnType<typeof importProgress>>["site"]>;
+
+export function RecordSupplyBuild({site}: {site: SupplySite}) {
+  return <SupplyCounter key={JSON.stringify([site.from, site.building, site.step.count])} site={site} />;
+}
+
+function SupplyCounter({site}: {site: SupplySite}) {
   const { data, toggleQuest, recordBuilt } = useCompanion();
   const { from, building, step } = site;
-  const label = `Record ${step.count} × ${building} built on ${from}`;
-  return <Checkbox className="recordTask" checked={false} aria-label={label} title={label} onCheckedChange={()=>{
+  const [count, setCount] = useState(step.count);
+  const label = `Record ${count} × ${building} built on ${from}`;
+  function record() {
     const at = findTask(data.quests,from,building,taskKey("build",data.islandSetups[from]?.id,building));
     if (at >= 0 && data.quests[at].note === BUILD_TASK_NOTE) {
-      toggleQuest(at,true,step.count);
-      return;
+      toggleQuest(at,true,count);
+    } else {
+      const line = data.islandChecks[from]?.find(c=>c.t.trim().toLowerCase()===building.toLowerCase());
+      recordBuilt(from,building,(line?.done ? line.n || 1 : 0)+count,Math.min(count,step.newSilos ?? 0));
     }
-    const line = data.islandChecks[from]?.find(c=>c.t.trim().toLowerCase()===building.toLowerCase());
-    recordBuilt(from,building,(line?.done ? line.n || 1 : 0)+step.count,step.newSilos);
-  }} />;
+    setCount(step.count);
+  }
+  return <>
+    <Checkbox className="recordTask" checked={false} aria-label={label} title={label} onCheckedChange={record} />
+    {building !== "Hacienda" && (
+      <span className="qbuilt inline-flex items-center gap-1 whitespace-nowrap" title={label}>
+        <Button variant="step" aria-label={`One fewer ${building} built`} disabled={count <= 1}
+          onClick={() => setCount(n => n - 1)}>−</Button>
+        <span>{count}</span>
+        <Button variant="step" aria-label={`One more ${building} built`}
+          onClick={() => setCount(n => n + 1)}>+</Button>
+      </span>
+    )}
+  </>;
 }
 
 export function BuildLocation({ island, progress }: {
