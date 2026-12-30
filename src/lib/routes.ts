@@ -27,7 +27,8 @@
 // hand in three different places.
 
 import type { LedgerRow, TradeFlow } from "./ledger";
-import { cargoSlots } from "./shipping";
+import { availableCarrier, cargoSlots } from "./shipping";
+export { availableCarrier } from "./shipping";
 import { lapEstimate } from "./tradeHistory";
 import type { ShipItem } from "./store";
 
@@ -166,27 +167,26 @@ export interface RouteBoardInput {
 /** A leg's identity: direction matters, case doesn't. */
 const legKey = (from: string, to: string) => `${norm(from)}\u0000${norm(to)}`;
 
-function rowsOf(ledgers: Record<string, LedgerRow[]>, isle: string) {
-  const want = norm(isle);
-  for (const [name, rows] of Object.entries(ledgers)) if (norm(name) === want) return rows;
-  return undefined;
-}
-
-function rowOf(ledgers: Record<string, LedgerRow[]>, isle: string, good: string) {
-  const want = norm(good);
-  return rowsOf(ledgers, isle)?.find((r) => norm(r.name) === want);
+// Build only the indexes touched by this board. A single source can
+// feed several destinations, and each row also supplies urgency and load.
+function ledgerLookup(ledgers: RouteBoardInput["ledgers"]) {
+  const ports = new Map(Object.entries(ledgers).map(([name, rows]) => [norm(name), rows]));
+  const indexed = new Map<string, Map<string, LedgerRow>>();
+  return (island: string, good: string) => {
+    const key = norm(island);
+    let rows = indexed.get(key);
+    if (!rows) {
+      rows = new Map((ports.get(key) ?? []).map(row => [norm(row.name), row]));
+      indexed.set(key, rows);
+    }
+    return rows.get(norm(good));
+  };
 }
 
 /** What actually sails: the source row's exports to this destination. Several
  *  flows can share a leg (a link AND a ship, or two ships), and `applyTrade`
  *  records one `exp` entry each, so they sum. */
-function movedOn(
-  ledgers: Record<string, LedgerRow[]>,
-  from: string,
-  good: string,
-  to: string
-): number | undefined {
-  const r = rowOf(ledgers, from, good);
+function movedOn(r: LedgerRow | undefined, to: string): number | undefined {
   if (!r?.exp) return undefined;
   const want = norm(to);
   let total = 0;
@@ -208,12 +208,7 @@ function movedOn(
  *  production above zero — and that production already covers its local use.
  *  An island that re-exports the good is a relay, not a dead end, so it is
  *  never flagged either. */
-function coversItsOwn(
-  ledgers: Record<string, LedgerRow[]>,
-  isle: string,
-  good: string
-): boolean {
-  const r = rowOf(ledgers, isle, good);
+function coversItsOwn(r: LedgerRow | undefined): boolean {
   if (!r) return false;
   const exported = (r.exp || []).reduce((a, e) => a + e.tpm, 0);
   if (exported > EPS) return false;
@@ -231,22 +226,14 @@ function coversItsOwn(
  *  category (a need above a want), then industry, then construction last. That
  *  last place is the whole point — a building that waits costs time, a
  *  resident that goes without costs population. */
-function urgencyOf(
-  ledgers: Record<string, LedgerRow[]>,
-  isle: string,
-  good: string,
-  /** Where to look if the destination's row can't say — see below. */
-  fallback?: string
-): { urgency: RouteGood["urgency"]; catLbl?: string; rank: number } {
+function urgencyOf(destination: LedgerRow | undefined, source: LedgerRow | undefined): { urgency: RouteGood["urgency"]; catLbl?: string; rank: number } {
   // A good's nature is the good's, not the island's — Bread is a need
   // wherever it lands. That matters here because a row created purely by an
   // arrival (`ensureRow` in applyTrade, for a good the destination neither
   // makes nor uses) carries no classification at all, which is exactly the
   // case a trade run is most likely to be. The source made the thing, so its
   // row knows what it is; fall back to that rather than shrugging.
-  const r =
-    pickClassified(rowOf(ledgers, isle, good)) ??
-    (fallback ? pickClassified(rowOf(ledgers, fallback, good)) : undefined);
+  const r = pickClassified(destination) ?? pickClassified(source);
   if (!r) return { urgency: undefined, rank: 50 };
   if (r.cat !== undefined)
     return {
@@ -289,11 +276,6 @@ export function maxLapSeconds(rates: number[], holds: number, tons: number) {
   return Math.floor(Math.min(...rates.map((rate, i) => slots[i] * tons * 60 / rate)) + EPS);
 }
 
-export function availableCarrier(s: ShipItem) {
-  return !!s.name && (!norm(s.doing) || norm(s.doing) === "idle") &&
-    !s.from && !s.to && !s.cargo?.length && !s.rt && !s.observed && !s.a7sRoute;
-}
-
 /** Every run you have going, with what's wrong with it.
  *
  *  Legs come from two places and are keyed the same way: a ticked link makes a
@@ -307,7 +289,8 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   );
   const gone = new Set((input.gone || []).map(norm));
   const holds = new Map(Object.entries(input.holds || {}).map(([k, v]) => [norm(k), v]));
-  const spare = ships.filter(availableCarrier).flatMap(s => {
+  const idleShips = ships.filter(availableCarrier);
+  const spare = idleShips.flatMap(s => {
     const size = holds.get(norm(s.type));
     const cost = upkeeps.get(norm(s.type));
     return size && cost !== undefined ? [{ ship: s, size, cost }] : [];
@@ -346,8 +329,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   }
 
   const loose: RouteNote[] = [];
-  let traders = 0;
-  const idlers = ships.filter(availableCarrier).length;
+  const idlers = idleShips.length;
   ships.forEach((s, idx) => {
     if (!s?.name) return;
     const job = (s.doing || "").trim();
@@ -355,7 +337,6 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const isTrader = norm(job) === norm(tradeJob);
     const cargo = (s.cargo || []).filter((g) => norm(g));
     const ends = !!(s.from && s.to);
-    if (isTrader) traders++;
     if (!ends) {
       // Only a declared trader is missing something by having no route — a
       // frigate is not a broken trade run.
@@ -400,14 +381,18 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     for (const g of cargo) addGood(d, g, s.name);
   });
 
+  const rowOf = ledgerLookup(ledgers);
   const out: RouteLeg[] = [];
   for (const d of legs.values()) {
     const notes: RouteNote[] = [];
+    const ranks = new Map<string, number>();
     const goods: RouteGood[] = [...d.goods.values()]
       .sort((a, b) => a.good.localeCompare(b.good))
       .map((g) => {
-        const tpm = movedOn(ledgers, d.from, g.good, d.to);
-        const u = urgencyOf(ledgers, d.to, g.good, d.from);
+        const source = rowOf(d.from, g.good);
+        const tpm = movedOn(source, d.to);
+        const u = urgencyOf(rowOf(d.to, g.good), source);
+        ranks.set(g.good, u.rank);
         return {
           good: g.good,
           ...(tpm === undefined ? {} : { tpm }),
@@ -424,8 +409,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // advice is stable.
     const byUrgency = [...goods].sort(
       (a, b) =>
-        urgencyOf(ledgers, d.to, a.good, d.from).rank -
-          urgencyOf(ledgers, d.to, b.good, d.from).rank ||
+        ranks.get(a.good)! - ranks.get(b.good)! ||
         a.good.localeCompare(b.good)
     );
     const dispensable = [...byUrgency].reverse();
@@ -473,7 +457,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       });
 
     // --- the destination makes its own now ------------------------------
-    const stale = goods.filter((g) => coversItsOwn(ledgers, d.to, g.good)).map((g) => g.good);
+    const stale = goods.filter((g) => coversItsOwn(rowOf(d.to, g.good))).map((g) => g.good);
     if (stale.length)
       notes.push({
         kind: "covered",
@@ -514,9 +498,18 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // A charter or another leg of a loop carries its own cargo. Don't
     // charge that tonnage to a timed hull sharing the same island pair.
     const sizedGoods = goods.filter(g => !g.ships.length || d.ships.some(s => g.ships.includes(s.name)));
-    const sizedRate = (g:RouteGood) => (g.tpm ?? 0) + d.ships.reduce((sum,s)=>
-      sum+(s.goods.includes(g.good) ? (s.via ?? []).reduce((n,to)=>n+(movedOn(ledgers,d.from,g.good,to) ?? 0),0) : 0),0);
-    const needed = sizedGoods.reduce((a,g)=>a+sizedRate(g),0);
+    // Reuse the same rate for total demand, each trial lap and ship loads.
+    const ratesByGood = new Map(sizedGoods.map(g => {
+      let rate = g.tpm ?? 0;
+      for (const ship of d.ships) {
+        if (!ship.via || !ship.goods.some(name => norm(name) === norm(g.good))) continue;
+        const source = rowOf(d.from, g.good);
+        for (const stop of ship.via) rate += movedOn(source, stop) ?? 0;
+      }
+      return [g, rate] as const;
+    }));
+    const sizedRate = (g: RouteGood) => ratesByGood.get(g)!;
+    const needed = sizedGoods.reduce((sum, g) => sum + sizedRate(g), 0);
     const capacity = d.ships.reduce((a, sh) => a + (sh.moves ?? 0), 0);
     const untimed = d.ships.filter((sh) => sh.moves === undefined).map((sh) => sh.name);
     const slotsFor = (minutes: number) => sizedGoods.reduce((sum, g) =>
@@ -658,7 +651,6 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
         uncarried === 1 ? "it" : "them"
       }, and ${plural(idlers, "ship is", "ships are")} sitting idle.`,
     });
-  void traders;
 
   // Problems first — this board exists to be read top-down when you've lost
   // the thread — then ideas, then the runs that are simply fine.

@@ -35,7 +35,8 @@ function readPreview(key: string): Preview {
   }
 }
 
-export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSetup }: {
+export function ShippingPlanner({ active, game, board, suggestions, ledgers, setup, onSetup }: {
+  active: boolean;
   setup?: boolean;
   onSetup?: () => void;
   game: Game;
@@ -59,7 +60,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
       setFailed(true);
     }
   };
-  if (!holds || !tons) return null;
+  if (!active || !holds || !tons) return null;
   const { hub, estimates } = preview;
   const type = Object.hasOwn(holds, preview.type) ? preview.type : "Cargo Ship";
   const central = game === "anno1800" ? centralHub(data) : undefined;
@@ -144,6 +145,9 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
                   onChange={e => change({ estimates: { ...estimates, [p.id]: e.target.value, [p.reverseId]: e.target.value } })} />
               </label>
             </header>
+            {p.upkeepPerMinute !== undefined && <p>
+              Route upkeep <b>{fmt(p.upkeepPerMinute)} gold/min</b> · {fmt(p.volume, 2)} t/min both ways combined
+            </p>}
             {setup && (p.trader || (central && p.goods.some(g=>destination(data,g.good)===p.from) && data.islands.includes(p.to))) &&
               <div className="flex flex-wrap items-center gap-2">Final trader
                 <TraderPicker from={p.from} to={p.to} via={p.via}/>
@@ -198,7 +202,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
           </section>
         ))}
         <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Assign ships and cargo separately." :
-          "Suggested loads repack each run. Larger flows get first pick of idle ships. Loads are per ship."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
+          "Assigned ships serve first, fastest laps first. Larger runs get first pick of idle ships. For equal lap times within each group, the planner minimizes upkeep when all prices are known. Idle ships still cost upkeep."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
       </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
       {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
         {empty.map(text => <div key={text}>{text} · check production and export limits</div>)}

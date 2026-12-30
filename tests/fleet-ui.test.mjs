@@ -679,6 +679,7 @@ localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schoo
 app = await mount();
 await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 await setValue(document.querySelector(".shipPlanner input"), "4:30");
+check("shows planned route upkeep", document.querySelector(".shipment").textContent.includes("15 gold/min"));
 const preview = document.querySelector(".shipLoad")?.textContent || "";
 check("preview assigns the idle schooner 9 tonnes of wool", preview.includes("Spare") && preview.includes("9 t per lap"), preview);
 await fire($(".shipPlanner button").find(b => b.textContent === "Set up route"));
@@ -696,6 +697,8 @@ check("preview does not edit fleet or links", stored()[0].doing === "Idle" && !J
 
 await act(async () => app.unmount());
 app = await mount();
+check("fleet skips the hidden cargo planner", !document.querySelector(".shipPlanner"));
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 check("lap estimate survives returning to Ships", document.querySelector(".shipPlanner input").value === "4:30");
 
 await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));

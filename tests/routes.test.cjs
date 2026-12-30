@@ -793,6 +793,26 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const load = shippingPlan(input).plans[0].loads[0];
   if (load.name !== "Spare" || load.used !== 3 || !load.cargo.some(g => g.tons === 80 && g.slots === 2))
     fail("match idle ship to mixed cargo");
+  // Three slots over ten minutes. Two Schooners cost 30 vs 175 for
+  // one Clipper. A single Schooner must never be counted twice.
+  const cheap = [{name:"One",type:"Schooner"}, {name:"Two",type:"Schooner"}];
+  const fleet = [...input.fleet, ...cheap];
+  const plan = patch => shippingPlan({...input, fleet, ...patch}).plans[0];
+  const efficient = plan({});
+  if (efficient.loads.map(l=>l.name).join() !== "One,Two" || efficient.upkeepPerMinute !== 30 ||
+      efficient.loads.reduce((sum,l)=>sum+l.used,0) !== 3) fail("minimum upkeep for mixed cargo");
+  if (plan({fleet:fleet.slice(0,-1)}).upkeepPerMinute !== 175) fail("no duplicate hulls");
+  if (plan({upkeep:{...UPKEEP, Clipper:30}}).loads.length !== 1) fail("fewer ships break cost ties");
+  if (plan({upkeep:{...UPKEEP, Schooner:0}}).upkeepPerMinute !== 0) fail("zero upkeep is known");
+  if (plan({upkeep:{}}).upkeepPerMinute !== undefined || plan({upkeep:{}}).loads.length !== 1)
+    fail("unknown prices use hull count without quoting cost");
+  const assignedFleet = fleet.filter(s=>s.name!=="Busy").map(s=>({...ship,...s}));
+  const assignedRun = plan({board:board({isles,ships:assignedFleet}), suggestions:[], fleet:assignedFleet});
+  if (assignedRun.upkeepPerMinute !== 30 || assignedRun.loads.some(l=>l.kind !== "assigned"))
+    fail("optimize measured assigned ships too");
+  for (const unsafe of [{rt:4}, {observed:{}}, {a7sRoute:"Loop"}, {via:["Hub"]}, {laps:[4]}])
+    if (plan({fleet:[...input.fleet, cheap[0], {...cheap[1],...unsafe}]}).upkeepPerMinute !== 175)
+      fail("a recorded route or timing excludes a spare");
   const sized = shippingPlan(input).plans;
   const guide = routeInstructions(sized[0],sized,ledgers,50);
   if (guide.loads[0].slots.map(c=>c.tons).join()!=="50,30,20" ||

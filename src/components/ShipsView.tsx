@@ -149,9 +149,10 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
         <FleetCard game={game} savedLabel={savedLabel} focus={focus}
           onFocused={() => setFocus(null)} onReturn={back} />
       </div>
-      {shipHolds && slotTons && <div hidden={view !== "planner" && view !== "setup"}>
-        <ShippingPlanner setup={view === "setup"} onSetup={() => navigate("setup")} board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
-      </div>}
+      {shipHolds && slotTons && (
+        <ShippingPlanner active={view === "planner" || view === "setup"} setup={view === "setup"}
+          onSetup={() => navigate("setup")} board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
+      )}
     </section>
   );
 }

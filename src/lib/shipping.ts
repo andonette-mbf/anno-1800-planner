@@ -10,6 +10,42 @@ const norm = (s = "") => s.trim().toLowerCase();
 export const cargoSlots = (rate: number, minutes: number, tons: number) =>
   Math.max(0, Math.ceil(rate * minutes / tons - EPS));
 
+export function availableCarrier(s: ShipItem) {
+  return !!s.name && (!norm(s.doing) || norm(s.doing) === "idle") &&
+    !s.from && !s.to && !s.cargo?.length && !s.rt && !s.observed && !s.a7sRoute &&
+    !s.via?.length && !s.laps?.length;
+}
+
+// At a common lap time, a slot on any hull supplies the same rate.
+// Keep the cheapest subset for each reachable slot count, capping at
+// demand. Descending updates let each physical ship participate once.
+function selectShips<T extends { holds: number; cost?: number }>(ships: T[], need: number) {
+  if (!need) return [];
+  const total = ships.reduce((sum, ship) => sum + ship.holds, 0);
+  if (total <= need) return ships.slice();
+  const priced = ships.every(ship => ship.cost !== undefined);
+  type Choice = { cost: number; count: number; size: number; ship?: T; prev?: Choice };
+  const best: Choice[] = [{ cost: 0, count: 0, size: 0 }];
+  for (const ship of ships) {
+    for (let i = best.length - 1; i >= 0; i--) {
+      const prev = best[i];
+      if (!prev || i === need) continue;
+      const size = prev.size + ship.holds;
+      const target = Math.min(size, need);
+      const cost = prev.cost + (priced ? ship.cost! : 0);
+      const count = prev.count + 1;
+      const old = best[target];
+      if (!old || cost < old.cost || (cost === old.cost &&
+          (count < old.count || (count === old.count && size < old.size)))) {
+        best[target] = { cost, count, size, ship, prev };
+      }
+    }
+  }
+  const selected: T[] = [];
+  for (let node = best[need]; node.ship; node = node.prev!) selected.push(node.ship);
+  return selected.reverse();
+}
+
 export function lapMinutes(raw: string): number | undefined {
   const t = raw.trim();
   const mmss = t.match(/^(\d+):([0-5]?\d)$/);
@@ -69,8 +105,8 @@ export function shippingPlan(input: Inputs) {
   const prices = new Map(Object.entries(upkeep || {}).map(([t, n]) => [norm(t), n]));
   const idle = fleet.flatMap(s => {
     const size = sizes.get(norm(s.type));
-    if (!size || !s.type || s.from || s.to || s.cargo?.length || !["", "idle"].includes(norm(s.doing))) return [];
-    return [{ name: s.name, type: s.type, holds: size, cost: prices.get(norm(s.type)) ?? Infinity }];
+    if (!size || !s.type || !availableCarrier(s)) return [];
+    return [{ name: s.name, type: s.type, holds: size, cost: prices.get(norm(s.type)) }];
   });
   const runs = new Map<string, Run>();
   function run(from: string, to: string) {
@@ -172,21 +208,33 @@ export function shippingPlan(input: Inputs) {
         if (out.used || back.used) loads.push({ name, type, kind, minutes, holds: size, count, ...out,
           returnUsed: back.used, returnCargo: back.cargo });
       }
-      const slots = (pending: Cargo[]) => estimate ? pending.reduce((sum, g) =>
-        sum + (g.rate > EPS ? cargoSlots(g.rate, estimate, tons) : 0), 0) : 0;
-      const slotsLeft = () => r.trader ? slots(outbound) + slots(inbound) : Math.max(slots(outbound), slots(inbound));
+      function slotsLeft(minutes = estimate) {
+        if (!minutes) return 0;
+        const slots = (pending: Cargo[]) => pending.reduce((sum, g) =>
+          sum + (g.rate > EPS ? cargoSlots(g.rate, minutes, tons) : 0), 0);
+        const out = slots(outbound), back = slots(inbound);
+        return r.trader ? out + back : Math.max(out, back);
+      }
       const blocked = !!(unsized.length || r.unknown.length || (needsTime && !estimate));
       if (!blocked) {
-        const time = (s: RouteShipRef) => s.rt || estimate!;
-        // Assign the fastest slots first and repack cargo across this run.
-        for (const ship of [...r.ships].sort((a, b) => time(a) - time(b) || b.holds! - a.holds!))
-          fill(ship.name, ship.type || "", "assigned", time(ship), ship.holds!);
-        while (idle.length && slotsLeft()) {
-          const need = slotsLeft();
-          idle.sort((a, b) => Math.min(need, b.holds) - Math.min(need, a.holds) ||
-            a.cost - b.cost || a.holds - b.holds);
-          const ship = idle.shift()!;
+        // Preserve measured speeds. Use assigned ships before drawing on
+        // the shared idle pool, and size each group against remaining cargo.
+        const groups = new Map<number, RouteShipRef[]>();
+        for (const ship of r.ships) {
+          const time = ship.rt || estimate!;
+          if (!groups.has(time)) groups.set(time, []);
+          groups.get(time)!.push(ship);
+        }
+        for (const [minutes, group] of [...groups].sort(([a], [b]) => a - b)) {
+          const candidates = group.map(s => ({
+            name: s.name, type: s.type || "", holds: s.holds!, cost: prices.get(norm(s.type)),
+          }));
+          for (const ship of selectShips(candidates, slotsLeft(minutes)))
+            fill(ship.name, ship.type, "assigned", minutes, ship.holds);
+        }
+        for (const ship of selectShips(idle, slotsLeft())) {
           fill(ship.name, ship.type, "idle", estimate!, ship.holds);
+          idle.splice(idle.indexOf(ship), 1);
         }
         const extra = sizes.get(norm(extraType));
         if (slotsLeft() && extra) {
@@ -200,8 +248,13 @@ export function shippingPlan(input: Inputs) {
           }
         }
       }
-      return { ...r, loads, unsized, needsTime, estimate, estimateText,
-        needsEstimate: !blocked && [...outbound,...inbound].some(g => g.rate > EPS) && !estimate };
+      const remaining = [...outbound, ...inbound].some(g => g.rate > EPS);
+      const upkeepPerMinute = !blocked && !remaining && loads.length &&
+        loads.every(l => prices.has(norm(l.type)))
+        ? loads.reduce((sum, l) => sum + prices.get(norm(l.type))! * l.count, 0)
+        : undefined;
+      return { ...r, loads, unsized, needsTime, estimate, estimateText, upkeepPerMinute,
+        needsEstimate: !blocked && remaining && !estimate };
     });
   return { plans, missing };
 }
