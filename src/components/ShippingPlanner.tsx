@@ -65,7 +65,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
   const type = Object.hasOwn(holds, preview.type) ? preview.type : "Cargo Ship";
   const central = game === "anno1800" ? centralHub(data) : undefined;
   const via = !central && data.islands.includes(hub) ? hub : "";
-  const { plans, missing } = shippingPlan({
+  const { plans, missing, limited, priced } = shippingPlan({
     central, hubFor:central ? good=>destination(data,good) : undefined, setups: game === "anno1800" ? data.islandSetups : undefined,
     board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
@@ -85,7 +85,10 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
   const minutes = reserve && Number.isFinite(+reserve) && +reserve >= 0 ? +reserve : undefined;
   const loads = plans.flatMap(p => p.loads);
   const extra = loads.filter(l => l.kind === "extra").reduce((n, l) => n + l.count, 0);
+  const transfers = loads.filter(l => l.kind === "transfer").length;
   const idle = loads.filter(l => l.kind === "idle").length;
+  const totalUpkeep = plans.every(p => p.upkeepPerMinute != null)
+    ? plans.reduce((sum, p) => sum + p.upkeepPerMinute!, 0) : undefined;
   const ready = plans.filter(p => p.loads.length && !p.needsEstimate).length;
   return (
     <section className="shipPlanner">
@@ -130,9 +133,14 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
         <div className="shipTotals">
           <b>{loads.filter(l => l.kind === "assigned").length} assigned</b>
           <b>{idle} idle {idle === 1 ? "ship" : "ships"} used</b>
+          {!!transfers && <b>{transfers} reassigned</b>}
           <b>{extra} extra {extra === 1 ? "ship" : "ships"}</b>
+          {totalUpkeep != null && <b>Planned routes · {fmt(totalUpkeep)} gold/min</b>}
           {ready < plans.length && <span>{plans.length - ready} incomplete</span>}
         </div>
+        <p className="muted">The fleet plan minimizes extra ships first, then {priced ? "route upkeep" : "ship count because some upkeep prices are missing"}.
+          Idle ships compete across timed runs. If extra ships are needed, the planner checks whether ships freed from direct runs can cover them using the new route’s estimate.
+          {limited && " Large search limited. A better allocation may exist."}</p>
         </>}
         {(setup ? [current] : plans).map(p => (
           <section key={p.id} className="shipment">
@@ -148,6 +156,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
             {p.upkeepPerMinute !== undefined && <p>
               Route upkeep <b>{fmt(p.upkeepPerMinute)} gold/min</b> · {fmt(p.volume, 2)} t/min both ways combined
             </p>}
+            {!!p.released.length && <p className="muted">Not needed on this run · {p.released.join(", ")}</p>}
             {setup && (p.trader || (central && p.goods.some(g=>destination(data,g.good)===p.from) && data.islands.includes(p.to))) &&
               <div className="flex flex-wrap items-center gap-2">Final trader
                 <TraderPicker from={p.from} to={p.to} via={p.via}/>
@@ -191,6 +200,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
               <div key={i} className="shipLoad">
                 <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` :
                   `${l.kind === "idle" ? "Idle · " : ""}${l.name} · ${l.type}`}</strong>
+                {l.fromRun && <b> · Move from {l.fromRun}</b>}
                 <span> · {fmt(l.minutes)} min per round trip · {fmt(100 * (l.used + l.returnUsed) / ((p.trader ? 1 : 2) * l.holds),0)}% of {p.trader ? "dedicated" : "round-trip"} slots used</span>
                 <div className="portPair">{[l.cargo,l.returnCargo].map((cargo,i) => <div key={i}>
                   <b>{i ? "Return" : "Outbound"} · {i ? l.returnUsed : l.used}/{l.holds} slots</b>
@@ -202,7 +212,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
           </section>
         ))}
         <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Assign ships and cargo separately." :
-          "Assigned ships serve first, fastest laps first. Larger runs get first pick of idle ships. For equal lap times within each group, the planner minimizes upkeep when all prices are known. Idle ships still cost upkeep."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
+          "Loads are per ship. The preview leaves assignments unchanged. Ships sitting out still cost upkeep."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
       </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
       {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
         {empty.map(text => <div key={text}>{text} · check production and export limits</div>)}
@@ -243,6 +253,7 @@ function PortOrders({ game, from, to, orders }: {
     {loads.length > 1 && <p>Use separate routes for different load lists. Each ship repeats its own list.</p>}
     {loads.map((l, i) => <section key={i} className="portManifest">
       <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` : `${l.name} · ${l.type}${l.kind === "idle" ? " (idle)" : ""}`}</strong>
+      {l.fromRun && <b> · Move from {l.fromRun}</b>}
       <span>{l.count > 1 ? " · per ship" : ""}{!spacing && ships > 1 ? " · every " + duration(l.minutes) : ""}</span>
       <div className="portPair">
         {[from,to].map((port,i) => {

@@ -869,7 +869,57 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
     fail("larger return determines fleet and grouped loads preserve tonnage");
   const assigned = shippingPlan({...input,hub:"",board:active,suggestions:[{from:"B",to:"A",good:"Fish",tpm:2}]});
   if (assigned.plans[0].loads[0].returnCargo[0]?.tons!==20 ||
-      assigned.plans[0].loads[0].name!=="Tiny") fail("reuse a measured assigned ship before hiring");
+      assigned.plans[0].loads[0].name!=="Spare" || assigned.plans[0].upkeepPerMinute !== 175)
+    fail("one idle Clipper covers both directions for 15 less than keeping Tiny too");
+
+  // High-volume B needs only two slots at 5 min. The slower 20-minute
+  // C run needs four. Giving the only idle Clipper to B costs an extra
+  // Schooner on C. The idle Schooner covers B on its own.
+  const compete = { ...input, hub:"", board:board({isles}), estimates:{
+    '["a","b"]':"5", '["a","c"]':"20" },
+    suggestions:[{from:"A",to:"B",good:"Wood",tpm:16},{from:"A",to:"C",good:"Wood",tpm:9}],
+    fleet:[...input.fleet, cheap[0]], upkeep:{...UPKEEP,Clipper:0} };
+  const global = shippingPlan(compete);
+  if (global.plans.map(p=>p.loads.map(l=>l.name).join()).join() !== "One,Spare" || global.limited)
+    fail("reserve the large hull for the slower route even when it costs less");
+  const reverse = shippingPlan({...compete,suggestions:[...compete.suggestions].reverse()});
+  if (JSON.stringify(global.plans)!==JSON.stringify(reverse.plans)) fail("flow order cannot pick the winner");
+
+  // 80 Wood + 20 Wool fit a 10-minute Schooner only with a third
+  // slot. A slower 12-minute Clipper holds both and costs less than
+  // the pair. At six minutes the Schooner can carry 48+12 on its own.
+  const mixed = (ships,patch={}) => shippingPlan({...input,hub:"",suggestions:[],fleet:[],
+    board:board({isles,ships}), estimates:{}, ...patch}).plans[0];
+  const clipper = {...ship,name:"Large",type:"Clipper",rt:12};
+  const slowerOnly = mixed([ship,clipper]);
+  if (slowerOnly.loads.length!==1 || slowerOnly.loads[0].name!=="Large" || slowerOnly.upkeepPerMinute!==175)
+    fail("a slower ship may cover the entire run");
+  const cheaper = mixed([{...ship,rt:6},{...clipper,rt:4}]);
+  if (cheaper.loads.length!==1 || cheaper.loads[0].name!=="Tiny" || cheaper.upkeepPerMinute!==15)
+    fail("compare different measured speeds by actual upkeep");
+
+  // Keep the cheaper measured Schooner on A-B. Its spare Clipper
+  // can serve A-C at the new estimate of 20 min, never its old 4 min.
+  const directFleet = [{...ship,rt:6},{...clipper,rt:4}];
+  const move = fleet => shippingPlan({...input,hub:"",fleet,board:board({isles,ships:fleet}),
+    estimates:{'["a","c"]':"20"},suggestions:[{from:"A",to:"C",good:"Wood",tpm:9}]}).plans;
+  const moved = move(directFleet);
+  const transfer = moved.find(p=>p.to==="C").loads[0];
+  if (transfer.kind!=="transfer" || transfer.name!=="Large" || transfer.minutes!==20 ||
+      transfer.used!==4 || moved.find(p=>p.to==="B").loads.length!==1)
+    fail("reuse only a released hull and size it at the receiving route's estimate");
+  if (move([directFleet[0],{...directFleet[1],a7sRoute:"Loop"}]).some(p=>p.loads.some(l=>l.kind==="transfer")))
+    fail("imported ships must never move to a new run");
+
+  // A slow slot carries 2 t/min, a fast slot 5. For 6 and 5 t/min,
+  // use the two fast slots for different goods, leaving 1 for the slow one.
+  const {optimizeFleet} = require("./build/fleetOptimizer.js");
+  const split = optimizeFleet([{rates:[6,5],split:2,assigned:[
+    {name:"Fast",type:"Schooner",holds:2,minutes:10,cost:15},
+    {name:"Slow",type:"Gunboat",holds:1,minutes:25,cost:25}]}],[],50,2);
+  if (split.assignments[0].assigned.map(p=>p.slots.join()).join("|") !== "1,1|1,0")
+    fail("mixed speeds need per-good allocation across hulls");
+  ok("fleet optimization — competing routes, different speeds and mixed slot packing");
   ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");
 }
 
