@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
 import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
-import { preparedSlice, settledLedgers, type BuildWhy } from "@/lib/autotasks";
+import { preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
 import { productionPlan, pooledConstruction, constructionRows, productionOrders } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
@@ -117,6 +117,39 @@ function taskScenario(data: CompanionData, game: Game) {
   let games = cache.get(data);
   if (!games) cache.set(data, games = {});
   return games[game] ??= preparedSlice(data, game);
+}
+
+// The stored "ship in" wording is the task key. Once a link exists,
+// describe the remaining gap without asking for the same shipment again.
+export function importProgress(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+  if (game!=="anno1800" || !step.tpm) return;
+  const good = step.good;
+  const row = taskBalance(data,game,island,good);
+  const incoming = row?.imp ?? [];
+  if (!incoming.length) return;
+  const sent = incoming.reduce((sum,r)=>sum+r.tpm,0);
+  const target = sent+step.tpm;
+  const amount = (x:number)=> x>0 && x<0.0001 ? "<0.0001" : fmt(x,4);
+  const orders = productionOrders(taskScenario(data,game),game)?.deliveries
+    .filter(o=>o.to===island && o.good===good && o.extra>1e-9) ?? [];
+  const actions = orders.map(o=>{
+    const build = Object.entries(taskBuildSteps(data,game)[o.from] ?? {})
+      .find(([,s])=>s.good===good && s.count>0);
+    return build ? `${o.from} · +${build[1].count} × ${build[0]}` : `Increase ${good} output on ${o.from}`;
+  });
+  const capped = incoming.filter(r=>data.islandLinks.some(l=>l.to===island && l.from===r.from &&
+    l.good===good && l.tpm!=null && r.tpm>=l.tpm-1e-9));
+  const ships = data.ships.filter(s=>s.from && incoming.some(r=>r.from===s.from) &&
+    (s.to===island || s.via?.includes(island)) && s.cargo?.includes(good) &&
+    s.doing!=="Destroyed" && s.doing!=="Decommissioned");
+  const timing = !row?.res ? "" : !ships.length ? "Assign a ship in Fleet to check capacity." :
+    ships.some(s=>!s.rt) ? "Record a round trip after two drops to check capacity." :
+    "Check the timed load in Journey times and route checks.";
+  const next = actions.length ? actions.join(" · ") : capped.length ?
+    "Check the shipment limit from "+capped.map(r=>r.from).join(", ") :
+    "Check spare supply at "+incoming.map(r=>r.from).join(", ");
+  return {title:`${good} · Route saved`,
+    status:`Planned ${amount(sent)} of ${amount(target)} t/min · ${amount(step.tpm)} short`, next, timing};
 }
 
 export function taskBalance(data: CompanionData, game: Game, island: string, root: string) {

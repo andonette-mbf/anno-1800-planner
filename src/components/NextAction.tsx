@@ -14,7 +14,7 @@ import { running } from "@/lib/islandSetup";
 import { lineInputs } from "@/lib/ledger";
 import { Fa, faEllipsis } from "@/lib/fa";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
-import { BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
+import { importProgress, BuildStaffing, TaskCalculation, taskPurpose, sharedSupply } from "./TaskCalculation";
 import { GoodIcon } from "./GoodIcon";
 import { iconGoodName, isShort, shortRate, siloLabel, type Ledgers } from "./trackerShared";
 import { Button } from "./ui/button";
@@ -346,7 +346,8 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
   const { q, i, island, building, step, shortage } = current;
   const build = taskConstruction(q, island);
   const ship = building?.startsWith(SHIP_IN);
-  const text = build ? buildTitle(build.name, build.n, step?.newSilos) : growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
+  const progress = ship && island && step ? importProgress(data,game,island,step) : undefined;
+  const text = progress ? progress.title : build ? buildTitle(build.name, build.n, step?.newSilos) : growthTitle(q, island ? q.t.replace(/^[^:]+:\s*/, "") : q.t);
   const label = step?.newSilos ? "Record farms and silos" : ship ? "Bought from trader" : build && build.n > 1 ? `Record all ${build.n} as built` : building || unlockWhy(q) ? "Mark as built" :
     q.note?.startsWith(GROW_NOTE) ? "Mark milestone reached" :
     q.note?.startsWith(LEAVE_NOTE) ? "Clear residents" : "Done";
@@ -362,6 +363,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
             {data.islandSetups[island]?.hold && " · Maintenance"}
           </div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} /></h3>
+          {progress && <div>{progress.status} · <b>{progress.next}</b></div>}
           {island && step ? <div>{taskPurpose(data, game, island, step)}</div>
             : build && current.category===undefined && <div>{buildingPurpose(build.name, q, game)}</div>}
           <Collapsible key={q.t}>
@@ -373,6 +375,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {build && <ConstructionRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
               {q.passed ? <small>{queueHistory(q)}</small> : null}
+              {progress?.timing && <small>{progress.timing}</small>}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
               {current.restoring && <small>Restores an existing supply of {current.root}</small>}
               {reason && <div className="text-sm text-muted-foreground">{reason}</div>}

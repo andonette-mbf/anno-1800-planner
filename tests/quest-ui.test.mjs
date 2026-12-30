@@ -1933,6 +1933,34 @@ await act(async () => navigation.unmount());
   await act(async()=>root.unmount());
 }
 
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  const task="Taborime: ship in Ponchos";
+  const data={
+    islands:["Manola","St Matthew","Taborime"],
+    island_regions:{Manola:"nw","St Matthew":"nw",Taborime:"en"},
+    island_pop:{Manola:{jornaleros:630,obreros:1},"St Matthew":{jornaleros:530,obreros:20},Taborime:{shepherds:400}},
+    pop_cfg:{supply:{Taborime:{basic:true,wants:"all",lifestyle:"all"}}},
+    island_setups:{"St Matthew":{distribution:{enabled:true,extras:[]}}},
+    island_checks:{Manola:[{t:"Alpaca Farm",n:2,done:true},{t:"Poncho Darner",n:2,done:true}]},
+    island_links:[{from:"Manola",to:"St Matthew",good:"Ponchos"},{from:"St Matthew",to:"Taborime",good:"Ponchos"}],
+    quests:[{...seed(task),note:BUILD_TASK_NOTE}]
+  };
+  for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
+  const root=createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  const row=answer("Plan Ponchos for Taborime")?.closest(".questrow");
+  check("a saved Poncho route stays open and identifies the upstream production gap",
+    row?.textContent.includes("Ponchos · Route saved") && row.textContent.includes("1.0475 of 1.28 t/min · 0.2325 short") &&
+    row.textContent.includes("Manola · +1 × Poncho Darner") && row.querySelector('[aria-label="Lifestyle"]')?.textContent==="L",row?.textContent);
+  await fire(answer("More for "+task),"click");
+  check("a saved link without a ship explains the separate capacity check",
+    row?.textContent.includes("Assign a ship in Fleet to check capacity.") &&
+    JSON.parse(localStorage.getItem("anno_island_links")).length===2);
+  await act(async()=>root.unmount());
+}
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
+import { importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -380,14 +380,13 @@ function TaskTransfer({ island, good, all, suggestions }: {
     for (const s of feeders)
       addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined);
   };
+  if (linked && !feeders.length) return null;
   return <span className="inline-flex flex-wrap items-center gap-1 text-xs">
-    {linked && <span>From {hub} · {fmt(receipt?.tpm ?? 0,3)} t/min</span>}
     {feeders.length > 0 && <span>{feeders.map(s=>s.from).join(" + ")} → {hub}</span>}
     {pooled > 0 && <span>{fmt(pooled,3)} t/min available for {island}</span>}
-    {(!linked || feeders.length > 0) ?
-      <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${island}`} onClick={link}>
+    <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${island}`} onClick={link}>
         {feeders.length ? `Record shipments via ${hub}` : `Record shipment from ${hub}`}
-      </Button> : <span>Check incoming supply and route limits</span>}
+    </Button>
   </span>;
 }
 
@@ -1331,7 +1330,8 @@ export function TasksTab({
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
                 // Only the display changes. Timers and dependencies use the stored wording.
-                const text = build && quantity ? buildTitle(build.name, quantity, step?.newSilos) : growthTitle(q, title);
+                const progress = shipIn && here && step ? importProgress(data,game,here,step) : undefined;
+                const text = progress ? progress.title : build && quantity ? buildTitle(build.name, quantity, step?.newSilos) : growthTitle(q, title);
                 const record = build ? `Record ${quantity} × ${build.name}${siloLabel(quantity ?? build.n, step?.newSilos)} built on ${build.island}` :
                   q.note?.startsWith(GROW_NOTE) ? `Mark milestone reached for ${q.t}` :
                   q.note?.startsWith(LEAVE_NOTE) ? `Clear residents for ${q.t}` : `Tick off ${q.t}`;
@@ -1355,6 +1355,7 @@ export function TasksTab({
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
                       <NeedBadge category={category} />
+                      {progress && <small className="text-xs tabular-nums">{progress.status} · <b>{progress.next}</b></small>}
                       {game === "anno1800" && shipIn && here && <TaskTransfer island={here}
                         good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
@@ -1407,6 +1408,7 @@ export function TasksTab({
                       {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
+                      {progress?.timing && <small>{progress.timing}</small>}
                       {dependencyCount(q)}
                       {q.passed ? <small>{queueHistory(q)}</small> : null}
                       {restoring && <small>Restores an existing supply of {root}</small>}

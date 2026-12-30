@@ -32,8 +32,11 @@ function clock(minutes: number) {
 }
 
 export function SupplyPickup(props: Props) {
-  const { data } = useCompanion();
+  const { data, game } = useCompanion();
   const links = data.islandLinks.filter(l => l.good === props.good && l.to === props.island);
+  const incoming = settledLedgers(data,game)[props.island]?.find(r=>r.name===props.good)?.imp ?? [];
+  for (const {from} of incoming) if (!links.some(l=>l.from===from))
+    links.push({from,to:props.island,good:props.good});
   const hub = destination(data,props.good);
   const saved = links.find(l => l.make) ?? links.find(l => l.from === hub) ?? links[0];
   const [open, setOpen] = useState(false);
@@ -126,6 +129,7 @@ function Pickup({island,good,rate,onBuy,close,links,saved}: Props & {close:()=>v
         {source.name === hub ? " deliveries into "+hub : " production at "+from}, reserves and route limits.
         The task stays open while {island} is short.</small>}
     </>}
+    <small>Trip preview only · Assign ships in Fleet.</small>
     <Dropdown ariaLabel="Ship for pickup" value={ship ? draft.ship : type}
       onChange={value=>change({...resetTime,ship:value,gear:[]})}
       options={[
