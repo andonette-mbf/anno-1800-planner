@@ -1,12 +1,14 @@
 "use client";
 
+import { DATASETS } from "@/lib/dataset";
+import { TierPortrait } from "./ResidentExtras";
 import { isCapital } from "@/lib/advisor";
 import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, populationRisks, readyPromotion, serviceCategory, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
 import { useState } from "react";
-import { BUILD_TASK_NOTE, SHIP_IN, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, type buildSteps, taskBuilding, taskIsle } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, chosenBuilding, buildingChoices, GROW_NOTE, LEAVE_NOTE, unlockWhy } from "@/lib/progression";
 import { useCompanion, type CompanionData, type QuestItem } from "@/lib/store";
@@ -120,6 +122,45 @@ export function bricksFirst<T extends Ready>(list: T[], data: CompanionData, led
     }
   }
   return ordered;
+}
+
+type LifestyleUse = { good: string; tier: string };
+
+// One supply step can feed several chains. Pigs for Sausages can also
+// supply Tallow for Soap. Keep the consuming tier alongside each good.
+function lifestyleUses(steps: Steps[string], rows: Ledgers[string]) {
+  const uses = new Map<string, LifestyleUse[]>();
+  const inputs = new Map<string, Set<string>>();
+  for (const step of Object.values(steps)) {
+    for (const product of step.forGoods ?? []) {
+      if (!inputs.has(product)) inputs.set(product, new Set());
+      inputs.get(product)!.add(step.good);
+    }
+  }
+  const ds = DATASETS.anno1800;
+  for (const row of rows) {
+    if (!isShort(row)) continue;
+    for (const { tier, tpm } of row.consumers ?? []) {
+      if (tpm <= 0 || !Object.entries(ds.pop[tier]?.n ?? {}).some(([id, need]) =>
+        need[1] === 2 && ds.goods[id]?.name === row.name)) continue;
+      const chain = new Set([row.name]);
+      for (const good of chain) {
+        if (!uses.has(good)) uses.set(good, []);
+        uses.get(good)!.push({ good: row.name, tier });
+        for (const input of inputs.get(good) ?? []) chain.add(input);
+      }
+    }
+  }
+  return uses;
+}
+
+export function taskLifestyles(game: Game, steps: Steps, ledgers: Ledgers) {
+  const cache = new Map<string, ReturnType<typeof lifestyleUses>>();
+  return (island?: string | null, good?: string) => {
+    if (game !== "anno1800" || !island || !good || !steps[island]) return;
+    if (!cache.has(island)) cache.set(island, lifestyleUses(steps[island], ledgers[island] ?? []));
+    return cache.get(island)?.get(good);
+  };
 }
 
 // Rank the end of the chain, not the factory's own output. A flour mill
@@ -306,7 +347,22 @@ export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible
   return ordered.map(row => routine(row) ? slots[at++] : row);
 }
 
-export function NeedBadge({category}:{category?:number}) {
+export function NeedBadge({category, lifestyle, shownGood}:{
+  category?: number; lifestyle?: LifestyleUse[]; shownGood?: string;
+}) {
+  if (lifestyle?.length) return <>
+    {category !== 2 && <NeedBadge category={category} />}
+    {lifestyle.map(({good, tier}) => {
+      const label = `${good} · ${DATASETS.anno1800.pop[tier].lbl} · Lifestyle`;
+      return <span key={good + tier} role="img" aria-label={label} title={label}
+        className="inline-flex items-center gap-1 align-middle text-sm font-medium">
+        {good !== shownGood && good}
+        <TierPortrait game="anno1800" tier={tier} size={26} />
+        <span className="inline-flex size-5 items-center justify-center rounded-full bg-purple-900 text-xs font-bold text-white">L</span>
+      </span>;
+    })}
+  </>;
+
   const badge = category===undefined ? undefined : [
     ["Need","bg-blue-100 text-blue-900 border-blue-300"],
     ["Want","bg-amber-100 text-amber-950 border-amber-400"],
@@ -346,6 +402,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
   const current = queue[at];
   if (!current) return null;
   const { q, i, island, building, step, shortage } = current;
+  const lifestyle = taskLifestyles(game, taskBuildSteps(data, game), ledgers)(island, step?.good);
   const build = taskConstruction(q, island);
   const ship = building?.startsWith(SHIP_IN);
   const progress = ship && island && step ? importProgress(data,game,island,step) : undefined;
@@ -364,7 +421,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
             {game === "anno1800" && isCapital(data, island) && " · Regional capital"}
             {data.islandSetups[island]?.hold && " · Maintenance"}
           </div>}
-          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} /></h3>
+          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} lifestyle={lifestyle} shownGood={current.blocked ? current.root : step?.root} /></h3>
           {progress && island && <BuildLocation island={island} progress={progress} />}
           {progress ? null : island && step ? <div>{current.blocked && current.root ? `${step.good} for ${current.root}` : taskPurpose(data, game, island, step)}</div>
             : build && current.category===undefined && <div>{buildingPurpose(build.name, q, game)}</div>}

@@ -46,12 +46,12 @@ const tierIcons: Record<string, typeof faHouse> = {
 
 const portraitSets: Partial<Record<Game, Record<string, string>>> = portraits;
 
-function TierPortrait({ game, tier }: { game: Game; tier: string }) {
+export function TierPortrait({ game, tier, size = 32 }: { game: Game; tier: string; size?: number }) {
   const src = portraitSets[game]?.[tier];
   const [failed, setFailed] = useState("");
   if (!src || failed === src) return <Fa icon={tierIcons[tier] ?? faHouse} />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} width={32} height={32} alt="" aria-hidden onError={() => setFailed(src)} />;
+  return <img src={src} width={size} height={size} alt="" aria-hidden onError={() => setFailed(src)} />;
 }
 
 // A good can be basic for one tier and optional for another (e.g. Soap).

@@ -1680,6 +1680,31 @@ check("expanded grain details retain the figures", grainText().includes("Short b
 await act(async () => flourCase.unmount());
 
 {
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  for (const lifestyle of [["Soap"], []]) {
+    localStorage.clear();
+    const data = {
+      islands:["Crown Falls","Port"], island_regions:{"Crown Falls":"ct",Port:"ow"},
+      island_pop:{"Crown Falls":{farmers:270,workers:60},Port:{workers:500}},
+      pop_cfg:{supply:{"Crown Falls":{basic:true,wants:[],lifestyle}}},
+      quests:[{...seed("Crown Falls: build 2× Pig Farm"),note:BUILD_TASK_NOTE}]
+    };
+    for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
+    const root = createRoot(document.getElementById("root"));
+    await switchSection(root,"tasks");
+    const farm = openRows().find(row => row.textContent.includes("Pig Farm"));
+    const mill = $(".recommendations li").find(el=>el.textContent.includes("Soap Factory"));
+    check("suggested Soap Factory shows the same Farmer marker: "+lifestyle.length,
+      !!mill?.querySelector('[aria-label="Soap · Farmers · Lifestyle"]') === !!lifestyle.length);
+    const soap = farm?.querySelector('[aria-label="Soap · Farmers · Lifestyle"]');
+    check("Pig Farm shows Farmer lifestyle Soap only when enabled: "+lifestyle.length,
+      farm && (lifestyle.length ? soap?.textContent==="SoapL" &&
+        soap.querySelector("img")?.src.endsWith("/farmers.webp") && soap.querySelector(".rounded-full") : !soap), farm?.textContent);
+    await act(async()=>root.unmount());
+  }
+}
+
+{
   localStorage.clear();
   localStorage.setItem("anno_islands",JSON.stringify(["Pennytown","Cape"]));
   localStorage.setItem("anno_island_regions",JSON.stringify({Pennytown:"ow",Cape:"ct"}));
@@ -1985,7 +2010,7 @@ await act(async () => navigation.unmount());
   check("Ponchos shows the build and suggested island without shipment maths",
     row?.textContent.includes("Build a Poncho Darner") && location().textContent.includes("Manola") &&
     row.textContent.includes("Ponchos running low on Taborime") && !row.textContent.includes("t/min") &&
-    row.querySelector('[aria-label="Lifestyle"]')?.textContent==="L",row?.textContent);
+    row.querySelector('[aria-label="Ponchos · Shepherds · Lifestyle"]')?.textContent==="L",row?.textContent);
   await fire(answer("More for "+task),"click");
   check("shipment details omit queue commentary and keep alternatives tucked away",
     !/Choose source|Do this next|extra minutes waiting/.test(row.textContent) &&

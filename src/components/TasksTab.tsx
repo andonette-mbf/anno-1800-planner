@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { NeedBadge, windowSource, buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
+import { NeedBadge, taskLifestyles, windowSource, buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -474,6 +474,7 @@ export function TasksTab({
   // Three blocks, in the order you meet them: what you can do now, what's
   // blocked (build 61 — ⏳, waiting on bricks and the like), what's finished.
   const why = useMemo(() => taskBuildSteps(data, game), [data, game]);
+  const lifestyleFor = useMemo(() => taskLifestyles(game, why, allLedgers), [game, why, allLedgers]);
   const waits = useMemo(()=>productionWaits(data,game,why),[data,game,why]);
   const openQuests = indexed.filter((x) => !x.q.done && !x.q.w && !waits.has(x.i));
   const waitQuests = indexed.filter((x) => !x.q.done && x.q.w);
@@ -529,6 +530,12 @@ export function TasksTab({
   const filterIslands = islands.filter((n) => anyTagged.has(n) || owed.has(n));
   const effFilter = screen==="taskpop" ? null : scopedIsland ?? (isleFilter && filterIslands.includes(isleFilter) ? isleFilter : null);
   const changes = useMemo(() => effFilter ? catchUpPlan(data, game, effFilter) : catchPlan, [data, game, effFilter, catchPlan]);
+  const suggestedBadge = (text: string) => {
+    const island = questIsland(text, islands);
+    const building = taskBuilding(text);
+    const step = island && building ? why[island]?.[building] : undefined;
+    return <NeedBadge lifestyle={lifestyleFor(island, step?.good)} shownGood={step?.tpm ? step.good : undefined} />;
+  };
   const catchN = changes.add.length + changes.retext.length;
   // The 🏝 picker on the add row STAYS picked (build 138). It used to type
   // "Island: " into the box, which the add then wiped — so a run of tasks for
@@ -783,7 +790,7 @@ export function TasksTab({
       building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
       <span style={{ flex: 1 }}>
-        {includeTitle && <><strong className="taskText">{taskTitle(q.t)}</strong> <NeedBadge category={category} /></>}
+        {includeTitle && <><strong className="taskText">{taskTitle(q.t)}</strong> <NeedBadge category={category} lifestyle={lifestyleFor(island, step?.good)} shownGood={step?.root} /></>}
         {purpose && <small className="muted text-[13px] ml-2">{purpose}</small>}
         {waiting && <Button variant="ghost" aria-label={`More for ${q.t}`} aria-expanded={moreTask === q.t}
           onClick={() => setMoreTask(moreTask === q.t ? null : q.t)}><Fa icon={faEllipsis} /></Button>}
@@ -1385,7 +1392,7 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && !progress?.site && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
-                      <NeedBadge category={category} />
+                      <NeedBadge category={category} lifestyle={lifestyleFor(here, step?.good)} shownGood={blocked ? root : step?.root} />
                       {progress?.starting && progress.site && progress.good==="Rum" && here && step?.tpm &&
                         <SupplyPickup label="Buy instead" island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
                       {progress && here && <BuildLocation island={here} progress={progress} />}
@@ -1794,8 +1801,8 @@ export function TasksTab({
               {catchN > 0 && <>
                 <strong>Suggested changes{effFilter && ` for ${effFilter}`}</strong>
                 <ul>
-                  {changes.add.map((x, i) => <li key={i}>Add · {x.t}</li>)}
-                  {changes.retext.map((x, i) => <li key={`change-${i}`}>Update · {x.to}</li>)}
+                  {changes.add.map((x, i) => <li key={i}>Add · {x.t} {suggestedBadge(x.t)}</li>)}
+                  {changes.retext.map((x, i) => <li key={`change-${i}`}>Update · {x.to} {suggestedBadge(x.to)}</li>)}
                 </ul>
               </>}
               {autoN > 0 && <p>Clearing removes unfinished automatic tasks {effFilter ? `on ${effFilter}` : "across all islands"}, including waiting and hidden ones. Personal tasks stay.</p>}
