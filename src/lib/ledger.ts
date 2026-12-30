@@ -637,7 +637,8 @@ export function applyTrade(
   regions: Record<string, number>,
   flows: TradeFlow[],
   game: Game = "anno1800",
-  demandOnly = false
+  demandOnly = false,
+  localInputs?: ReadonlyMap<string, ReadonlyMap<string,number>>
 ): void {
   const I = ix(game);
   const byIsle = new Map<string, { rows: LedgerRow[]; name: string }>();
@@ -683,13 +684,19 @@ export function applyTrade(
     shipped.set(linkKey(f), (shipped.get(linkKey(f)) || 0) + amt);
     note(f, amt);
   };
+  // Standing consumers are already in net. During construction planning,
+  // also protect the proposed buildings' inputs across every outgoing leg.
+  const available = (f: TradeFlow, src: LedgerRow) => {
+    const name = byIsle.get(f.from.trim().toLowerCase())!.name;
+    return Math.max(0, src.net - (localInputs?.get(name)?.get(src.name) ?? 0));
+  };
   // Pass 1 — tracked shortfalls, in flow order.
   for (const f of valid) {
     const src = rowOf(f.from, f.good);
     const dst = rowOf(f.to, f.good);
     if (!src && !dst) continue;
     const amt = Math.min(
-      src ? Math.max(0, src.net) : 0,
+      src ? available(f, src) : 0,
       dst ? Math.max(0, -dst.net) : 0,
       room(f)
     );
@@ -702,7 +709,7 @@ export function applyTrade(
   if (!demandOnly) for (const f of valid) {
     const src = rowOf(f.from, f.good);
     if (!src || src.net <= 1e-9) continue;
-    const amt = Math.min(src.net, room(f));
+    const amt = Math.min(available(f, src), room(f));
     if (amt <= 1e-9) continue;
     const dst = ensureRow(f.to, src.name);
     if (!dst) continue;

@@ -44,12 +44,18 @@ export function settledLedgers(d: Slice, game: Game, full = false): Record<strin
 }
 const settledCache = new WeakMap<object, Record<string, Record<string, LedgerRow[]>>>();
 
+// A forecast can change both ends of a route. Keep these rows separate
+// from the cached live and full-staffing ledgers.
+export function forecastTrade(d: Slice, game: Game, inputs?: Map<string,Map<string,number>>) {
+  return inputs?.size ? settle(d,game,true,inputs) : settledLedgers(d,game,true);
+}
+
 function settle(
   d: Slice, game: Game,
   /** Build 180: ignore staffing — every building at full output. Build advice
    *  and tasks are priced on this, so being short of workers asks for HOUSES
    *  (on the island card) rather than for more farms to staff. */
-  full = false
+  full = false, localInputs?: Map<string,Map<string,number>>
 ): Record<string, LedgerRow[]> {
   const regionNum = GAME_CONTENT[game].regionNum;
   // Ticked links, plus every ship route whose from/to/cargo are all filled in
@@ -134,10 +140,10 @@ function settle(
     const outbound = (f: typeof cargo[number]) => hub && lc(f.from) === destination(d,f.good)?.toLowerCase();
     // Finish incoming links first, regardless of entry order. Only real net
     // arrivals or local production can fund the hub's onward deliveries.
-    applyTrade(ledgers, regions, hub ? cargo.filter(f => !outbound(f)) : cargo, game);
+    applyTrade(ledgers, regions, hub ? cargo.filter(f => !outbound(f)) : cargo, game, false, localInputs);
     if (hub) {
       const onward = cargo.filter(outbound);
-      if (onward.length) applyTrade(ledgers, regions, onward, game, true);
+      if (onward.length) applyTrade(ledgers, regions, onward, game, true, localInputs);
     }
     // ⚓ goods bought in from off the map — last, because applyTrade re-prices
     // every fix from what the islands left uncovered.

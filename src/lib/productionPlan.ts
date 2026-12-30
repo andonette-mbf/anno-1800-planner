@@ -8,7 +8,7 @@ import { labourPool, islandWorkforce, poolWorkforce, buildingWorkforce } from ".
 import { empirePop } from "./lifestyle";
 import { placedSwaps } from "./items";
 import { depositRoom } from "./fertility";
-import { madeFor, settledLedgers, skipped, type Slice } from "./settlement";
+import { madeFor, forecastTrade, skipped, type Slice } from "./settlement";
 import { exportGoals, islandPaused, growthCeiling, growthTier } from "./islandSetup";
 import { needLimit } from "./needLimit";
 import unlocks from "./unlocks-1800.json";
@@ -48,13 +48,13 @@ export function productionPlan(d: Slice, game: Game, name: string): Plan | undef
   if (!plans) cache.set(d, plans = new Map());
   if (plans.has(name)) return plans.get(name);
   if (!exportGoals(d.islandSetups?.[name]?.purpose).length || game !== "anno1800") return;
-  const orders = productionOrders(d,game);
-  const plan = priceProduction(d,game,name,orders?.imports.get(name),undefined,orders?.exports.get(name));
+  const {orders,inputs} = forecast(d,game);
+  const plan = priceProduction(d,game,name,orders?.imports.get(name),undefined,orders?.exports.get(name),inputs);
   if (plan) plans.set(name,plan);
   return plan;
 }
 
-function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inputs?: Rates, reserve?: Rates): (Plan & { base: LedgerRow[] }) | undefined {
+function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inputs?: Rates, reserve?: Rates, localInputs?: Orders): (Plan & { base: LedgerRow[] }) | undefined {
   const setup = d.islandSetups?.[name];
   const outputs = exportGoals(setup?.purpose);
   if (!outputs.length || game !== "anno1800") return;
@@ -91,7 +91,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
       ...d, islandPop: { ...d.islandPop, [name]: { ...pop } },
       islandSetups: { ...d.islandSetups, [name]: { ...setup, houses } },
     };
-    rows = settledLedgers(projected, game, true)[name] || [];
+    rows = forecastTrade(projected, game, localInputs)[name] || [];
     for (const output of outputs) rows = forExport(rows, output.good, output.tpm);
     // Seed the first pass with existing jobs and the export chain alone.
     // Otherwise factories with no consumers yet run flat out, inflating
@@ -140,14 +140,16 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
 }
 
 type Rates = Map<string,number>;
-const orderCache = new WeakMap<Slice,ProductionOrders>();
+type Forecast = { orders?: ProductionOrders; inputs?: Orders; rows?: Record<string,LedgerRow[]> };
+const orderCache = new WeakMap<Slice,Forecast>();
 
 export function pooledConstruction(d: Slice, game: Game) {
   return productionOrders(d,game)?.imports;
 }
 
 export function constructionRows(d: Slice, game: Game, name: string, rows: LedgerRow[]) {
-  return reserveOutput(rows,productionOrders(d,game)?.exports.get(name));
+  const plan = forecast(d,game);
+  return reserveOutput(plan.rows?.[name] ?? rows,plan.orders?.exports.get(name));
 }
 
 function sameRates(a: Orders, b: Orders) {
@@ -160,12 +162,17 @@ function sameRates(a: Orders, b: Orders) {
 // ships or buildings to the live ledger. Price the whole save in one pass so
 // the same furnace cannot supply two islands with its entire surplus.
 export function productionOrders(d: Slice, game: Game): ProductionOrders | undefined {
-  if (game !== "anno1800") return;
+  return forecast(d,game).orders;
+}
+
+function forecast(d: Slice, game: Game): Forecast {
+  if (game !== "anno1800") return {};
   const hub = centralHub(d);
-  if (!hub) return;
+  if (!hub && !d.islandLinks?.length && !d.ships?.some(s=>s.from && s.to && s.cargo?.length)) return {};
   const orderCached = orderCache.get(d);
   if (orderCached) return orderCached;
-  const live = settledLedgers(d,game,true);
+  let inputs: Orders = new Map();
+  let live = forecastTrade(d,game);
   const empire = empirePop(d.islandPop);
   const goals = new Map(d.islands.map(n => [n,exportGoals(d.islandSetups[n]?.purpose)]));
   let orders: ProductionOrders = { imports:new Map(), exports:new Map(), deliveries:[] };
@@ -173,9 +180,10 @@ export function productionOrders(d: Slice, game: Game): ProductionOrders | undef
   // Reprice from the original ledgers until the downstream chains settle.
   for (let pass = 0; pass < 12; pass++) {
     const demand: Record<string,LedgerRow[]> = {};
+    const nextInputs: Orders = new Map();
     for (const n of d.islands) {
       const used: Rates = new Map();
-      const plan = goals.get(n)!.length ? priceProduction(d,game,n,orders.imports.get(n),used,orders.exports.get(n)) : undefined;
+      const plan = goals.get(n)!.length ? priceProduction(d,game,n,orders.imports.get(n),used,orders.exports.get(n),inputs) : undefined;
       if (!plan) {
         const region = d.islandRegions[n] || "";
         const items = d.islandChecks?.[n] ?? [];
@@ -185,20 +193,35 @@ export function productionOrders(d: Slice, game: Game): ProductionOrders | undef
           depositRoom(game,d.islandItems?.[n],items),d.islandSetups[n]?.importOnly,plannedSeeds(d,n),
           orders.imports.get(n),used);
       }
-      const rows = new Map((plan?.base ?? live[n]).map(r => [r.name,r]));
+      // Rebuild holds from scratch. A fully protected input may now have
+      // a zero-tonnage link, which still needs protection on the next pass.
+      const base = plan?.base ?? live[n];
+      const held = new Map([...used].filter(([good])=>base.some(r=>r.name===good && r.exp?.length)));
+      if (held.size) nextInputs.set(n,held);
+      const rows = new Map(base.map(r => [r.name,r]));
       for (const [good,amount] of used) {
         const r = rows.get(good) ?? {name:good,produced:0,used:0,net:0};
         rows.set(good,{...r,used:r.used+amount,net:r.net-amount});
       }
       demand[n] = [...rows.values()];
     }
+    const changed = !sameRates(inputs,nextInputs);
+    if (changed) {
+      inputs = nextInputs;
+      live = forecastTrade(d,game,inputs);
+      // A protected tonne is no longer available at the destination.
+      // Reprice before allocating any further production to either end.
+      continue;
+    }
+    if (!hub) break;
     const next = allocateProduction(d,demand);
     const stable = sameRates(orders.imports,next.imports) && sameRates(orders.exports,next.exports);
     orders = next;
     if (stable) break;
   }
-  orderCache.set(d,orders);
-  return orders;
+  const result = {orders:hub ? orders : undefined, inputs, rows:inputs.size ? live : undefined};
+  orderCache.set(d,result);
+  return result;
 }
 
 // Price a minimum *local* surplus for export. Already shipping the target

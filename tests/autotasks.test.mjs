@@ -92,6 +92,36 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   check("withdraws only the old automatic silo suggestion",stale.drop.length===1 && stale.drop[0]===old && !stale.done.length);
 }
 
+// A mill uses 2 Grain/min and a framework knitter 2 Wool/min.
+// Recorded cargo can only take what remains after the proposed buildings.
+{
+  const P = await import(path.join(out,"lib/productionPlan.js"));
+  const game="anno1800";
+  const building=(t,n=1)=>({t,n,done:true});
+  const row=(d,n,good)=>P.constructionRows(d,game,n,A.settledLedgers(d,game,true)[n]).find(r=>r.name===good);
+  const old={t:"Home: build 2× Grain Farm",done:false,note:A.BUILD_TASK_NOTE};
+  for (const hub of [false,true]) {
+    const d={islands:["Home","Port"],islandRegions:{Home:"ow",Port:"ow"},
+      islandChecks:{Home:[building("Grain Farm",3),building("Bakery"),building("Sheep Farm",2)]},
+      islandPop:{Home:{farmers:200}},islandSetups:hub?{Port:{distribution:{enabled:true,extras:[]}}}:{},
+      ships:[{from:"Home",to:"Port",cargo:["Grain","Wool"]}],islandLinks:[],islandTrade:{},popCfg:{},quests:[old]};
+    const steps=A.taskBuildSteps(d,game).Home;
+    check("an outgoing route leaves grain for a proposed mill, hub="+hub,
+      steps["Flour Mill"]?.count===1 && !steps["Grain Farm"] && row(d,"Home","Grain").exp[0].tpm===1 &&
+      row(d,"Port","Grain").produced===1 && A.staleBuildTasks(d,game).drop.includes(old),steps);
+    check("planned knitters reserve wool too, hub="+hub,
+      row(d,"Port","Wool").produced===2 && !steps["Sheep Farm"],steps);
+    check("forecast leaves current exports untouched, hub="+hub,
+      A.settledLedgers(d,game,true).Home.find(r=>r.name==="Grain").exp[0].tpm===3);
+    const built={...d,islandChecks:{Home:[...d.islandChecks.Home,building("Flour Mill")]}};
+    check("recording the mill takes its grain exactly once, hub="+hub,
+      row(built,"Port","Grain").produced===1 && !A.taskBuildSteps(built,game).Home["Grain Farm"]);
+    const short={...d,islandChecks:{Home:[building("Grain Farm"),building("Bakery")]}};
+    check("only the real local deficit needs another farm, hub="+hub,
+      A.taskBuildSteps(short,game).Home["Grain Farm"]?.count===1 && !row(short,"Port","Grain")?.produced);
+  }
+}
+
 // Each furnace makes 2 Steel/min. Each sewing machine factory uses 2.
 // Use full-staffing construction rates, independently of live deliveries.
 {
