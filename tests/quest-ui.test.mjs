@@ -1638,7 +1638,7 @@ check("before the Brewery joins the list the standing grain task excludes beer",
 await fire($(".catchup")[0], "click");
 const grainText = () => rowText(grainRow());
 check("shared grain names consumers without a list of rates",
-  ["Flour Mill", "Malthouse", "silos"].every(t=>grainText().includes(t)) && !grainText().includes("Planned ·"), grainText());
+  ["Flour Mill", "Malthouse", "Pig Farm silo", "Sheep Farm silo"].every(t=>grainText().includes(t)) && !grainText().includes("Planned ·"), grainText());
 await fire(answer("More for Andonville: build 5× Grain Farm"),"click");
 check("grain details show the standing mill, planned malt and both silos",
   ["Build 5 Grain Farms", "Grain use 4.4 t/min", "Built · Flour Mill (2 t/min)", "Planned · Malthouse (2 t/min)", "Pig Farm silo (0.2 t/min)", "Sheep Farm silo (0.2 t/min)"]
@@ -1646,6 +1646,25 @@ check("grain details show the standing mill, planned malt and both silos",
 await switchSection(grain, "islands");
 check("island tasks share the grain breakdown", grainText().includes("Malthouse") && !grainText().includes("t/min"), grainText());
 await act(async () => grain.unmount());
+
+// The slaughterhouse depends on pigs, but only the silo and mill use grain.
+for (const flour of [true, false]) {
+  localStorage.clear();
+  const data = {
+    islands:["Crown Falls","Port"], island_regions:{"Crown Falls":"ct",Port:"ow"},
+    island_pop:{"Crown Falls":{farmers:270,workers:60},Port:{workers:500}},
+    pop_cfg:{supply:{"Crown Falls":{basic:true,wants:[],lifestyle:flour ? ["Flour"] : []}}},
+    island_checks:{"Crown Falls":[{t:"Pig Farm",done:true,n:2,s:1},{t:"Slaughterhouse",done:true}]},
+    quests:[{...seed("Crown Falls: build "+(flour ? 3 : 1)+"× Grain Farm"),note:grainNote}]
+  };
+  for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
+  const root = createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  check("grain names the silo and only an active mill (flour "+flour+")",
+    grainText().includes("Pig Farm silo") && grainText().includes("Flour Mill") === flour &&
+    !grainText().includes("Grain for Sausages"), grainText());
+  await act(async()=>root.unmount());
+}
 
 // The three existing farms cover the running mill and both silos. The
 // extra two are only needed if the new mill runs at full speed.

@@ -237,14 +237,14 @@ const rate = (v: number) => v > 0 && v < 0.001 ? "<0.001" : String(+v.toFixed(3)
 
 // Use the same full-staffing balances as the build order. Explain the
 // difference between spare grain today and the capacity a new mill reserves.
-function grainPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+export function grainPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy) {
   if (game !== "anno1800") return;
   if (step.grainUses?.length) {
     const net = taskBalance(data, game, island, "Grain")?.net ?? 0;
     const planned = step.grainUses.filter(u => u.planned);
     // Name only new consumers if the island already covers existing demand.
     const uses = net >= 0 && planned.length ? planned : step.grainUses;
-    const names = [...new Set(uses.map(u => u.silo ? "silos" : u.building))];
+    const names = [...new Set(uses.map(u => u.silo ? u.building + " silo" : u.building))];
     const target = names.length === 1 && uses.length === 1 && uses[0].count === 1 && !uses[0].silo
       ? (uses[0].planned ? "the new " : "the ") + names[0]
       : new Intl.ListFormat("en").format(names);
@@ -252,9 +252,10 @@ function grainPurpose(data: CompanionData, game: Game, island: string, step: Bui
   }
 }
 
-export function taskPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy) {
+export function taskPurpose(data: CompanionData, game: Game, island: string, step: BuildWhy, blockedRoot?: string) {
   const grain = grainPurpose(data, game, island, step);
   if (grain) return grain;
+  if (blockedRoot) return `${step.good} for ${blockedRoot}`;
   const list = new Intl.ListFormat("en");
   const tier = (id: string) => DATASETS[game].pop[id]?.lbl;
   if (step.shared) return `${step.good} for ${tier(step.shared.tier)} and ${step.root}`;

@@ -423,7 +423,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
           </div>}
           <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} lifestyle={lifestyle} shownGood={current.blocked ? current.root : step?.root} /></h3>
           {progress && island && <BuildLocation island={island} progress={progress} />}
-          {progress ? null : island && step ? <div>{current.blocked && current.root ? `${step.good} for ${current.root}` : taskPurpose(data, game, island, step)}</div>
+          {progress ? null : island && step ? <div>{taskPurpose(data, game, island, step, current.blocked ? current.root : undefined)}</div>
             : build && current.category===undefined && <div>{buildingPurpose(build.name, q, game)}</div>}
           <Collapsible key={q.t}>
             <CollapsibleTrigger asChild>

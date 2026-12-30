@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { productionWaits, RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
+import { productionWaits, RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainPurpose, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -534,7 +534,11 @@ export function TasksTab({
     const island = questIsland(text, islands);
     const building = taskBuilding(text);
     const step = island && building ? why[island]?.[building] : undefined;
-    return <NeedBadge lifestyle={lifestyleFor(island, step?.good)} shownGood={step?.tpm ? step.good : undefined} />;
+    const grain = island && step && grainPurpose(data, game, island, step);
+    return <>
+      {grain && <small className="muted">{grain} </small>}
+      <NeedBadge lifestyle={lifestyleFor(island, step?.good)} shownGood={step?.tpm ? step.good : undefined} />
+    </>;
   };
   const catchN = changes.add.length + changes.retext.length;
   // The 🏝 picker on the add row STAYS picked (build 138). It used to type
@@ -1363,7 +1367,7 @@ export function TasksTab({
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
-                const purpose = blocked && step && root ? `${step.good} for ${root}` : here && step ? taskPurpose(data, game, here, step)
+                const purpose = here && step ? taskPurpose(data, game, here, step, blocked ? root : undefined)
                   : build ? buildingPurpose(build.name, q, game) : undefined;
                 const quantity = build && (builtN[counterKey(q)] ?? build.n);
                 const title = here ? q.t.slice(q.t.indexOf(":") + 1).trimStart() : q.t;
