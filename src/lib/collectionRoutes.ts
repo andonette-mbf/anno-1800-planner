@@ -1,0 +1,84 @@
+import { GAME_CONTENT } from "./games";
+import type { goodsOverview } from "./goodsOverview";
+import { availableCarrier } from "./shipping";
+import { protectedStock } from "./stock";
+import type { CompanionData } from "./store";
+import { localSurplus } from "./surplus";
+import { salePorts } from "./traderStops";
+
+const {shipHolds,slotTons} = GAME_CONTENT.anno1800;
+export const slotSize = slotTons!;
+const hulls = new Map(Object.entries(shipHolds!).map(([type,n])=>[type.toLowerCase(),n]));
+export const collectionHulls = ["Schooner","Clipper","Cargo Ship"];
+// Old World special purchases. No price or travel-time estimate for ordinary cargo.
+const premium: Record<string,string> = {
+  Soap:"eli", Potatoes:"eli", Coal:"archie", "Fur Coats":"kahina",
+};
+type Pickup = {good:string; rate:number; keep:number; priority:number; buyer?:string};
+type Group = {from:string; hub:string; cargo:Pickup[]};
+type Route = Group & {ship?:string; type:string; trader:string; special:string[]; maxLap:number};
+const same = (a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
+
+export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goodsOverview>,
+  fallback="Schooner", buffer=5, ordinary="eli", construction=20) {
+  const groups = new Map<string,Group>();
+  const held:string[] = [];
+  const plans = goods.filter(g=>g.unlocked && g.plan.hubId && ["Store","Sell"].includes(g.plan.action ?? ""));
+  for (const {name,plan,total,uses} of plans) {
+    const hub = data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId);
+    if (!hub) { held.push(name+" · choose a current hub"); continue; }
+    if (data.islandRegions[hub]!=="ow") continue;
+    if (!total) { held.push(name+" · no recorded output"); continue; }
+    const sources = total.entries.filter(e=>e.island!==hub && e.row && localSurplus(e.row)>1e-9);
+    if (!sources.length) { held.push(name+" · no spare local production"); continue; }
+    for (const {island:from,row,sales} of sources) {
+      const setup = data.islandSetups[from];
+      const stock = setup?.stocks?.[name];
+      const reason = (why:string)=>held.push(name+" · "+from+" · "+why);
+      if (data.islandRegions[from]!=="ow") { reason("outside the Old World"); continue; }
+      if (setup?.keepLocal?.includes(name) || (stock?.policy && stock.policy!=="share")) {
+        reason("check island stock policy"); continue;
+      }
+      if (sales==null || total.sales==null) { reason("check sales"); continue; }
+      if (total.short>1e-9 || total.external>1e-9) { reason("cover shortages before selling"); continue; }
+      const rate = localSurplus(row!) - sales;
+      if (rate<=1e-9 || total.entries.some(e=>e.net-(e.sales ?? 0)< -1e-9)) {
+        reason("check existing sales"); continue;
+      }
+      if (data.islandLinks.some(l=>same(l.good,name) && same(l.from,from) && same(l.to,hub)) ||
+          row!.exp?.some(e=>same(e.to,hub)) || data.ships.some(s=>
+            (s.from===from && (s.to===hub || s.via?.includes(hub)) && s.cargo?.some(g=>same(g,name))) ||
+            (s.to===from && s.from===hub && s.returnCargo?.some(g=>same(g,name))))) {
+        reason("already routed"); continue;
+      }
+      const use = Math.ceil((row!.used+sales)*buffer-1e-9);
+      const keep = protectedStock(stock ?? {}, Math.max(use,uses.includes("Construction") ? construction : 0));
+      if (stock?.capacity!=null && keep>=stock.capacity) { reason("reserve fills warehouse"); continue; }
+      const key = JSON.stringify([from,hub]);
+      const group = groups.get(key) ?? {from,hub,cargo:[] as Pickup[]};
+      const priority = premium[name] ? 0 : uses.includes("Need") ? 1 : uses.includes("Want") ? 2 : 3;
+      group.cargo.push({good:name,rate,keep,priority,buyer:premium[name]});
+      groups.set(key,group);
+    }
+  }
+
+  const idle = data.ships.filter(s=>availableCarrier(s) && !s.returnCargo?.length && hulls.has(s.type?.toLowerCase() ?? ""))
+    .sort((a,b)=>hulls.get(b.type!.toLowerCase())!-hulls.get(a.type!.toLowerCase())!);
+  const routes:Route[] = [];
+  for (const group of groups.values()) {
+    const remaining = group.cargo.sort((a,b)=>a.priority-b.priority || a.good.localeCompare(b.good));
+    while (remaining.length) {
+      const ship = idle.shift();
+      const type = ship?.type ?? fallback;
+      const slots = hulls.get(type.toLowerCase()) ?? 2;
+      const buyer = remaining[0].buyer ?? ordinary;
+      const cargo = remaining.filter(c=>!c.buyer || c.buyer===buyer).slice(0,slots);
+      for (const item of cargo) remaining.splice(remaining.indexOf(item),1);
+      const trader = salePorts.find(p=>p.id===buyer && p.region==="ow")!.name;
+      routes.push({...group,cargo,type,ship:ship?.name,trader,
+        special:cargo.filter(c=>c.buyer).map(c=>c.good),
+        maxLap:slotSize/Math.max(...cargo.map(c=>c.rate))});
+    }
+  }
+  return {routes,held};
+}

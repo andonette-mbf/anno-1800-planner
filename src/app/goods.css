@@ -45,3 +45,22 @@
   .goods-page td:nth-child(3)::before {content:"Est. surplus";font-size:12px}
   .goods-figures {font-size:12px}
 }
+
+.goods-collections {margin-top:14px;border-block:1px solid #97764e66;padding:12px 0}
+.goods-settings,.goods-run-head {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.goods-settings label {display:grid;gap:4px;font-size:13px;flex:1;min-width:155px}
+.goods-run {margin:12px 0;padding:12px;border:1px solid #97764e66;background:var(--panel2,#fff);border-radius:6px}
+.goods-run-head {justify-content:space-between}
+.goods-run-head span {font-size:14px;font-weight:600}
+.goods-manifest {display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:16px;max-width:640px;margin-top:10px;font-variant-numeric:tabular-nums}
+.goods-manifest>b {font-size:13px}
+.goods-manifest>div {display:contents}
+.goods-manifest>div>* {display:flex;align-items:center;gap:6px;border-top:1px solid #8884;padding:5px 0;align-self:stretch}
+.goods-manifest>div>:nth-child(n+3) {justify-content:flex-end}
+.goods-run p {margin-bottom:3px}
+.goods-collections summary {cursor:pointer;font-weight:600}
+@media(max-width:550px){
+  .goods-run {padding:8px}
+  .goods-manifest {column-gap:7px;font-size:13px}
+  .goods-manifest>b {font-size:12px}
+}

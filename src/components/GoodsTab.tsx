@@ -3,6 +3,7 @@ import { fmt, POP, REGIONS } from "@/lib/data";
 import { goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
+import { CollectionRoutes } from "./CollectionRoutes";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -88,6 +89,7 @@ export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
   });
   return <section className="goods-page" aria-label="Goods overview">
     <header><h1>Goods</h1><span>{unlocked.length} unlocked · {unlocked.filter(g=>g.built).length} built</span></header>
+    <CollectionRoutes goods={goods}/>
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>

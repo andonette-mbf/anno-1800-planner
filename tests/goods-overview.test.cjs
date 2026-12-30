@@ -39,3 +39,44 @@ delete data.islandSetups.Main.stocks.Fish.lap;
 assert.equal(row("Fish",ledgers).balance,2.5);
 assert.equal(row("Fish",ledgers).total.afterSales,undefined);
 console.log("Goods overview verified");
+
+const {collectionRoutes} = require("./build/lib/collectionRoutes");
+const from = "Tally Ho", hub = "Manchester";
+const goods = ["Soap","Bread","Bricks","Grain","Steel","Steel Beams","Sails","Schnapps","Work Clothes"];
+const plan = {hubId:"ihub000",action:"Store"};
+const save = {
+  islands:[from,hub],islandRegions:{[from]:"ow",[hub]:"ow"},islandPop:{},islandChecks:{},
+  islandSetups:{[hub]:{id:plan.hubId},[from]:{}},ships:[],islandLinks:[],
+  goodsPlans:Object.fromEntries(goods.map(name=>[name,plan]))
+};
+const production = (name,used=0)=>({name,produced:used+2,used,net:2});
+const live = {[from]:goods.map(name=>production(name,name==="Soap"?0.617:0))};
+const ideas = (...args)=>collectionRoutes(save,goodsOverview(save,live),...args).routes;
+assert.equal(ideas().length,5);
+assert.deepEqual(ideas()[0].cargo.map(c=>c.good),["Soap","Bread"]);
+assert.equal(ideas()[0].cargo[0].keep,4);
+assert.equal(ideas()[0].maxLap,25);
+assert.equal(ideas()[0].trader,"Eli Bleakworth");
+assert.equal(ideas().flatMap(r=>r.cargo).find(c=>c.good==="Bricks").keep,20);
+assert.equal(ideas("Clipper").length,3);
+assert.equal(ideas("Cargo Ship").length,2);
+save.ships=[{type:"Clipper",name:"Free",doing:"Idle"},{type:"Clipper",name:"Busy",from, to:hub,cargo:["Grain"]}];
+assert.deepEqual(ideas().map(r=>r.ship),["Free",undefined,undefined]);
+assert.equal(ideas().flatMap(r=>r.cargo).length,8);
+save.goodsPlans={Soap:plan,Coal:plan,"Fur Coats":plan,Fish:{action:"Sell"},Bread:{...plan,action:"Keep locally"}};
+live[from].push(production("Coal"),production("Fur Coats"),production("Fish"));
+assert.deepEqual(ideas().map(r=>r.trader).sort(),["Eli Bleakworth","Madame Kahina","Sir Archibald Blake"]);
+save.goodsPlans={Soap:plan};
+live[hub]=[{name:"Soap",produced:0,used:1,net:-1}];
+assert.equal(ideas().length,0);
+live[hub]=[];
+live[from][0].imp=[{from:"Other",tpm:2}];
+assert.equal(ideas().length,0);
+delete live[from][0].imp;
+save.islandSetups[from].stocks={Soap:{sales:"trader",trader:10}};
+assert.equal(ideas().length,0);
+save.islandSetups[from].stocks.Soap.lap=10;
+assert.equal(ideas()[0].cargo[0].rate,1);
+save.islandLinks=[{good:"Soap",from,to:hub}];
+assert.equal(ideas().length,0);
+console.log("Collection routes verified");
