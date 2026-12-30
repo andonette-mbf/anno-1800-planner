@@ -378,7 +378,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {build && <BuildStaffing {...build} />}
               {q.passed ? <small>{queueHistory(q)}</small> : null}
               {progress?.site && island && step?.tpm && <SupplyPickup island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />}
-              {progress && <small>{progress.status}</small>}
+              {progress?.status && <small>{progress.status}</small>}
               {progress?.timing && <small>{progress.timing}</small>}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}
               {current.restoring && <small>Restores an existing supply of {current.root}</small>}

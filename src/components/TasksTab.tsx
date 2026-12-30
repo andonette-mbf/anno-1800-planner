@@ -7,7 +7,7 @@ import { GAME_CONTENT, type Game } from "@/lib/games";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
-import { RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
+import { productionWaits, RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
 import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
@@ -473,7 +473,9 @@ export function TasksTab({
   const indexed = quests.map((q, i) => ({ q, i })).filter(({ q }) => !heldGrowth(data, q));
   // Three blocks, in the order you meet them: what you can do now, what's
   // blocked (build 61 — ⏳, waiting on bricks and the like), what's finished.
-  const openQuests = indexed.filter((x) => !x.q.done && !x.q.w);
+  const why = useMemo(() => taskBuildSteps(data, game), [data, game]);
+  const waits = useMemo(()=>productionWaits(data,game,why),[data,game,why]);
+  const openQuests = indexed.filter((x) => !x.q.done && !x.q.w && !waits.has(x.i));
   const waitQuests = indexed.filter((x) => !x.q.done && x.q.w);
   const doneQuests = indexed.filter((x) => x.q.done);
   const [showDone, setShowDone] = useState(false);
@@ -503,12 +505,12 @@ export function TasksTab({
   // with waiting ones counted separately — the point of the number is "how
   // much can I get on with here".
   const [isleFilter, setIsleFilter] = useState<string | null>(null);
-  const why = useMemo(() => taskBuildSteps(data, game), [data, game]);
   const overCap = (q: QuestItem) => taskAboveCap(data, why, q);
   const openCounts = new Map<string, number>();
   const waitCounts = new Map<string, number>();
   const anyTagged = new Set<string>();
-  for (const { q } of indexed) {
+  for (const { q, i } of indexed) {
+    if (waits.has(i)) continue;
     const isle = questIsland(q.t, islands);
     if (!isle) continue;
     anyTagged.add(isle);
@@ -605,6 +607,7 @@ export function TasksTab({
   const capIsles = [...new Set(capHidden.map((x) => questIsland(x.q.t, islands) || ""))];
   const ready = awake(onIsland(openQuests));
   const visWait = awake(onIsland(waitQuests));
+  const pendingSupply = awake(onIsland(indexed.filter(x=>waits.has(x.i))));
   const hiddenBy = new Map<string, number>();
   for (const x of [...openQuests, ...waitQuests]) {
     const isle = questIsland(x.q.t, islands) || "";
@@ -899,13 +902,20 @@ export function TasksTab({
   // visible. The producer keeps its own task in its island and search views.
   const imports = new Map<number, ReturnType<typeof importProgress>>();
   const represented = new Set<string>();
+  const starts = new Set<string>();
+  const repeats = new Set<number>();
   for (const row of ranked) {
     if (!row.step || !row.island || !row.building?.startsWith(SHIP_IN)) continue;
     const progress = importProgress(data,game,row.island,row.step);
     imports.set(row.i,progress);
+    if (progress?.starting) {
+      const key = JSON.stringify([progress.good,progress.site?.from,progress.site?.building]);
+      if (starts.has(key)) repeats.add(row.i);
+      starts.add(key);
+    }
     if (progress?.site) represented.add(JSON.stringify([progress.site.from,progress.site.building]));
   }
-  const separate = (x: typeof ranked[number]) => x.risk || !represented.has(JSON.stringify([x.island,x.building]));
+  const separate = (x: typeof ranked[number]) => !repeats.has(x.i) && (x.risk || !represented.has(JSON.stringify([x.island,x.building])));
   const visOpen = game === "anno1800" ? bricksFirst(checklistOrder(ranked, visible).filter(separate), data, allLedgers, game) : visible;
   const pinned = ranked.filter(x => x.risk).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
@@ -979,7 +989,9 @@ export function TasksTab({
             <Button variant="outline" onClick={() => { if (jumpTo.island) reviewIsland?.(jumpTo.island); }}>
               Go to {jumpTo.island} →
             </Button>
-            <span>{jumpTo.q.t.slice(jumpTo.island.length + 1).trim()}</span>
+            <span>{jumpTo.step && jumpTo.building?.startsWith(SHIP_IN) ?
+              importProgress(data,game,jumpTo.island,jumpTo.step)?.title ?? jumpTo.building :
+              jumpTo.q.t.slice(jumpTo.island.length + 1).trim()}</span>
           </div>}
           {milestone.prompt(ready, i => {
             resetList();
@@ -1366,8 +1378,10 @@ export function TasksTab({
                       {here && !scopedIsland && !progress?.site && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
                       <NeedBadge category={category} />
+                      {progress?.starting && progress.site && progress.good==="Rum" && here && step?.tpm &&
+                        <SupplyPickup label="Buy instead" island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
                       {progress && here && <BuildLocation island={here} progress={progress} />}
-                      {!progress?.site && game === "anno1800" && shipIn && here && <TaskTransfer island={here}
+                      {!progress?.starting && !progress?.site && game === "anno1800" && shipIn && here && <TaskTransfer island={here}
                         good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
                       {risk && (category===0 || category===undefined) && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
@@ -1419,8 +1433,8 @@ export function TasksTab({
                       {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
-                      {progress?.site && here && step?.tpm && <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
-                      {progress && <small>{progress.status}</small>}
+                      {progress?.site && !(progress.starting && progress.good==="Rum") && here && step?.tpm && <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
+                      {progress?.status && <small>{progress.status}</small>}
                       {progress?.timing && <small>{progress.timing}</small>}
                       {dependencyCount(q)}
                       {q.passed ? <small>{queueHistory(q)}</small> : null}
@@ -1601,6 +1615,13 @@ export function TasksTab({
                 {kind === "all" && !needle && !visWait.length && <StaffingCheck filter={effFilter} review={reviewIsland} />}
               </div>
             )}
+            {!!pendingSupply.length && <details className="waitblk">
+              <summary className="cursor-pointer">Waiting for production ({pendingSupply.length})</summary>
+              {pendingSupply.map(({i})=>{
+                const w=waits.get(i)!;
+                return <p key={i}>{w.good} for {w.island} · {w.reason}</p>;
+              })}
+            </details>}
             {visWait.length > 0 && (
               <div className="waitblk" id="waitingTasks">
                 <Button variant="outline" aria-expanded={showWait} className="linkbtn" onClick={() => setShowWait((v) => !v)}>

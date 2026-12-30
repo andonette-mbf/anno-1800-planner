@@ -1999,6 +1999,58 @@ await act(async () => navigation.unmount());
   await act(async()=>root.unmount());
 }
 
+{
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  const data={
+    islands:["Tallulaville","St Matthew","Manola","Taborime"],
+    island_regions:{Tallulaville:"ow","St Matthew":"nw",Manola:"nw",Taborime:"en"},
+    island_pop:{Tallulaville:{workers:220},Manola:{jornaleros:630,obreros:1},Taborime:{shepherds:400}},
+    pop_cfg:{supply:{Tallulaville:{basic:true,wants:"all",lifestyle:"all"},Taborime:{basic:true,wants:"all",lifestyle:"all"}}},
+    island_setups:{"St Matthew":{distribution:{enabled:true,extras:[]},hold:true}},
+    quests:["Tallulaville","Taborime"].map(n=>({...seed(n+": ship in Hot Sauce"),note:BUILD_TASK_NOTE}))
+  };
+  for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
+  const root=createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  const sauce=()=>openRows().filter(r=>r.textContent.includes("Hot Sauce"));
+  for(const name of ["Hacienda","Hacienda Spice Farm","Hacienda Hot Sauce Factory"]) {
+    const rows=sauce();
+    check("one prerequisite before shipping Hot Sauce: "+name,
+      rows.length===1 && rows[0].textContent.includes("Build a "+name) &&
+      rows[0].textContent.includes("Manola") && !rows[0].textContent.includes("Ship in") &&
+      !rows[0].querySelector(".sourceChoice"),rows.map(r=>r.textContent));
+    await fire(rows[0].querySelector(".recordTask"),"click");
+    check("records "+name+" only on the supplier",JSON.parse(localStorage.getItem("anno_island_checks")).Manola
+      .some(c=>c.t===name && c.done && c.n===1));
+  }
+  check("delivery prompts return after actual production without buying or assigning a route",
+    sauce().length===2 && sauce().every(r=>r.querySelector(".sourceChoice")) &&
+    !JSON.parse(localStorage.getItem("anno_island_links")||"[]").length &&
+    !JSON.parse(localStorage.getItem("anno_island_trade")||"{}").Taborime?.includes("Hot Sauce"),sauce().map(r=>r.textContent));
+  await act(async()=>root.unmount());
+}
+
+{
+  const {startSupply}=await import(path.join(out,"lib/supplyStart.js"));
+  const d={islands:["Taborime","Mufasa"],islandRegions:{Taborime:"en",Mufasa:"en"},
+    islandSetups:{},islandChecks:{},islandItems:{Mufasa:{fert:["Indigo","Lobster"]}},islandLinks:[],
+    islandPop:{Taborime:{elders:315},Mufasa:{shepherds:0}}};
+  const lobster=()=>startSupply(d,{},"Taborime","Lobsters");
+  check("an empty island waits for settlement despite unlocked lobster",lobster().wait?.includes("50 Shepherds"));
+  d.islandPop.Mufasa.shepherds=40;
+  check("enough labour alone cannot skip the first settlement goal",!!lobster().wait);
+  d.islandPop.Mufasa.shepherds=50;
+  d.islandPop.Taborime.elders=299;
+  check("settlement cannot skip an empire unlock",lobster().wait?.includes("300 Elders"));
+  d.islandPop.Taborime.elders=300;
+  check("unlocked fishery becomes ready with local workers",lobster().site?.building==="Lobster Fishery");
+  d.islandChecks.Mufasa=[{t:"Indigo Farm",done:true}];
+  check("jobs already filled leave too few Shepherds for lobster",lobster().wait?.includes("5 more Shepherds"));
+  d.islandSetups.Mufasa={stocks:{Lobsters:{stock:8,reserve:5}}};
+  check("spare warehouse goods permit a delivery without a new building",!lobster());
+}
+
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

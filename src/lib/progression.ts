@@ -276,7 +276,7 @@ export const GROW_NOTE = "Next unlock — ";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The first local unlock still needs houses. Later targets can wait for move-ins. */
-export function firstSettlement(d: CompanionData, island: string, q: QuestItem) {
+export function firstSettlement(d: CompanionData, island: string, q: Pick<QuestItem, "t" | "note" | "done" | "w" | "deferredAt">) {
   if (!q.note?.startsWith(GROW_NOTE) || q.done || q.w || q.deferredAt != null) return false;
   const setup = d.islandSetups?.[island];
   if (setup?.hold || setup?.purpose?.output || islandPaused(setup)) return false;

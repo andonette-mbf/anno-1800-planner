@@ -12,6 +12,7 @@ import { GROW_NOTE, heldGrowth } from "@/lib/progression";
 import { objectives, supplyCoverage } from "@/lib/objectives";
 import { useState } from "react";
 import { SaveDrop } from "./SaveDrop";
+import { productionWaits } from "./TaskCalculation";
 import { taskBuildSteps } from "@/lib/autotasks";
 import { isShort, shortRate } from "./trackerShared";
 import { supplySteps } from "./BuildList";
@@ -45,13 +46,15 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
   const { islands, quests } = data;
   const steps = taskBuildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
-  const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q }) => !q.done && !q.w && !heldGrowth(data, q) &&
+  const waits = productionWaits(data,game,steps);
+  const tasks = residentFirst(quests.map((q, i) => ({ q, i })).filter(({ q,i }) => !waits.has(i) && !q.done && !q.w && !heldGrowth(data, q) &&
     !paused(questIsland(q.t, islands) ?? "") && !taskAboveCap(data, steps, q)), data, steps, ledgers, game);
   const milestone = useMilestonePrompt();
   const matching = tasks.filter(focus.matches);
   const queue = tasks.filter(x => x.risk || focus.matches(x));
   const advice = game === "anno1800" ? empireAdvice(data, ledgers, routes) : [];
-  const alerts = game === "anno1800" ? supplyAlerts(data,ledgers,routes,populationRisks(data,steps,ledgers)) : [];
+  const alerts = game === "anno1800" ? supplyAlerts(data,ledgers,routes,populationRisks(data,steps,ledgers))
+    .filter(a=>a.kind!=="supply" || !waits.size || !Array.from(waits.values()).some(w=>w.island===a.island && w.good===a.row.name)) : [];
   const [stockView, viewStock] = useState({ good: "", island: "", visit: 0, saveId });
   const reviewStock = (good:string, island = "") => viewStock({good, island, visit:stockView.visit+1, saveId});
   const checks = game === "anno1800" ? returnVisits(data,ledgers,routes) : [];

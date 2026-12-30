@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { fmt, POP } from "@/lib/data";
+import { startSupply } from "@/lib/supplyStart";
+import { SHIP_IN } from "@/lib/autotasks";
 import { repairAdvice } from "@/lib/returnVisits";
 import { useCompanion } from "@/lib/store";
 import type { RouteBoard } from "@/lib/routes";
@@ -51,7 +53,10 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
     const staffed = fullLedgers[island]?.find(r=>r.name === row.name);
     const work = task && taskConstruction(task.q,island);
     const build = work ? buildTitle(work.name,work.n,task?.step?.newSilos).replace(/^Build 1 /,"Build one ") : undefined;
-    const repair = repairAdvice(data,island,row,staffed,routes,suggestions,build,risk);
+    const start = task?.building?.startsWith(SHIP_IN) && task.step?.good===row.name
+      ? startSupply(data,ledgers,island,row.name) : undefined;
+    const repair = start ? {text:start.title+(start.site ? " on "+start.site.from : "")} :
+      repairAdvice(data,island,row,staffed,routes,suggestions,build,risk);
     const consumers = row.consumers?.filter(c=>c.tpm > 0).map(c=>POP[c.tier]?.lbl ?? c.tier);
     return <div key={id} className="grid gap-2 border-t border-neutral-300 py-3">
       <div className="flex flex-wrap items-center gap-2">

@@ -7,9 +7,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { IslandName } from "./IslandName";
 import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
+import { startSupply } from "@/lib/supplyStart";
 import { taskKey } from "@/lib/taskKey";
 import { Checkbox } from "./ui/checkbox";
-import { BUILD_TASK_NOTE, findTask, preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, SHIP_IN, taskBuilding, taskIsle, findTask, preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
 import { productionPlan, pooledConstruction, constructionRows, productionOrders } from "@/lib/productionPlan";
 import { useCompanion, type CompanionData } from "@/lib/store";
@@ -121,6 +122,24 @@ function taskScenario(data: CompanionData, game: Game) {
   return games[game] ??= preparedSlice(data, game);
 }
 
+// A wait is derived from current production. Never park a saved task
+// permanently just because a settlement or population gate is pending.
+export function productionWaits(data:CompanionData, game:Game, steps:ReturnType<typeof taskBuildSteps>) {
+  const waits = new Map<number,{good:string; island:string; reason:string}>();
+  if (game !== "anno1800") return waits;
+  data.quests.forEach((q,i)=>{
+    if (q.done || q.w || q.note!==BUILD_TASK_NOTE) return;
+    const key = taskBuilding(q.t);
+    if (!key?.startsWith(SHIP_IN)) return;
+    const island = taskIsle(data,q);
+    const step = island && steps[island]?.[key];
+    if (!island || !step || !step.tpm) return;
+    const p = importProgress(data,game,island,step);
+    if (p?.wait) waits.set(i,{good:step.good,island,reason:p.wait});
+  });
+  return waits;
+}
+
 // The stored "ship in" wording is the task key. Once a link exists,
 // describe the remaining gap without asking for the same shipment again.
 export function importProgress(data: CompanionData, game: Game, island: string, step: BuildWhy) {
@@ -128,7 +147,14 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
   const good = step.good;
   const row = taskBalance(data,game,island,good);
   const incoming = row?.imp ?? [];
-  if (!incoming.length) return;
+  if (!incoming.some(r=>r.tpm>1e-9)) {
+    const start = startSupply(data,settledLedgers(data,game),island,good);
+    if (start?.wait && good==="Rum" && data.islandRegions[island]==="ow") return {title:"Buy Rum",good,starting:true,site:undefined,
+      status:"", timing:"",next:start.wait,wait:undefined};
+    if (start) return {...start, good, starting:true, status:"", timing:"",
+      next:`No production recorded for ${good}`};
+    if (!incoming.length) return;
+  }
   const sent = incoming.reduce((sum,r)=>sum+r.tpm,0);
   const target = sent+step.tpm;
   const amount = (x:number)=> x>0 && x<0.0001 ? "<0.0001" : fmt(x,4);
@@ -157,7 +183,7 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
     "Check spare supply at "+incoming.map(r=>r.from).join(", ");
   const order = orders.length === 1 ? orders[0] : undefined;
   const site = order?.sites?.length && builds[0] ? { ...order, building:builds[0][0], step:builds[0][1] } : undefined;
-  return {title:site ? next : `${good} running low`, site, good,
+  return {starting:false, wait:undefined, title:site ? next : `${good} running low`, site, good,
     status:`Route saved · Planned ${amount(sent)} of ${amount(target)} t/min · ${amount(step.tpm)} short`, next, timing};
 }
 
@@ -170,7 +196,7 @@ export function RecordSupplyBuild({site}: {site: NonNullable<NonNullable<ReturnT
   return <Checkbox className="recordTask" checked={false} aria-label={label} title={label} onCheckedChange={()=>{
     const at = findTask(data.quests,from,building,taskKey("build",data.islandSetups[from]?.id,building));
     if (at >= 0 && data.quests[at].note === BUILD_TASK_NOTE) {
-      toggleQuest(at,true);
+      toggleQuest(at,true,step.count);
       return;
     }
     const line = data.islandChecks[from]?.find(c=>c.t.trim().toLowerCase()===building.toLowerCase());
@@ -197,7 +223,7 @@ export function BuildLocation({ island, progress }: {
         else delete buildOn[good];
         setIslandSetup(island,{buildOn});
       }} />
-    <small>{good} running low on {island}</small>
+    <small>{progress.starting ? `For ${good}` : `${good} running low on ${island}`}</small>
   </>;
 }
 
