@@ -462,6 +462,11 @@ export function canBuildHere(building: string, region: number, game: Game): bool
   return !region || !!ix(game).nameRegions.get(building.toLowerCase())?.has(region);
 }
 
+/** Irrigated pastures add one base cycle per cycle without consuming feed. */
+export function irrigationCapable(name: string, game: Game = "anno1800") {
+  return game === "anno1800" && /^(sanga|goat) farm( \(silo\))?$/i.test(name.trim());
+}
+
 /** Can this inventory item take a silo module? Animal farms in both games —
  *  1800's SILO goods, and 117's Sheep Farm / Pig Farm / Horse Breeder. */
 export function siloCapable(itemName: string, game: Game = "anno1800"): boolean {
@@ -1132,7 +1137,8 @@ export function islandLedger(
     // Specialists add percentage points of base output. An observed total
     // replaces all multipliers for those buildings, avoiding double counting.
     const extra = (v.moduleFactor ?? 2) - 1;
-    let units = n + sc * extra + ec + Math.min(sc, ec) * extra;
+    const watered = irrigationCapable(c.t,game) ? Math.min(n,Math.max(0,Math.floor(c.irrigated || 0))) : 0;
+    let units = n + watered + sc * extra + ec + Math.min(sc, ec) * extra;
     // Build 210: a total read off the game (typed as a % or as t/min) already
     // has a worker shortage in it, so those buildings are not slowed again.
     let seen = 0;
@@ -1140,7 +1146,7 @@ export function islandLedger(
       const k = Math.min(n, mod.covered);
       units += k * (mod.percent / 100 - 1);
       if (!mod.specialist) {
-        units -= Math.min(k, sc) * extra + Math.min(k, ec) + Math.min(k, sc, ec) * extra;
+        units -= Math.min(k, watered) + Math.min(k, sc) * extra + Math.min(k, ec) + Math.min(k, sc, ec) * extra;
         seen = k * (mod.percent / 100);
       }
     }

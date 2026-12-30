@@ -36,7 +36,7 @@ import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
-import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
+import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
@@ -152,6 +152,7 @@ export interface CheckItem {
   // How many of the line's n farms have a silo module fitted (bolt-on, animal
   // farms only) — a line can be part-silo'd, e.g. 3 of 5. Absent = none.
   s?: number;
+  irrigated?: number; // Number of Enbesa livestock farms with irrigated pastures.
   // How many of the line's n buildings are inside a power plant's radius
   // (Old World only) — same part-line idea as silos. Absent = none.
   e?: number;
@@ -588,6 +589,7 @@ function recordConstruction(d: CompanionData, island: string, building: string, 
   const n = Math.max(1, count);
   lines[i < 0 ? lines.length : i] = {
     ...line, done: count > 0, n,
+    ...(line.irrigated ? { irrigated: Math.min(n,line.irrigated) } : {}),
     s: Math.min(n, (line.done ? line.s || 0 : 0) + newSilos), e: Math.min(n, line.e || 0),
     productivity: resizedProductivity(line, n, d.islandItems?.[island]?.tu),
   };
@@ -964,7 +966,7 @@ function parseChecks(raw: unknown): CheckItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((x) => {
-      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; off?: unknown; productivity?: Productivity };
+      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; irrigated?: unknown; off?: unknown; productivity?: Productivity };
       const n = Math.max(1, Math.floor(Number(o?.n)) || 1);
       const mod = o?.productivity;
       const productivity = mod && Number.isFinite(mod.percent) && mod.percent > 0 &&
@@ -988,11 +990,14 @@ function parseChecks(raw: unknown): CheckItem[] {
         s = n;
       }
       s = Math.min(s, n);
+      const irrigated = irrigationCapable(t) && typeof o.irrigated === "number" && Number.isInteger(o.irrigated)
+        ? Math.min(o.irrigated,n) : 0;
       return {
         t,
         done: !!o?.done,
         ...(productivity ? { productivity } : {}),
         ...(n > 1 ? { n } : {}),
+        ...(irrigated > 0 ? { irrigated } : {}),
         ...(s > 0 ? { s } : {}),
         ...(e > 0 ? { e } : {}),
         ...(o?.off ? { off: true as const } : {}),
@@ -1691,6 +1696,7 @@ interface CompanionCtx {
   setProductivity: (island: string, i: number, mod?: Productivity) => void;
   recordBuilt: (island: string, building: string, count: number, newSilos?: number) => void;
   undoBuild: (island: string, after: CheckItem[], before: CheckItem[]) => void;
+  setIrrigated: (island: string, i: number, count: number) => void;
   setIslandSilo: (island: string, i: number, count: number) => void;
   setIslandElec: (island: string, i: number, count: number) => void;
   /** Pause (or resume) a built line (build 129) — off means the ledger skips it. */
@@ -2820,6 +2826,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               const { n: _n, s: _s, e: _e, ...rest } = c;
               return {
                 ...rest,
+                ...(c.irrigated ? { irrigated: Math.min(n,c.irrigated) } : {}),
                 productivity: resizedProductivity(c, n, d.islandItems?.[island]?.tu),
                 ...(n > 1 ? { n } : {}),
                 ...(s > 0 ? { s } : {}),
@@ -2848,6 +2855,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
       recordBuilt: (island, building, count, newSilos) =>
         update(d => recordConstruction(d, island, building, count, newSilos)),
+      setIrrigated: (island, i, count) =>
+        update(d => ({
+          ...d,
+          islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c,j) => {
+            if (j !== i || !irrigationCapable(c.t,game)) return c;
+            const irrigated = Math.min(c.n || 1,Math.floor(count));
+            const { irrigated: _old, ...rest } = c;
+            return irrigated > 0 ? { ...rest, irrigated } : rest;
+          }) },
+        })),
       setIslandSilo: (island, i, count) =>
         update((d) => ({
           ...d,

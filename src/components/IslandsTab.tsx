@@ -14,6 +14,7 @@ import {
   canBuildHere,
   powerKind,
   itemGood,
+  irrigationCapable,
   siloCapable,
   userRate,
   type UserRecipe,
@@ -439,6 +440,7 @@ export function IslandsTab({
     bumpIslandCheck,
     recordBuilt,
     setProductivity,
+    setIrrigated,
     setIslandSilo,
     setIslandElec,
     setIslandOff,
@@ -1240,6 +1242,7 @@ export function IslandsTab({
                     const open = editItem?.isle === name && editItem.i === i;
                     const nb = c.n || 1;
                     const sc = Math.min(c.s || 0, nb);
+                    const pasture = irrigationCapable(c.t, game);
                     const silos = siloCapable(c.t, game);
                     // Power is per-world: ⚡ electricity on Old World goods
                     // (Cape Trelawney counts via the alias), ⛽ New World
@@ -1265,6 +1268,7 @@ export function IslandsTab({
                       : `${typedOut} t/min typed (${Number(bonus.percent.toFixed(1))}% total)`) + ` · ${bonus.covered}/${nb}`);
                     const ashCount = ash?.get(c);
                     if (ashCount) mods.push(`Wood Ash +30% · ${ashCount}/${nb}`);
+                    if (pasture && c.irrigated) mods.push(nb === 1 ? "Irrigated" : `Irrigated ${c.irrigated}/${nb}`);
                     if (silos && sc > 0) mods.push(nb === 1 ? "silo" : `silos ${sc}/${nb}`);
                     if (powered && ec > 0) mods.push(nb === 1 ? sym : `${sym} ${ec}/${nb}`);
                     const pic = iconGoodName(c.t, game);
@@ -1373,6 +1377,14 @@ export function IslandsTab({
                                 setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });
                             }} />
                         )}
+                        {open && pasture && <>
+                          <ModChip n={nb} count={c.irrigated ?? 0} unit="irrigated farm"
+                            one="Irrigated" many="Irrigated"
+                            title="Irrigated pasture adds 100% of base output per farm. No extra feed required."
+                            onSet={v => setIrrigated(name,i,v)} />
+                          {c.irrigated && bonus && !bonus.specialist ?
+                            <small>Typed totals already include irrigation. Reset productivity to use automatic output.</small> : null}
+                        </>}
                         {open && silos && (
                           <ModChip
                             n={nb}

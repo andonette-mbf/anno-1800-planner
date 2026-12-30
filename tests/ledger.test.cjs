@@ -191,6 +191,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 }
 
 // --- nothing else moved ---------------------------------------------------
+{
+  for (const t of ["Sanga Farm","Goat Farm"]) {
+    const farm = {t,done:true,irrigated:1};
+    if (L.lineOut(farm)!==2 || L.lineOut({...farm,n:3})!==4) fail(t+" irrigated coverage");
+    if (L.lineOut({...farm,s:1})!==3 || rows([{...farm,s:1}],5).find(r=>r.name==="Teff")?.used!==0.2)
+      fail(t+" irrigation stacks additively with silo and keeps feed unchanged");
+    if (L.lineOut({...farm,productivity:{percent:130,specialist:"test",covered:1}})!==2.3 ||
+        L.lineOut({...farm,s:1,productivity:{percent:200,covered:1}})!==2) fail(t+" productivity overlap");
+    if (rows([{...farm,off:true}],5).length || rows([farm],5).some(r=>r.name==="Teff")) fail(t+" paused or unneeded feed");
+  }
+  const dry = {t:"Sheep Farm",done:true};
+  if (L.lineOut({...dry,irrigated:1})!==L.lineOut(dry) || L.irrigationCapable("Goat Farm","anno117")) fail("irrigation leaked");
+  const cattle = rows([{t:"Sanga Farm",done:true,irrigated:1},{t:"Dry-House",done:true}],5).find(r=>r.name==="Sanga Cattle");
+  if (cattle?.used!==2 || cattle.net!==0) fail("irrigated Sanga Farm balances a Dry-House");
+  ok("irrigated pasture coverage, feed and overrides");
+}
+
 // The ledger's existing behaviour, in one line each: a chain, the silo, power.
 {
   const bakery = rows([{ t: "Bakery", done: true }], OW);

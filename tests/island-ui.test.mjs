@@ -950,6 +950,37 @@ await tick(control("Build 1 × Red Pepper Farm"));
 check("new pepper farms inherit full seed coverage",saved()[0].n === 3 && saved()[0].productivity?.covered === 3,JSON.stringify(saved()));
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Taborime"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({Taborime:"en"}));
+localStorage.setItem("anno_island_checks", JSON.stringify({Taborime:[
+  {t:"Sanga Farm",done:true}, {t:"Goat Farm",done:true,n:2}, {t:"Dry-House",done:true}
+]}));
+app = await mount();
+const enFarms = () => JSON.parse(localStorage.getItem("anno_island_checks")).Taborime;
+const enControl = label => document.querySelector(`[aria-label="${label}"]`);
+check("a dry Sanga Farm leaves the Dry-House short",!!enControl("Build 1 × Sanga Farm"));
+const pastureOut = t => enControl("Tonnes per minute for "+t).placeholder;
+await openRow("Taborime","Sanga Farm");
+await fire(btnIn(popFor("Sanga Farm"),"Irrigated"));
+check("one irrigated Sanga doubles and removes the dry-house shortfall",enFarms()[0].irrigated===1 &&
+  pastureOut("Sanga Farm")==="2" && !enControl("Build 1 × Sanga Farm"));
+await fire(btnIn(popFor("Sanga Farm"),"Irrigated"));
+check("turning off irrigation restores normal production",!enFarms()[0].irrigated && pastureOut("Sanga Farm")==="1");
+await openRow("Taborime","Goat Farm");
+await fire(enControl("One irrigated farm more"));
+check("a pair of goat farms can have one irrigated pasture",enFarms()[1].irrigated===1 && pastureOut("Goat Farm")==="3");
+await shutRow();
+await act(async () => app.unmount());
+app = await mount();
+await openRow("Taborime","Goat Farm");
+check("partial irrigation survives reload",pastureOut("Goat Farm")==="3");
+await fire(enControl("One irrigated farm fewer"));
+check("removing irrigation clears only the water bonus",pastureOut("Goat Farm")==="2");
+await openRow("Taborime","Dry-House");
+check("the Dry-House cannot be irrigated",!btnIn(popFor("Dry-House"),"Irrigated"));
+await shutRow();
+await act(async () => app.unmount());
+localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { workers: 100 } }));
