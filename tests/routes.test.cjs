@@ -824,6 +824,20 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
       trip.loads[0].used!==3 || trip.loads[0].returnUsed!==3 ||
       instructions.loads[0].returnSlots.map(x=>x.tons).join()!=="50,10,10")
     fail("reuse the same clipper and its three slots after unloading");
+  const withStop = shippingPlan({...input,hub:"",central:"A",suggestions:[...both].reverse(),
+    setups:{A:{traderStops:[{to:"B",trader:"ketema"}]}}}).plans;
+  const sale = routeInstructions(withStop[0],withStop,ledgers,50);
+  if (withStop[0].from!=="A" || sale.trader?.id!=="ketema" || sale.ships!==2 ||
+      sale.loads[0].saleSlots.map(c=>c.good).join()!=="Wood,Wood,Wool" ||
+      sale.loads[0].returnSlots[0]?.slot!==4 || sale.loads[1].saleSlots.length ||
+      sale.loads.some(l=>l.used+l.returnUsed>l.holds) ||
+      sale.loads.flatMap(l=>l.returnSlots).reduce((n,c)=>n+c.tons,0)!==70)
+    fail("a trader protects all return slots even when feeder cargo was entered first");
+  const overlap=shippingPlan({...input,hub:"",suggestions:[
+    {from:"A",to:"B",good:"Wood",tpm:1},{from:"B",to:"A",good:"Wood",tpm:1}],
+    setups:{A:{traderStops:[{to:"B",trader:"archie"}]}}}).plans;
+  if (routeInstructions(overlap[0],overlap,ledgers,50).loads[0].saleSlots.length)
+    fail("do not sell a good also collected for home");
   const heavy = shippingPlan({...input,hub:"",fleet:[],suggestions:[
     {from:"A",to:"B",good:"Wood",tpm:23},{from:"B",to:"A",good:"Fish",tpm:31}]});
   const trips = heavy.plans[0].loads;

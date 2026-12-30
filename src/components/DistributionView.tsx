@@ -9,6 +9,7 @@ import { useCompanion } from "@/lib/store";
 import { CentralDistribution, DistributionSwitch } from "./CentralDistribution";
 import { DistributionStrategy } from "./DistributionStrategy";
 import type { RouteBoard } from "@/lib/routes";
+import { TraderStops } from "./TraderStops";
 import { RecordedShipments } from "./RecordedShipments";
 import type { RouteVisit } from "@/lib/supplyAlerts";
 import { QuickShipment } from "./QuickShipment";
@@ -66,6 +67,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
         <p>Use this for a route you run in game. Saving it updates your fleet and both islands’ goods.</p>
         <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} selectFrom={select} />
       </div>
+      <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>
       <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
       <details className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Hub settings and suggested deliveries{hub && " · "+hub}</summary>

@@ -1,0 +1,75 @@
+import { centralHub } from "@/lib/distribution";
+import { GAME_CONTENT } from "@/lib/games";
+import type { RouteBoard } from "@/lib/routes";
+import { useCompanion } from "@/lib/store";
+import { projectedCargo } from "@/lib/surplus";
+import { itinerary, salePorts, saleStop } from "@/lib/traderStops";
+import type { Ledgers, TradeIdea } from "./trackerShared";
+import { Dropdown } from "./ui/Dropdown";
+
+const label = (port:typeof salePorts[number]) =>
+  port.name+" · "+GAME_CONTENT.anno1800.regionLabels[port.region];
+
+export function TraderPicker({from,to,via=[],title}: {from:string;to:string;via?:string[];title?:string}) {
+  const {data,setIslandSetup} = useCompanion();
+  const current = saleStop(data.islandSetups,from,to,via);
+  const region = data.islandRegions[to];
+  const ports = [...salePorts].sort((a,b)=>Number(b.region===region)-Number(a.region===region));
+  return <Dropdown ariaLabel={title ?? `Final trader from ${from} to ${to}`} value={current?.id ?? ""}
+    className="w-auto! max-w-full"
+    options={[{value:"",label:"No trader · return directly"},...ports.map(p=>({value:p.id,label:label(p)}))]}
+    onChange={trader=>{
+      const traderStops = (data.islandSetups[from]?.traderStops ?? []).filter(s=>itinerary(s.to,s.via)!==itinerary(to,via));
+      if (trader) traderStops.push({to,trader,...(via.length && {via})});
+      setIslandSetup(from,{traderStops});
+    }} />;
+}
+
+export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]}) {
+  const {data}=useCompanion();
+  const hub = centralHub(data);
+  const ports = new Map(data.islands.map(name=>[name.toLowerCase(),name]));
+  const legs = new Map<string,{from:string;to:string;goods:Set<string>;recorded:boolean}>();
+  const key = (from:string,to:string)=>JSON.stringify([from,to]);
+  function add(a:string,b:string,goods:string[],recorded:boolean) {
+    const from=ports.get(a.toLowerCase()), to=ports.get(b.toLowerCase());
+    if (!from || !to || from===to) return;
+    const id=key(from,to);
+    const leg=legs.get(id) ?? {from,to,goods:new Set<string>(),recorded};
+    goods.forEach(g=>leg.goods.add(g));
+    legs.set(id,leg);
+  }
+  for (const leg of board.legs) add(leg.from,leg.to,leg.goods.map(g=>g.good),true);
+  for (const s of projectedCargo(data,ledgers,suggestions)) if (s.from===hub || s.to===hub)
+    add(s.from,s.to,[s.good],false);
+  // Keep inactive choices editable even if demand temporarily disappears.
+  for (const name of data.islands) for (const stop of data.islandSetups[name]?.traderStops ?? [])
+    if (!stop.via?.length) add(name,stop.to,[],false);
+  const routes=[...legs.values()].filter(({from,to,goods})=>{
+    if (saleStop(data.islandSetups,from,to)) return true;
+    if (!goods.size || saleStop(data.islandSetups,to,from)) return false;
+    return hub ? from===hub : !legs.has(key(to,from)) || from.localeCompare(to)<0;
+  });
+  if (!routes.length) return null;
+  return <section className="card my-4 p-4 text-sm" aria-label="Final trader stops">
+    <h3>Final trader stops</h3>
+    <p>Choose where to sell undelivered goods after each delivery. Include the stop in the round trip time, even on laps with nothing to sell.</p>
+    {routes.map(({from,to,goods,recorded})=>{
+      const trader=saleStop(data.islandSetups,from,to);
+      const back=legs.get(key(to,from))?.goods ?? new Set<string>();
+      const sell=[...goods].filter(g=>!back.has(g));
+      return <div className="mt-3 border-t border-border pt-3" key={key(from,to)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong>{from} → {to}{trader && " → "+label(trader)} → {from}</strong>
+          <TraderPicker from={from} to={to}/>
+        </div>
+        {!recorded && <small>{goods.size ? "Suggested delivery" : "No outbound cargo currently planned"}</small>}
+        {trader && <>
+          <div>Sell leftovers only · {sell.join(", ") || "None"}</div>
+          <div>Keep for {from} · {[...back].join(", ") || "No return cargo planned"}</div>
+          <small>Leave “Wait to unload” and “Discard cargo” off at {to}. Use separate slots for pickups. Check slot numbers in Trade &amp; Ships → Route setup.</small>
+        </>}
+      </div>;
+    })}
+  </section>;
+}

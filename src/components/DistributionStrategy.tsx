@@ -74,6 +74,7 @@ function Fleet({board,ledgers,strategy}:Pick<Props,"board"|"ledgers"> & {strateg
           <p>Suggested runs need {summary(suggested.extra)}. Routing through {strategy.hub} needs {summary(pooled.extra)}.</p>}
         {fleet.runs.map(r=><div key={r.id} className="border-t border-border pt-2">
           <strong>{r.from} → {r.to}</strong> · {r.goods.map(g=>g.good+" "+rate(g.rate)).join(", ")}
+          {r.trader && <div>Sell outbound leftovers at {r.trader.name}. Include the stop in the lap and keep pickup slots separate.</div>}
           {r.returns.length>0 && <div>Return after unloading · {r.returns.map(g=>g.good+" "+rate(g.rate)).join(", ")}</div>}
           {!!r.unknown.length && <div>Check rates for {r.unknown.join(", ")}.</div>}
           {!!r.unsized.length && <div>Check cargo slots on {r.unsized.join(", ")}.</div>}

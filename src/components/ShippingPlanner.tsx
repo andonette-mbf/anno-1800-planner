@@ -1,3 +1,4 @@
+import { TraderPicker } from "./TraderStops";
 import { centralHub } from "@/lib/distribution";
 import { projectedCargo } from "@/lib/surplus";
 import { taskBuildSteps, SHIP_IN } from "@/lib/autotasks";
@@ -64,6 +65,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
   const central = game === "anno1800" ? centralHub(data) : undefined;
   const via = !central && data.islands.includes(hub) ? hub : "";
   const { plans, missing } = shippingPlan({
+    central, setups: game === "anno1800" ? data.islandSetups : undefined,
     board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
   });
@@ -142,6 +144,12 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
                   onChange={e => change({ estimates: { ...estimates, [p.id]: e.target.value, [p.reverseId]: e.target.value } })} />
               </label>
             </header>
+            {setup && (p.trader || (central === p.from && data.islands.includes(p.to))) &&
+              <div className="flex flex-wrap items-center gap-2">Final trader
+                <TraderPicker from={p.from} to={p.to}/>
+              </div>}
+            {p.trader && <p>After {p.to} · sell outbound leftovers at {p.trader.name} ({GAME_CONTENT.anno1800.regionLabels[p.trader.region]}).
+              Keep return cargo in separate slots. Include this stop in measured and estimated laps.</p>}
             {[p.goods, p.returns].map((goods, index) => {
               const target = index ? p.from : p.to;
               if (!goods.length) return null;
@@ -171,7 +179,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
               <div key={i} className="shipLoad">
                 <strong>{l.kind === "extra" ? `Add ${l.count} × ${l.type}` :
                   `${l.kind === "idle" ? "Idle · " : ""}${l.name} · ${l.type}`}</strong>
-                <span> · {fmt(l.minutes)} min per round trip · {fmt(100 * (l.used + l.returnUsed) / (2 * l.holds),0)}% of round-trip slots used</span>
+                <span> · {fmt(l.minutes)} min per round trip · {fmt(100 * (l.used + l.returnUsed) / ((p.trader ? 1 : 2) * l.holds),0)}% of {p.trader ? "dedicated" : "round-trip"} slots used</span>
                 <div className="portPair">{[l.cargo,l.returnCargo].map((cargo,i) => <div key={i}>
                   <b>{i ? "Return" : "Outbound"} · {i ? l.returnUsed : l.used}/{l.holds} slots</b>
                   {!cargo.length && <div>Empty</div>}
@@ -181,7 +189,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
             ))}
           </section>
         ))}
-        <p className="muted">{setup ? "This preview leaves your saved routes and fleet unchanged." :
+        <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Assign ships and cargo separately." :
           "Suggested loads repack each run. Larger flows get first pick of idle ships. Loads are per ship."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
       </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
       {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
@@ -234,7 +242,7 @@ function PortOrders({ game, from, to, orders }: {
               <span><small className="muted">Slot {c.slot}</small> <GoodIcon name={c.good} game={game} /> {c.good}</span>
               <strong>{action ? "Load" : "Unload"} {c.tons} t</strong>
             </div>))}
-            <small>{load.length ? `Before pickup at ${port} · ` : "Depart empty"}
+            <small>{load.length ? `Before pickup at ${port} · ` : i && l.saleSlots.length ? "Carry leftovers to the trader" : "Depart empty"}
               {(i ? l.returnCargo : l.cargo).map(c => {
                 const keep = goods.find(g => g.good === c.good)![i ? "destination" : "source"].keep;
                 return `${c.good} ${keep + c.tons} t in stock`;
@@ -242,8 +250,14 @@ function PortOrders({ game, from, to, orders }: {
           </div>;
         })}
       </div>
+      {orders.trader && (l.saleSlots.length ? <div className="mt-2">
+        <b>3 · {orders.trader.name} · {GAME_CONTENT.anno1800.regionLabels[orders.trader.region]}</b>
+        <div>Leave “Wait to unload” and “Discard cargo” off at {to}.</div>
+        {l.saleSlots.map(c=><div key={c.slot}>Slot {c.slot} · Sell remaining {c.good} (up to {c.tons} t)</div>)}
+        {l.returnSlots.map(c=><div key={c.slot}>Slot {c.slot} · Keep {c.good} aboard for {from}</div>)}
+      </div> : <p>Skip the trader on this load. Keep all cargo for {from}.</p>)}
     </section>)}
-    <small className="muted">{loads.some(l=>l.returnUsed) ? "Unload before reusing a slot. Leave space at both ports or leftover goods can block the return load." :
+    <small className="muted">{orders.trader ? "Only unload the listed sale slots at the trader. Leave pickup slots untouched." : loads.some(l=>l.returnUsed) ? "Unload before reusing a slot. Leave space at both ports or leftover goods can block the return load." :
       `Allow room at ${to}. Return empty to ${from}.`} Loads round up to whole tonnes.</small>
   </div>;
 }

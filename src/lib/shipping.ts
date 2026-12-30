@@ -1,3 +1,5 @@
+import { saleStop } from "./traderStops";
+import type { IslandSetup } from "./islandSetup";
 import { protectedStock, type Stocks } from "./stock";
 import type { LedgerRow, TradeSuggestion } from "./ledger";
 import type { RouteBoard, RouteShipRef } from "./routes";
@@ -44,6 +46,8 @@ interface Load {
 }
 
 interface Inputs {
+  setups?: Record<string,IslandSetup>;
+  central?: string;
   board: RouteBoard;
   suggestions: TradeSuggestion[];
   ledgers: Record<string, LedgerRow[]>;
@@ -113,18 +117,22 @@ export function shippingPlan(input: Inputs) {
     return rate > EPS ? [{ island, good: row.name, rate }] : [];
   }));
 
-  // Pair opposite legs before allocating hulls. A slot can be reused only
-  // after unloading, so each direction has an independent slot budget.
+  // Pair the legs in delivery order even if a feeder was recorded first.
+  // A saved final stop fixes the direction across subsequent hub changes.
+  const priority = (r:Run) => saleStop(input.setups,r.from,r.to) ? 0 :
+    norm(r.from) === norm(input.central) ? 1 : 2;
   const volume = (r: Run) => r.goods.reduce((n, g) => n + g.rate, 0);
   const paired = new Set<string>();
   const plans = [...runs.values()].filter(r => r.goods.length || r.unknown.length)
+    .sort((a,b)=>priority(a)-priority(b))
     .flatMap(r => {
       if (paired.has(r.id)) return [];
       const reverseId = JSON.stringify([norm(r.to), norm(r.from)]);
       const back = reverseId !== r.id ? runs.get(reverseId) : undefined;
       paired.add(reverseId);
       const ships = [...r.ships, ...(back?.ships ?? [])];
-      return [{ ...r, ships, reverseId, returns: back?.goods ?? [],
+      const trader = saleStop(input.setups,r.from,r.to);
+      return [{ ...r, ships, trader, reverseId, returns: back?.goods ?? [],
         unknown: [...r.unknown,...(back?.unknown ?? [])], volume: volume(r) + (back ? volume(back) : 0) }];
     })
     .sort((a, b) => b.volume - a.volume || a.id.localeCompare(b.id))
@@ -138,12 +146,12 @@ export function shippingPlan(input: Inputs) {
       const unsized = r.ships.filter(s => !s.holds).map(s => s.name);
       const needsTime = r.ships.some(s => !s.rt);
       function fill(name: string, type: string, kind: Load["kind"], minutes: number, size: number, count = 1) {
-        function pack(pending: Cargo[]) {
+        function pack(pending: Cargo[], capacity:number) {
           const cargo: Manifest = [];
           let used = 0;
           for (const g of pending) {
-            if (g.rate <= EPS || used >= size) continue;
-            const slots = Math.min(size - used, cargoSlots(g.rate, minutes, tons));
+            if (g.rate <= EPS || used >= capacity) continue;
+            const slots = Math.min(capacity - used, cargoSlots(g.rate, minutes, tons));
             const amount = Math.min(slots * tons, g.rate * minutes);
             cargo.push({ good: g.good, tons: Math.ceil(amount - EPS), slots });
             g.rate -= count * amount / minutes;
@@ -151,13 +159,16 @@ export function shippingPlan(input: Inputs) {
           }
           return { cargo, used };
         }
-        const out = pack(outbound), back = pack(inbound);
+        // Leftovers are still aboard at pickup. Reserve every outbound
+        // slot through the sale stop, even for a partially full stack.
+        const out = pack(outbound,size);
+        const back = pack(inbound,r.trader ? size-out.used : size);
         if (out.used || back.used) loads.push({ name, type, kind, minutes, holds: size, count, ...out,
           returnUsed: back.used, returnCargo: back.cargo });
       }
       const slots = (pending: Cargo[]) => estimate ? pending.reduce((sum, g) =>
         sum + (g.rate > EPS ? cargoSlots(g.rate, estimate, tons) : 0), 0) : 0;
-      const slotsLeft = () => Math.max(slots(outbound), slots(inbound));
+      const slotsLeft = () => r.trader ? slots(outbound) + slots(inbound) : Math.max(slots(outbound), slots(inbound));
       const blocked = !!(unsized.length || r.unknown.length || (needsTime && !estimate));
       if (!blocked) {
         const time = (s: RouteShipRef) => s.rt || estimate!;
@@ -214,14 +225,19 @@ export function routeInstructions(run: ShippingRun, plans: ShippingRun[], ledger
   const goods = [...run.goods,...(run.returns ?? [])].map(g => ({
     ...g, source: stock(run.from, g.good), destination: stock(run.to, g.good),
   }));
-  function split(cargo: Manifest) {
-    let slot = 0;
+  function split(cargo: Manifest, slot = 0) {
     return cargo.flatMap(c => Array.from({ length: c.slots }, (_, i) => ({
       slot: ++slot, good: c.good, tons: Math.min(slotTons, c.tons - i * slotTons),
     })));
   }
-  const loads = run.loads.map(load => ({ ...load, slots: split(load.cargo), returnSlots: split(load.returnCargo ?? []) }));
+  const loads = run.loads.map(load => {
+    const slots = split(load.cargo);
+    const returnSlots = split(load.returnCargo ?? [],run.trader ? slots.length : 0);
+    // Never issue a sell order for a good being collected on the way back.
+    const saleSlots = run.trader ? slots.filter(c => !run.returns.some(x=>norm(x.good)===norm(c.good))) : [];
+    return { ...load, slots, returnSlots, saleSlots };
+  });
   const ships = loads.reduce((sum, l) => sum + l.count, 0);
   const common = loads.length && loads.every(l => l.minutes === loads[0].minutes) ? loads[0].minutes : undefined;
-  return { goods, loads, ships, spacing: common && ships > 1 ? common / ships : undefined };
+  return { goods, loads, ships, trader:run.trader, spacing: common && ships > 1 ? common / ships : undefined };
 }

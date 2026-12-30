@@ -296,11 +296,20 @@ if (!process.argv.includes("--stdin")) {
   assert(settledLedgers(api.data,"anno1800").Taborime.some(r=>r.name==="Bricks" && r.net>0));
   assert(!label("Export surplus Bricks from Taborime"));
   assert(!label("Allow deliveries of Bricks to Taborime"));
+  const finalStop="Final trader from Taborime to Pennytown";
+  const beforeStops=JSON.stringify([api.data.ships,api.data.islandLinks]);
+  await pick(finalStop,"Sir Archibald Blake · Old World");
+  assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.traderStops,[{to:"Pennytown",trader:"archie"}]);
+  assert.match(label("Final trader stops").textContent,/Keep for Taborime · [^·]*Bricks/);
+  assert.equal(JSON.stringify([api.data.ships,api.data.islandLinks]),beforeStops);
   const original = api.saveId;
   await act(async()=>api.addSave("Old World trial"));
   assert.equal(destination(api.data,"Steel"),undefined);
   await act(async()=>api.setSave(original));
   assert.deepEqual(api.data.islandSetups.Pennytown.noPool,["Fish"]);
+  assert.match(label(finalStop).textContent,/Archibald/);
+  await pick(finalStop,"No trader · return directly");
+  assert.equal(api.data.islandSetups.Taborime.traderStops,undefined);
   await pick("Island goods","Pennytown");
   await click("Allow deliveries of Fish to Pennytown");
   await act(async()=>{
@@ -353,6 +362,18 @@ if (!process.argv.includes("--stdin")) {
   await input(trial,"10:00");
   assert.match(details.textContent,/10 min trial/);
   assert.equal(JSON.stringify(api.data),beforeCheck);
+  await render("ships");
+  await click("Distribution circuits");
+  await pick("Circuit good","Bricks");
+  await pick("Circuit producer","Taborime");
+  await pick("Add circuit stop","St Matthew");
+  await pick("Add circuit stop","Pennytown");
+  await pick("Producer circuit final trader","Emperor Ketema · Enbesa");
+  assert.match(ui(),/Sell remaining/);
+  assert.deepEqual(parseSetups(api.data.islandSetups).Taborime.traderStops,
+    [{to:"Pennytown",via:["St Matthew"],trader:"ketema"}]);
+  assert(!label("Direct run final trader").textContent.includes("Ketema"));
+  console.log("Verified final trader after multiple calls");
   console.log("Verified checkbox cargo, slot limits, new and existing ships and destination changes");
   console.log("Verified a delivery removes the covered shortage");
   console.log("Verified island policies, existing routes and separate saves");

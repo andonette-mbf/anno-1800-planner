@@ -1,3 +1,5 @@
+import { saleStop } from "@/lib/traderStops";
+import { TraderPicker } from "./TraderStops";
 import { centralHub, destination } from "@/lib/distribution";
 import { useState } from "react";
 import { circuit, distributionAdvice, measured, pickup, staging, type Call } from "@/lib/circuits";
@@ -121,6 +123,10 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
   const compare = (id:string, title:string, route:Call[], via = false) => {
     const lap = values[id];
     const start = via ? hub : source;
+    const last = route[route.length-1].name;
+    const through = route.slice(0,-1).map(c=>c.name);
+    const canSell = islands.includes(start) && !route.some(c=>c.name===centralHub(data));
+    const trader = canSell && saleStop(data.islandSetups,start,last,through);
     const supply = via ? transfer : producer(lap && lap / ships);
     const result = circuit({...fleet,lap}, supply.available, route, via && planned ? [] : carry);
     const feederRate = values.feeder ? capacity / values.feeder : undefined;
@@ -130,7 +136,12 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
       result.delivered / (lap * ships + values.feeder) : undefined;
     return <section className="grid gap-2 rounded-md bg-muted p-3 min-w-0" key={id}>
       <strong>{title}</strong>
-      <div>{[start,...route.map(c=>c.name),start].join(" → ")}</div>
+      <div>{[start,...route.map(c=>c.name),...(trader ? [trader.name+" ("+GAME_CONTENT.anno1800.regionLabels[trader.region]+")"] : []),start].join(" → ")}</div>
+      {canSell && <div className="flex flex-wrap items-center gap-2">Final trader
+        <TraderPicker title={title+" final trader"} from={start} via={through} to={last}/>
+      </div>}
+      {trader && <p>Sell only leftover {good} from the delivery slots. Keep pickups in separate slots.
+        Include the trader in your lap time. This choice is saved for these stops in this order.</p>}
       {field(id,title+" lap (min)",1e5,0,true)}
       <div>Keep at least {weight(supply.keep)} at {start} · Available {weight(supply.available)}</div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 tabular-nums">
@@ -158,7 +169,8 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
         {result.trips.map((trip,i) => trip.map((slot,j) => <p key={i+"-"+j}>
           <strong>Ship {i+1} · Slot {j+1}</strong> · Aboard {weight(slot.aboard)} · Load {weight(slot.load)}
           {slot.drops.map((n,k) => <span key={k}> → {route[k].name} {weight(n)}</span>)}
-          {" · Return "+weight(slot.left)+" · Next pickup space "+weight(slot.topUp)}
+          {trader ? " · Sell remaining "+weight(slot.left)+" · Next pickup space "+weight(tons) :
+            " · Return "+weight(slot.left)+" · Next pickup space "+weight(slot.topUp)}
         </p>))}
       </details>
     </section>;
@@ -234,7 +246,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
         </details>
         <p>Time full laps including queues. Use the same ports and slots on every ship. Load up to {tons} t per slot.
           At each stop request up to {tons} t from that slot. Keep Wait to unload OFF and Discard cargo OFF.
-          Return with leftovers and top up only empty space. Keep occupied slots off return loads.</p>
+          Without a trader, return with leftovers and top up only empty space. Keep occupied slots off return loads.</p>
         <p>Automatic unloading follows warehouse space. To protect a later island or respect a stock target,
           set manual quantities across slots. Counts are shared in ship order. Recheck space on arrival.
           Unknown loads pass on only what remains.</p>

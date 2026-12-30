@@ -1,3 +1,4 @@
+import { parseTraderStops, type TraderStop } from "./traderStops";
 import { parseStocks, saleRate, balance, type Stocks } from "./stock";
 import { needLimit } from "./needLimit";
 import type { CheckItem, CompanionData } from "./store";
@@ -60,6 +61,7 @@ export interface IslandSetup {
   capitalBand?: number;
   capitalGoal?: Record<string, number>;
   purpose?: IslandPurpose;
+  traderStops?: TraderStop[];
   keepLocal?: string[];
   noPool?: string[];
   /** Presence designates the central hub. Only extra goods need storing. */
@@ -172,8 +174,10 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const roles = (Object.keys(responsibilities) as Responsibility[]).filter(r =>
       Array.isArray(s.responsibilities) && s.responsibilities.includes(r));
     const stocks = parseStocks(s.stocks);
+    const traderStops = parseTraderStops(s.traderStops);
     result[name] = {
       ...(stocks && { stocks }),
+      ...(traderStops.length && { traderStops }),
       ...(Array.isArray(s.distribution?.extras) && {
         distribution: { enabled: s.distribution.enabled === true, ...(s.distribution.selective === true && { selective: true }),
           extras: [...new Set(s.distribution.extras.filter(g => typeof g === "string" && g.trim()))] },

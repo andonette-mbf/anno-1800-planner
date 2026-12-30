@@ -2730,8 +2730,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           for (const k of Object.keys(supply))
             if (k.toLowerCase() === n) delete supply[k];
           const islandSetups = { ...d.islandSetups };
-          for (const k of Object.keys(islandSetups))
+          for (const [k,setup] of Object.entries(islandSetups)) {
             if (k.toLowerCase() === n) delete islandSetups[k];
+            else if (setup.traderStops) {
+              const traderStops = setup.traderStops.filter(s=>![...(s.via ?? []),s.to].some(port=>port.toLowerCase()===n));
+              if (traderStops.length !== setup.traderStops.length) islandSetups[k] = { ...setup, traderStops };
+            }
+          }
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))
             if (k.toLowerCase() === n) delete islandTrade[k];
