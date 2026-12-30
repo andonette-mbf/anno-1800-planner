@@ -223,7 +223,7 @@ export function BuildLocation({ island, progress }: {
         else delete buildOn[good];
         setIslandSetup(island,{buildOn});
       }} />
-    <small>{progress.starting ? `For ${good}` : `${good} running low on ${island}`}</small>
+    <small>{progress.starting ? `${good} → ${island}` : `${good} running low on ${island}`}</small>
   </>;
 }
 

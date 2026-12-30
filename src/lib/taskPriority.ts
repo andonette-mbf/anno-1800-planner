@@ -105,10 +105,6 @@ export function priorityTime(since: number, passed: number) {
   return since > 0 ? since - passed * minutesPerPass * 60_000 : Infinity;
 }
 
-export function queueHistory(q: QuestItem) {
-  return q.passed ? `${q.passed} newer ${q.passed === 1 ? "task finished" : "tasks finished"} ahead of this one. Counts as ${q.passed * minutesPerPass} extra minutes waiting.` : null;
-}
-
 // Between ready upgrades (0.5) and a new happiness supply (1).
 export const EXISTING_HAPPINESS = 0.75;
 export const PLANNED_FACTORY = 0.8;

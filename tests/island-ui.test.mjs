@@ -740,16 +740,17 @@ const addBldg = () =>
   [...blockFor("Crown Falls").querySelectorAll(".plrow input")].find((el) =>
     (el.placeholder || "").startsWith("Add building")
   );
+const farmQty = blockFor("Crown Falls").querySelector('[aria-label="Building quantity on Crown Falls"]');
+await setValue(farmQty, "2");
 await setValue(addBldg(), "Sheep Farm");
 await act(async () => {
   addBldg().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 });
 const sheepTile = () => tileOf("Crown Falls", "Sheep Farm");
 const sheep = () => popFor("Sheep Farm");
-check("the farm is listed", !!sheepTile(), blockFor("Crown Falls").textContent);
+check("the farm batch is listed and quantity resets", farmQty.value === "1" && sheepTile()?.getAttribute("aria-label").includes("×2"), blockFor("Crown Falls").textContent);
 await openRow("Crown Falls", "Sheep Farm");
-// Two more farms, then two of the three silo'd.
-await fire(countUp(sheep()));
+// One more farm, then two of the three silo'd.
 await fire(countUp(sheep()));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));

@@ -20,7 +20,7 @@ import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { SupplyPickup } from "./SupplyPickup";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
-import { queuedAt, queueHistory, serviceCategory } from "@/lib/taskPriority";
+import { queuedAt, serviceCategory } from "@/lib/taskPriority";
 import { IslandPause } from "./IslandPause";
 import { islandPaused, commutes, pier, running } from "@/lib/islandSetup";
 import { localWorkforce, poolWorkforce } from "@/lib/workforce";
@@ -694,9 +694,20 @@ export function TasksTab({
   // Keep the stored indices while filtering so reordering or completing a
   // filtered result always changes the task the player sees.
   const needle = query.trim().toLowerCase();
-  const visible = ready.filter(({ q }) =>
-    (kind === "all" || taskCategory(q) === kind) &&
-    (!needle || `${q.t} ${rowNote(q)}`.toLowerCase().includes(needle)));
+  // A stored shipment can appear as a build on a different island.
+  // Search the action the player sees as well as the original task.
+  const imports = new Map<number, ReturnType<typeof importProgress>>();
+  const visible = ready.filter(({ q, i }) => {
+    if (kind !== "all" && taskCategory(q) !== kind) return false;
+    if (!needle || `${q.t} ${rowNote(q)}`.toLowerCase().includes(needle)) return true;
+    const building = q.note === BUILD_TASK_NOTE && taskBuilding(q.t);
+    const island = questIsland(q.t, islands);
+    const step = island && building && building.startsWith(SHIP_IN) && why[island]?.[building];
+    if (!island || !step) return false;
+    const progress = importProgress(data, game, island, step);
+    imports.set(i, progress);
+    return !!progress && `${progress.title} ${progress.site?.from ?? ""}`.toLowerCase().includes(needle);
+  });
   const jump = (id: string) => {
     if (id === "waitingTasks") setShowWait(true);
     if (id === "completedTasks") setShowDone(true);
@@ -900,13 +911,12 @@ export function TasksTab({
   const byIndex = new Map(ranked.map(x => [x.i, x]));
   // Show one checkbox for a supplier and its delivery when both are
   // visible. The producer keeps its own task in its island and search views.
-  const imports = new Map<number, ReturnType<typeof importProgress>>();
   const represented = new Set<string>();
   const starts = new Set<string>();
   const repeats = new Set<number>();
   for (const row of ranked) {
     if (!row.step || !row.island || !row.building?.startsWith(SHIP_IN)) continue;
-    const progress = importProgress(data,game,row.island,row.step);
+    const progress = imports.get(row.i) ?? importProgress(data,game,row.island,row.step);
     imports.set(row.i,progress);
     if (progress?.starting) {
       const key = JSON.stringify([progress.good,progress.site?.from,progress.site?.building]);
@@ -920,7 +930,6 @@ export function TasksTab({
   const pinned = ranked.filter(x => x.risk).length;
   const matches = scopedIsland ? visOpen : visOpen.filter(focus.matches);
   const highlighted = new Set(matches.map(x => x.i));
-  const suggested = ranked.find(x => x.risk || highlighted.has(x.i));
   const showFilters = filterIslands.length > 0 || ready.length > 0 || kind !== "all" || !!query;
   const materials = choices.filter(c => construction.has(c.name));
   if (game === "anno1800" && !windowSource(data))
@@ -954,7 +963,7 @@ export function TasksTab({
       {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
         onClick={() => { setFiltersOpen(false); setTool(tool === "building" ? null : "building"); }}>Record a building</Button>}
       {tool === "building" && <div className="min-w-0" id={scopedIsland ? undefined : "menuBuilding"}>
-            <TaskBuildings fixed={!!scopedIsland || quickHousing} key={JSON.stringify([game, saveId, target])}
+            <TaskBuildings fixed={!!scopedIsland || !!effFilter} key={JSON.stringify([game, saveId, target])}
               review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} /></div>}
       <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
         onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
@@ -1319,7 +1328,7 @@ export function TasksTab({
               <Button variant="ghost" onClick={() => { setIsleFilter(null); resetList(); }}>Clear filters</Button>
             </div>
           )}
-          {(capHidden.length > 0 || hiddenN > 0) && (
+          {(filtersOpen || !visOpen.length) && (capHidden.length > 0 || hiddenN > 0) && (
             <p className="fleetsum">
               {capHidden.length > 0 && (
                 <span className="qcapped" title="Tasks for tiers above an island's limit. Kept, just out of the list — raise the island's 'Grows to' under 👥 Residents and they come back.">
@@ -1337,7 +1346,6 @@ export function TasksTab({
             <strong className="text-sm">Plan materials · {effFilter || islands[0]}</strong>
             {materials.map(askBuild)}
           </section>}
-          {!!visOpen.length && <StaffingCheck compact filter={effFilter} />}
           <div id="questList">
             {visOpen.length ? (
               <ItemGroup aria-label="To do">
@@ -1433,19 +1441,19 @@ export function TasksTab({
                       {here && building && step && <ExistingProduction island={here} building={building} count={step.count} />}
                       {build && quantity && <ConstructionRequirement {...build} n={quantity} rows={allLedgers[build.island]} />}
                       {build && quantity && <BuildStaffing {...build} n={quantity} />}
-                      {progress?.site && !(progress.starting && progress.good==="Rum") && here && step?.tpm && <SupplyPickup island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
                       {progress?.status && <small>{progress.status}</small>}
                       {progress?.timing && <small>{progress.timing}</small>}
                       {dependencyCount(q)}
-                      {q.passed ? <small>{queueHistory(q)}</small> : null}
                       {restoring && <small>Restores an existing supply of {root}</small>}
-                      {suggested?.i === i && ready.length > 1 && <small className="taskPriority">Do this next</small>}
                     </div>
-                    {questBody(q, false)}
+                    {!progress?.site && questBody(q, false)}
                     {expanded && here && q.note === BUILD_TASK_NOTE && (() => {
                       const step = why[here]?.[taskBuilding(q.t) || ""];
                       return step && <TaskCalculation island={here} step={step} review={reviewIsland} />;
                     })()}
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-medium">Task options</summary>
+                      {progress?.site && !(progress.starting && progress.good==="Rum") && here && step?.tpm && <SupplyPickup label="Other sources" island={here} good={step.good} rate={step.tpm} onBuy={()=>toggleQuest(i,true)} />}
                     <div className="qacts flex flex-wrap items-center">
                   <Dropdown
                     className="qpark w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
@@ -1593,6 +1601,7 @@ export function TasksTab({
                   </Button>
                   </div>
                   </div>
+                  </details>
                   </CollapsibleContent>
                 </Item>
                 </Collapsible>
@@ -1615,6 +1624,7 @@ export function TasksTab({
                 {kind === "all" && !needle && !visWait.length && <StaffingCheck filter={effFilter} review={reviewIsland} />}
               </div>
             )}
+            {!!visOpen.length && <StaffingCheck compact filter={effFilter} />}
             {!!pendingSupply.length && <details className="waitblk">
               <summary className="cursor-pointer">Waiting for production ({pendingSupply.length})</summary>
               {pendingSupply.map(({i})=>{

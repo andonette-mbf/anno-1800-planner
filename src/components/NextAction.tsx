@@ -1,7 +1,7 @@
 "use client";
 
 import { isCapital } from "@/lib/advisor";
-import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, queueHistory, populationRisks, readyPromotion, serviceCategory, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, populationRisks, readyPromotion, serviceCategory, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
@@ -376,8 +376,7 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
               {island && building && step && <ExistingProduction island={island} building={building} count={step.count} />}
               {build && <ConstructionRequirement {...build} rows={ledgers[build.island]} />}
               {build && <BuildStaffing {...build} />}
-              {q.passed ? <small>{queueHistory(q)}</small> : null}
-              {progress?.site && island && step?.tpm && <SupplyPickup island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />}
+              {progress?.site && island && step?.tpm && <SupplyPickup label="Other sources" island={island} good={step.good} rate={step.tpm} onBuy={()=>{setPicked(undefined); complete(i);}} />}
               {progress?.status && <small>{progress.status}</small>}
               {progress?.timing && <small>{progress.timing}</small>}
               {current.risk && <strong>Population at risk · {current.risk}</strong>}

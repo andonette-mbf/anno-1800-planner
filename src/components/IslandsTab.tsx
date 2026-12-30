@@ -53,6 +53,7 @@ import { Checkbox } from "./ui/checkbox";
 import { Item, ItemGroup } from "./ui/item";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Button } from "./ui/button";
+import { BuildingQuantity, validQuantity } from "./BuildingQuantity";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Label } from "./ui/label";
@@ -513,6 +514,7 @@ export function IslandsTab({
     setIsleDraft("");
     setAdding(false);
   };
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
   // Hide the ledger's dimmed end-product rows. UI-only preference, per
   // browser (own key, not CompanionData — nothing to sync). Read in an
@@ -830,6 +832,14 @@ export function IslandsTab({
                 items.find(c => c.t.trim().toLowerCase() === t.toLowerCase());
               const plan = (data.islandPlans || {})[name];
               const shut = !!isleShut[name];
+              const quantity = quantities[name] ?? "1";
+              const changeQuantity = (value: string) => setQuantities(s => ({ ...s, [name]: value }));
+              const addBuilding = () => {
+                if (!itemDrafts[name]?.trim() || !validQuantity(quantity)) return;
+                addIslandCheck(name, itemDrafts[name], Number(quantity));
+                setItemDrafts(s => ({ ...s, [name]: "" }));
+                changeQuantity("1");
+              };
               const tuck = !!isleTuck[name];
               const lshut = !!ledgShut[name];
               // Folding the island leaves the independent ledger preference intact.
@@ -1197,18 +1207,11 @@ export function IslandsTab({
                       placeholder="Add building or search by good…"
                       value={itemDrafts[name] || ""}
                       onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          addIslandCheck(name, itemDrafts[name] || "");
-                          setItemDrafts((s) => ({ ...s, [name]: "" }));
-                        }
-                      }}
+                      onKeyDown={e => { if (e.key === "Enter") addBuilding(); }}
                     />
-                    <Button variant="outline" disabled={!itemDrafts[name]?.trim()}
-                      onClick={() => {
-                        addIslandCheck(name, itemDrafts[name]);
-                        setItemDrafts(s => ({ ...s, [name]: "" }));
-                      }}>Add</Button>
+                    <BuildingQuantity island={name} value={quantity} change={changeQuantity} submit={addBuilding} />
+                    <Button variant="outline" disabled={!itemDrafts[name]?.trim() || !validQuantity(quantity)}
+                      onClick={addBuilding}>Add</Button>
                   </div>
                   )}
                   {!tuck && chips.length > 0 && (

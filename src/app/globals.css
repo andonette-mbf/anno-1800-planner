@@ -740,7 +740,6 @@ thead th{top:var(--pinned)}
 .checklistRow .taskIsland{order:2;margin-left:auto;max-width:32%;font-size:13px;color:var(--dim)}
 .taskAddOptions summary{cursor:pointer;font-size:13px;font-weight:500;margin:6px 0}
 .checklistRow .qdep{font-size:12px;color:var(--dim)}
-.checklistRow .taskPriority{font-size:12px;color:var(--dim);white-space:nowrap}
 .checklistRow .taskText::first-letter{text-transform:uppercase}
 .checklistRow .qmore{width:36px;height:36px;justify-content:center}
 .checklistRow .sourceChoice{font-size:12px;padding:5px 8px}
@@ -774,7 +773,6 @@ thead th{top:var(--pinned)}
   .taskFilters>button,.taskFilters>.ddbtn{padding-inline:8px;font-size:12px;flex:1;max-width:none}
   .checklistRow .taskSummary{flex-direction:column;align-items:flex-start;gap:2px}
   .checklistRow .taskIsland{margin:0;max-width:100%;font-size:12px}
-  .checklistRow .taskPriority{order:3}
   .taskDetail{padding:10px}
   .taskShortcuts{gap:2px;flex-wrap:wrap;justify-content:flex-end;max-width:max(150px,52%)}
   .taskShortcuts .qrang{order:4}

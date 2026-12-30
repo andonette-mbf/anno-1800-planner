@@ -817,7 +817,7 @@ await act(async () => {
     highlighted().length === 5 && rowText(openRows()[0]).includes("frigate") && !openRows()[0].dataset.focused);
   await chooseFocus("Personal");
   await more("Brighton: buy a frigate");
-check("personal focus changes the suggestion", highlighted().length === 1 && !!openRows()[0].querySelector(".taskPriority"));
+check("personal focus highlights without extra instructions", highlighted().length === 1 && !openRows()[0].querySelector(".taskPriority"));
   check("the collapsed row shows only the purpose alongside the action", rowFor(fish).textContent.includes("Fish for Farmers") && !/covered|t\/min|Supply Fish/.test(rowText(rowFor(fish))));
   await chooseFocus("Old World");
   check("region includes tagged personal and supply tasks", highlighted().length === openRows().length);
@@ -825,8 +825,8 @@ check("personal focus changes the suggestion", highlighted().length === 1 && !!o
   check("island matches the same tasks without reordering", highlighted().length === openRows().length && order === stored().join("|"));
   await chooseFocus("No focus");
   await more("Brighton: buy a frigate");
-check("the earlier personal task remains the recommendation when supply is first unlocked",
-    !!openRows()[0].querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
+check("the earlier personal task stays first when supply is first unlocked",
+    !openRows()[0].querySelector(".taskPriority") && rowFor(fish) !== openRows()[0]);
   await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
   await pick("Personal");
   check("personal filter keeps the typed task", openRows().length === 1 && has("Brighton: buy a frigate"));
@@ -1057,9 +1057,8 @@ await act(async () => legacyRoot.unmount());
       return [ranked,checklistOrder(ranked,visible)].map(list=>list.map(x=>x.i).join(""));
     };
     check("waiting Wanza before corn for one Obrero in both queues",order().every(x=>x==="3012"),order());
-    const { priorityTime, queueHistory } = await import(path.join(out,"lib/taskPriority.js"));
-    check("one pass adds a typical 90-second task",priorityTime(100000,1)===10000 &&
-      queueHistory({...quests[2],passed:2}).includes("3 extra minutes"));
+    const { priorityTime } = await import(path.join(out,"lib/taskPriority.js"));
+    check("one pass adds a typical 90-second task",priorityTime(100000,1)===10000 && priorityTime(200000,2)===20000);
     quests[2].passed=8;
     check("eight passes cannot close a gap of twelve minutes and nineteen seconds",order().every(x=>x==="3012"),order());
     quests[0].passed=8;
@@ -1282,11 +1281,11 @@ await act(async () => legacyRoot.unmount());
     await switchSection(paused,"tasks");
     const warnings = $("button").filter(b=>b.textContent.includes("Workers short")).map(rowText);
     check((active ? "busy" : "empty")+" queue hides paused shipyard staffing and keeps active gaps",
-      $(".qpaused").some(el=>el.textContent.includes("2 hidden")) && warnings.some(t=>t.includes("10 Workers short")) &&
+      (active ? !$(".qpaused").length : $(".qpaused").some(el=>el.textContent.includes("2 hidden"))) && warnings.some(t=>t.includes("10 Workers short")) &&
       !warnings.some(t=>t.includes("102 Workers short")),warnings.join("|"));
     if (active) {
-      const show = document.querySelector(`[title="Only Pennytown's quests"]`);
-      if (!show) await fire($("button").find(b => /^(Search & tools|Filters)/.test(rowText(b))),"click");
+      await fire(document.querySelector('[aria-controls="taskFilters"]'), "click");
+      check("filters explain paused tasks", $(".qpaused").some(el=>el.textContent.includes("2 hidden")));
       await fire(document.querySelector(`[title="Only Pennytown's quests"]`),"click");
       await fire($("button").find(b=>b.textContent.includes("102 Workers short")),"click");
       await fire(btn(document,"Mark shipyard idle"),"click");
@@ -1415,7 +1414,7 @@ await act(async () => legacyRoot.unmount());
   await chooseFocus("Personal");
   await fire(openRows()[0].querySelector(".qmore"), "click");
 check("an established Fish shortage leads even under personal focus",
-    rowText(openRows()[0]).includes("Population at risk · Fish") && !!openRows()[0].querySelector(".taskPriority"),
+    rowText(openRows()[0]).includes("Population at risk · Fish") && !openRows()[0].querySelector(".taskPriority"),
     rowText(openRows()[0]));
   await switchSection(repairs,"overview");
   await fire(overview().querySelector('[aria-label^="More for "]'),"click");
@@ -1500,10 +1499,20 @@ await fire(btn(document,"Record a building"),"click");
 const builtOn = document.querySelector('[aria-label="Record a building"]');
 const pits = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Clay Pit");
 const building = builtOn.querySelector('[aria-label="Add building"]');
-check("Recording a building only shows the building search", !!building &&
+check("Recording a building shows the building search and quantity", !!building &&
   !document.querySelector('[aria-label="Search to-do list"]') &&
   builtOn.closest(".taskFilters")?.firstElementChild.nextElementSibling.contains(building) &&
   !builtOn.querySelector('[aria-label="Build houses for Farmers on Andonville"]') && !rowText(builtOn).includes("Clay Pit"));
+const qty = builtOn.querySelector('[aria-label="Building quantity on Andonville"]');
+await typeBuilding(qty, "1.5");
+await typeBuilding(building, "Clay Pit");
+await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+check("fractional buildings are rejected", !pits().length);
+await typeBuilding(qty, "4");
+await act(async () => qty.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+check("one entry records four buildings and resets quantity", pits().length===1 && pits()[0].n===4 && qty.value==="1");
+await fire(btn(builtOn,"Undo"), "click");
+check("undo removes the batch", !pits().length);
 await typeBuilding(building, "Clay Pit");
 await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
 check("building search records a Clay Pit directly in Tasks", pits().length === 1 && pits()[0].n === 1);
@@ -1967,6 +1976,10 @@ await act(async () => navigation.unmount());
   for (const [key,value] of Object.entries(data)) localStorage.setItem("anno_"+key,JSON.stringify(value));
   const root=createRoot(document.getElementById("root"));
   await switchSection(root,"tasks");
+  const searchTasks=answer("Search to-do list");
+  await typeBuilding(searchTasks,"Poncho Darner");
+  check("search finds the displayed supplier building",!!answer("Choose where to build for Taborime · Ponchos"));
+  await typeBuilding(searchTasks,"");
   const location=()=>answer("Choose where to build for Taborime · Ponchos");
   const row=location()?.closest(".questrow");
   check("Ponchos shows the build and suggested island without shipment maths",
@@ -1974,6 +1987,9 @@ await act(async () => navigation.unmount());
     row.textContent.includes("Ponchos running low on Taborime") && !row.textContent.includes("t/min") &&
     row.querySelector('[aria-label="Lifestyle"]')?.textContent==="L",row?.textContent);
   await fire(answer("More for "+task),"click");
+  check("shipment details omit queue commentary and keep alternatives tucked away",
+    !/Choose source|Do this next|extra minutes waiting/.test(row.textContent) &&
+    row.querySelector(".sourceChoice")?.closest("details")?.open === false);
   check("shipment figures and capacity stay available in details",
     row?.textContent.includes("Assign a ship in Fleet to check capacity.") &&
     row.textContent.includes("1.0475 of 1.28 t/min · 0.2325 short"));
