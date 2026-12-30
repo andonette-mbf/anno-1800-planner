@@ -15,6 +15,8 @@ assert.equal(row("Potatoes").unlocked,false);
 data.islandSetups.Main={growth:{peak:{farmers:100}}};
 assert.equal(row("Potatoes").unlocked,true);
 assert.deepEqual(row("Potatoes").uses,["Input"]);
+assert.deepEqual(row("Schnapps").tiers,[["Jornaleros","Explorers","Technicians"],["Farmers","Workers"],[]]);
+assert.deepEqual(row("Soap").tiers[2],["Farmers","Engineers","Elders"]);
 assert.ok(row("Work Clothes").uses.includes("Lifestyle"));
 assert.ok(row("Work Clothes").uses.includes("Need"));
 data.islandChecks.Main=[{t:"Fishery",done:true,n:1}];

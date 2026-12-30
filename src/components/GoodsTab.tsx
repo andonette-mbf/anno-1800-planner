@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { fmt, POP } from "@/lib/data";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { fmt, POP, REGIONS } from "@/lib/data";
 import { goodsOverview, policies } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
@@ -8,6 +8,7 @@ import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 
 const options = (values: string[]) => values.map(value=>({value,label:value}));
@@ -20,8 +21,54 @@ function Balance({value}:{value:number}) {
   return <strong className={sign==="+" ? "goods-positive" : sign ? "goods-negative" : "goods-dim"}>{sign}{amount(value)}</strong>;
 }
 
+const residentsByRegion = Object.entries(REGIONS).map(([id,region])=>({
+  region, residents:Object.values(POP).filter(t=>t.r===Number(id)).map(t=>t.lbl),
+}));
+
+function ResidentBadge({good, use, names, active, setActive}:{
+  good:string; use:string; names:string[];
+  active:string; setActive:React.Dispatch<React.SetStateAction<string>>;
+}) {
+  const label = good + " · " + use;
+  const setOpen = (open:boolean) => setActive(current=>open ? label : current===label ? "" : current);
+  const timer = useRef<number | undefined>(undefined);
+  const cancel = () => window.clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  const show = () => { cancel(); setOpen(true); };
+  const leave = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") {
+      cancel();
+      timer.current = window.setTimeout(() => setOpen(false), 120);
+    }
+  };
+  return <Popover open={active===label} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button data-use={use} aria-label={label + " for " + names.join(", ")}
+        onPointerEnter={e=>{ if (e.pointerType === "mouse") show(); }}
+        onPointerLeave={leave}
+        onFocus={e=>{ if (e.currentTarget.matches(":focus-visible")) show(); }}>
+        {use}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent side="top" sideOffset={6} collisionPadding={10} aria-label={label}
+      className="w-fit max-w-64 px-3 py-2 text-sm"
+      onOpenAutoFocus={e=>e.preventDefault()} onCloseAutoFocus={e=>e.preventDefault()}
+      onPointerEnter={cancel} onPointerLeave={leave}>
+      <strong>{label}</strong>
+      {residentsByRegion.map(({region,residents})=>{
+        const local = residents.filter(name=>names.includes(name));
+        return local.length ? <div key={region} className="mt-2">
+          <div className="text-xs font-semibold text-muted-foreground">{region}</div>
+          {local.join(", ")}
+        </div> : null;
+      })}
+    </PopoverContent>
+  </Popover>;
+}
+
 export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
   const {data,setGoodsPlan} = useCompanion();
+  const [badge,setBadge] = useState("");
   const [locked,showLocked] = useState(false);
   const [search,find] = useState("");
   const [filter,select] = useState(filters[0]);
@@ -50,7 +97,7 @@ export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
       <label><Checkbox checked={locked} onCheckedChange={v=>showLocked(v===true)}/> Show locked goods</label>
     </div>
-    <p>Grey icons mean no producer recorded. Select a number to see the island breakdown.</p>
+    <p>Grey icons mean no producer recorded. Hover or tap Need, Want or Lifestyle to see who uses a good. Select a number for the island breakdown.</p>
     <table aria-label="Goods and surplus"><thead><tr>
       <th>Good</th><th>Used for</th><th>Est. surplus</th><th>Surplus action</th><th>Destination hub</th>
     </tr></thead><tbody>
@@ -65,8 +112,11 @@ export function GoodsTab({ledgers}:{ledgers: Record<string,LedgerRow[]>}) {
           {!automatic && <Button variant="outline" onClick={()=>setGoodsPlan(name,{unlocked:!unlocked})}
             aria-label={(unlocked?"Undo unlock for ":"Unlock ")+name}>{unlocked?"Undo unlock":"Unlock"}</Button>}
         </div></td>
-        <td><div className="goods-uses">{uses.map(u=><span key={u} data-use={u}
-          title={tiers[categories.indexOf(u)]?.join(", ")}>{u}</span>)}</div></td>
+        <td><div className="goods-uses">{uses.map(u=>{
+          const names = tiers[categories.indexOf(u)];
+          return names?.length ? <ResidentBadge active={badge} setActive={setBadge} key={u} good={name} use={u} names={names}/>
+            : <span key={u} data-use={u}>{u}</span>;
+        })}</div></td>
         <td><Button aria-expanded={expanded} aria-label={name+" island breakdown"} onClick={()=>expand(expanded?"":name)}>
           <Balance value={balance}/> <span aria-hidden>{expanded?"▴":"▾"}</span>
         </Button>

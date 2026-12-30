@@ -19,7 +19,8 @@
 .goods-good>span {display:grid;place-items:center;width:30px;height:30px}
 .goods-grey {filter:grayscale(1);opacity:.46}
 .goods-uses {gap:4px}
-.goods-uses span {border-radius:5px;padding:3px 7px;font-size:12px;font-weight:600;background:#e9e7e1;color:#544e41}
+.goods-uses button {cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.goods-uses [data-use] {border-radius:5px;padding:3px 7px;font-size:12px;font-weight:600;background:#e9e7e1;color:#544e41}
 .goods-uses [data-use=Need] {background:#dceee5;color:#165743}
 .goods-uses [data-use=Want] {background:#f9eac9;color:#804d08}
 .goods-uses [data-use=Lifestyle] {background:#eee6fa;color:#67428d}
