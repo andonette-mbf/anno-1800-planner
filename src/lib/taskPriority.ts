@@ -28,6 +28,16 @@ export function serviceNeed(q: QuestItem, data: CompanionData, island: string) {
   if (happyServices.has(name)) return 1;
 }
 
+// A service can be basic for one tier and optional for another.
+export function serviceCategory(q: QuestItem, data: CompanionData, island: string) {
+  const name = serviceName(q);
+  if (!name) return;
+  const active = influx.rows.filter(r=>r[1]===name && !r[4] && data.islandPop?.[island]?.[String(r[0])]>0);
+  if (active.some(r=>r[2]==="basic")) return 0;
+  if (active.some(r=>r[2]==="lifestyle")) return 2;
+  return serviceNeed(q,data,island);
+}
+
 export function promotionStep(q: QuestItem) {
   if (q.note?.startsWith(GROW_NOTE)) {
     const match = /: reach (\d+) (.+)$/.exec(q.t);
@@ -105,7 +115,7 @@ export const PLANNED_FACTORY = 0.8;
 export const NEW_TIER_SUPPLY = 0.9;
 
 export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: Ledgers, data?: CompanionData) {
-  const priorities = new Map<string, { rank: number; root: string; level: number }>();
+  const priorities = new Map<string, { rank: number; root: string; level: number; cat: number }>();
   const share = coverage(ledgers);
   for (const [island, rows] of Object.entries(ledgers)) {
     const inputs = new Map<string, Set<string>>();
@@ -159,7 +169,7 @@ export function supplyPriorities(steps: ReturnType<typeof buildSteps>, ledgers: 
         const id = key(island, good);
         const prior = priorities.get(id);
         if (prior && (prior.rank < rank || (prior.rank === rank && prior.level <= level))) continue;
-        priorities.set(id, {rank, root: row.name, level});
+        priorities.set(id, {rank, root: row.name, level, cat});
         for (const input of inputs.get(good) || []) chain.add(input);
       }
     }

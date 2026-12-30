@@ -28,30 +28,6 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
   "Oil Power Plant", "Steam Shipyard", "Bank", "Members Club", "World's Fair", "Chapel",
   "Boxing Arena", "Ranger Station", "Arctic Lodge", "Musicians' Court", "Monastery",
   "Mezcal Bar", "Beach", "Samba School", "Cinema", "Grand Stadium", "Sailing Shipyard"]);
-// Build 170: "build a trade union? where? why?" — an unlock task used to
-// carry only the threshold and everything else that step opened. One plain
-// line per KIND of building: what it is for, and where on the island it goes.
-// Deliberately by kind, not per building — nothing here is a number, and a
-// building in no kind says only when it unlocked rather than a guess.
-// Build 203: each line cut to a few words — what it is, where it goes.
-const NEED = "A need — place it among the houses.";
-const WHY: [string[], string][] = [
-  [["Trade Union"], "Holds specialists — place it beside your farms and factories."],
-  [["Town Hall"], "Holds items for houses — place it in a housing block."],
-  [["Arctic Lodge"], "Holds items for the buildings around it."],
-  [["Fire Station"], "Place it among houses and factories."],
-  [["Police Station"], "Place it among the houses."],
-  [["Hospital"], "Place it among the houses."],
-  [["Zoo", "Museum"], "Culture building — needs a lot of room."],
-  [["Oil Power Plant"], "Doubles nearby factories — needs oil by rail."],
-  [["Sailing Shipyard", "Steam Shipyard"], "Builds ships — on the coast."],
-  [["Brick Factory"], "Makes Bricks."],
-  [["Steelworks"], "Makes Steel Beams."],
-  [["Window Makers"], "Makes Windows."],
-  [["Concrete Factory"], "Makes Reinforced Concrete."],
-  [["Pub", "Church", "School", "Variety Theatre", "University", "Bank", "Members Club", "Chapel",
-    "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"], NEED],
-];
 /** Build 172: is this automatic task for a tier ABOVE the island's cap?
  *  "Davidsfarm will never go above Workers — and not Workers yet." A cap
  *  already stopped new milestones; the tasks it had queued for higher tiers,
@@ -90,8 +66,7 @@ export function unlockWhy(q: { t: string; note?: string }): string | null {
   // Keep previously accepted Depot tasks usable. New depots are recorded
   // directly in inventory as storage needs grow.
   if (!at || !name || !(services.has(name) || optional.has(name) || name === "Depot")) return null;
-  const why = WHY.find(([names]) => names.includes(name))?.[1];
-  return `${why ? why + " " : ""}Unlocked at ${at}.`;
+  return `Unlocked at ${at}.`;
 }
 /** Where a NEW task goes: the end of the open list, always (build 160). That
  *  is just after the last open task — NOT "before the first parked or done

@@ -1,7 +1,7 @@
 "use client";
 
 import { isCapital } from "@/lib/advisor";
-import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, queueHistory, populationRisks, readyPromotion, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
+import { EXISTING_HAPPINESS, NEW_TIER_SUPPLY, PLANNED_FACTORY, priorityTime, queuedAt, queueHistory, populationRisks, readyPromotion, serviceCategory, serviceNeed, supplyPriorities } from "@/lib/taskPriority";
 import type { Game } from "@/lib/games";
 import { SupplyPickup } from "./SupplyPickup";
 import { IslandName } from "./IslandName";
@@ -146,7 +146,8 @@ export function residentFirst(ready: Ready[], data: CompanionData, steps: Steps,
     const planned = priority && chosenBuilding(q);
     const product = planned ? iconGoodName(planned, game) : step?.good;
     const inputs = planned ? lineInputs(planned, game) : [];
-    return { q, i, island, building, step, shortage, risk, rank, root, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : risk || rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
+    const category = priority && island ? serviceCategory(q,data,island) ?? supply?.cat ?? shortage?.cat ?? step?.priority : undefined;
+    return { q, i, island, building, step, shortage, risk, rank, root, category, settling, chronological: false, priorityTime: Infinity, level: settling ? -1 : risk || rank === 0 ? supply?.level ?? 0 : 0, restoring, planned, product, inputs, firstWindows: false };
   });
   if (!priority) return ranked.sort((a,b) => a.rank - b.rank);
 
@@ -303,14 +304,23 @@ export function checklistOrder(ranked: ReturnType<typeof residentFirst>, visible
   return ordered.map(row => routine(row) ? slots[at++] : row);
 }
 
+export function NeedBadge({category}:{category?:number}) {
+  const badge = category===undefined ? undefined : [
+    ["Need","bg-blue-100 text-blue-900 border-blue-300"],
+    ["Want","bg-amber-100 text-amber-950 border-amber-400"],
+    ["Lifestyle","bg-purple-100 text-purple-900 border-purple-300"],
+  ][category];
+  if (!badge) return null;
+  const [label,colour] = badge;
+  return <span role="img" aria-label={label} title={label}
+    className={"inline-flex size-4 shrink-0 items-center justify-center rounded-sm border text-[10px] font-bold leading-none align-middle "+colour}>{label[0]}</span>;
+}
+
 const purposes: Record<string, string> = {
-  School: "Workers need it to become Artisans",
-  University: "Artisans need it to become Engineers",
   "Fire Station": "Puts out fires", "Police Station": "Stops riots", Hospital: "Treats illness",
   "Sailing Shipyard": "Builds sailing ships", "Steam Shipyard": "Builds steamships",
   "Trade Union": "For farm and factory specialists", "Town Hall": "For housing specialists",
   "Harbourmaster's Office": "For harbour specialists", Depot: "More storage",
-  Pub: "For Farmer happiness", Church: "For Worker happiness",
   "Public Mooring": "Attracts visitors", Pier: "Lets more ships load at once",
   "Repair Crane": "Repairs ships", Zoo: "For animal collections", Museum: "For artefact collections",
 };
@@ -318,7 +328,7 @@ const purposes: Record<string, string> = {
 export function buildingPurpose(name: string, q: QuestItem, game: Game) {
   if (game === "anno1800" && purposes[name]) return purposes[name];
   const good = iconGoodName(name, game);
-  return good ? `For ${good}` : unlockWhy(q)?.split("Unlocked at")[0].trim();
+  return good ? `For ${good}` : undefined;
 }
 
 export function NextAction({ queue, ledgers, note, review, complete }: {
@@ -351,9 +361,9 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
             {game === "anno1800" && isCapital(data, island) && " · Regional capital"}
             {data.islandSetups[island]?.hold && " · Maintenance"}
           </div>}
-          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h3>
+          <h3 className="my-1 text-2xl leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)} <NeedBadge category={current.category} /></h3>
           {island && step ? <div>{taskPurpose(data, game, island, step)}</div>
-            : build && <div>{buildingPurpose(build.name, q, game)}</div>}
+            : build && current.category===undefined && <div>{buildingPurpose(build.name, q, game)}</div>}
           <Collapsible key={q.t}>
             <CollapsibleTrigger asChild>
               <Button variant="ghost" aria-label={`More for ${q.t}`}><Fa icon={faEllipsis} /></Button>

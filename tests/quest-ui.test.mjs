@@ -1160,6 +1160,10 @@ await act(async () => legacyRoot.unmount());
       await fire(btn(document,"Record a building"),"click");
     }
     const titles = openRows().map(r=>r.querySelector(".taskText").textContent);
+    check(view+" has compact basic and happiness badges",
+      openRows()[0].querySelector('[aria-label="Need"]')?.textContent==="N" &&
+      openRows()[1].querySelector('[aria-label="Want"]')?.textContent==="W" &&
+      !rowText(openRows()[0]).includes("among the houses"));
     check(view + " keeps School, Schnapps and Beer in order with real production",
       titles.slice(0,6).join("|") === "Build 1 School|Build 1 Potato Farm|Build 1 Schnapps Distillery|Build 2 Hop Farms|Build 1 Malthouse|Build 1 Brewery",titles.join("|"));
   }
@@ -1480,6 +1484,8 @@ const builtOn = document.querySelector('[aria-label="Record a building"]');
 const pits = () => JSON.parse(localStorage.getItem("anno_island_checks")).Andonville.filter(c => c.done && c.t === "Clay Pit");
 const building = builtOn.querySelector('[aria-label="Add building"]');
 check("Recording a building only shows the building search", !!building &&
+  !document.querySelector('[aria-label="Search to-do list"]') &&
+  builtOn.closest(".taskFilters")?.firstElementChild.nextElementSibling.contains(building) &&
   !builtOn.querySelector('[aria-label="Build houses for Farmers on Andonville"]') && !rowText(builtOn).includes("Clay Pit"));
 await typeBuilding(building, "Clay Pit");
 await act(async () => building.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Enter",bubbles:true})));

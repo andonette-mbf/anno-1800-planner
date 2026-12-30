@@ -36,16 +36,15 @@ export function TaskBuildings({ preferred, review, fixed }: { fixed?: boolean; p
   const q = normalize(query);
   const matches = options.filter(name => normalize(name).includes(q))
     .sort((a, b) => Number(normalize(b) === q) - Number(normalize(a) === q));
-  return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
+  return <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Record a building">
     {!fixed && (data.islands.length === 1 ? <IslandName name={island} review={review} /> :
       <div role="group" aria-label="Choose an island to update" className="flex flex-wrap gap-1">
         {data.islands.map(name => <Chip key={name} on={island === name}
           onClick={() => { choose(name); setLast(undefined); search(""); }}>{name}</Chip>)}
       </div>)}
     {island && <>
-    <span>Choose what you built. Each selection adds one.</span>
-    <Suggest filter={false} options={matches} value={query} disabled={!island}
-      className="max-w-52" onChange={e => search(e.target.value)} onPick={add}
+    <Suggest autoFocus filter={false} options={matches} value={query} disabled={!island}
+      className="max-w-52" title={`Add one building on ${island}`} onChange={e => search(e.target.value)} onPick={add}
       onKeyDown={e => {
         if (e.key === "Enter" && q && matches.length && (matches.length === 1 || normalize(matches[0]) === q)) {
           e.preventDefault();

@@ -12,7 +12,7 @@ import { LookAhead } from "./LookAhead";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Item, ItemActions, ItemGroup } from "./ui/item";
-import { windowSource, buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
+import { NeedBadge, windowSource, buildingPurpose, ConstructionRequirement, ExistingProduction, bricksFirst, buildTitle, residentFirst, checklistOrder, taskConstruction } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskBuildings } from "./TaskBuildings";
 import { TaskFocus, type Focus } from "./TaskFocus";
@@ -20,7 +20,7 @@ import { TaskFilters, taskCategory, type TaskFilter } from "./TaskFilters";
 import { SupplyPickup } from "./SupplyPickup";
 import { ImportsCard } from "./ImportsCard";
 import { GOOD_NAMES_BY_GAME } from "./FleetCard";
-import { queuedAt, queueHistory } from "@/lib/taskPriority";
+import { queuedAt, queueHistory, serviceCategory } from "@/lib/taskPriority";
 import { IslandPause } from "./IslandPause";
 import { islandPaused, commutes, pier, running } from "@/lib/islandSetup";
 import { localWorkforce, poolWorkforce } from "@/lib/workforce";
@@ -457,6 +457,7 @@ export function TasksTab({
   useEffect(()=>{
     if (!menuTool || !active) return;
     setTool(menuTool);
+    setFiltersOpen(false);
     requestAnimationFrame(()=>{
       const target=document.getElementById(menuTool==="task" ? "newTask" : "menuBuilding");
       target?.scrollIntoView({block:"nearest"});
@@ -760,6 +761,7 @@ export function TasksTab({
     const fitted = step?.newSilos;
     const build = countable(q);
     const waiting = includeTitle && (step || build);
+    const category = game==="anno1800" && island ? serviceCategory(q,data,island) ?? step?.priority : undefined;
     const purpose = waiting && (step && island ? taskPurpose(data, game, island, step)
       : build ? buildingPurpose(build.name, q, game) : undefined);
     const effect = q.w && fitted ? `Tick to record farms${siloLabel(fitted, fitted)}.` :
@@ -768,7 +770,7 @@ export function TasksTab({
       building && /^silo on /i.test(building) ? "Tick to install silos." : "";
     return (
       <span style={{ flex: 1 }}>
-        {includeTitle && <strong className="taskText">{taskTitle(q.t)}</strong>}
+        {includeTitle && <><strong className="taskText">{taskTitle(q.t)}</strong> <NeedBadge category={category} /></>}
         {purpose && <small className="muted text-[13px] ml-2">{purpose}</small>}
         {waiting && <Button variant="ghost" aria-label={`More for ${q.t}`} aria-expanded={moreTask === q.t}
           onClick={() => setMoreTask(moreTask === q.t ? null : q.t)}><Fa icon={faEllipsis} /></Button>}
@@ -930,15 +932,18 @@ export function TasksTab({
   const toolbar = (
     <div className="taskFilters">
       {islands.length > 0 && <Button variant="outline" aria-expanded={tool === "building"}
-        onClick={() => setTool(tool === "building" ? null : "building")}>Record a building</Button>}
+        onClick={() => { setFiltersOpen(false); setTool(tool === "building" ? null : "building"); }}>Record a building</Button>}
+      {tool === "building" && <div className="min-w-0" id={scopedIsland ? undefined : "menuBuilding"}>
+            <TaskBuildings fixed={!!scopedIsland || quickHousing} key={JSON.stringify([game, saveId, target])}
+              review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} /></div>}
       <Button variant="outline" aria-expanded={adding} aria-controls="newTask"
         onClick={() => setTool(adding ? null : "task")}>Add a task</Button>
-      {!scopedIsland && (ready.length > 0 || query) && (
+      {!tool && !scopedIsland && (ready.length > 0 || query) && (
         <Input type="search" aria-label="Search to-do list" placeholder="Search tasks…"
           value={query} onChange={e => setQuery(e.target.value)} />
       )}
       {showFilters && <Button variant="ghost" aria-controls="taskFilters" aria-expanded={filtersOpen}
-        onClick={() => setFiltersOpen(!filtersOpen)}>
+        onClick={() => {setTool(null); setFiltersOpen(!filtersOpen);}}>
         {scopedIsland ? "Search & tools" : "Filters"}{filterCount ? ` (${filterCount})` : ""}
       </Button>}
     </div>
@@ -983,9 +988,6 @@ export function TasksTab({
               cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={allLedgers[target] || []} />
           </div>}
           {!scopedIsland && toolbar}
-          {tool === "building" && <div id={scopedIsland ? undefined : "menuBuilding"}>
-            <TaskBuildings fixed={!!scopedIsland || quickHousing} key={JSON.stringify([game, saveId, target])}
-              review={scopedIsland ? undefined : reviewIsland} preferred={quickHousing ? target : effFilter || focus.island} /></div>}
           <div id="newTask" hidden={!adding}>
           <div className="plrow">
             {!scopedIsland && <Dropdown
@@ -1247,7 +1249,7 @@ export function TasksTab({
           )}
           </details>}
           </div>
-          <div id="taskFilters" hidden={!filtersOpen}>
+          <div id="taskFilters" hidden={!filtersOpen || tool==="building"}>
           <div className="flex flex-wrap items-center gap-2 mb-2">
             {scopedIsland ? <Input type="search" aria-label="Search island tasks" placeholder="Search tasks…"
               value={query} onChange={e => setQuery(e.target.value)} /> : <TaskFocus focus={focus} count={matches.length} />}
@@ -1255,8 +1257,8 @@ export function TasksTab({
             {!!visWait.length && <Button variant="ghost" onClick={() => jump("waitingTasks")}>Waiting ({visWait.length})</Button>}
             {!!visDone.length && <Button variant="ghost" onClick={() => jump("completedTasks")}>Completed ({visDone.length})</Button>}
             {hasImports && <Button variant="ghost" onClick={() => jump("imports")}>Imports</Button>}
-            {!scopedIsland && !!islands.length && !!GROWTH_TIERS.length && <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
-            {!scopedIsland && <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>}
+            {screen===undefined && !scopedIsland && !!islands.length && !!GROWTH_TIERS.length && <Button variant="ghost" onClick={() => jump("taskpop")}>Residents</Button>}
+            {screen===undefined && !scopedIsland && <Button variant="ghost" onClick={() => jump("taskNotes")}>Notes</Button>}
           </div>
           {(ready.length > 0 || kind !== "all") && (
             <TaskFilters tasks={ready} selected={kind} select={setKind} />
@@ -1320,7 +1322,7 @@ export function TasksTab({
               {visOpen.map(({ q, i }, k) => {
                 const id = q.id ?? `${i}:${q.t}`;
                 const expanded = moreTask === id;
-                const { risk, step, restoring, root, building, firstWindows } = byIndex.get(i)!;
+                const { risk, step, restoring, root, building, firstWindows, category } = byIndex.get(i)!;
                 const here = questIsland(q.t, islands);
                 const shipIn = !!here && q.note === BUILD_TASK_NOTE && taskBuilding(q.t)?.startsWith(SHIP_IN);
                 const build = countable(q);
@@ -1352,10 +1354,11 @@ export function TasksTab({
                     <span className="taskSummary">
                       {here && !scopedIsland && <span className="taskIsland"><IslandName name={here} review={reviewIsland} /><span className="sr-only">: </span></span>}
                       <span className="taskText" aria-live="polite">{linkify(text)}</span>
+                      <NeedBadge category={category} />
                       {game === "anno1800" && shipIn && here && <TaskTransfer island={here}
                         good={taskBuilding(q.t)!.slice(SHIP_IN.length)} all={allLedgers} suggestions={suggestions} />}
                       {!expanded && build && quantity && <BuildStaffing compact {...build} n={quantity} />}
-                      {risk && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
+                      {risk && (category===0 || category===undefined) && <small className="font-semibold text-xs">⚠ Population at risk · {risk}</small>}
                       {purpose && <small className="muted text-[13px]">{purpose}</small>}
                     </span>
                   </div>

@@ -531,10 +531,8 @@ await act(async () => api.addQuest("Hush: paint the pier"));
 await tick("Hush: paint the pier");
 check("an old ⏸-only island gets no check-in either", !has(CI("Hush")), openFor("Hush").join(" / "));
 
-// --- build 170: an unlock task says why and where; paused islands owe nothing --
-check("a Trade Union task says what it is for and where it goes",
-  /specialists.*beside your farms.*Unlocked at 150 Workers\./.test(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" }) || ""),
-  String(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" })));
+check("the unlock detail keeps the threshold without placement copy",
+  P.unlockWhy({t:"Isla: Build Trade Union",note:"150 Workers · Sailmakers, Trade Union"})==="Unlocked at 150 Workers.");
 check("a service with no line of its own still says when it unlocked",
   P.unlockWhy({ t: "Isla: Build World's Fair", note: "5000 Investors · World's Fair" }) === "Unlocked at 5000 Investors.");
 check("a typed task gets no reason line", P.unlockWhy({ t: "Isla: Build Trade Union" }) === null);
