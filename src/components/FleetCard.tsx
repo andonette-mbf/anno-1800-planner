@@ -718,7 +718,7 @@ export function FleetCard({
                 {isGone(s) ? null : s.doing === TRADE_JOB ? (
                   !s.a7sRoute && (s.from || s.to) && (
                     <span className="shipwhere">
-                      🏝 {s.from || "?"} → {s.to || "?"}
+                      🏝 {[s.from || "?",...s.via ?? [],s.to || "?"].join(" → ")}
                     </span>
                   )
                 ) : (

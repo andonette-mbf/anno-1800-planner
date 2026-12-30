@@ -68,6 +68,8 @@ export function mergeFleet(d: CompanionData, matches: IslandMatch[], snapshot: S
       const i = ships.indexOf(hull);
       assigned.add(hull.a7sId!);
       const ship = { ...hull, a7sRoute: title, doing: first ? "Trade route" : "External trade" };
+      delete ship.via;
+      delete ship.laps;
       const sample = measureTrade(snapshot, matches, route, hull.a7sId, hull.observed);
       if (sample) ship.observed = sample;
       else delete ship.observed;

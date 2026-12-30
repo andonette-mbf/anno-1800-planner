@@ -126,7 +126,7 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
   const plan = island && maker && !taskBuildSteps(data,"anno1800")[island]?.[maker]
     ? buildingChoices(data,"anno1800",island).find(c => c.name === maker) : undefined;
   const pick = (value: string) => { select(value); edit(""); };
-  return <details ref={panel} className="w-full min-w-0 text-sm" open={open} onToggle={e => {
+  return <details ref={panel} className="stockPanel w-full min-w-0 text-sm" open={open} onToggle={e => {
     if (e.target === e.currentTarget) toggle(e.currentTarget.open);
   }}>
     <summary className="cursor-pointer py-2"><strong>Surplus management</strong> · {new Set(spare).size} goods with spare output · {tracked.length} stock plans</summary>

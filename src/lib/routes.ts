@@ -78,6 +78,7 @@ export interface RouteShipRef {
   /** Minutes for one lap of the run, as timed in game (build 135). */
   rt?: number;
   measured?: boolean;
+  via?: string[];
   /** Gold a minute it costs to keep, when the game knows the hull (build 136). */
   upkeep?: number;
   /** What it can actually shift, t/min — `holds × slotTons ÷ rt`. Needs both
@@ -375,7 +376,16 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // run simply isn't sized rather than being sized on a guess.
     const moves =
       hold !== undefined && rt !== undefined && slotTons ? (hold * slotTons) / rt : undefined;
+    // Additional deliveries use existing links, just like imported loops.
+    // Only the last island owns the hull, so capacity is counted once.
+    const via = cargo.length===1 ? s.via?.filter(to=>{
+      const other=legs.get(legKey(s.from!,to));
+      if (!other?.goods.get(norm(cargo[0]))?.linked) return false;
+      addGood(other,cargo[0],s.name);
+      return true;
+    }) : undefined;
     d.ships.push({
+      ...(via?.length ? {via} : {}),
       name: s.name,
       ...(s.type ? { type: s.type } : {}),
       goods: cargo,
@@ -513,11 +523,13 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // A charter or another leg of a loop carries its own cargo. Don't
     // charge that tonnage to a timed hull sharing the same island pair.
     const sizedGoods = goods.filter(g => !g.ships.length || d.ships.some(s => g.ships.includes(s.name)));
-    const needed = sizedGoods.reduce((a, g) => a + (g.tpm ?? 0), 0);
+    const sizedRate = (g:RouteGood) => (g.tpm ?? 0) + d.ships.reduce((sum,s)=>
+      sum+(s.goods.includes(g.good) ? (s.via ?? []).reduce((n,to)=>n+(movedOn(ledgers,d.from,g.good,to) ?? 0),0) : 0),0);
+    const needed = sizedGoods.reduce((a,g)=>a+sizedRate(g),0);
     const capacity = d.ships.reduce((a, sh) => a + (sh.moves ?? 0), 0);
     const untimed = d.ships.filter((sh) => sh.moves === undefined).map((sh) => sh.name);
     const slotsFor = (minutes: number) => sizedGoods.reduce((sum, g) =>
-      sum + cargoSlots(g.tpm ?? 0, minutes, slotTons!), 0);
+      sum + cargoSlots(sizedRate(g), minutes, slotTons!), 0);
     const lap = d.ships[0]?.rt;
     if (slotTons && lap && !untimed.length && d.ships.every(sh => sh.rt === lap) &&
         capacity + EPS >= needed) {
@@ -567,7 +579,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
         const cargo = goods.filter(g => g.ships.includes(sh.name));
         if (!cargo.length || cargo.length !== sh.goods.length ||
             cargo.some(g => g.tpm === undefined || g.ships.length !== 1)) continue;
-        const rates = cargo.map(g => g.tpm!);
+        const rates = cargo.map(sizedRate);
         const tons = rates.reduce((a, rate) => a + rate * sh.rt!, 0);
         const slots = rates.reduce((a, rate) => a + cargoSlots(rate, sh.rt!, slotTons), 0);
         sh.load = { tons, slots, percent: 100 * tons / (sh.holds! * slotTons) };

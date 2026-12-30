@@ -378,8 +378,8 @@ if (!process.argv.includes("--stdin")) {
   assert(label("Load Sails").disabled);
   assert(!api.data.ships.some(s=>s.name==="Swift"));
   await click("Send to Taborime");
-  assert.match(label("Quick shipment").textContent,/After two drops at Taborime/);
-  assert(label("Swift previous drop") && label("Swift latest drop"));
+  assert.doesNotMatch(label("Quick shipment").textContent,/After two drops at Taborime/);
+  assert(!label("Swift previous drop"),"no timing reminder without resident demand");
   const swift = api.data.ships.find(s=>s.name==="Swift");
   assert.deepEqual(swift,{name:"Swift",type:"Schooner",doing:"Trade route",from:"Pennytown",to:"Taborime",cargo:["Wood","Schnapps"]});
   assert.equal(JSON.stringify(api.data.islandLinks),priorLinks);
@@ -426,3 +426,71 @@ if (!process.argv.includes("--stdin")) {
 }
 await act(async()=>r.unmount());
 console.log("Verified producer, hub, manual counts, reordering and unchanged save in Ships");
+if (!process.argv.includes("--stdin")) {
+  localStorage.clear();
+  const {GoTo}=await import("./build/components/GoTo.js");
+  const {residentRate,journeyCheck}=await import("./build/lib/journey.js");
+  const {routeBoard}=await import("./build/lib/routes.js");
+  const {shippingPlan}=await import("./build/lib/shipping.js");
+  const good="Work Clothes", from="Manchester", via=["Manola"], to="St Matthew";
+  const ship={name:"Clothing",type:"Schooner",from,to,via,doing:"Trade route",cargo:[good],rt:46,laps:[43,49]};
+  const links=[...via,to].map(to=>({from,to,good}));
+  const islands=[from,...via,to];
+  const setups={Manchester:{traderStops:[{to,via,trader:"isabel"}]}};
+  const data={islands,islandSetups:setups,islandLinks:links,ships:[ship]};
+  const supply={name:good,net:0.694,produced:2.044,used:1.35,exp:[{to:"Manola",tpm:0.945},{to,tpm:0.405}],imp:[{from:"Home",tpm:2.044}]};
+  const dest=res=>[{name:good,net:0,res,used:res,produced:res,imp:[{from,tpm:res}]}];
+  const ledgers={Manchester:[supply],Manola:dest(0.945),"St Matthew":dest(0.405)};
+  const holds={Schooner:2};
+  const board=routeBoard({links,ships:[ship],ledgers,islands,tradeJob:"Trade route",holds,slotTons:50});
+  const refs=board.legs.flatMap(l=>l.ships);
+  assert.equal(refs.length,1);
+  assert.equal(refs[0].load.slots,2);
+  assert.equal(board.issues,0);
+  const plans=shippingPlan({board,ledgers,fleet:[ship],holds,tons:50,hub:"",suggestions:[],extraType:"Schooner",estimates:{},setups}).plans;
+  assert.equal(plans.length,1);
+  assert.equal(plans[0].trader.id,"isabel");
+  assert.equal(plans[0].loads.length,1);
+  const inspect=()=>journeyCheck(data,ledgers,board,refs[0],from,to,50);
+  assert.deepEqual(inspect().cargo[0].drops.map(x=>x.load),[47,20]);
+  assert.equal(inspect().slots,2);
+  assert.equal(inspect().cargo[0].short,0);
+  assert(Math.abs(residentRate(ledgers,"Home",from,good)-1.35)<1e-8);
+  supply.net=-0.5;
+  assert.equal(inspect().cargo[0].short,0.5);
+  supply.net=0.694;
+  refs[0].rt=80;
+  assert.equal(inspect().slots,3);
+  console.log("Verified one schooner, two drop-offs, a sale, alternative supply and speed limits");
+  for (const [key,value] of Object.entries({...data,islandRegions:{Manchester:"ow",Manola:"nw","St Matthew":"nw"},
+    islandPop:{Manchester:{farmers:500},Manola:{jornaleros:630},"St Matthew":{jornaleros:270}},
+    popCfg:{supply:Object.fromEntries([to,...via].map(n=>[n,{basic:true,wants:"all",lifestyle:"all"}]))}}))
+    localStorage.setItem("anno_"+key.replace(/[A-Z]/g,s=>"_"+s.toLowerCase()),JSON.stringify(value));
+  function MenuTest(){
+    const [section,move]=React.useState("tasks");
+    const [jump,send]=React.useState();
+    return React.createElement(React.Fragment,null,
+      React.createElement(GoTo,{pages:[["tasks","Tasks"]],pick:t=>{move(t.view);send(t)}}),
+      React.createElement(TrackerView,{section,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
+  }
+  r=createRoot(document.getElementById("root"));
+  await act(async()=>r.render(React.createElement(S.AppProviders,null,React.createElement(MenuTest))));
+  async function jumpTo(q,name){
+    await click("Go to");
+    await input("Find a screen",q);
+    const match=[...document.querySelectorAll("[cmdk-item]")].find(x=>x.textContent===name);
+    assert(match,"No result for "+q);
+    await act(async()=>match.click());
+  }
+  await jumpTo("timings","Journey times and route checks");
+  assert(label("Route checks").open);
+  assert.match(label("Route checks").textContent,/Manola 47 t · St Matthew 20 t/);
+  await jumpTo("hub","Hubs by region and goods");
+  assert(document.getElementById("goto-hubs").open);
+  await jumpTo("cargo","Cargo planner");
+  assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));
+  await jumpTo("clothing","Manchester → Manola → St Matthew");
+  assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Trade routes"));
+  await act(async()=>r.unmount());
+  console.log("Verified Go to opens timing checks, hub settings, cargo planner and named routes");
+}

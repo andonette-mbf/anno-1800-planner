@@ -13,7 +13,7 @@ import { CircuitPlanner } from "./CircuitPlanner";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
 
-type View = "fleet" | "routes" | "planner" | "setup" | "circuits";
+export type ShipView = "fleet" | "routes" | "planner" | "setup" | "circuits";
 
 // The board groups deliveries by island pair. Keep the original itineraries
 // available too, including NPC stops that have no player ledger.
@@ -66,7 +66,8 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
   );
 }
 
-export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
+export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
+  jump?: import("./GoTo").Jump;
   visit?: RouteVisit;
   onVisited?: () => void;
   board: RouteBoard;
@@ -79,7 +80,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
   const { shipHolds, slotTons } = GAME_CONTENT[game];
   // A saved Ships page can mount before local storage is read. Pick the
   // opening view once data arrives, then stay put as edits resolve issues.
-  const [chosen, setView] = useState<View | null>(null);
+  const [chosen, setView] = useState<ShipView | null>(null);
   const view = visit ? "routes" : chosen ?? (board.issues ? "routes" : "fleet");
   useEffect(() => {
     // An incoming ship visit selects its own editor, including on first mount.
@@ -88,7 +89,7 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
   const [focus, setFocus] = useState<number | null>(null);
   const top = useRef<HTMLElement>(null);
   const origin = useRef<HTMLElement | null>(null);
-  const navigate = (next: View) => {
+  const navigate = (next: ShipView) => {
     setView(next);
     requestAnimationFrame(() => top.current?.scrollIntoView({ block: "nearest" }));
   };
@@ -112,7 +113,13 @@ export function ShipsView({ board, suggestions, ledgers, savedLabel, reviewIslan
       target?.scrollIntoView({ block: "center" });
     });
   };
-  const sections: [View, string][] = [
+  useEffect(()=>{
+    if (jump?.panel) {
+      setView(jump.panel);
+      if (!jump.anchor) top.current?.focus({preventScroll:true});
+    }
+  },[jump]);
+  const sections: [ShipView, string][] = [
     ["fleet", "Fleet " + data.ships.length],
     ["routes", "Trade routes " + board.legs.length],
   ];

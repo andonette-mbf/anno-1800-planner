@@ -106,11 +106,11 @@ export function strategyFleet(d:CompanionData, ledgers:Ledgers, board:RouteBoard
   // Reserve for the longest visit interval, once per island and good.
   // Include relay ports even when they don't yet have a ledger row.
   const reserves=d.islands.flatMap(name=>{
-    const goods=new Set(runs.filter(r=>r.from===name || r.to===name)
+    const goods=new Set(runs.filter(r=>r.from===name || r.to===name || r.via?.includes(name))
       .flatMap(r=>[...r.goods,...r.returns].map(g=>g.good)));
     return [...goods].flatMap(good=>{
       const row=ledgers[name]?.find(x=>x.name===good);
-      const ports=runs.filter(r=>(r.from===name || r.to===name) &&
+      const ports=runs.filter(r=>(r.from===name || r.to===name || r.via?.includes(name)) &&
         [...r.goods,...r.returns].some(g=>g.good===good));
       if (!ports.length || ports.some(p=>!p.minutes)) return [];
       const minutes=Math.max(...ports.map(p=>p.minutes!));

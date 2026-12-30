@@ -374,25 +374,7 @@ check("the bin forgets it", stored()[0]?.rt === undefined, JSON.stringify(stored
 check("and the chip goes back to asking", lapChip().textContent.includes("time a lap"), lapChip().textContent);
 
 const reminder = () => document.querySelector('details[aria-label="Journey times"]');
-check("reminder names the ship and its cargo", reminder()?.textContent.includes("Bessie") && reminder().textContent.includes("Cotton"));
-await fire(reminder().querySelector("summary"));
-const previous = reminder().querySelector('input[aria-label="Bessie previous drop"]');
-const latest = reminder().querySelector('input[aria-label="Bessie latest drop"]');
-const record = reminder().querySelector("button");
-await setValue(previous, "4:30");
-check("one drop leaves the trip pending", record.disabled && !stored()[0].rt);
-await setValue(latest, "5");
-check("reversed ages cannot be saved", record.disabled);
-await setValue(latest, "0:60");
-check("invalid seconds cannot be saved", record.disabled);
-await setValue(latest, "1:15");
-check("the preview subtracts the latest age", record.textContent.includes("3.25"));
-await setValue(latest, "0");
-await fire(record);
-check("a drop just now is valid and clears the reminder", stored()[0].rt === 4.5 && !reminder());
-await fire(lapChip());
-await fire(document.querySelector('.laptime button[title^="Forget"]'));
-check("clearing a trip restores the prompt", !!reminder());
+check("no automatic prompt for a trader without residents", !reminder());
 
 // --- a name you already own ----------------------------------------------
 await setValue(addRow().querySelectorAll("input")[1], "bessie");
@@ -790,6 +772,38 @@ check("planned load shows both limits", legs()[0].textContent.includes("10 t/lap
 check("a cheaper ship needs a timed trial", notes().some(t => /Spare.*50:00.*160 gold/.test(t)), notes().join(" | "));
 check("suggesting a ship leaves it idle", stored()[1].doing === "Idle");
 
+await act(async()=>app.unmount()); localStorage.clear();
+localStorage.setItem("anno_islands",JSON.stringify(["Home","Town"]));
+localStorage.setItem("anno_island_regions",JSON.stringify({Home:"ow",Town:"ow"}));
+localStorage.setItem("anno_island_pop",JSON.stringify({Town:{farmers:200}}));
+localStorage.setItem("anno_ships",JSON.stringify([{name:"Bessie",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Fish","Timber"]}]));
+app=await mount();
+check("reminder names the ship and its cargo", reminder()?.textContent.includes("Bessie") && reminder().textContent.includes("Fish") && !reminder().textContent.includes("Timber"));
+await fire(reminder().querySelector("summary"));
+const previous = reminder().querySelector('input[aria-label="Bessie previous drop"]');
+const latest = reminder().querySelector('input[aria-label="Bessie latest drop"]');
+const record = reminder().querySelector("button");
+await setValue(previous, "4:30");
+check("one drop leaves the trip pending", record.disabled && !stored()[0].rt);
+await setValue(latest, "5");
+check("reversed ages cannot be saved", record.disabled);
+await setValue(latest, "0:60");
+check("invalid seconds cannot be saved", record.disabled);
+await setValue(latest, "1:15");
+check("the preview subtracts the latest age", record.textContent.includes("3.25"));
+await setValue(latest, "0");
+await fire(record);
+check("a drop just now is valid and clears the reminder", stored()[0].rt === 4.5 && !reminder());
+await fire(lapChip());
+await fire(document.querySelector('.laptime button[title^="Forget"]'));
+check("clearing a trip restores the prompt", !!reminder());
+await setValue(reminder().querySelector('[aria-label="Bessie oldest drop"]'),"97");
+await setValue(reminder().querySelector('[aria-label="Bessie previous drop"]'),"54");
+await setValue(reminder().querySelector('[aria-label="Bessie latest drop"]'),"5");
+await fire(reminder().querySelector("button"));
+check("three observations save the average and both intervals",stored()[0].rt===46 && stored()[0].laps.join()==="43,49");
+
+await act(async()=>app.unmount());
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);

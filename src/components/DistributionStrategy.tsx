@@ -20,7 +20,7 @@ export function DistributionStrategy({board,ledgers,suggestions}:Props) {
   const {plans,spareOnly}=strategy;
   const first=plans[0];
   const lead=first?.legs[0];
-  return <details className="card p-3 text-sm" onToggle={e=>{if(e.currentTarget===e.target)setOpen(e.currentTarget.open);}}>
+  return <details id="goto-strategy" className="card p-3 text-sm" onToggle={e=>{if(e.currentTarget===e.target)setOpen(e.currentTarget.open);}}>
     <summary className="cursor-pointer"><strong>Distribution strategy</strong> · {lead ?
       lead.good+" from "+lead.from+" to "+lead.to+" · "+rate(lead.tpm) :
       "No new deliveries to suggest"}</summary>

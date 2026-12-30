@@ -251,6 +251,9 @@ export interface ShipItem {
   items?: string[];
   // A hand-timed lap in minutes overrides the latest observed average.
   rt?: number;
+  // Earlier deliveries on existing links share the same hold and lap.
+  via?: string[];
+  laps?: number[];
 }
 
 /** One good flowing between two islands (build 96): ticked on a surplus row
@@ -360,6 +363,8 @@ function parseShips(raw: unknown): ShipItem[] {
         cargo?: unknown;
         items?: unknown;
         rt?: unknown;
+        via?: unknown;
+        laps?: unknown;
         a7sId?: unknown;
         a7sRoute?: unknown;
         observed?: unknown;
@@ -377,6 +382,9 @@ function parseShips(raw: unknown): ShipItem[] {
       // A lap time is minutes and must be a real positive number — anything
       // else (a blank box, a stray string, an infinity) is "never timed".
       const observed = parseTradeSample(o?.observed);
+      const via = Array.isArray(o?.via) && cargo.length===1 ? [...new Set(o.via.filter((v):v is string=>
+        typeof v==="string" && !!v.trim() && v!==from && v!==to))] : [];
+      const laps = Array.isArray(o?.laps) ? o.laps.filter(v=>Number.isFinite(v) && v>0).slice(-5) : [];
       const rtRaw = Number(o?.rt);
       const rt = Number.isFinite(rtRaw) && rtRaw > 0 ? rtRaw : 0;
       return {
@@ -389,6 +397,8 @@ function parseShips(raw: unknown): ShipItem[] {
         ...(cargo.length ? { cargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
+        ...(rt && laps.length ? { laps } : {}),
+        ...(via.length ? { via } : {}),
         ...(observed ? { observed } : {}),
         ...(typeof o?.a7sId === "string" && /^\d{1,20}$/.test(o.a7sId) ? { a7sId: o.a7sId } : {}),
         ...(typeof o?.a7sRoute === "string" && o.a7sRoute ? { a7sRoute: o.a7sRoute } : {}),
@@ -3085,12 +3095,24 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (it.length) next.items = it;
             else delete next.items;
           }
+          if (next.from!==ships[i].from || next.to!==ships[i].to || next.cargo?.length!==1) {
+            if (next.via?.length) { delete next.rt; delete next.laps; }
+            delete next.via;
+          }
+          if ("via" in patch) {
+            if (patch.via?.length) next.via=patch.via;
+            else delete next.via;
+          }
           // The lap time (build 135): a number, or gone. Clearing it is how you
           // say "I timed this and now the route has changed" — the run goes
           // back to being untimed rather than keeping a stale figure.
           if ("rt" in patch) {
+            delete next.laps;
             const v = Number(patch.rt);
-            if (Number.isFinite(v) && v > 0) next.rt = v;
+            if (Number.isFinite(v) && v > 0) {
+              next.rt = v;
+              if (patch.laps?.length && patch.laps.every(x=>Number.isFinite(x) && x>0)) next.laps=patch.laps.slice(-5);
+            }
             else delete next.rt;
           }
           return { ...d, ships: ships.map((s, j) => (j === i ? next : s)) };

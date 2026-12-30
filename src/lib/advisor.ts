@@ -15,7 +15,7 @@ import { localWorkforce, poolWorkforce } from "./workforce";
 
 type Ledgers = Record<string, LedgerRow[]>;
 type Goal = { title: string; why: string; target?: ExportGoal };
-export type IslandVisit = { name: string; panel?: "purpose" | "resources" | "ledger" };
+export type IslandVisit = { name: string; panel?: "purpose" | "resources" | "ledger" | "stock" };
 export type Advice = Goal & { island: string; priority: number; ships?: boolean; leg?: RouteVisit; stockGood?: string; panel?: IslandVisit["panel"] };
 const rate = (n: number) => n < 0.005 ? "<0.01" : fmt(n);
 const short = (r: LedgerRow) => !r.traded && r.net < -1e-9;

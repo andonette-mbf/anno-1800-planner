@@ -1,3 +1,4 @@
+import { residentRate } from "@/lib/journey";
 import { destination } from "@/lib/distribution";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
@@ -53,7 +54,8 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
     const route = {doing:TRADE_JOB, from, to, cargo};
     if (ship) setShip(data.ships.indexOf(ship),route);
     else if (creating) addShip(vessel,type,route);
-    report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}. After two drops at ${to}, open Record round trips above.`);
+    report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}.` +
+      (cargo.some(g=>residentRate(ledgers,from,to,g)>1e-9) ? ` After two drops at ${to}, open Record round trips above.` : ""));
     reset();
   }
   return <section className="my-3 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">

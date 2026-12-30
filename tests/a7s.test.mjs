@@ -56,10 +56,12 @@ put("quests", [
   { t: "Port: finished", note: "Next unlock — test", done: true },
   { t: "Away: reach 50 Farmers", note: "Next unlock — test" },
 ]);
-let tracker;
+let tracker, focus;
 function Render() {
   tracker = useCompanion();
+  focus = require("./build/components/TaskFocus").useTaskFocus();
   return React.createElement(Overview, {
+    focus, suggestions: [],
     ledgers: settledLedgers(tracker.data, tracker.game),
     fullLedgers: settledLedgers(tracker.data, tracker.game, true),
     routes: { legs: [], issues: 0 },
@@ -268,16 +270,18 @@ assert.ok(open().includes("Port: visit harbour"));
 assert.ok(open().includes("Away: reach 50 Farmers"));
 await sync(80);
 assert.deepEqual(tracker.data, guided);
+// Select Port while Away and Empty have settlement milestones.
+await act(async()=>focus.change(focus.groups.find(g=>g.group==="Islands").options.find(o=>o.label==="Port").value));
 const action = () => document.querySelector('[aria-label="Next step"]');
-assert.match(action().textContent, /Build 1× Fishery/);
-assert.match(action().textContent, /Residents need Fish/);
+assert.match(action().textContent, /Build 1 Fishery/);
+assert.match(action().textContent, /Fish for Farmers/);
 const choose = async label => {
   const button = [...action().querySelectorAll("button")].find(b => b.textContent === label);
   assert.ok(button, action().textContent);
   await act(async () => button.click());
 };
 await choose("Something else");
-assert.doesNotMatch(action().textContent, /Build 1× Fishery/);
+assert.doesNotMatch(action().textContent, /Build 1 Fishery/);
 assert.deepEqual(tracker.data, guided);
 await act(async () => tracker.setIslandSetup("Empty", { sleep: true }));
 await sync(30);
@@ -401,9 +405,9 @@ if (process.argv[2]) {
 await act(async () => tracker.addSave("Landfall"));
 await act(async () => tracker.addIsland("Home", undefined, "ow"));
 assert.match(action().textContent, /reach 50 Farmers/i);
-await choose("Update residents");
+await choose("Mark milestone reached");
 assert.equal(tracker.data.islandPop.Home.farmers, 50);
-assert.match(action().textContent, /Build 1× Fishery/);
+assert.match(action().textContent, /Build 1 Fishery/);
 await choose("Mark as built");
 assert.ok(tracker.data.islandChecks.Home.some(c => c.t === "Fishery" && c.done));
 assert.match(action().textContent, /reach 100 Farmers/i);

@@ -22,7 +22,7 @@ export function ProductionOrders() {
   const [type,choose] = useState("Schooner");
   const scenario = preparedSlice(data, game);
   const orders = productionOrders(scenario,game);
-  if (!orders?.deliveries.length) return null;
+  if (!orders?.deliveries.length) return <p id="goto-orders">No additional production orders for other islands.</p>;
   const growth = orders.deliveries.filter(o => o.extra > 0);
   const forecast = () => {
     const ledgers = settledLedgers(scenario,game,true);
@@ -37,7 +37,7 @@ export function ProductionOrders() {
   };
   const valid = !lap || (lapMinutes(lap) ?? Infinity) <= 10000;
   const fleet = open && forecast();
-  return <details className="card my-4 p-4 text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
+  return <details id="goto-orders" className="card my-4 p-4 text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer"><strong>Production for other islands</strong> · {growth.length
       ? growth.length===1 ? "1 delivery needs more production" : `${growth.length} deliveries need more production`
       : "Planned deliveries covered at full staffing"}</summary>

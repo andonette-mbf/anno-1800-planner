@@ -63,13 +63,13 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
   return <section className="overview">
     <h2>Distribution</h2>
     {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
-      <details className="card my-4 p-4">
+      <details id="goto-hubs" className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Hubs by region and goods{hub && " · Default "+hub}</summary>
         <div className="mt-3"><DistributionSwitch /></div>
         {hub && <HubAssignments hub={hub}/>}
       </details>
       <RecordedShipments ledgers={ledgers} board={board} review={review} />
-      <div className="card my-4 p-4">
+      <div id="goto-send" className="card my-4 p-4">
         <h3>Record a shipment</h3>
         <p>Use this for a route you run in game. Saving it updates your fleet and both islands’ goods.</p>
         <QuickShipment key={JSON.stringify([island,hub])} from={island} hub={hub} ledgers={ledgers} selectFrom={select} />
@@ -77,7 +77,7 @@ export function DistributionView({ ledgers, full, suggestions, working, board, r
       <TraderStops board={board} ledgers={ledgers} suggestions={suggestions}/>
       {hub && <ProductionOrders/>}
       <DistributionStrategy board={board} ledgers={ledgers} suggestions={suggestions}/>
-      <details className="card my-4 p-4">
+      <details id="goto-deliveries" className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Suggested deliveries and goods settings</summary>
         {!hub ? <p>Choose a hub to plan deliveries between islands.</p> : <>
           <h3>Suggestions for {island}</h3>

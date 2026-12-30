@@ -12,6 +12,7 @@ import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd, QuickTimer } from "./QuickAdd";
 import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManager";
+import { GoTo, type Jump } from "./GoTo";
 import { TrackerView } from "./TrackerView";
 import { Button } from "./ui/button";
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from "./ui/navigation-menu";
@@ -57,6 +58,7 @@ function initialStates(): Record<Game, CalcState> {
 
 export function AppShell() {
   const { game, setGame, saveId, data:saveData, setPopCfg } = useCompanion();
+  const [jump,setJump] = useState<Jump>();
   const [view, setView] = useState<View>("islands");
   const [savePage, setSavePage] = useState<SavePage | null>(null);
   const [workingIsland, setWorkingIsland] = useState("");
@@ -232,7 +234,9 @@ export function AppShell() {
         </NavigationMenuList>
       </NavigationMenu>
       <div className="wrap">
-        <div className="workspaceTools">
+        <div className="workspaceTools flex-wrap">
+          <GoTo pages={destinations.map(([v,title])=>[v,title])} manage={setSavePage}
+            pick={target=>{go(target.view); setJump(target.view==="calc" ? undefined : target);}} />
           <SaveButton open={() => setSavePage("saves")} />
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
             aria-controls="quick-tools" onClick={() => setQuick(!quick)}>
@@ -274,7 +278,7 @@ export function AppShell() {
           {/* Kept mounted rather than swapped, so the boxes you were half way
               through typing in survive a tab change. */}
           <div style={{ display: shown === "calc" ? "none" : "block" }}>
-            <TrackerView
+            <TrackerView jump={jump} onJump={()=>setJump(undefined)}
               onWorkingIsland={setWorkingIsland}
               calcState={st}
               section={shown}

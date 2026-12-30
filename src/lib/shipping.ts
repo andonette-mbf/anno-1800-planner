@@ -92,9 +92,11 @@ export function shippingPlan(input: Inputs) {
     if (proposed) item.proposed += rate;
   }
   for (const leg of board.legs) {
-    const r = run(leg.from, leg.to);
-    r.ships = leg.ships;
+    run(leg.from,leg.to).ships = leg.ships;
     for (const g of leg.goods) {
+      const circuit = g.ships.length===1 && board.legs.find(l=>l.from===leg.from &&
+        l.ships.some(s=>s.name===g.ships[0] && s.via?.includes(leg.to)));
+      const r = run(leg.from,circuit ? circuit.to : leg.to);
       if (g.tpm == null) {
         // A recorded zero receipt at an empty hub's destination is known.
         const receipt = ledgers[leg.to]?.find(x => norm(x.name) === norm(g.good))?.imp?.find(i => norm(i.from) === norm(leg.from));
@@ -120,7 +122,7 @@ export function shippingPlan(input: Inputs) {
 
   // Pair the legs in delivery order even if a feeder was recorded first.
   // A saved final stop fixes the direction across subsequent hub changes.
-  const priority = (r:Run) => saleStop(input.setups,r.from,r.to) ? 0 :
+  const priority = (r:Run) => saleStop(input.setups,r.from,r.to,r.ships.find(s=>s.via?.length)?.via) ? 0 :
     r.goods.some(g=>norm(r.from)===norm(input.hubFor?.(g.good))) ? 1 :
     norm(r.from) === norm(input.central) ? 2 : 3;
   const volume = (r: Run) => r.goods.reduce((n, g) => n + g.rate, 0);
@@ -133,9 +135,10 @@ export function shippingPlan(input: Inputs) {
       const back = reverseId !== r.id ? runs.get(reverseId) : undefined;
       paired.add(reverseId);
       const ships = [...r.ships, ...(back?.ships ?? [])];
-      const trader = saleStop(input.setups,r.from,r.to);
+      const via=r.ships.find(s=>s.via?.length)?.via;
+      const trader = saleStop(input.setups,r.from,r.to,via);
       const protectedGoods = trader ? r.goods.filter(g=>norm(input.hubFor?.(g.good))===norm(r.to)).map(g=>g.good) : [];
-      return [{ ...r, ships, trader, protectedGoods, reverseId, returns: back?.goods ?? [],
+      return [{ ...r, via, ships, trader, protectedGoods, reverseId, returns: back?.goods ?? [],
         unknown: [...r.unknown,...(back?.unknown ?? [])], volume: volume(r) + (back ? volume(back) : 0) }];
     })
     .sort((a, b) => b.volume - a.volume || a.id.localeCompare(b.id))

@@ -78,7 +78,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
   ]) : [];
   const empty = board.legs.flatMap(leg => leg.goods.filter(g => g.tpm === 0).map(g =>
     `${leg.from} → ${leg.to} · ${g.good}`));
-  const routeName = (p: typeof plans[number]) => p.from + (p.returns.length ? " ⇄ " : " → ") + p.to;
+  const routeName = (p: typeof plans[number]) => p.via?.length ? [p.from,...p.via,p.to].join(" → ") : p.from + (p.returns.length ? " ⇄ " : " → ") + p.to;
   const current = plans.find(p => p.id === selected) ?? plans[0];
   const reserve = preview.reserve?.trim();
   const minutes = reserve && Number.isFinite(+reserve) && +reserve >= 0 ? +reserve : undefined;
@@ -146,7 +146,7 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
             </header>
             {setup && (p.trader || (central && p.goods.some(g=>destination(data,g.good)===p.from) && data.islands.includes(p.to))) &&
               <div className="flex flex-wrap items-center gap-2">Final trader
-                <TraderPicker from={p.from} to={p.to}/>
+                <TraderPicker from={p.from} to={p.to} via={p.via}/>
               </div>}
             {p.trader && <p>After {p.to} · sell outbound leftovers at {p.trader.name} ({GAME_CONTENT.anno1800.regionLabels[p.trader.region]}).
               Keep return cargo in separate slots. Include this stop in measured and estimated laps.
@@ -155,13 +155,13 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
               const target = index ? p.from : p.to;
               if (!goods.length) return null;
               return <div key={index} className="mt-2">
-                <b>{index ? "Return" : "Outbound"} · {index ? p.to : p.from} → {target}</b>
+                <b>{index ? "Return" : "Outbound"} · {index ? p.to : p.from} → {!index && p.via?.length ? [...p.via,target].join(" → ") : target}</b>
                 {goods.map(g => {
                   const row = ledgers[target]?.find(r => r.name.toLowerCase() === g.good.toLowerCase());
                   const consumption = row && Math.max(0, row.used - (row.dockOut || 0) - (row.exp || []).reduce((n, x) => n + x.tpm, 0));
                   return <div className="shipDemand" key={g.good}>
                   <span><GoodIcon name={g.good} game={game} /> {g.good}
-                    {!setup && consumption != null && <em> · consumes {fmt(consumption,3)} t/min</em>}
+                    {!setup && !p.via?.length && consumption != null && <em> · consumes {fmt(consumption,3)} t/min</em>}
                   </span>
                   <span>{g.proposed > 0 && <em>{g.proposed === g.rate ? "Proposed" : fmt(g.proposed,3) + " proposed"} · </em>}
                     {fmt(g.rate,3)} t/min</span>
@@ -174,7 +174,14 @@ export function ShippingPlanner({ game, board, suggestions, ledgers, setup, onSe
             {((p.needsTime && !p.estimate) || p.needsEstimate) && <p className="muted">
               Enter a lap time to size {p.loads.length ? "the remaining cargo" : "this run"}.
             </p>}
-            {setup && p.loads.length > 0 && !p.needsEstimate &&
+            {setup && p.via?.length ? <div>
+              <b>Shared load · drop off in order</b>
+              {[...p.via,p.to].map(stop=><div key={stop}>{stop} · {p.goods.map(g=>{
+                const tpm=board.legs.find(l=>l.from===p.from && l.to===stop)?.goods.find(c=>c.good===g.good)?.tpm;
+                return tpm==null ? null : g.good+" "+fmt(tpm,3)+" t/min";
+              }).filter(Boolean).join(", ")}</div>)}
+              See Route checks for tonnes per stop on the longest trip.
+            </div> : setup && p.loads.length > 0 && !p.needsEstimate &&
               <PortOrders game={game} from={p.from} to={p.to} orders={routeInstructions(p,plans,ledgers,tons,minutes,data.islandSetups)} />}
             {!setup && p.loads.map((l, i) => (
               <div key={i} className="shipLoad">

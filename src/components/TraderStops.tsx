@@ -45,15 +45,22 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
   // Keep inactive choices editable even if demand temporarily disappears.
   for (const name of data.islands) for (const stop of data.islandSetups[name]?.traderStops ?? [])
     if (!stop.via?.length) add(name,stop.to,[],false);
+  const loops=board.legs.flatMap(l=>l.ships.filter(s=>s.via?.length).map(s=>({from:l.from,to:l.to,ship:s})));
   const routes=[...legs.values()].filter(({from,to,goods})=>{
     if (saleStop(data.islandSetups,from,to)) return true;
+    if (goods.size && [...goods].every(g=>loops.some(l=>l.from===from && (l.to===to || l.ship.via?.includes(to)) && l.ship.goods.includes(g)))) return false;
     if (!goods.size || saleStop(data.islandSetups,to,from)) return false;
     return !hub || [...goods].some(g=>destination(data,g)===from);
   });
-  if (!routes.length) return hub ? <p className="my-3 text-sm">Final trader stops appear here when a hub has a delivery to make.</p> : null;
-  return <section className="card my-4 p-4 text-sm" aria-label="Final trader stops">
+  if (!routes.length && !loops.length) return <p id="goto-traders" className="my-3 text-sm">Final trader stops appear here when a delivery is recorded.</p>;
+  return <section id="goto-traders" className="card my-4 p-4 text-sm" aria-label="Final trader stops">
     <h3>Final trader stops</h3>
     <p>Choose where to sell undelivered goods after each delivery. Include the stop in the round trip time, even on laps with nothing to sell.</p>
+    {loops.map(({from,to,ship})=><div key={ship.idx} className="my-2 flex flex-wrap items-center gap-2">
+      <strong>{[from,...ship.via!,to].join(" → ")} · {ship.name}</strong>
+      <TraderPicker from={from} to={to} via={ship.via} title={"Final trader for "+ship.name}/>
+      <span>Sell leftovers only after both deliveries.</span>
+    </div>)}
     {routes.map(({from,to,goods,recorded})=>{
       const trader=saleStop(data.islandSetups,from,to);
       const back=legs.get(key(to,from))?.goods ?? new Set<string>();
