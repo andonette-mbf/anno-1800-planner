@@ -15,7 +15,7 @@ import {
   faScaleBalanced, faLandmark, faShip, faCrown,
 } from "@/lib/fa";
 import portraits from "@/lib/tierIcons.json";
-import { houseAddition, upgradeSource } from "@/lib/houseAddition";
+import { upgradeSource } from "@/lib/houseAddition";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import type { Game } from "@/lib/games";
@@ -225,16 +225,12 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
     setWarning(undefined);
     const source = upgradeSource(data, game, island, tier);
     if (!correcting && source && count > source.available) {
-      setWarning({ scope, message: `Only ${source.available} ${source.label} houses available to upgrade.` });
+      setWarning({ scope, message: !source.available && source.residents
+        ? `Enter the ${source.label} house count in Correct totals before upgrading.`
+        : `Only ${source.available} ${source.label} houses available to upgrade.` });
       return;
     }
-    if (!correcting && !houses[tier] && pop[tier] && !quarters[tier]) {
-      // An imported headcount is not a zero-house neighbourhood.
-      const preview = houseAddition(data, game, island, tier, count);
-      if (!preview?.increase) {
-        setWarning({ scope, message: "Enter the existing house count under Resident details first." });
-        return;
-      }
+    if (game !== "anno1800" && !correcting && !houses[tier] && pop[tier] && !quarters[tier]) {
       addHouses(island, tier, count);
     } else if (source && !correcting) {
       // Read the current totals inside the store for each successive click.
@@ -293,8 +289,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             const valid = Number.isSafeInteger(n) && n > 0 && n <= 1000000;
             const submit = () => { if (valid) increase(tid, n); };
             const action = source ? `Upgrade from ${source.label} to ${lbl}` : `Build houses for ${lbl}`;
-            const preview = source && valid && n <= source.available && !source.inferred &&
-              (houses[tid] || !pop[tid]) ? `After upgrade · ${source.label} ${source.available} → ${source.available - n} · ${lbl} ${houses[tid] || 0} → ${(houses[tid] || 0) + n}` : "";
+            const preview = source && valid && n <= source.available ? `After upgrade · ${source.label} ${source.available} → ${source.available - n} · ${lbl} ${houses[tid] || 0} → ${(houses[tid] || 0) + n}` : "";
             const hintId = preview ? inputId + "-preview" : undefined;
             return <div className="houseTier" key={tid}>
                 <label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>

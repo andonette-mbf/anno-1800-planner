@@ -26,7 +26,7 @@ export function AddHouses({ island, tiers }: Props) {
       Ordinary houses · {ordinary.map(t => t.lbl + " " + setup.houses![t.tid]).join(" · ")}
     </p>}
     {!!estimates.length && <p className="muted text-xs">Planned population · {estimates.map(t =>
-      `${fmt(pop[t.tid],0)} ${t.lbl}`).join(" · ")}. {game === "anno1800" && "Ordinary houses update automatically as supplies change."}</p>}
+      `${fmt(pop[t.tid],0)} ${t.lbl}`).join(" · ")}. {game === "anno1800" && "Estimated residents update as supplies change. House counts stay fixed."}</p>}
   </>;
 }
 
@@ -49,7 +49,7 @@ function AdditionForm({ island, tiers }: Props) {
   const preview = useMemo(() => houseAddition(data,game,island,id,+amount,starting,override),
     [data,game,island,id,amount,starting,override]);
   const needsBase = mixed && !known && starting == null;
-  const ready = preview && preview.increase > 0 && !needsBase;
+  const ready = preview && (preview.increase > 0 || (game === "anno1800" && preview.previous === 0)) && !needsBase;
   const apply = () => {
     if (!ready) return;
     addHouses(island,id,+amount,starting,override);
@@ -79,7 +79,6 @@ function AdditionForm({ island, tiers }: Props) {
       <Button variant="primary" disabled={!ready} onClick={apply}>{source ? "Upgrade houses" : "Add houses"}</Button>
     </div>
     {source && <p aria-live="polite">
-      {source.inferred && "Estimated from population · "}
       {source.label} → {tier.lbl} · {source.available} ordinary houses available.
       {!!source.quarters && " Hacienda quarters stay separate."}
       {ready && <> {source.available} → {source.available - Number(amount)} houses · {source.residents} → {preview.state.islandPop[island][source.tier] || 0} {source.label}.</>}

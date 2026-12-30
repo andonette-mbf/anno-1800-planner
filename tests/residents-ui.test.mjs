@@ -337,7 +337,17 @@ const testTown = {islands:["Port"],islandRegions:{Port:"ow"},islandPop:{Port:{fa
 }
 const extra = houseAddition(testTown,"anno1800","Port","farmers",30);
 check("partial supply keeps planned occupancy, preserving earlier residents", extra.perHouse===8 && extra.residents===800 && extra.total===100);
-check("unrecorded existing houses are visibly estimated", houseAddition({...testTown,islandSetups:{}},"anno1800","Port","farmers",10).inferred);
+{
+  const missing = {...testTown,islandSetups:{}};
+  const first = houseAddition(missing,"anno1800","Port","farmers",10);
+  check("unrecorded houses never come from headcount", first?.total===10 && first.previous===0 && !first.inferred);
+  check("unrecorded houses cannot be converted into upgrades", !houseAddition(missing,"anno1800","Port","workers",1));
+  const manola = {...testTown,islandRegions:{Port:"nw"},islandPop:{Port:{jornaleros:756,obreros:1}},
+    islandSetups:{Port:{houses:{jornaleros:63}}}};
+  const up = houseAddition(manola,"anno1800","Port","obreros",9);
+  check("one milestone resident cannot add a house to nine upgrades",
+    up?.total===9 && up.state.islandSetups.Port.houses.jornaleros===54 && up.residents>1);
+}
 for (const [region, line] of Object.entries({ow:["farmers","workers","artisans","engineers","investors"],
   ct:["farmers","workers","artisans","engineers","investors"],nw:["jornaleros","obreros","artista"],
   en:["shepherds","elders"],ar:["explorers","technicians"]})) {

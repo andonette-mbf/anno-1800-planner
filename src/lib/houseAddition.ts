@@ -20,10 +20,9 @@ export function upgradeSource(d: CompanionData, game: Game, island: string, tier
   const capacity = DATASETS[game].pop[from].housed!;
   const quarters = (setup?.quarters?.[from] || 0) * (QUARTERS[game]?.[from]?.cap || 0);
   const known = setup?.houses?.[from];
-  // A mixed headcount cannot tell us how many ordinary homes there are.
-  const inferred = !known && !quarters && residents > 0;
-  const available = known ?? (inferred ? Math.ceil(residents / capacity) : 0);
-  return { tier: from, label: DATASETS[game].pop[from].lbl, available, inferred, residents, capacity, quarters };
+  // A milestone or population estimate is never proof of a built house.
+  const available = known ?? 0;
+  return { tier: from, label: DATASETS[game].pop[from].lbl, available, residents, capacity, quarters };
 }
 
 export function houseAddition(d: CompanionData, game: Game, island: string, tier: string,
@@ -53,7 +52,8 @@ export function houseAddition(d: CompanionData, game: Game, island: string, tier
   // The first absolute total may follow a population milestone. Those
   // residents already live in these houses, so don't count them twice.
   const existing = state.islandPop[island]?.[tier] || 0;
-  const firstTotal = source && starting === 0 && existing && !state.islandSetups[island]?.quarters?.[tier];
+  const homes = state.islandSetups[island];
+  const firstTotal = game === "anno1800" && !(starting ?? homes?.houses?.[tier]) && existing && !homes?.quarters?.[tier];
   const pricing = firstTotal ? { ...state, islandPop: { ...state.islandPop,
     [island]: { ...state.islandPop[island], [tier]: 0 } } } : state;
   const result = priceAddition(pricing, game, island, tier, added, starting, override);
@@ -108,7 +108,7 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
   };
   const base = average(d);
   const initial = override ?? (base.perHouse || capacity);
-  const previous = starting ?? known ?? (now && initial ? Math.ceil(now / initial) : 0);
+  const previous = starting ?? known ?? (game === "anno117" && now && initial ? Math.ceil(now / initial) : 0);
   if (!Number.isSafeInteger(previous) || previous < 0 || (now && !previous && !setup?.quarters?.[tier]) ||
       !Number.isSafeInteger(previous + added)) return;
   const total = previous + added;
@@ -133,7 +133,7 @@ function priceAddition(d: CompanionData, game: Game, island: string, tier: strin
     }
   }
   if (!Number.isSafeInteger(now + increase)) return;
-  return { previous, total, increase, residents:now + increase, inferred: !known && !!now && starting === undefined,
+  return { previous, total, increase, residents:now + increase, inferred: game === "anno117" && !known && !!now && starting === undefined,
     perHouse:override ?? result.perHouse, assumed:result.assumed, missing:result.missing };
 }
 
@@ -182,6 +182,6 @@ export function upgradeHousingPlan(d: CompanionData, island: string, tier: "work
   const missing = Math.max(0, sourceJobs - left);
   const newFarm = source.tier === "farmers" && missing && houseAddition(d, game, island, "farmers", 1);
   return { upgrades, gain: batch.increase, perHouse: batch.perHouse, lost, left, sourceJobs, missing,
-    inferred: source.inferred, before: selected - converted,
+    before: selected - converted,
     replacements: newFarm && newFarm.increase > 0 ? Math.ceil(missing / newFarm.increase) : 0 };
 }
