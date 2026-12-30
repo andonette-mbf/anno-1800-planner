@@ -1,7 +1,7 @@
 import { GOODS, POP, SILO } from "./data";
 import { hubGoods } from "./distribution";
 import { empireBalance } from "./empireBalance";
-import { itemGood, type LedgerRow } from "./ledger";
+import { QUARTERS, itemGood, type LedgerRow } from "./ledger";
 import type { CompanionData } from "./store";
 import unlocks from "./unlocks-1800.json";
 
@@ -23,6 +23,11 @@ export function parseGoodsPlans(raw: unknown): Record<string, GoodsPlan> {
   return plans;
 }
 
+const quartersLabel = (label:string) => label + " (Hacienda quarters only)";
+export const residentRegions = new Map(Object.values(POP).flatMap(tier=>[
+  [tier.lbl, tier.r] as const, [quartersLabel(tier.lbl), tier.r] as const,
+]));
+
 const recipes = Object.values(GOODS);
 const inputs = new Set([...recipes.flatMap(g=>g.inputs.map(i=>i.good)), ...Object.values(SILO)]
   .map(id=>GOODS[id]?.name));
@@ -31,10 +36,12 @@ const catalogue = hubGoods.map(name => {
   const buildings = new Set(variants.flatMap(g=>[g.building,...g.alts.map(a=>a.building)]));
   const gates = (unlocks as [string,number,string,number][]).filter(([, ,b])=>buildings.has(b));
   const tiers: string[][] = [[],[],[]];
-  for (const tier of Object.values(POP)) {
+  for (const [key,tier] of Object.entries(POP)) {
     for (const {id} of variants) {
       const need = tier.n[id];
-      if (need && !tiers[need[1]].includes(tier.lbl)) tiers[need[1]].push(tier.lbl);
+      if (!need) continue;
+      const label = QUARTERS.anno1800?.[key]?.only.includes(id) ? quartersLabel(tier.lbl) : tier.lbl;
+      if (!tiers[need[1]].includes(label)) tiers[need[1]].push(label);
     }
   }
   const uses = tiers.map((names,i)=>names.length ? ["Need","Want","Lifestyle"][i] : "").filter(Boolean);

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fmt, POP, REGIONS } from "@/lib/data";
-import { goodsOverview, policies } from "@/lib/goodsOverview";
+import { goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
@@ -20,10 +20,6 @@ function Balance({value}:{value:number}) {
   const sign = value>1e-9 ? "+" : value< -1e-9 ? "−" : "";
   return <strong className={sign==="+" ? "goods-positive" : sign ? "goods-negative" : "goods-dim"}>{sign}{amount(value)}</strong>;
 }
-
-const residentsByRegion = Object.entries(REGIONS).map(([id,region])=>({
-  region, residents:Object.values(POP).filter(t=>t.r===Number(id)).map(t=>t.lbl),
-}));
 
 function ResidentBadge({good, use, names, active, setActive}:{
   good:string; use:string; names:string[];
@@ -55,8 +51,8 @@ function ResidentBadge({good, use, names, active, setActive}:{
       onOpenAutoFocus={e=>e.preventDefault()} onCloseAutoFocus={e=>e.preventDefault()}
       onPointerEnter={cancel} onPointerLeave={leave}>
       <strong>{label}</strong>
-      {residentsByRegion.map(({region,residents})=>{
-        const local = residents.filter(name=>names.includes(name));
+      {Object.entries(REGIONS).map(([id,region])=>{
+        const local = names.filter(name=>residentRegions.get(name)===Number(id));
         return local.length ? <div key={region} className="mt-2">
           <div className="text-xs font-semibold text-muted-foreground">{region}</div>
           {local.join(", ")}
