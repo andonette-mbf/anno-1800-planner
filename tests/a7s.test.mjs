@@ -134,6 +134,9 @@ function fixture(pop = 30, fleet = false, renamed = false, map) {
     ["Owner", ["id", owner]],
   ];
   const fish = ["entry", ["guid", 1010278]];
+  const post = (x, ...flags) => ["entry", ["guid", 100510],
+    ["Position",Buffer.from(new Float32Array([x, 1, 215.5]).buffer)],
+    ["LoadingPier"], ["Warehouse"], ...flags];
   const id = n => Buffer.concat([uint(n), uint(0x200001)]);
   const socket = guid => ["ItemContainer", ["SocketContainer", ["SocketItems", ["entry", ["GUID", guid]]]]];
   const hull = (name, owner, n) => ["entry", ["guid", 100441], ["StateBits", 22],
@@ -147,17 +150,21 @@ function fixture(pop = 30, fleet = false, renamed = false, map) {
     ["Stations", station(7, product, true), station(8, product, false), station(9, product, false)]];
   const session = db([
     "GameSessionManager",
+    ["MapTemplate", ...[0,192].map((x,i)=>["TemplateElement",["Element",
+      ["MapFilePath", Buffer.from("data/moderate_s_0"+(i+2)+".a7m","utf16le")],
+      ["Position",Buffer.concat([uint(x),uint(128)])]]])],
     [
       "AreaManagers",
       area(
         7,
+        post(50, ["ModuleOwner"]), post(9, ["StateBits", 1]), post(100.5),
         fish,
         fish,
         ["entry", ["guid", 100451]],
         ["entry", ["guid", 1010278], ["StateBits", 1]],
         ["entry", ["guid", 1010343], ["Residence7", ["ResidentCount", pop]]],
       ),
-      area(8, ...(fleet ? [["entry", ["guid", 101284], ...(renamed ? [] : [socket(190628)])]] : [])),
+      area(8, post(300.5), ...(fleet ? [["entry", ["guid", 101284], ...(renamed ? [] : [socket(190628)])]] : [])),
       ...(fleet ? [area(2, hull(renamed ? "Heron" : "Swift", 0, 1), hull("NPC", 8, 2))] : []),
       area(9, fish),
     ],
@@ -237,6 +244,41 @@ assert.equal(tracker.data.islandPop.Port.farmers, 10);
 await apply();
 const d = tracker.data;
 assert.deepEqual(d.islandPop.Port, { farmers: 30 });
+assert.deepEqual(d.islandSetups.Port.port, {area:7, seed:15, region:"ow", x:100.5, y:215.5, passages:[],
+  island:{file:"moderate_s_02", x:0, y:128, size:192}});
+const { matchIslands } = require("./build/lib/a7sMerge");
+const renamed = (await parser.readA7sSnapshot(fixture())).islands;
+renamed[0].name = "Empty";
+renamed[1].name = "Port";
+renamed[0].port.x += 20;
+assert.deepEqual(matchIslands(d,renamed).map(m=>m.target),["Port","Empty"]);
+renamed[0].name = "Renamed";
+renamed[0].port.seed = 16;
+assert.equal(matchIslands(d,renamed)[0].target,"Renamed");
+const { readPassages, distance, lapHint, collectionLoop, parsePort } = require("./build/lib/portMap");
+const home = {name:"Port",...d.islandSetups.Port.port,passages:[]};
+const away = {name:"Empty",...d.islandSetups.Empty.port,passages:[]};
+const far = {...away,area:10,x:500.5,name:"Other",passages:[]};
+assert.equal(distance(home,away),200);
+assert.equal(distance(home,{...away,region:"ct"}),Infinity);
+assert.equal(distance(home,{...away,seed:16}),Infinity);
+assert.equal(parsePort({...home,x:NaN}),undefined);
+const tour = collectionLoop(home,[far,away]);
+assert.equal(tour.length,800);
+assert.equal(tour.separate,1200);
+const visits = [7,8,7,8].map((area,i)=>({area,hull:1,time:[1,3,6,8][i]*60000}));
+const sailing = { islands:[{port:home,areaId:7},{port:away,areaId:8}],
+  ships:[{id:"a",guid:1,type:"Schooner"}], visits:new Map([[1,visits]]),
+  routes:[{id:1,ships:["a"],stops:[{area:7},{area:8}]}] };
+readPassages({...sailing,ships:[...sailing.ships,{id:"b",guid:1}],routes:[{...sailing.routes[0],ships:["a","b"]}]});
+readPassages({...sailing,routes:[{...sailing.routes[0],stops:[{area:7},{area:9},{area:8}]}]});
+assert.equal(home.passages.length,0);
+readPassages(sailing);
+assert.equal(home.passages[0].minutes,2);
+assert.equal(away.passages[0].minutes,3);
+assert.deepEqual(lapHint([home,away,far],home,far,"Schooner"),{minutes:10,observed:false});
+assert.equal(lapHint([home,away,far],home,far,"Clipper"),undefined);
+console.log("Trading posts, ordered port calls, skipped stops, shared ships and collection distance verified");
 assert.deepEqual(d.islands, ["Port", "Away", "Empty"]);
 assert.deepEqual(d.islandChecks.Port, [
   { t: "Fishery", done: true, n: 2, off: true },
@@ -391,6 +433,12 @@ if (process.argv[2]) {
   await drop(file);
   await apply("Sync and plan");
   const actual = tracker.data;
+  const mapped = rows.filter(i=>i.port);
+  for (const i of mapped) assert.deepEqual(actual.islandSetups[i.name].port,i.port);
+  console.log(mapped.filter(i=>i.port.island).length, "seed island matches");
+  assert.deepEqual(matchIslands(actual,mapped.map(i=>({...i,name:"New "+i.areaId}))).map(m=>m.target),
+    mapped.map(i=>i.name));
+  console.log(mapped.length, "mapped ports", mapped.reduce((n,i)=>n+i.port.passages.length,0),"directional observations");
   console.log(actual.ships.length, "ships", snapshot.routes.length, "routes", actual.islandLinks.length, "links");
   assert.equal(actual.ships.length, snapshot.ships.length);
   console.log(actual.ships.filter(s => lapEstimate(s.observed)).length, "owned ships timed",

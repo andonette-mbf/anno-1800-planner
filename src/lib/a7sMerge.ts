@@ -7,15 +7,24 @@ export type IslandMatch = { source: SaveIsland; target: string };
 const alias = "a7sSource";
 
 export function matchIslands(d: CompanionData, rows: SaveIsland[]): IslandMatch[] {
-  return rows.map((source) => ({
-    source,
-    target:
-      d.islands.find((n) => auditKey(n) === auditKey(source.name)) ??
-      d.islands.find(
-        (n) => d.islandItems[n]?.[alias]?.[0] === source.name && d.islandRegions[n] === source.region,
-      ) ??
-      source.name,
-  }));
+  return rows.map(source => {
+    // Physical identity wins even if two islands exchanged display names.
+    // A moved trading post is still on the same template. Never use nearest
+    // coordinates, or an area ID from another seed, to guess a match.
+    const port = source.port;
+    const same = port?.seed == null ? [] : d.islands.filter(n => {
+      const prior = d.islandSetups[n]?.port;
+      if (!prior || prior.seed !== port.seed || prior.region !== source.region) return false;
+      const a = prior.island, b = port.island;
+      if (a && b) return a.file === b.file && a.x === b.x && a.y === b.y;
+      return prior.area === source.areaId;
+    });
+    const target = same.length === 1 ? same[0] :
+      d.islands.find(n => auditKey(n) === auditKey(source.name)) ??
+      d.islands.find(n => d.islandItems[n]?.[alias]?.[0] === source.name && d.islandRegions[n] === source.region) ??
+      source.name;
+    return { source, target };
+  });
 }
 
 export function importedTasks(d: CompanionData, matches: IslandMatch[]) {
@@ -87,6 +96,8 @@ export function mergeIslands(d: CompanionData, matches: IslandMatch[], known: Se
     result.islandChecks[target] = inventory(d.islandChecks[target] || [], source, known);
     const setup = d.islandSetups[target];
     result.islandSetups[target] = { ...setup, estimatedPop: undefined, growth: { ...setup?.growth, told: true } };
+    if (source.port) result.islandSetups[target].port = source.port;
+    else delete result.islandSetups[target].port;
     result.islandItems[target] = { ...d.islandItems[target], [alias]: [source.name] };
   }
   return result;

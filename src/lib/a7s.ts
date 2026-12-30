@@ -2,6 +2,9 @@
 // Anno1800SavegameVisualizer bb40bfcb (tools/params.py and Anno Designer
 // presets.json), with factory IDs checked against NiHoel/Anno1800Calculator
 // js/params.js. See public/a7s-license.txt. No private save data in that map.
+// Square template widths from the same licensed params.py revision above.
+import islandSizes from "./a7s-island-sizes.json";
+import { readPassages, type Port, type SeedIsland } from "./portMap";
 import labels from "./a7s-data.json";
 import assets from "./a7s-assets.json";
 
@@ -65,6 +68,7 @@ const livestock = new Set([
 ]);
 
 export interface SaveIsland {
+  port?: Port;
   areaId: number;
   items: Record<string, string[]>;
   name: string;
@@ -269,6 +273,14 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     owner = -1,
     name = "",
     city = 0;
+  // World X/Z of the island's trading post. Exclude standalone piers,
+  // airship platforms, Docklands and blueprints. Ignore ambiguous matches.
+  const templates: SeedIsland[] = [];
+  let origin: { x: number; y: number } | undefined, template = "";
+  const positions = new Map<SaveIsland, Port[]>();
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let position: [number, number] | undefined;
+  let pier = false, warehouse = false, modules = false;
   let meta = "", vehicle = "", participant = -1, items: string[] = [];
   let guid = 0,
     residents = 0,
@@ -282,10 +294,15 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     const parent = path[depth - 1];
     if (path[1] === "MapTemplate") {
       if (parent === "TemplateElement" && tag === "Element") {
+        template = "";
+        origin = undefined;
         capital = undefined;
         slots = undefined;
+      } else if (parent === "Element" && tag === "Position" && n === 8) {
+        origin = { x: view.getInt32(p, true), y: view.getInt32(p + 4, true) };
       } else if (parent === "Element" && tag === "MapFilePath" && n && n <= 2048 && !(n % 2)) {
         const file = text(data, p, n).toLowerCase().split(/[\\/]/).pop();
+        template = file?.replace(/\.a7m$/, "") ?? "";
         if (region === "ct" && file === "moderate_c_01.a7m") capital = "crown";
         if (region === "nw" && file === "colony01_c_01.a7m") capital = "manola";
       } else if (parent === "MineSlotMapping" && tag === "key" && n === 4) {
@@ -293,8 +310,10 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
         slots ??= { oil: 0, clay: 0 };
         if (asset === 101061) slots.clay++;
         if (asset === 102498 || asset === 101062) slots.oil++;
-      } else if (parent === "Element" && !tag && capital && slots) {
-        snapshot[capital] = slots;
+      } else if (parent === "Element" && !tag && path[depth-2] === "TemplateElement") {
+        if (capital && slots) snapshot[capital] = slots;
+        const size = (islandSizes as Record<string, number>)[template];
+        if (origin && Number.isFinite(size)) templates.push({ ...origin, file: template, size });
       }
       return;
     }
@@ -343,6 +362,8 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     if (path[5] !== "objects") return;
     if (depth === 6 && tag === "entry") {
       guid = residents = 0;
+      position = undefined;
+      pier = warehouse = modules = false;
       meta = vehicle = "";
       participant = -1;
       items = [];
@@ -364,6 +385,13 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
     if (depth === 8 && parent === "Motorizable" && tag === "HasMotorizingModulePlaced" && n)
       silo = !!number(data, p, n);
     if (depth !== 7) return;
+    if (tag === "Position" && n === 12) {
+      const x = view.getFloat32(p, true), y = view.getFloat32(p + 8, true);
+      if (Number.isFinite(x) && Number.isFinite(y)) position = [x, y];
+    }
+    if (tag === "LoadingPier") pier = true;
+    if (tag === "Warehouse") warehouse = true;
+    if (tag === "ModuleOwner") modules = true;
     if (tag === "guid" && n) guid = number(data, p, n);
     if (tag === "StateBits") blueprint = true;
     if (tag === "BuildingModule") modulePart = true;
@@ -375,6 +403,11 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
       return;
     }
     if (blueprint) return;
+    if (position && pier && warehouse && !modules && !modulePart) {
+      const candidates = positions.get(area) ?? [];
+      candidates.push({ area: area.areaId, region, seed: snapshot.seed, x: position[0], y: position[1], passages: [] });
+      positions.set(area, candidates);
+    }
     const tier = tiers[guid],
       building = buildings[guid];
     if (tier) area.pop[tier] = (area.pop[tier] || 0) + residents;
@@ -387,6 +420,14 @@ function readSession(data: Uint8Array, region: string, snapshot: Snapshot) {
       if (!area.unknown.includes(guid)) area.unknown.push(guid);
     }
   });
+  for (const island of islands) {
+    const candidates = positions.get(island);
+    if (candidates?.length !== 1) continue;
+    const port = island.port = candidates[0];
+    const containing = templates.filter(t => port.x >= t.x && port.x < t.x + t.size &&
+      port.y >= t.y && port.y < t.y + t.size);
+    if (containing.length === 1) port.island = containing[0];
+  }
   return islands;
 }
 
@@ -487,7 +528,10 @@ async function readSnapshot(file: Blob, mapOnly: boolean): Promise<Snapshot> {
     islands.push(...readSession(bytes, region, snapshot));
   }
   if (mapOnly) check(snapshot.seed !== undefined || snapshot.crown || snapshot.manola);
-  else check(islands.length && islands.length <= 500);
+  else {
+    check(islands.length && islands.length <= 500);
+    readPassages(snapshot);
+  }
   return snapshot;
 }
 
