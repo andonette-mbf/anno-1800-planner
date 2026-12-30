@@ -31,7 +31,7 @@ function prerequisite(d: CompanionData, island: string, building: string) {
     const [tier,n] = required[0];
     return `Reach ${Math.max(1,n)} ${POP[tier]?.lbl ?? tier} to unlock ${building}`;
   }
-  if (staff?.extra) return `${island} needs ${staff.extra} more ${staff.label}`;
+  if (staff?.extra) return staff;
 }
 
 // Production and ready-to-export stock are independent ways to supply a
@@ -75,21 +75,25 @@ export function startSupply(d: CompanionData, rows: Ledgers, to: string, good: s
     }
     const building = first(factory);
     if (!building) return [];
-    const wait = prerequisite(d,name,building);
+    const gate = prerequisite(d,name,building);
+    const staffing = typeof gate === "object" ? gate : undefined;
+    const wait = staffing ? `${name} needs ${staffing.extra} more ${staffing.label}` :
+      typeof gate === "string" ? gate : undefined;
     const staff = buildStaffing(d,name,building,1,"anno1800");
     const free = staff ? staff.have - staff.employed - staff.jobs : 0;
     const started = factory.startsWith("Hacienda ") && built("Hacienda");
     const linked = d.islandLinks.some(l=>l.from===name && l.to===to && l.good===good);
     const reason = wait || (started ? "Hacienda already built" : setup?.hold ? "Maintenance" :
       free < 0 ? "Needs more "+staff!.label : staff ? "Workers available" : "Can produce here");
-    return [{name, building, wait, reason, linked, started, free, hold:!!setup?.hold}];
+    return [{name, building, wait, staffing, reason, linked, started, free, hold:!!setup?.hold}];
   }).sort((a,b)=>Number(!!a.wait)-Number(!!b.wait) || Number(b.linked)-Number(a.linked) || Number(b.started)-Number(a.started) ||
     Number(a.hold)-Number(b.hold) || b.free-a.free);
   // A first production line serves every destination requesting this good.
   const preferred = d.islandSetups[to]?.buildOn?.[good] ??
     d.islands.map(n=>d.islandSetups[n]?.buildOn?.[good]).find(Boolean);
   const selected = sites.find(s=>s.name===preferred) ?? sites[0];
-  if (selected?.wait) return {wait:selected.wait, title:selected.wait, site:undefined};
+  if (selected?.wait) return {wait:selected.wait, title:selected.wait, site:undefined,
+    workforce:selected.staffing && {from:selected.name, building:selected.building, staff:selected.staffing}};
   if (!selected) return {title:`Find a source of ${good}`, site:undefined};
   const {building, name:from} = selected;
   const title = "Build " + (/^[aeiou]/i.test(building) ? "an " : "a ") + building;

@@ -4,6 +4,7 @@ import { fmt, SILO_FEED } from "@/lib/data";
 import { upgradeHousingPlan } from "@/lib/houseAddition";
 import { Dropdown } from "./ui/Dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { AddHouses } from "./AddHouses";
 import { IslandName } from "./IslandName";
 import { buildingWorkforce, buildStaffing, localWorkforce, poolWorkforce } from "@/lib/workforce";
 import { DATASETS } from "@/lib/dataset";
@@ -151,6 +152,17 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
     const start = startSupply(data,settledLedgers(data,game),island,good);
     if (start?.wait && good==="Rum" && data.islandRegions[island]==="ow") return {title:"Buy Rum",good,starting:true,site:undefined,
       status:"", timing:"",next:start.wait,wait:undefined};
+    // A staffed settlement can act on a labour gap now. Keep the original
+    // import key so the same row advances to construction, then delivery.
+    if (start?.workforce) {
+      const {from, building, staff} = start.workforce;
+      const current = settledLedgers(data,game,true)[island]?.filter(r=>r.inputs?.includes(good)).map(r=>r.name) ?? [];
+      const uses = [...new Set([...current,...(step.forGoods ?? []),step.root])].filter(n=>n && n!==good);
+      const purpose = uses.length ? " for "+new Intl.ListFormat("en").format(uses) : "";
+      return {title:`${island} needs ${good}${purpose}`, good, starting:true, wait:undefined,
+        site:{from,building,staff,sites:[],step:{count:1,newSilos:undefined}},
+        next:`${from} · ${staff.extra} more ${staff.label} to run ${building}`, status:"", timing:""};
+    }
     if (start) return {...start, good, starting:true, status:"", timing:"",
       next:`No production recorded for ${good}`};
     if (!incoming.length) return;
@@ -192,6 +204,14 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
 type SupplySite = NonNullable<NonNullable<ReturnType<typeof importProgress>>["site"]>;
 
 export function RecordSupplyBuild({site}: {site: SupplySite}) {
+  if ("staff" in site) return <Popover>
+    <PopoverTrigger asChild><Button variant="outline">Workforce</Button></PopoverTrigger>
+    <PopoverContent className="w-80 max-w-[calc(100vw-20px)]" collisionPadding={10}>
+      <strong>{site.from} · {site.building}</strong>
+      <BuildStaffing island={site.from} name={site.building} n={1} />
+      <AddHouses island={site.from} tiers={[{tid:site.staff.tier,lbl:site.staff.label}]} />
+    </PopoverContent>
+  </Popover>;
   return <SupplyCounter key={JSON.stringify([site.from, site.building, site.step.count])} site={site} />;
 }
 
@@ -229,7 +249,7 @@ export function BuildLocation({ island, progress }: {
 }) {
   const { data, setIslandSetup } = useCompanion();
   const { site, good, next } = progress;
-  if (!site?.sites) return <small>{next}</small>;
+  if (!site?.sites || "staff" in site) return <small>{next}</small>;
   const saved = data.islandSetups[island]?.buildOn;
   return <>
     <Dropdown className="w-auto! text-sm!" ariaLabel={`Choose where to build for ${island} · ${good}`}

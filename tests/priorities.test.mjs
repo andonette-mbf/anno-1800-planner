@@ -213,3 +213,27 @@ assert.equal(api.data.islandChecks.Manola.find(c=>c.t===farm && c.done)?.n,2);
 assert(label("Record 1 × Hacienda Hot Sauce Factory built on Manola"));
 await act(async()=>r.unmount());
 console.log("Verified two supplier farms and a fresh count for the next factory");
+
+// A workforce gap is actionable before shipping or recording the farm.
+localStorage.clear();
+seed({
+  islands:["Taborime","Mufasa"],islandRegions:{Taborime:"en",Mufasa:"en"},
+  islandItems:{Taborime:{fert:["Teff","Clay"]},Mufasa:{fert:["Indigo"]}},
+  islandChecks:{Taborime:[{t:"Ceramics Workshop",done:true}],
+    Mufasa:[{t:"Goat Farm",done:true},{t:"Wanza Woodcutter",done:true}]},
+  islandPop:{Taborime:{shepherds:561,elders:462},Mufasa:{shepherds:50}},
+  quests:[{t:"Taborime: ship in Indigo",done:false,note:BUILD_TASK_NOTE}]
+});
+r=createRoot(document.getElementById("root"));
+await render("tasks");
+const indigo=()=>[...document.querySelectorAll("#questList .checklistRow")].find(el=>el.textContent.includes("Indigo"));
+assert(indigo()?.textContent.includes("Taborime needs Indigo for Ceramics"));
+assert(indigo().textContent.includes("Mufasa · 15 more Shepherds"));
+assert(!indigo().querySelector(".recordTask,.sourceChoice"));
+await click("Workforce",indigo());
+assert(document.querySelector('[role="dialog"]').textContent.includes("Mufasa"));
+await act(async()=>api.setIslandPop("Mufasa","shepherds",65));
+assert(label("Record 1 × Indigo Farm built on Mufasa"));
+assert(!api.data.islandLinks.length);
+await act(async()=>r.unmount());
+console.log("Verified active staffing step advances to Indigo Farm without a shipment");
