@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { fleetBatch, recordOrder } from "@/lib/fleetOrders";
+import type { LedgerRow } from "@/lib/ledger";
+import { lapMinutes, type shippingPlan } from "@/lib/shipping";
+import { shippingChecklist } from "@/lib/shippingChecklist";
+import { shipLabels, useCompanion } from "@/lib/store";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+
+function Timing({route,save}:{route:string;save:(value:string)=>void}) {
+  const [value,set]=useState("");
+  return <form className="my-2 flex flex-wrap items-center gap-2" onSubmit={e=>{
+    e.preventDefault();
+    if (lapMinutes(value)) save(value);
+  }}>
+    <span>{route}</span>
+    <Input className="w-24!" aria-label={"Round trip for "+route} placeholder="mm:ss" value={value} onChange={e=>set(e.target.value)}/>
+    <Button type="submit" variant="outline" disabled={!lapMinutes(value)}>Save time</Button>
+  </form>;
+}
+
+export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typeof shippingPlan>["plans"];
+  ledgers:Record<string,LedgerRow[]>;estimate:(id:string,value:string)=>void}) {
+  const {data,queueFleet,toggleQuest,closeFleet,setShip}=useCompanion();
+  const saved=fleetBatch(data.quests);
+  const batch=saved[0]?.fleet?.batch;
+  const {tasks,checks,timings}=batch ? {tasks:[],checks:[],timings:[]} :
+    shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
+  const rows=batch ? saved.map(q=>({title:q.t,note:q.note,done:q.done,order:q.fleet!,
+    tick:()=>toggleQuest(data.quests.indexOf(q),!q.done)})) :
+    tasks.map((t,i)=>({title:t.title,note:t.note,done:false,order:t,tick:()=>queueFleet(tasks,i)}));
+  const left=rows.filter(r=>!r.done).length;
+  const assigning=rows.some(r=>!r.done && r.order.after.doing!=="Idle");
+  return <section aria-label="Shipping Optimiser" className="mx-auto w-full max-w-3xl p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
+      {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
+    </div>
+    {!!rows.length && <>
+      {left>0 && <p>Tick each change once you’ve made it in game.</p>}
+      {rows.map(({title,note,done,order,tick})=>{
+        const changed=!recordOrder(data,order,!done);
+        const wait=assigning && !done && order.after.doing==="Idle" && title.startsWith("Release ");
+        return <div key={order.after.name} className="my-3 flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+          <Checkbox className="mt-0.5 size-5" aria-label={title} checked={done} disabled={changed || wait} onCheckedChange={tick}/>
+          <div className="min-w-0 break-words">
+            <strong className={done?"line-through text-muted-foreground":""}>{title}</strong>
+            {!done && <div className="mt-1 text-sm">{note}</div>}
+            {wait && <small>Assign the replacement first.</small>}
+            {changed && <small>Fleet changed. Refresh the list to check this ship.</small>}
+          </div>
+        </div>;
+      })}
+      {batch && <Button variant="outline" onClick={()=>closeFleet(batch,false)}>{left?"Refresh list and keep completed changes":"Check for more changes"}</Button>}
+    </>}
+    {!rows.length && <p>{checks.length || timings.length ? "No confirmed changes yet." : "No shipping changes suggested."}</p>}
+    {!!timings.length && <>
+      <h2 className="mt-4 font-semibold">Time a round trip</h2>
+      <p>Include loading, unloading and any trader stop.</p>
+      {timings.map(p=>{
+        const missing=p.ships.filter(s=>!s.rt && !p.generic);
+        return missing.length ? missing.map(s=>{
+          const ship=data.ships[s.idx];
+          const route=[ship.from,...(ship.collection?.pickups?.slice(1).map(x=>x.from) ?? ship.via ?? []),ship.to,ship.collection?.trader ?? p.trader?.name,ship.from].filter(Boolean).join(" → ");
+          return <Timing key={s.name} route={s.name+" · "+route} save={value=>setShip(s.idx,{rt:lapMinutes(value)})}/>;
+        }) : <Timing key={p.id} route={p.from+" → "+p.to+" → "+p.from+" · estimated"} save={value=>estimate(p.id,value)}/>;
+      })}
+    </>}
+    {checks.map(line=><p key={line}>{line}</p>)}
+  </section>;
+}

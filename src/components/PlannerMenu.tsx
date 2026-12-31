@@ -128,6 +128,7 @@ export function usePlannerMenus(working="") {
   if (anno) ships("Journey times and route checks",{panel:"routes",anchor:"journeys"},"timings speed delivery drop offs round trips production capacity");
   if (GAME_CONTENT[game].slotTons) {
     const plan=group("ships","Planning");
+    if (anno) plan("Shipping Optimiser",{panel:"optimiser"},"checklist optimise optimize fleet cargo");
     plan("Route setup",{panel:"setup"},"assign imports");
     plan("Cargo planner",{panel:"planner"},"ship slots");
     if (anno) plan("Distribution circuits",{panel:"circuits"},"multiple stops");

@@ -1744,7 +1744,7 @@ interface CompanionCtx {
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
   setFleetPurchase: (id: string, bought: boolean) => void;
-  queueFleet: (tasks: FleetTask[]) => void;
+  queueFleet: (tasks: FleetTask[], completed?: number) => void;
   closeFleet: (batch: string, undo: boolean) => void;
   addQuest: (t: string, note?: string) => void;
   /** `built` (build 198): how many buildings ticking this records, when the
@@ -2420,7 +2420,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
       setFleetPurchase: (id, bought) => update(d => logPurchase(d, id, bought)),
-      queueFleet: tasks => {
+      queueFleet: (tasks, completed) => {
         const batch = newTaskId(), added = Date.now();
         const orders = tasks.map(({ title, note, before, after }) => ({
           id: newTaskId(), t: title, note, done: false, added,
@@ -2428,9 +2428,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }));
         update(d => {
           if (!orders.length || d.quests.some(q => q.fleet)) return d;
+          // The first tick saves the remaining list and records this hull atomically.
+          const first = completed == null ? undefined : orders[completed];
+          const next = first ? recordOrder(d, first.fleet, true) : d;
+          if (!next) return d;
           const quests = d.quests.slice();
-          quests.splice(openEnd(quests), 0, ...orders.map(q => ({ ...q, sess: d.sessions || 0 })));
-          return { ...d, quests };
+          const sess = d.sessions || 0;
+          quests.splice(openEnd(quests), 0, ...orders.filter(q=>q!==first).map(q => ({ ...q, sess })));
+          if (first) quests.push({...first, sess, done:true});
+          return { ...next, quests };
         });
       },
       closeFleet: (batch, undo) => update(d => {

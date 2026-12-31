@@ -13,7 +13,7 @@ import { CircuitPlanner } from "./CircuitPlanner";
 import { ShippingPlanner } from "./ShippingPlanner";
 import { Button } from "./ui/button";
 
-export type ShipView = "fleet" | "routes" | "planner" | "setup" | "circuits";
+export type ShipView = "optimiser" | "fleet" | "routes" | "planner" | "setup" | "circuits";
 
 // The board groups deliveries by island pair. Keep the original itineraries
 // available too, including NPC stops that have no player ledger.
@@ -123,6 +123,7 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
     ["fleet", "Fleet " + data.ships.length],
     ["routes", "Trade routes " + board.legs.length],
   ];
+  if (game === "anno1800") sections.unshift(["optimiser","Shipping Optimiser"]);
   if (shipHolds && slotTons) sections.push(["setup", "Route setup"], ["planner", "Cargo planner"]);
   if (game === "anno1800") sections.push(["circuits", "Distribution circuits"]);
   return (
@@ -150,7 +151,7 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
           onFocused={() => setFocus(null)} onReturn={back} />
       </div>
       {shipHolds && slotTons && (
-        <ShippingPlanner active={view === "planner" || view === "setup"} setup={view === "setup"}
+        <ShippingPlanner optimiser={view==="optimiser"} active={view === "optimiser" || view === "planner" || view === "setup"} setup={view === "setup"}
           onSetup={() => navigate("setup")} board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
       )}
     </section>

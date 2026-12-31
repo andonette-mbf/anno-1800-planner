@@ -13,6 +13,7 @@ import { routeInstructions, shippingPlan } from "@/lib/shipping";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { fleetBatch, fleetTasks, recordOrder, undoFleet } from "@/lib/fleetOrders";
 import { Checkbox } from "./ui/checkbox";
+import { ShippingOptimiser } from "./ShippingOptimiser";
 import { CollectionReview } from "./CollectionReview";
 import { GoodIcon } from "./GoodIcon";
 import { Input } from "./ui/input";
@@ -38,9 +39,10 @@ function readPreview(key: string): Preview {
   }
 }
 
-export function ShippingPlanner({ active, game, board, suggestions, ledgers, setup, onSetup }: {
+export function ShippingPlanner({ active, game, board, suggestions, ledgers, setup, onSetup, optimiser }: {
   active: boolean;
   setup?: boolean;
+  optimiser?: boolean;
   onSetup?: () => void;
   game: Game;
   board: RouteBoard;
@@ -73,6 +75,8 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
     board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: type, estimates,
   });
+  if (optimiser) return <ShippingOptimiser plans={plans} ledgers={ledgers}
+    estimate={(id,value)=>change({estimates:{...estimates,[id]:value}})}/>;
   const needs = setup && game === "anno1800" ? taskBuildSteps(data,game) : {};
   const pickups = setup ? data.islands.flatMap(island => [
     ...Object.entries(needs[island] || {}).flatMap(([name,w])=>name.startsWith(SHIP_IN) && w.tpm ?
