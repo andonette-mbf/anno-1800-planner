@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmt, POP, REGIONS } from "@/lib/data";
-import { byUnlock, goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
+import { byUnlock, goodsOverview, inputUses, policies, residentRegions } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { CollectionReview } from "./CollectionReview";
@@ -25,7 +25,32 @@ function Balance({value}:{value:number}) {
   return <strong className={sign==="+" ? "goods-positive" : sign ? "goods-negative" : "goods-dim"}>{sign}{amount(value)}</strong>;
 }
 
-function ResidentBadge({good, use, names, active, setActive}:{
+function InputUses({uses}:{uses:ReturnType<typeof inputUses>}) {
+  return <>
+    {[true,false].map(now=>{
+      const rows=uses.outputs.filter(g=>g.unlocked===now);
+      return rows.length ? <div key={String(now)} className="mt-2">
+        <div className="text-xs font-semibold text-muted-foreground">{now?"Unlocked":"Future uses"}</div>
+        {rows.map(g=><div key={g.name} className="mt-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <GoodIcon name={g.name} size={18}/><b>{g.name}</b>
+            {!now && g.milestone!=="Milestone unknown" && <span className="ml-auto text-xs text-muted-foreground">{g.milestone}</span>}
+          </div>
+          {!!g.next.length && <div className="pl-5 text-xs text-muted-foreground">
+            → {g.next.map(n=>n.name+(now && !n.unlocked?" (later)":"")).join(", ")}
+          </div>}
+        </div>)}
+      </div> : null;
+    })}
+    {!!uses.silos.length && <div className="mt-2">
+      <div className="text-xs font-semibold text-muted-foreground">Optional silo feed</div>
+      {uses.silos.join(", ")}
+    </div>}
+  </>;
+}
+
+function UseBadge({good, use, names, active, setActive, inputs}:{
+  inputs?:ReturnType<typeof inputUses>;
   good:string; use:string; names:string[];
   active:string; setActive:React.Dispatch<React.SetStateAction<string>>;
 }) {
@@ -51,11 +76,12 @@ function ResidentBadge({good, use, names, active, setActive}:{
       </Button>
     </PopoverTrigger>
     <PopoverContent side="top" sideOffset={6} collisionPadding={10} aria-label={label}
-      className="w-fit max-w-64 px-3 py-2 text-sm"
+      className={inputs ? "w-80 max-w-[90vw] overflow-y-auto px-3 py-2 text-sm" : "w-fit max-w-64 px-3 py-2 text-sm"}
+      style={inputs ? {maxHeight:"min(65vh, var(--radix-popover-content-available-height))"} : undefined}
       onOpenAutoFocus={e=>e.preventDefault()} onCloseAutoFocus={e=>e.preventDefault()}
       onPointerEnter={cancel} onPointerLeave={leave}>
       <strong>{label}</strong>
-      {Object.entries(REGIONS).map(([id,region])=>{
+      {inputs ? <InputUses uses={inputs}/> : Object.entries(REGIONS).map(([id,region])=>{
         const local = names.filter(name=>residentRegions.get(name)===Number(id));
         return local.length ? <div key={region} className="mt-2">
           <div className="text-xs font-semibold text-muted-foreground">{region}</div>
@@ -132,7 +158,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
       }}/>
       <label><Checkbox checked={locked} onCheckedChange={v=>showLocked(v===true)}/> Show locked goods</label>
     </div>
-    <p>Grey icons mean no producer recorded. Hover or tap Need, Want or Lifestyle to see who uses a good. Select a number for the island breakdown.</p>
+    <p>Grey icons mean no producer recorded. Hover or tap Input for current and future uses, or Need, Want and Lifestyle for residents. Select a number for the island breakdown.</p>
     <table aria-label="Goods and surplus"><thead><tr>
       <th>Good</th><th>Used for</th><th>Est. surplus</th><th>Surplus action</th><th>Destination hub</th>
     </tr></thead><tbody>
@@ -148,8 +174,13 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
             aria-label={(unlocked?"Undo unlock for ":"Unlock ")+name}>{unlocked?"Undo unlock":"Unlock"}</Button>}
         </div></td>
         <td><div className="goods-uses">{uses.map(u=>{
+          if (u==="Input") {
+            const inputs=inputUses(name,goods);
+            return <UseBadge key={u} active={badge} setActive={setBadge} good={name} use={u}
+              inputs={inputs} names={[...inputs.outputs.map(g=>g.name),...inputs.silos]}/>;
+          }
           const names = tiers[categories.indexOf(u)];
-          return names?.length ? <ResidentBadge active={badge} setActive={setBadge} key={u} good={name} use={u} names={names}/>
+          return names?.length ? <UseBadge active={badge} setActive={setBadge} key={u} good={name} use={u} names={names}/>
             : <span key={u} data-use={u}>{u}</span>;
         })}</div></td>
         <td><Button aria-expanded={expanded} aria-label={name+" island breakdown"} onClick={()=>expand(expanded?"":name)}>

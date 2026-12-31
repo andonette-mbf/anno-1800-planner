@@ -29,8 +29,35 @@ export const residentRegions = new Map(Object.values(POP).flatMap(tier=>[
 ]));
 
 const recipes = Object.values(GOODS);
-const inputs = new Set([...recipes.flatMap(g=>g.inputs.map(i=>i.good)), ...Object.values(SILO)]
-  .map(id=>GOODS[id]?.name));
+// Index all regional recipes before filtering the table by progression.
+const products = new Map<string,Set<string>>();
+const feed = new Map<string,Set<string>>();
+for (const recipe of recipes) {
+  for (const input of recipe.inputs) {
+    const name = GOODS[input.good].name;
+    if (!products.has(name)) products.set(name,new Set());
+    products.get(name)!.add(recipe.name);
+  }
+  const grain = GOODS[SILO[recipe.id]]?.name;
+  if (grain) {
+    if (!feed.has(grain)) feed.set(grain,new Set());
+    feed.get(grain)!.add(recipe.building);
+  }
+}
+
+export function inputUses(good:string, goods:ReturnType<typeof goodsOverview>) {
+  const direct = products.get(good);
+  const outputs = goods.filter(g=>direct?.has(g.name)).sort(byUnlock);
+  return {
+    outputs:outputs.map(g=>({
+      name:g.name, unlocked:g.unlocked, milestone:g.unlock.label,
+      next:goods.filter(n=>products.get(g.name)?.has(n.name)).sort(byUnlock)
+        .map(n=>({name:n.name,unlocked:n.unlocked})),
+    })),
+    silos:[...(feed.get(good) ?? [])],
+  };
+}
+
 // Use the earliest production milestone in the planner’s tier order.
 // Keep the original recipe sequence for ties, including inputs in the same chain.
 const buildingKey = (s:string)=>s.replace(/[’'\u00ad]/g,"").replace("Saltpetre","Saltpeter").replace("Oil Lamps Factory","Oil Lamp Factory");
@@ -49,7 +76,7 @@ const catalogue = hubGoods.map(name => {
   }
   const uses = tiers.map((names,i)=>names.length ? ["Need","Want","Lifestyle"][i] : "").filter(Boolean);
   if (!uses.length && variants.some(g=>g.isFinal)) uses.push("Construction");
-  if (inputs.has(name) || !uses.length) uses.push("Input");
+  if (products.has(name) || feed.has(name) || !uses.length) uses.push("Input");
   const keys = new Set([...buildings].map(buildingKey));
   // Iron Mine has no separate gate in this pack. Group it with its first use in the Furnace.
   if (name==="Iron") keys.add("Furnace");

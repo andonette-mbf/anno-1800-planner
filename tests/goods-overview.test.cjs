@@ -152,3 +152,17 @@ leg.goods[0].rate=1;
 combined.ships[0].collection.trader="Other";
 assert.equal(list().length,0);
 console.log("Shipping checklist verified");
+
+const {inputUses}=require("./build/lib/goodsOverview");
+const early=goodsOverview({...data,islandPop:{Main:{workers:150}},islandSetups:{},islandChecks:{},goodsPlans:{}},{});
+const grain=inputUses("Grain",early);
+assert.deepEqual(grain.outputs.map(g=>[g.name,g.unlocked]),[["Flour",true],["Malt",false]]);
+assert.equal(grain.outputs[1].milestone,"500 Workers");
+assert.deepEqual(grain.outputs[1].next.map(g=>g.name),["Beer"]);
+assert.ok(grain.silos.includes("Pig Farm"));
+assert.equal(inputUses("Wood",early).outputs.filter(g=>g.name==="Timber").length,1);
+for (const g of early.filter(g=>g.uses.includes("Input"))) {
+  const uses=inputUses(g.name,early);
+  assert.ok(uses.outputs.length || uses.silos.length,g.name);
+}
+console.log("Current and future inputs verified");
