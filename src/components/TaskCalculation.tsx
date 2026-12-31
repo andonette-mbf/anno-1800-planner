@@ -13,6 +13,7 @@ import { Checkbox } from "./ui/checkbox";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuilding, taskIsle, findTask, preparedSlice, settledLedgers, taskBuildSteps, type BuildWhy } from "@/lib/autotasks";
 import { describeGoals, exportGoals, islandPaused } from "@/lib/islandSetup";
 import { productionPlan, pooledConstruction, constructionRows, productionOrders } from "@/lib/productionPlan";
+import { carries } from "@/lib/routes";
 import { useCompanion, type CompanionData } from "@/lib/store";
 import type { Game } from "@/lib/games";
 import { shortRate } from "./trackerShared";
@@ -194,9 +195,7 @@ export function importProgress(data: CompanionData, game: Game, island: string, 
         next:`For ${good} → ${island}`, status:`${staff.have} ${staff.label} · ${staff.employed} jobs on ${from}`, timing:""};
     }
   }
-  const ships = data.ships.filter(s=>s.from && incoming.some(r=>r.from===s.from) &&
-    (s.to===island || s.via?.includes(island)) && s.cargo?.includes(good) &&
-    s.doing!=="Destroyed" && s.doing!=="Decommissioned");
+  const ships = data.ships.filter(s=>incoming.some(r=>carries(s,r.from,island,good)));
   const timing = !row?.res ? "" : !ships.length ? "Assign a ship in Fleet to check capacity." :
     ships.some(s=>!s.rt) ? "Record a round trip after two drops to check capacity." :
     "Check the timed load in Journey times and route checks.";

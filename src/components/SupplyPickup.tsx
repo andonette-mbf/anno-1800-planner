@@ -4,6 +4,7 @@ import { protectedStock, spareRate } from "@/lib/stock";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
+import { carries } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
 import { buildingOptionsFor, itemGood } from "@/lib/ledger";
 import { DATASETS } from "@/lib/dataset";
@@ -95,11 +96,12 @@ function Pickup({island,good,rate,onBuy,close,links,saved}: Props & {close:()=>v
   const planned = source?.linked && (from === hub || data.islandLinks.some(l =>
     l.make && l.good === good && l.from === from && l.to === island));
   const fleet = data.ships.filter(s=>s.type && holds[s.type] && !["Destroyed","Decommissioned"].includes(s.doing || ""));
-  const ship = fleet.find(s=>"ship/"+s.name===draft.ship);
+  const assigned=fleet.filter(s=>carries(s,from,island,good));
+  const ship = fleet.find(s=>"ship/"+s.name===draft.ship) ?? (!draft.ship && assigned.length===1 ? assigned[0] : undefined);
   const type = ship?.type || (Object.hasOwn(holds,draft.ship) ? draft.ship : "Schooner");
   const gear = ship?.items || draft.gear;
   const bonuses = shipBonuses(gear);
-  const timed = ship && ship.from===from && ship.to===island ? ship.rt || lapEstimate(ship.observed)?.mean : undefined;
+  const timed = ship && (assigned.includes(ship) || (ship.from===from && ship.to===island)) ? ship.rt || lapEstimate(ship.observed)?.mean : undefined;
   const minutes = timed || pickupTime(draft.actual,draft.sailing,draft.handling,draft.delay,gear);
   const invalid = !minutes && !!(draft.actual || draft.sailing);
   // The task only carries the remaining gap. Size the whole delivery
@@ -129,15 +131,15 @@ function Pickup({island,good,rate,onBuy,close,links,saved}: Props & {close:()=>v
         {source.name === hub ? " deliveries into "+hub : " production at "+from}, reserves and route limits.
         The task stays open while {island} is short.</small>}
     </>}
-    <small>Trip preview only · Assign ships in Fleet.</small>
-    <Dropdown ariaLabel="Ship for pickup" value={ship ? draft.ship : type}
+    <small>{assigned.length ? "Assigned · "+assigned.map(s=>s.name).join(", ") : "Trip preview only · Assign ships in Fleet."}</small>
+    <Dropdown ariaLabel="Ship for pickup" value={ship ? "ship/"+ship.name : type}
       onChange={value=>change({...resetTime,ship:value,gear:[]})}
       options={[
         ...fleet.map(s=>({value:"ship/"+s.name,label:s.name+" · "+s.type})),
         ...Object.entries(holds).filter(([name],i,all)=>all.findIndex(([n])=>n.toLowerCase()===name.toLowerCase())===i)
           .map(([value,n])=>({value,label:value+" · "+n+" slots"})),
       ]}/>
-    {ship && (ship.from || ship.to) && (ship.from!==from || ship.to!==island) &&
+    {ship && !assigned.includes(ship) && (ship.from || ship.to) && (ship.from!==from || ship.to!==island) &&
       <small>Already assigned elsewhere. This preview will leave the ship there.</small>}
     {ship ? <small>{gear.join(" · ") || "No equipment recorded in Fleet"}</small> :
       <details open={gear.length>0 || undefined}>

@@ -5,7 +5,7 @@ import { lapMinutes } from "@/lib/shipping";
 import { useCompanion } from "@/lib/store";
 import { Input } from "./ui/input";
 import type { Ledgers } from "./trackerShared";
-import type { RouteBoard, RouteLeg } from "@/lib/routes";
+import { routeCards, type RouteBoard, type RouteLeg } from "@/lib/routes";
 import type { RouteVisit } from "@/lib/supplyAlerts";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -14,7 +14,7 @@ export function RecordedShipments({board, review, ledgers}: {ledgers:Ledgers; bo
   return <section id="goto-recorded" aria-label="Recorded shipments" className="card p-4 text-sm">
     <h3>Recorded shipments</h3>
     {!board.legs.length ? <p>No routes recorded yet. Add your first shipment below.</p> : <>
-      {board.legs.map(leg => {
+      {routeCards(board).map(leg => {
         const {from,to,goods,ships}=leg;
         return (
         <div key={JSON.stringify([from,to])} className="mt-3">
@@ -24,6 +24,9 @@ export function RecordedShipments({board, review, ledgers}: {ledgers:Ledgers; bo
             {!ship.goods.length && <span>No cargo selected</span>}
             {ship.goods.map(g => <span key={g} className="inline-flex items-center gap-1">
               <GoodIcon name={g} game="anno1800" size={20}/>{g}
+            </span>)}
+            {ship.returnGoods?.map(g=><span key={"back-"+g} className="inline-flex items-center gap-1">
+              <GoodIcon name={g} game="anno1800" size={20}/>{g} → {from}
             </span>)}
             {review && <Button variant="outline" className="ml-auto" aria-label={"Edit "+ship.name}
               onClick={()=>review({from,to,ship:{idx:ship.idx,name:ship.name}})}>Edit ship</Button>}

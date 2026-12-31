@@ -14,7 +14,7 @@ import { Fa, faPlus, faShip } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
 import { Chip } from "./ui/Chip";
 import { Dropdown } from "./ui/Dropdown";
-import { availableCarrier } from "@/lib/routes";
+import { routeCards, availableCarrier } from "@/lib/routes";
 import { Suggest } from "./ui/Suggest";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -229,10 +229,21 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
             <span key={g.good} className="cargochip" data-tone={tone}
               title={g.good+" · "+label+" at "+(label==="No surplus" ? leg.from : leg.to)+(g.ships.length>1 ? " · Shared by "+g.ships.join(", ") : "")}>
               <GoodIcon name={g.good} game={game} size={24}/>
-              <span><b>{g.good}</b><small>{tone==="warn" && "⚠ "}{label}</small>
+              <span><b>{g.good}</b><small>{sh?.returnGoods?.length && <>To {leg.to} · </>}{tone==="warn" && "⚠ "}{label}</small>
                 {rates && g.tpm!==undefined && <em>{g.tpm>1e-9 && g.tpm<0.01 ? "<0.01" : fmt(g.tpm)} t/min{g.ships.length>1 && " total"}</em>}
               </span>
             </span>)}
+          {sh?.returnGoods?.map(g=>{
+            const row=source.find(r=>norm(r.name)===norm(g));
+            const short=row && !row.traded && row.net < -1e-9;
+            const rate=row?.imp?.find(i=>norm(i.from)===norm(leg.to))?.tpm;
+            return <span key={"return-"+g} className="cargochip" data-tone={short?"warn":"covered"}>
+              <GoodIcon name={g} game={game} size={24}/>
+              <span><b>{g}</b><small>To {leg.from} · {short?"Still short":row?"Demand covered":"Return cargo"}</small>
+                {rates && rate!=null && <em>{fmt(rate)} t/min</em>}
+              </span>
+            </span>;
+          })}
         </div>
         {sh && !!GAME_CONTENT[game].slotTons && <div className="routeTiming">
           <LapChip ship={sh} rates={rates} onSave={(rt)=>onTime(sh.idx,rt)} />
@@ -263,11 +274,12 @@ export function RouteBoardCard({
   const [query, setQuery] = useState("");
   const [rates, setRates] = useState(false);
   const [setup, setSetup] = useState(false);
+  const cards=routeCards(board);
   const groups = {
-    All: board.legs,
-    Flagged: board.legs.filter(l => l.notes.some(n => !n.idea)),
-    Ideas: board.legs.filter(l => l.notes.some(n => n.idea)),
-    "Running fine": board.legs.filter(l => !l.notes.length),
+    All: cards,
+    Flagged: cards.filter(l => l.notes.some(n => !n.idea)),
+    Ideas: cards.filter(l => l.notes.some(n => n.idea)),
+    "Running fine": cards.filter(l => !l.notes.length),
   };
   // Return cargo and intermediate stops reference the same hull by name. Resolve it only
   // for display so capacity is still counted once, on the main leg.
@@ -290,10 +302,11 @@ export function RouteBoardCard({
   const term = query.trim().toLowerCase();
   const [filter, setFilter] = useState<keyof typeof groups>("All");
   const shown = groups[filter].filter(l =>
-    [l.from, l.to, ...l.goods.flatMap(g => [g.good,...g.ships]), ...l.ships.flatMap(s => [s.name, s.type])]
+    [l.from, l.to, ...l.goods.flatMap(g => [g.good,...g.ships]), ...l.ships.flatMap(s => [s.name, s.type,...s.returnGoods ?? []])]
       .some(v => v?.toLowerCase().includes(term)));
   const destination = useRef<HTMLDivElement>(null);
-  const target = visit && board.legs.find(l => l.from === visit.from && l.to === visit.to);
+  const target = visit && (cards.find(l => l.from === visit.from && l.to === visit.to) ??
+    cards.find(l=>l.to===visit.from && l.from===visit.to && l.ships.some(s=>s.returnGoods?.length)));
   useEffect(() => {
     if (!visit) return;
     if (target && !destination.current) {
@@ -313,7 +326,7 @@ export function RouteBoardCard({
       : <b>{name}</b>;
   };
   const tally = [
-    board.legs.length ? `${board.legs.length} run${board.legs.length === 1 ? "" : "s"}` : "",
+    cards.length ? `${cards.length} run${cards.length === 1 ? "" : "s"}` : "",
     board.issues ? `${board.issues} issue${board.issues === 1 ? "" : "s"}` : "",
     board.ideas ? `${board.ideas} idea${board.ideas === 1 ? "" : "s"}` : "",
   ]
@@ -326,7 +339,7 @@ export function RouteBoardCard({
         <span className="muted text-[12px]!">{tally || "No routes yet"}</span>
         <Button variant="outline" aria-pressed={rates} onClick={()=>setRates(!rates)}>{rates ? "Hide rates" : "Show rates"}</Button>
         <Button variant="primary" aria-expanded={setup} onClick={() => setSetup(!setup)}>
-          {setup ? "Close" : "Assign a ship"}
+          {setup ? "Close" : cards.some(l=>l.goods.some(g=>!g.ships.length)) ? "Assign a ship" : "Manage ships"}
         </Button>
       </div>
       <div className="bd doc">
@@ -375,7 +388,7 @@ export function RouteBoardCard({
               >
                 <div className="routeTitle">
                 <p className="routehd">
-                  {endpoint(l.from)} <span className="routearrow">→</span> {endpoint(l.to)}
+                  {endpoint(l.from)} <span className="routearrow">{l.ships.some(s=>s.returnGoods?.length)?"⇄":"→"}</span> {endpoint(l.to)}
                 </p>
                 {!!l.notes.length && <span className="routeState">{l.notes.some(n => !n.idea) ? "Needs attention" : "Suggestion"}</span>}
                 </div>
@@ -571,7 +584,7 @@ export function FleetCard({
   const shown = ships
     .map((s, i) => ({ s, i }))
     .filter(({ s, i }) => i === editing || ((!job || shipJob(s) === job) &&
-      [s.name, s.type, s.doing, s.at, s.from, s.to, s.a7sRoute, ...(s.cargo || []), ...(s.items || [])]
+      [s.name, s.type, s.doing, s.at, s.from, s.to, s.a7sRoute, ...(s.cargo || []), ...(s.returnCargo || []), ...(s.items || [])]
         .some(v => v?.toLowerCase().includes(term))))
     .sort((a, b) => cmpShips(sort, a, b));
   const add = () => {
@@ -765,7 +778,7 @@ export function FleetCard({
                   s.at && <span className="shipwhere">🌍 {s.at}</span>
                 )}
                 {!isGone(s) &&
-                  (s.cargo || []).map((c) => (
+                  [...s.cargo ?? [],...s.returnCargo ?? []].map((c) => (
                     <Chip as="span" className="schip cargochip" key={c}>
                       <GoodIcon name={c} game={game} />
                       {c}
@@ -929,6 +942,7 @@ export function FleetCard({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                 />
+                {!!s.returnCargo?.length && <p>Return to {s.from} · {s.returnCargo.join(" + ")}</p>}
                 {/* One run usually hauls several goods, so cargo is a list of
                     chips with the good's picture on each — tap one to take it
                     off (build 80). */}

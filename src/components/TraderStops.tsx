@@ -1,4 +1,5 @@
 import { centralHub, destination } from "@/lib/distribution";
+import { Button } from "./ui/button";
 import { GAME_CONTENT } from "@/lib/games";
 import type { RouteBoard } from "@/lib/routes";
 import { useCompanion } from "@/lib/store";
@@ -26,7 +27,7 @@ export function TraderPicker({from,to,via=[],title}: {from:string;to:string;via?
 }
 
 export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]}) {
-  const {data}=useCompanion();
+  const {data,setIslandSetup}=useCompanion();
   const hub = centralHub(data);
   const ports = new Map(data.islands.map(name=>[name.toLowerCase(),name]));
   const legs = new Map<string,{from:string;to:string;goods:Set<string>;recorded:boolean}>();
@@ -39,7 +40,12 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
     goods.forEach(g=>leg.goods.add(g));
     legs.set(id,leg);
   }
-  for (const leg of board.legs) add(leg.from,leg.to,leg.goods.map(g=>g.good),true);
+  const combined=data.ships.filter(s=>s.collection?.returnTrader && s.returnCargo?.length);
+  const recordedNames=new Set(combined.map(s=>s.name));
+  for (const leg of board.legs) {
+    const other=leg.goods.filter(g=>!g.ships.length || !g.ships.every(n=>recordedNames.has(n)));
+    if (other.length) add(leg.from,leg.to,other.map(g=>g.good),true);
+  }
   for (const s of projectedCargo(data,ledgers,suggestions)) if (s.from===destination(data,s.good) || s.to===destination(data,s.good))
     add(s.from,s.to,[s.good],false);
   // Keep inactive choices editable even if demand temporarily disappears.
@@ -52,10 +58,15 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
     if (!goods.size || saleStop(data.islandSetups,to,from)) return false;
     return !hub || [...goods].some(g=>destination(data,g)===from);
   });
-  if (!routes.length && !loops.length) return <p id="goto-traders" className="my-3 text-sm">Final trader stops appear here when a delivery is recorded.</p>;
+  if (!routes.length && !loops.length && !combined.length) return <p id="goto-traders" className="my-3 text-sm">Final trader stops appear here when a delivery is recorded.</p>;
   return <section id="goto-traders" className="card my-4 p-4 text-sm" aria-label="Final trader stops">
     <h3>Final trader stops</h3>
     <p>Choose where to sell undelivered goods after each delivery. Include the stop in the round trip time, even on laps with nothing to sell.</p>
+    {combined.map(s=><div key={s.name} className="my-3">
+      <b>{s.name} · Trade + collection</b>
+      <div>{s.returnCargo!.join(" + ")} → {s.from} · Excess to {s.collection!.returnTrader}</div>
+      <div>{s.cargo?.join(" + ")} → {s.to} · Excess to {s.collection!.trader}</div>
+    </div>)}
     {loops.map(({from,to,ship})=><div key={ship.idx} className="my-2 flex flex-wrap items-center gap-2">
       <strong>{[from,...ship.via!,to].join(" → ")} · {ship.name}</strong>
       <TraderPicker from={from} to={to} via={ship.via} title={"Final trader for "+ship.name}/>
@@ -68,6 +79,9 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
       return <div className="mt-3 border-t border-border pt-3" key={key(from,to)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>{from} → {to}{trader && " → "+label(trader)} → {from}</strong>
+          {!trader && sell.length===1 && sell[0]==="Red Peppers" && data.islandRegions[to]==="ow" &&
+            <Button variant="outline" onClick={()=>setIslandSetup(from,{traderStops:[
+              ...(data.islandSetups[from]?.traderStops ?? []),{to,trader:"eli"}]})}>Use Eli for excess peppers</Button>}
           <TraderPicker from={from} to={to}/>
         </div>
         {!recorded && <small>{goods.size ? "Suggested delivery" : "No outbound cargo currently planned"}</small>}

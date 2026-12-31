@@ -9,7 +9,9 @@ import { GoodsTab } from "./GoodsTab";
 import { settledLedgers } from "@/lib/autotasks";
 import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
-import { routeBoard } from "@/lib/routes";
+import { destination as distributionHub } from "@/lib/distribution";
+import { shipFlows } from "@/lib/settlement";
+import { routeBoard, routeCards } from "@/lib/routes";
 import { DistributionView } from "./DistributionView";
 import { JourneyChecks } from "./JourneyChecks";
 import { JourneyPrompt } from "./JourneyPrompt";
@@ -65,11 +67,7 @@ export function TrackerView({
   // says the same thing, so it links up without any extra bookkeeping.
   const flows = [
     ...(data.islandLinks || []),
-    ...(data.ships || []).flatMap((s) =>
-      s.from && s.to && s.cargo?.length
-        ? s.cargo.map((g) => ({ good: g, from: s.from!, to: s.to! }))
-        : []
-    ),
+    ...(data.ships || []).flatMap(shipFlows),
   ];
   // Every island's ledger at once, because trade moves goods BETWEEN them:
   // an export subtracts from its source's surplus and lands on its
@@ -89,6 +87,12 @@ export function TrackerView({
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
   // island rows' import/export chips rather than a second opinion.
   const routes = routeBoard({
+    hubFor:game==="anno1800" ? good=>{
+      const plan=data.goodsPlans?.[good];
+      if (plan?.hubId && (plan.action==="Store" || plan.action==="Sell"))
+        return data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId);
+      return distributionHub(data,good);
+    } : undefined,
     links: data.islandLinks || [],
     ships: data.ships || [],
     islands,
@@ -154,7 +158,7 @@ export function TrackerView({
             go("ships");
           }} />
       )}
-      {section === "distribution" && game === "anno1800" && <DistributionView screen={screen} selectDestination={selectDestination} board={routes} key={selectionKey}
+      {section === "distribution" && game === "anno1800" && <DistributionView screen={screen} selectDestination={selectDestination} board={screen==="" ? {...routes,legs:routeCards(routes)} : routes} key={selectionKey}
         review={go && (leg => {visitRoute({key:selectionKey,leg}); go("ships");})}
         ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
       {section==="tasks" && screen==="taskpop" && !islands.length && <p>Add an island to record residents.</p>}

@@ -71,6 +71,7 @@ function settle(isles, flows) {
 
 /** The board, with the fleet's own defaults filled in. */
 function board({
+  hubFor,
   isles,
   links = [],
   ships = [],
@@ -88,6 +89,7 @@ function board({
     ),
   ];
   return R.routeBoard({
+    hubFor,
     links,
     ships,
     islands: islands || Object.keys(isles),
@@ -404,6 +406,29 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   if (!note || !note.detail?.includes("Bread (a need)"))
     fail(`the need at stake should be named: ${note && note.text}`);
   ok("short — a need on the run is named as what's at stake");
+}
+
+{
+  const ship={name:"Schooner #5",type:"Schooner",doing:TRADE,from:"Tally Ho",to:"Manchester",
+    cargo:["Glass","Windows"],returnCargo:["Red Peppers"],collection:{trader:"Eli Bleakworth",returnTrader:"Sir Archibald Blake",minimums:[10,100]}};
+  const links=[{good:"Red Peppers",from:ship.to,to:ship.from}];
+  const input={isles:{"Tally Ho":[],"Manchester":[]},ships:[ship],links};
+  const b=board(input);
+  const cards=R.routeCards(b);
+  if(cards.length!==1 || cards[0].ships[0].returnGoods[0]!=="Red Peppers" || b.legs.length!==2 ||
+    !R.carries(ship,ship.to,ship.from,"Red Peppers")) fail("show both directions on one ship and retain both ledger flows");
+  const mixed=board({...input,links:[...links,{...links[0],good:"Fish"}]});
+  const reverse=R.routeCards(mixed).find(l=>l.from===ship.to);
+  if(reverse?.goods.length!==1 || reverse.goods[0].good!=="Fish") fail("keep unrelated unassigned cargo visible");
+  ok("return cargo belongs to its original carrier");
+}
+{
+  const b=board({isles:{Fishlea:["Fishery","Sheep Farm"],Pantry:["Fishery","Sheep Farm"]},
+    ships:[{name:"Gull",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Fish","Wool"]}],
+    hubFor:g=>g==="Fish"?"Pantry":undefined});
+  const warning=legOf(b,"Fishlea","Pantry").notes.find(n=>n.kind==="covered");
+  if(!warning?.text.includes("Wool") || warning.text.includes("Fish")) fail("only the selected hub good is exempt");
+  ok("a goods hub can make its own stock");
 }
 
 // --- the destination makes its own now --------------------------------------

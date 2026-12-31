@@ -98,10 +98,14 @@ export function shippingPlan(input: Inputs) {
     item.rate += rate;
     if (proposed) item.proposed += rate;
   }
+  // The combined route editor already checks these fixed itineraries.
+  // Keep their hulls and both directions out of the general allocator.
+  const combined=new Set(fleet.filter(s=>s.collection?.returnTrader && s.returnCargo?.length).map(s=>s.name));
   const collectors=new Map(fleet.filter(s=>s.collection?.pickups).map(s=>[s.name,s]));
   for (const leg of board.legs) {
-    run(leg.from,leg.to).ships = leg.ships;
+    run(leg.from,leg.to).ships = leg.ships.filter(s=>!combined.has(s.name));
     for (const g of leg.goods) {
+      if (g.ships.length && g.ships.every(name=>combined.has(name))) continue;
       const circuit = g.ships.length===1 && board.legs.find(l=>l.from===leg.from &&
         l.ships.some(s=>s.name===g.ships[0] && s.via?.includes(leg.to)));
       const collector = g.ships.length===1 ? collectors.get(g.ships[0]) : undefined;

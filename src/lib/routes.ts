@@ -75,6 +75,7 @@ export interface RouteShipRef {
   type?: string;
   /** Its cargo on this leg, in the order it was typed. */
   goods: string[];
+  returnGoods?: string[];
   /** Cargo slots for its type, when the game knows the hull. */
   holds?: number;
   /** Minutes for one lap of the run, as timed in game (build 135). */
@@ -136,7 +137,30 @@ export interface RouteBoard {
   ideas: number;
 }
 
+// Keep directional legs for ledger calculations. In lists, put a return
+// delivery on the carrier's own row and keep genuinely unassigned goods.
+export function routeCards(board:RouteBoard) {
+  const carriers=new Map(board.legs.flatMap(l=>l.ships.map(s=>[s.name,{leg:l,ship:s}] as const)));
+  return board.legs.flatMap(leg=>{
+    const goods=leg.goods.filter(g=>!g.ships.length || !g.ships.every(name=>{
+      const item=carriers.get(name);
+      return item && norm(item.leg.from)===norm(leg.to) && norm(item.leg.to)===norm(leg.from) &&
+        item.ship.returnGoods?.some(x=>norm(x)===norm(g.good));
+    }));
+    if (goods.length===leg.goods.length) return [leg];
+    return goods.length || leg.ships.length ? [{...leg,goods}] : [];
+  });
+}
+
+export function carries(s:ShipItem,from:string,to:string,good:string) {
+  if (s.doing==="Destroyed" || s.doing==="Decommissioned") return false;
+  const match=(v:string)=>norm(v)===norm(good);
+  return !!((norm(s.from)===norm(from) && (norm(s.to)===norm(to) || s.via?.some(n=>norm(n)===norm(to))) && s.cargo?.some(match)) ||
+    (norm(s.to)===norm(from) && norm(s.from)===norm(to) && s.returnCargo?.some(match)));
+}
+
 export interface RouteBoardInput {
+  hubFor?: (good:string)=>string|undefined;
   /** Ticked links — `islandLinks`, the same rows `applyTrade` is fed. */
   links: TradeFlow[];
   ships: ShipItem[];
@@ -373,6 +397,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       name: s.name,
       ...(s.type ? { type: s.type } : {}),
       goods: cargo,
+      ...(s.returnCargo?.length && {returnGoods:s.returnCargo}),
       ...(hold === undefined ? {} : { holds: hold }),
       ...(rt === undefined ? {} : { rt }),
       ...(!s.rt && rt ? { measured: true } : {}),
@@ -462,7 +487,9 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       });
 
     // --- the destination makes its own now ------------------------------
-    const stale = goods.filter((g) => coversItsOwn(rowOf(d.to, g.good))).map((g) => g.good);
+    const stale = goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
+      !d.ships.some(s=>g.ships.includes(s.name) && ships[s.idx].collection) &&
+      coversItsOwn(rowOf(d.to,g.good))).map(g=>g.good);
     if (stale.length)
       notes.push({
         kind: "covered",

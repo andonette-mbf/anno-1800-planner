@@ -66,9 +66,10 @@ export function usePlannerMenus() {
   }
   const active=data.ships.filter(s=>s.from && s.to && s.doing!=="Destroyed" && s.doing!=="Decommissioned");
   for (const l of data.islandLinks) {
-    if (!active.some(s=>s.from===l.from && s.via?.includes(l.to) && s.cargo?.includes(l.good))) add(l.from,l.to,[l.good]);
+    if (!active.some(s=>(s.from===l.from && s.via?.includes(l.to) && s.cargo?.includes(l.good)) ||
+      (s.to===l.from && s.from===l.to && s.returnCargo?.includes(l.good)))) add(l.from,l.to,[l.good]);
   }
-  for (const s of active) add(s.from!,s.to!,[s.name,...s.via??[],...s.cargo??[]],s.via);
+  for (const s of active) add(s.from!,s.to!,[s.name,...s.via??[],...s.cargo??[],...s.returnCargo??[]],s.via);
   const routes=[...runs.values()].map(({from,to,terms,via}):Entry=>({
     name:[from,...via??[],to].join(" → "),target:{view:"ships",route:{from,to}},hint:[...terms].join(" "),
   })).sort((a,b)=>alphabetic(a.name,b.name));
