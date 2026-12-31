@@ -122,8 +122,8 @@ function GrowthStop({ region, through, reached, onChange }: {
     <strong>Go up to</strong>
     <Dropdown ariaLabel="Go up to" value={through ?? ""} onChange={onChange}
       options={[{ value: "", label: "No limit" }, ...options]} />
-    {limit && <span>{reached ? "Target reached · automatic tasks stopped" :
-      `Automatic tasks stop at ${limit.at} ${POP[limit.tier].lbl}`}</span>}
+    {limit && <span>{reached ? "Target reached · no new suggestions" :
+      `New suggestions stop at ${limit.at} ${POP[limit.tier].lbl}`}</span>}
   </div>;
 }
 

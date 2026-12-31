@@ -682,18 +682,19 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   await act(async () => api.addIsland("Tailors", [], "ow", { through: "artisans/sewing_machines" }));
   await act(async () => api.addQuest("Tailors: check the port"));
   await set("Tailors", "artisans", 249);
-  const localTasks = () => api.data.quests.filter(q => !q.done && q.t.startsWith("Tailors: ") &&
-    !A.stoppedSuggestion(api.data,q));
+  const localTasks = () => api.data.quests.filter(q => !q.done && q.t.startsWith("Tailors: "));
+  const existing = localTasks().find(q=>q.t.endsWith("Artisanal Kitchen"));
   check("Sewing Machines is the final growth step", localTasks().some(q => q.t.includes("reach 250 Artisans")));
   await set("Tailors", "artisans", 250);
-  check("reaching the target leaves only personal tasks",localTasks().length === 1 &&
-    localTasks()[0].t === "Tailors: check the port",localTasks().map(q=>q.t).join(", "));
+  check("reaching the target keeps unfinished builds and personal tasks",
+    !!existing && localTasks().some(q=>q.t===existing.t) && localTasks().some(q=>q.t==="Tailors: check the port") &&
+    !localTasks().some(q=>q.t.includes("reach 250 Artisans")),localTasks().map(q=>q.t).join(", "));
   check("no catch-up or building suggestions at the stop",!A.catchUpPlan(api.data,"anno1800","Tailors").add.length &&
     !options("Tailors").length && !P.growthStep(api.data,"anno1800","Tailors"));
   await set("Tailors", "artisans", 240);
-  check("a population dip does not reopen the island",localTasks().length === 1);
+  check("a population dip does not restart suggestions",P.reachedNeedLimit(api.data,"Tailors"));
   await act(async () => api.setIslandSetup("Tailors",{purpose:undefined}));
-  check("clearing the stop restores automatic suggestions", localTasks().some(A.isAutoTask));
+  check("clearing the stop restores automatic suggestions", !!P.growthStep(api.data,"anno1800","Tailors"));
   const names = ["Steel first", "Soap second", "Grow to 500", "Separate job"];
   for (const name of names) await act(async () => api.addQuest(name));
   const index = i => api.data.quests.findIndex(q => q.t === names[i]);

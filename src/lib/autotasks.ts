@@ -552,11 +552,6 @@ export function isAutoTask(q: QuestItem): boolean {
     (/^\d+ [^·]+ · /.test(n) && /: (Build|Plan|Prepare) /.test(q.t)));
 }
 
-// Existing tasks stay in the save so clearing a limit restores their history.
-export function stoppedSuggestion(d: CompanionData, q: QuestItem) {
-  return isAutoTask(q) && reachedNeedLimit(d, taskIsle(d, q) ?? "");
-}
-
 /** M14 stage 2b — give the app's own tasks their key where they have none: a
  *  task written before keys existed, one written while its island had no id
  *  yet, or one that lost its key on a trip through /legacy.html. This is the

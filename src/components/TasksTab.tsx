@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
-import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, stoppedSuggestion, skipTarget, taskBuilding } from "@/lib/autotasks";
+import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
 import { productionWaits, RecordSupplyBuild, BuildLocation, importProgress, BuildStaffing, StaffingCheck, TaskCalculation, grainPurpose, grainSupply, taskPurpose, flourDetails, sharedSupply, taskBalance } from "./TaskCalculation";
@@ -237,7 +237,6 @@ export function questIsland(t: string, islands: string[]): string | null {
 
 export function taskAboveCap(data: ReturnType<typeof useCompanion>["data"], why: ReturnType<typeof taskBuildSteps>, q: QuestItem) {
   const isle = questIsland(q.t, data.islands);
-  if (stoppedSuggestion(data, q)) return true;
   if (!isle || !q.note) return false;
   const b = taskBuilding(q.t);
   return aboveCap(data, isle, q, q.note === BUILD_TASK_NOTE && b ? why[isle]?.[b]?.root : undefined);
@@ -471,7 +470,7 @@ export function TasksTab({
   const quests = data.quests || [];
   // Done quests hide behind a "N completed" toggle instead of cluttering the
   // list; rows keep their index in the raw array so actions line up.
-  const indexed = quests.map((q, i) => ({ q, i })).filter(({ q }) => !heldGrowth(data, q) && !stoppedSuggestion(data, q));
+  const indexed = quests.map((q, i) => ({ q, i })).filter(({ q }) => !heldGrowth(data, q));
   // Three blocks, in the order you meet them: what you can do now, what's
   // blocked (build 61 — ⏳, waiting on bricks and the like), what's finished.
   const why = useMemo(() => taskBuildSteps(data, game), [data, game]);
