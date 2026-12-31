@@ -106,6 +106,8 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   const [badge,setBadge] = useState("");
   const [locked,showLocked] = useState(false);
   const [search,find] = useState("");
+  const [source,setSource] = useState("");
+  const island=data.islands.includes(source) ? source : "";
   const [hub,setHub] = useState("*");
   const [intent,setIntent] = useState("*");
   const [filter,select] = useState(filters[0]);
@@ -120,14 +122,16 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   const hubOf = (id?:string)=>id && hubIds.has(id) ? id : "";
   const selectedHub = hubIds.has(hub) ? hub : "*";
   const unlocked = goods.filter(g=>g.unlocked);
-  const rows = (locked ? goods : unlocked).filter(g=>{
+  const rows = (locked ? goods : unlocked).map(g=>({...g,
+    visible:g.local.filter(e=>island ? e.island===island : e.made>0 || e.used>0)
+  })).filter(g=>{
     if (!g.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
     if (selectedHub!=="*" && hubOf(g.plan.hubId)!==selectedHub) return false;
     if (intent!=="*" && (g.plan.action ?? "")!==intent) return false;
     switch(filter) {
       case "All goods": return true;
-      case "Surplus": return g.balance>1e-9;
-      case "Shortage": return g.balance< -1e-9;
+      case "Surplus": return g.visible.some(e=>e.spare>1e-9);
+      case "Shortage": return g.visible.some(e=>e.spare< -1e-9);
       case "Unbuilt": return !g.built;
       default: return g.uses.includes(filter);
     }
@@ -151,6 +155,8 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     </Button>}
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
+      <Dropdown ariaLabel="Surplus before shipping by island" value={island} onChange={setSource}
+        options={[{value:"",label:"All islands"},...options(data.islands)]}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
       <Dropdown ariaLabel="Filter by intent" value={intent} options={[{value:"*",label:"All intents"},...actions]} onChange={setIntent}/>
       <Dropdown ariaLabel="Filter by destination hub" value={selectedHub} options={[{value:"*",label:"All hubs"},...hubs]} onChange={setHub}/>
@@ -160,11 +166,11 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
       }}/>
       <label><Checkbox checked={locked} onCheckedChange={v=>showLocked(v===true)}/> Show locked goods</label>
     </div>
-    <p>Grey icons mean no producer recorded. Hover or tap Input for current and future uses, or Need, Want and Lifestyle for residents. Select a number for the island breakdown.</p>
+    <p>Before shipping = local production minus local use. Select an island to plan pickups or a number to see transfers and sales. Grey icons mean no producer recorded.</p>
     <table aria-label="Goods and surplus"><thead><tr>
-      <th>Good</th><th>Used for</th><th>Est. surplus</th><th>Surplus action</th><th>Destination hub</th>
+      <th>Good</th><th>Used for</th><th>Surplus before shipping</th><th>Surplus action</th><th>Destination hub</th>
     </tr></thead><tbody>
-    {rows.map(({name,unlock,built,uses,tiers,gates,unlocked,automatic,plan,total,balance})=>{
+    {rows.map(({name,unlock,built,uses,tiers,gates,unlocked,automatic,plan,total,balance,local,visible})=>{
       const expanded = open===name;
       return <Fragment key={name}><tr>
         <td><div className="goods-good">
@@ -185,12 +191,12 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
           return names?.length ? <UseBadge active={badge} setActive={setBadge} key={u} good={name} use={u} names={names}/>
             : <span key={u} data-use={u}>{u}</span>;
         })}</div></td>
-        <td><Button aria-expanded={expanded} aria-label={name+" island breakdown"} onClick={()=>expand(expanded?"":name)}>
-          <Balance value={balance}/> <span aria-hidden>{expanded?"▴":"▾"}</span>
-        </Button>
-          {total && total.afterSales==null && <small>Sales unknown</small>}
-          {!!total?.short && balance>=0 && <small>Local shortage</small>}
-        </td>
+        <td><Button className="goods-local" aria-expanded={expanded} aria-label={name+" island breakdown"} onClick={()=>expand(expanded?"":name)}>
+          <span>{visible.length ? visible.map(e=><span className="block" key={e.island}>
+            {!island && <span className="mr-1 text-xs font-normal">{e.island}</span>}
+            <Balance value={e.spare}/>
+          </span>) : "—"}</span><span aria-hidden>{expanded?"▴":"▾"}</span>
+        </Button></td>
         <td><Dropdown ariaLabel={name+" surplus action"} value={plan.action ?? ""} options={actions}
           onChange={action=>setGoodsPlan(name,{action})}/>
           {reviews.some(r=>r.changes.some(c=>c.good===name)) && <Button onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Review shipping →</Button>}
@@ -201,14 +207,22 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
       {expanded && <tr className="goods-detail"><td colSpan={5}>
         <b>{name} by island</b>
         {total ? <div className="goods-figures">
-          <b>Island</b><b>Supply</b><b>Used</b><b>Sales</b><b>Balance</b>
-          {total.entries.map(e=><Fragment key={e.island}>
-            <span>{e.island}</span><span>{amount(e.row?.produced ?? 0)}</span><span>{amount(e.row?.used ?? 0)}</span>
-            <span>{e.sales==null?"?":amount(e.sales)}</span><Balance value={e.net-(total.sales==null?0:e.sales!)}/>
-          </Fragment>)}
+          <b>Island</b><b>Made</b><b>Local use</b><b>Before</b><b>After</b>
+          {total.entries.map(e=>{
+            const row=local.find(r=>r.island===e.island);
+            return <Fragment key={e.island}>
+              <span>{e.island}</span><span>{row ? amount(row.made) : "—"}</span><span>{row ? amount(row.used) : "—"}</span>
+              {row ? <Balance value={row.spare}/> : <span>—</span>}
+              <span><Balance value={e.net-(e.sales ?? 0)}/>
+                {!!row?.incoming && <span className="block text-xs">In {amount(row.incoming)}</span>}
+                {!!row?.outgoing && <span className="block text-xs">Out {amount(row.outgoing)}</span>}
+                {e.sales==null ? <small>Sales unknown</small> : e.sales>0 && <span className="block text-xs">Sold {amount(e.sales)}</span>}
+              </span>
+            </Fragment>;
+          })}
           <b>Empire</b><span/><span/><span/><Balance value={balance}/>
         </div> : <p>No supply or consumption recorded.</p>}
-        {total && total.sales==null && <p>Some sales are unknown. All balances for this good are shown before sales.</p>}
+        {total && <p>After includes transfers and known sales.{total.sales==null && " Empire total excludes sales because some are unknown."}</p>}
         {tiers.map((names,i)=>names.length>0 && <p key={i}><b>{categories[i]}</b> · {names.join(", ")}</p>)}
         {!unlocked && !!gates.length && <p>Unlocks at {[...new Set(gates.map(([tier,n])=>n+" "+(POP[tier]?.lbl ?? tier)))].join(" or ")}</p>}
       </td></tr>}

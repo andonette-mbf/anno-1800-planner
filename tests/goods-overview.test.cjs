@@ -365,3 +365,18 @@ assert.equal(stocked[0].task,undefined);
 assert.equal(stocked[1].replacement.good,"Coal");
 assert.deepEqual(lex.cargo,["Schnapps","Work Clothes","Grain","Steel"]);
 console.log("Collection surplus, warehouse stock, slot replacements and hub production verified");
+
+const {beforeShipping}=require("./build/lib/beforeShipping");
+assert.equal(beforeShipping(outgoing("Steel Beams",4/3,4/3)).spare,4/3);
+assert.equal(beforeShipping(outgoing("Grain",14,0)).spare,0);
+assert.equal(beforeShipping(outgoing("Glass",4,1)).spare,1);
+assert.equal(beforeShipping(lowLedger[hub][0]).spare,1.262);
+assert.deepEqual(beforeShipping({name:"Wood",produced:13,used:12,net:1,
+  imp:[{from:"A",tpm:2}],exp:[{to:"B",tpm:3},{to:"C",tpm:1}],dockIn:1,dockOut:2}),
+  {made:10,used:6,incoming:3,outgoing:6,spare:4});
+const glassLedger={[from]:[outgoing("Glass",4,1)],[hub]:[{name:"Glass",produced:1,used:0,net:1,imp:[{from,tpm:1}]}]};
+const glassReport=goodsOverview(save,glassLedger).find(g=>g.name==="Glass");
+assert.equal(glassReport.local.find(r=>r.island===from).spare,1);
+assert.equal(glassReport.local.find(r=>r.island===hub).spare,0);
+assert.equal(glassReport.balance,1);
+console.log("Before-shipping figures exclude route and Docklands imports and exports");

@@ -1,3 +1,4 @@
+import { beforeShipping } from "./beforeShipping";
 import { GOODS, POP, SILO, TIER_ORDER } from "./data";
 import { hubGoods } from "./distribution";
 import { empireBalance } from "./empireBalance";
@@ -116,6 +117,7 @@ export function goodsOverview(data: CompanionData, ledgers: Record<string,Ledger
       || g.gates.some(([tier,count])=>(peaks[tier] ?? 0)>=count)
       || !!total?.entries.some(e=>e.row && (e.row.used || e.row.produced || e.row.exp?.length));
     return {...g, plan, automatic, unlocked: automatic || !!plan.unlocked, built: built.has(g.name),
+      local:total?.entries.flatMap(e=>e.row ? [{island:e.island,...beforeShipping(e.row)}] : []) ?? [],
       total, balance: total?.afterSales ?? total?.net ?? 0};
   });
 }
