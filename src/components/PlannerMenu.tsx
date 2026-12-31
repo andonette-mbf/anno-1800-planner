@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { Fa, faHouse } from "@/lib/fa";
+import { faHouse } from "@/lib/fa";
 import { useCompanion } from "@/lib/store";
 import { cultureOn } from "@/lib/culture";
 import { GAME_CONTENT } from "@/lib/games";
@@ -143,23 +143,46 @@ export function usePlannerMenus() {
   return {menus,islands,anno};
 }
 
+// Keep the complete destination list for Go to and the distribution page.
+// The trade dropdown stays the same size as ships and routes are added.
+function tradeMenu(menus:Record<Page,Group[]>, views:Page[]):Group[] {
+  const items:Entry[]=[];
+  for (const view of views) for (const group of menus[view]) for (const entry of group.items) {
+    const target=entry.target;
+    if (typeof target==="string") continue;
+    if (target.anchor==="hubs") items.push({...entry,name:"Hubs"});
+    if (target.view==="ships" && !target.anchor &&
+        (target.panel==="routes" || target.panel==="fleet" || target.panel==="optimiser")) items.push(entry);
+  }
+  return [...(views.includes("goods") ? menus.goods : []), {items}];
+}
+
+const sections: [string, Page[]][] = [
+  ["Tasks",["tasks"]], ["Islands",["islands"]],
+  ["Trade",["goods","distribution","ships"]], ["Tools",["calc","overview","culture"]],
+];
+
 export function PlannerMenu({pages,shown,select}:Props) {
   const {menus}=usePlannerMenus();
   const selected=useRef(false);
+  const available = new Map(pages.map(([id,title])=>[id,title]));
   return <nav id="appnav" aria-label="Planner">
     <Menubar className="playNav mx-auto flex items-center" aria-label="Planner sections">
-      {pages.map(([view,title,icon])=><MenubarMenu key={view} value={view}>
-        <MenubarTrigger current={shown===view}>
-          <Fa icon={icon} className="menuIcon"/>
-          <span>{view==="ships" ? <><span className="tradePrefix">Trade &amp; </span>Ships</> : title}</span>
-        </MenubarTrigger>
-        <MenubarContent align={view==="calc" || view==="culture" ? "end" : "start"}
+      {sections.map(([title,views])=>{
+        const active = views.filter(id=>available.has(id));
+        if (!active.length) return null;
+        const groups = title==="Trade" ? tradeMenu(menus,active) : active.flatMap(id=>menus[id].map((g,i)=>({
+          ...g, label: g.label ?? (active.length>1 && !i ? available.get(id) : undefined)
+        })));
+        return <MenubarMenu key={title} value={title}>
+        <MenubarTrigger current={active.includes(shown)}>{title}</MenubarTrigger>
+        <MenubarContent align={title==="Tools" || title==="Trade" ? "end" : "start"}
           onCloseAutoFocus={e=>{
             // Escape restores the trigger. A selection hands focus to the destination.
             if (selected.current) e.preventDefault();
             selected.current=false;
           }}>
-          {menus[view].filter(g=>g.items.length).map(({label,items},i)=><MenubarGroup key={i}>
+          {groups.filter(g=>g.items.length).map(({label,items},i)=><MenubarGroup key={i}>
             {i>0 && <MenubarSeparator/>}
             {label && <MenubarLabel>{label}</MenubarLabel>}
             {items.map(({name,target})=><MenubarItem key={name} onSelect={()=>{
@@ -168,7 +191,8 @@ export function PlannerMenu({pages,shown,select}:Props) {
             }}>{name}</MenubarItem>)}
           </MenubarGroup>)}
         </MenubarContent>
-      </MenubarMenu>)}
+      </MenubarMenu>;
+      })}
     </Menubar>
   </nav>;
 }
