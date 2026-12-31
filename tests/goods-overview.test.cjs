@@ -58,10 +58,13 @@ const live = {[from]:goods.map(name=>production(name,name==="Soap"?0.617:0))};
 const ideas = (...args)=>collectionRoutes(save,goodsOverview(save,live),...args).routes;
 assert.equal(ideas().length,5);
 assert.deepEqual(ideas()[0].cargo.map(c=>c.good),["Soap","Bread"]);
-assert.equal(ideas()[0].cargo[0].keep,4);
+for (const {good,keep} of ideas().flatMap(r=>r.cargo))
+  assert.equal(keep, ["Bricks","Steel Beams"].includes(good) ? 100 : 10, good);
+save.islandSetups[from].stocks={Soap:{reserve:30,sales:"none",policy:"share"}};
+assert.equal(ideas()[0].cargo[0].keep,30);
+delete save.islandSetups[from].stocks;
 assert.equal(ideas()[0].maxLap,25);
 assert.equal(ideas()[0].trader,"Eli Bleakworth");
-assert.equal(ideas().flatMap(r=>r.cargo).find(c=>c.good==="Bricks").keep,20);
 assert.equal(ideas("Clipper").length,3);
 assert.equal(ideas("Cargo Ship").length,2);
 save.ships=[{type:"Clipper",name:"Free",doing:"Idle"},{type:"Clipper",name:"Busy",from, to:hub,cargo:["Grain"]}];
@@ -105,7 +108,7 @@ save.islandSetups[from].chart={site:"L13",laps:[
 save.islandSetups[hub].chart={site:"L6",laps:[]};
 assert.equal(ideas()[0].ship,"Quick");
 assert.equal(ideas()[0].minutes,20);
-assert.equal(ideas("Schooner",5,"kahina")[0].minutes,undefined);
+assert.equal(ideas("Schooner","kahina")[0].minutes,undefined);
 console.log("Collection timing selection verified");
 
 const {collectionReview}=require("./build/lib/collectionReview");

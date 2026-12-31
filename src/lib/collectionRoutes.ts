@@ -2,7 +2,7 @@ import { chartTimes } from "./seedChart";
 import { GAME_CONTENT } from "./games";
 import type { goodsOverview } from "./goodsOverview";
 import { availableCarrier } from "./shipping";
-import { protectedStock } from "./stock";
+import { materials, protectedStock } from "./stock";
 import type { CompanionData } from "./store";
 import { localSurplus } from "./surplus";
 import { salePorts } from "./traderStops";
@@ -21,7 +21,7 @@ export type CollectionRun = Group & {ship?:string; type:string; trader:string; s
 const same = (a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 
 export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goodsOverview>,
-  fallback="Schooner", buffer=5, ordinary="eli", construction=20) {
+  fallback="Schooner", ordinary="eli") {
   const groups = new Map<string,Group>();
   const held:string[] = [];
   const deliveries=otherDeliveries(data);
@@ -76,8 +76,9 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
             (s.to===from && s.from===hub && s.returnCargo?.some(g=>same(g,name))))) {
         reason("already routed"); continue;
       }
-      const use = Math.ceil((row!.used+sales)*buffer-1e-9);
-      const keep = protectedStock(stock ?? {}, Math.max(use,uses.includes("Construction") ? construction : 0));
+      // The overview also labels non-building goods like sails as Construction.
+      const buildingMaterial = materials.includes(name) || name==="Reinforced Concrete";
+      const keep = protectedStock(stock ?? {}, buildingMaterial ? 100 : 10);
       if (stock?.capacity!=null && keep>=stock.capacity) { reason("reserve fills warehouse"); continue; }
       const key = JSON.stringify([from,hub]);
       const group = groups.get(key) ?? {from,hub,cargo:[] as Pickup[]};

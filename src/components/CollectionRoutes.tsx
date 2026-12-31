@@ -43,70 +43,72 @@ const specialLabel = (run:CollectionRun) => run.special.length ? "Premium for "+
 export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>}) {
   const {data,setShip} = useCompanion();
   const [message,report] = useState("");
-  const running = data.ships.filter(s=>s.collection && s.cargo?.length && s.from && s.to);
+  const running = data.ships.filter(s=>s.cargo?.length && s.from && s.to)
+    .sort((a,b)=>a.name.localeCompare(b.name,"en",{numeric:true}));
 
   const [hull,setHull] = useState("Schooner");
-  const [buffer,setBuffer] = useState("5");
-  const [construction,setConstruction] = useState("20");
   const [ordinary,setTrader] = useState("eli");
-  const {routes,held,details,deliveries} = collectionRoutes(data,goods,hull,Number(buffer),ordinary,Number(construction));
+  const {routes,held,details,deliveries} = collectionRoutes(data,goods,hull,ordinary);
+  const links = deliveries.filter(r=>!r.ships.length || r.ships.some(name=>!running.some(s=>s.name===name)));
   return <div className="goods-collections">
       <Button variant="outline" asChild><Link href="/chart?mode=collection">Plan pickups on the map →</Link></Button>
-      <p>Sell only the overflow after unloading at the hub. Leave ship names blank to use the suggested names.</p>
-      <MapOrders/>
       <div role="status">{message}</div>
       {!!running.length && <section aria-label="Running routes">
-        <h2 className="text-lg font-semibold">Running routes ({running.length})</h2>
-        {running.map(s=><div className="goods-run" key={s.name}>
-          <div className="goods-run-head">
-            <strong>{s.name} · {[...(s.collection!.pickups?.map(p=>p.from) ?? [s.from]),s.to,s.collection!.trader,s.from].filter(Boolean).join(" → ")}</strong>
-            <Button variant="outline" onClick={()=>{
-              setShip(data.ships.indexOf(s),{doing:"Idle",from:"",to:"",cargo:[],rt:undefined});
-              report(s.name+" returned to idle");
-            }}>Stop tracking route</Button>
-          </div>
-          {s.collection!.pickups ? <div>{s.collection!.pickups.map(p=><div key={p.from}>
-            Collect at {p.from} · {p.goods.join(" + ")}</div>)}<b>Unload all at {s.to}</b></div> :
-          <div className="mt-2 flex flex-wrap gap-4">{s.cargo!.map((good,j)=>
-            <span key={good}><GoodIcon name={good} size={22}/> {good} · min {s.collection!.minimums[j]} t</span>)}</div>}
-        </div>)}
+        <h2 className="my-2 text-lg font-semibold">Ships running ({running.length})</h2>
+        {running.map(s=>{
+          const pickups=s.collection?.pickups;
+          const cargo=[...new Set(pickups?.flatMap(p=>p.goods) ?? s.cargo)];
+          const stops=[...(pickups?.map(p=>p.from) ?? [s.from,...(s.via ?? [])]),s.to,s.collection?.trader];
+          return <details key={s.name} className="goods-run">
+            <summary className="cursor-pointer">
+              <strong>{s.name}</strong> · {stops.filter(Boolean).join(" → ")}
+              <span className="mt-1 flex flex-wrap gap-x-4">
+                {cargo.map(good=><span key={good}><GoodIcon name={good} size={20}/> {good}</span>)}
+              </span>
+            </summary>
+            <div className="mt-3 grid justify-items-start gap-2">
+              {pickups?.map(p=><span key={p.from}>Collect {p.goods.join(" and ")} at {p.from}</span>)}
+              <span>Unload at {s.to}{s.collection?.trader && <> and sell leftovers to {s.collection.trader}</>}.</span>
+              {!!s.returnCargo?.length && <span>Bring back {s.returnCargo.join(" and ")}.</span>}
+              {s.rt && <span>Round trip · {fmt(s.rt,2)} min</span>}
+              {s.collection && !pickups && <span>Keep at {s.from} · {s.cargo!.map((g,i)=>g+" "+s.collection!.minimums[i]+" t").join(" · ")}</span>}
+              {s.collection && <Button variant="outline" onClick={()=>{
+                setShip(data.ships.indexOf(s),{doing:"Idle",from:"",to:"",cargo:[],rt:undefined});
+                report(s.name+" returned to idle");
+              }}>Stop tracking route</Button>}
+            </div>
+          </details>;
+        })}
       </section>}
-      {!!deliveries.length && <section aria-label="Other trade routes">
-        <h2 className="my-2 text-lg font-semibold">Other trade routes ({deliveries.length})</h2>
-        {deliveries.map(r=><div key={JSON.stringify([r.from,r.to,r.good])} className="goods-run-head">
-          <b><GoodIcon name={r.good} size={20}/> {r.good}</b>
-          <span>{r.from} → {r.to}</span><span>{r.ships.join(", ") || "Island link"}</span>
+      <MapOrders/>
+      {!!links.length && <details className="my-3">
+        <summary>Island deliveries</summary>
+        {links.map(r=><div key={JSON.stringify([r.from,r.to,r.good])}>
+          {r.good} · {r.from} → {r.to} {r.ships.join(", ")}
         </div>)}
-      </section>}
-      <h2 className="my-2 text-lg font-semibold">Suggested routes ({routes.length})</h2>
+      </details>}
+      {!!routes.length && <h2 className="my-2 text-lg font-semibold">Suggested routes ({routes.length})</h2>}
+      <details className="my-3">
+        <summary>Route options</summary>
       <div className="goods-settings">
         <label>When no ship is free
           <Dropdown ariaLabel="Suggested ship type" value={hull} onChange={setHull}
             options={collectionHulls.map(value=>({value,label:value}))}/>
         </label>
-        <label>Local reserve
-          <Dropdown ariaLabel="Local reserve minutes" value={buffer} onChange={setBuffer}
-            options={["2","5","10","15","20"].map(value=>({value,label:value+" min of use"}))}/>
-        </label>
-        <label>Construction reserve
-          <Dropdown ariaLabel="Construction reserve" value={construction} onChange={setConstruction}
-            options={["0","10","20","30","40","50","75","100"].map(value=>({value,label:value+" tons"}))}/>
-        </label>
-        <label>Ordinary overflow
+        <label>Sell leftovers to
           <Dropdown ariaLabel="Ordinary overflow trader" value={ordinary} onChange={setTrader}
             options={salePorts.filter(p=>p.region==="ow").map(p=>({value:p.id,label:p.name}))}/>
         </label>
       </div>
-      {routes.length ? <>
-
-        {routes.map((run,i)=>{
+      </details>
+      {routes.map((run,i)=>{
           const {from,hub,ship,type,trader,cargo} = run;
           return (
-          <div className="goods-run" key={JSON.stringify([from,hub,ship,type,cargo.map(c=>c.good)])}>
-            <div className="goods-run-head">
+          <details className="goods-run" key={JSON.stringify([from,hub,ship,type,cargo.map(c=>c.good)])}>
+            <summary className="cursor-pointer">
               <strong>{i+1}. {from} → {hub} → {trader} → {from}</strong>
-              <span>{ship ? ship+" · "+type : type+" needed"}</span>
-            </div>
+              <span className="block">{cargo.map(c=>c.good).join(" + ")} · {ship ?? type+" needed"}</span>
+            </summary>
             <div className="goods-manifest">
               <b>Slot</b><b>Cargo</b><b>Spare</b><b>Min. stock</b>
               {cargo.map(({good,rate,keep},j)=><div key={good}>
@@ -115,8 +117,9 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
               </div>)}
             </div>
             <StartRun run={run} report={report}/>
-          </div>);})}
-      </> : <p>No additional automatic pickups. Existing deliveries are listed above.</p>}
+          </details>);})}
+      {(!!details.length || !!held.length) && <details className="my-3">
+      <summary>Check skipped pickups</summary>
       {!!details.length && <section><strong>Production and stock checks</strong>
         <p>Automatic pickups use remaining production per minute. You can plan a pickup from stored stock on the map.</p>
         {details.map(line=><div key={line}>{line}</div>)}
@@ -124,6 +127,6 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
       {!!held.length && <section><strong>Skipped pickups ({held.length})</strong>
         {held.map(line=><div key={line}>{line}</div>)}
       </section>}
-      <p>Suggested reserves reset when you leave. Running routes are saved in your fleet.</p>
+      </details>}
   </div>;
 }
