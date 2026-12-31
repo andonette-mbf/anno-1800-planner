@@ -131,3 +131,21 @@ const output={[from]:[production("Beer")]};
 assert.deepEqual(surplusTrades(central,output,[]),[]);
 assert.equal(surplusTrades(central,{...output,[hub]:[{name:"Beer",net:-1,imp:[{from:"Other",tpm:1}]}]},[])[0].tpm,1);
 assert.equal(surplusTrades({...central,goodsPlans:{}},output,[])[0].tpm,2);
+
+const {shippingChecklist}=require("./build/lib/shippingChecklist");
+const checklistSave={...save,goodsPlans:{Beer:{action:"Sell"},Weapons:{action:"Sell"}},ships:fleet.ships};
+const firstList=shippingChecklist(checklistSave,{},[],()=>assert.fail());
+assert.deepEqual(firstList.tasks.map(t=>t.after.cargo),[["Bricks"],["Steel Beams"]]);
+const combined={...checklistSave,ships:firstList.tasks.map(t=>t.after)};
+const leg={from,to:hub,ships:combined.ships.map((s,idx)=>({idx,name:s.name,holds:2,rt:10})),
+  goods:["Bricks","Steel Beams"].map(good=>({good,rate:1})),unknown:[],returns:[],unsized:[],loads:[],released:[]};
+const list=()=>shippingChecklist(combined,{},[leg],()=>assert.fail()).tasks;
+assert.deepEqual(list().map(t=>t.after.cargo),[["Bricks","Steel Beams"],undefined]);
+assert.deepEqual(list()[0].after.collection.minimums,[20,12]);
+assert.equal(list()[1].after.doing,"Idle");
+leg.goods[0].rate=6;
+assert.equal(list().length,0);
+leg.goods[0].rate=1;
+combined.ships[0].collection.trader="Other";
+assert.equal(list().length,0);
+console.log("Shipping checklist verified");

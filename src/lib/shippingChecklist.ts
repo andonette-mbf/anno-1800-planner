@@ -1,5 +1,5 @@
 import { collectionReview } from "./collectionReview";
-import { collectionRoutes } from "./collectionRoutes";
+import { collectionRoutes, slotSize } from "./collectionRoutes";
 import { fleetTasks, type FleetTask } from "./fleetOrders";
 import { goodsOverview } from "./goodsOverview";
 import type { LedgerRow } from "./ledger";
@@ -31,6 +31,45 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     tasks.push({before:ship,after,title:ship.name+" · Remove "+changes.map(c=>c.good).join(" + ")+" from "+ports(ship),
       note:[...changes.map(c=>c.good+" · "+c.instruction),remaining.length ?
         "Keep "+remaining.join(" + ")+" on board for "+ship.to+" then "+ship.collection!.trader+"." : "Leave the ship idle."].join(" ")});
+  }
+  if (tasks.length) return {tasks,checks:[...checks],timings:[]};
+
+  // Combine compatible part-loads before suggesting a purchase. Keep
+  // each slot's reserve and check the surviving ship's actual round trip.
+  const paired = new Set<string>();
+  for (const p of plans) {
+    if (p.unknown.length || p.returns.length || p.goods.some(g=>g.proposed)) continue;
+    const available = p.ships.filter(ref=>{
+      const s=data.ships[ref.idx];
+      return s?.collection && s.from===p.from && s.to===p.to && !s.collection.pickups &&
+        !s.via?.length && !s.returnCargo?.length && !s.a7sRoute && !s.observed &&
+        !reviews.some(r=>r.ship===s);
+    });
+    for (const ref of available) {
+      if (paired.has(ref.name) || !ref.rt || !ref.holds) continue;
+      const keep=data.ships[ref.idx];
+      for (const other of available) {
+        if (other===ref || paired.has(other.name)) continue;
+        const release=data.ships[other.idx];
+        if (keep.collection!.trader!==release.collection!.trader) continue;
+        const goods=[...keep.cargo!,...release.cargo!];
+        if (goods.length>ref.holds || new Set(goods).size!==goods.length || !goods.every(g=>{
+          const rate=p.goods.find(c=>c.good===g)?.rate;
+          return rate && rate*ref.rt!<=slotSize;
+        })) continue;
+        const minimums=[...keep.collection!.minimums,...release.collection!.minimums];
+        const idle:ShipItem={...release,doing:"Idle"};
+        delete idle.from; delete idle.to; delete idle.cargo; delete idle.collection; delete idle.rt; delete idle.laps;
+        tasks.push({before:keep,after:{...keep,cargo:goods,collection:{...keep.collection!,minimums}},
+          title:keep.name+" · Add "+release.cargo!.join(" + ")+" from "+other.name,
+          note:ports(keep)+" → "+keep.collection!.trader+" · "+goods.map((g,i)=>g+" min "+minimums[i]+" t").join(" • ")},
+          {before:release,after:idle,title:"Release "+other.name+" from "+ports(release),
+            note:"Leave it idle once "+keep.name+" is carrying both loads."});
+        paired.add(ref.name);
+        paired.add(other.name);
+        break;
+      }
+    }
   }
   if (tasks.length) return {tasks,checks:[...checks],timings:[]};
 
