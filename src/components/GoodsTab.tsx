@@ -6,6 +6,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
 import { CollectionReview } from "./CollectionReview";
 import { collectionReview } from "@/lib/collectionReview";
+import { CollectionEditor } from "./CollectionEditor";
 import { CollectionRoutes } from "./CollectionRoutes";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -137,6 +138,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
       <Button variant="outline" onClick={()=>{showRoutes(false); window.scrollTo(0,0);}}>← Goods overview</Button>
     </header>
     <CollectionReview ledgers={ledgers}/>
+    <CollectionEditor ledgers={ledgers}/>
     <CollectionRoutes goods={goods}/>
   </section>;
   return <section className="goods-page" aria-label="Goods overview">

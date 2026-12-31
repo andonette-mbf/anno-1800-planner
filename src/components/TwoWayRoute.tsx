@@ -125,7 +125,7 @@ function RouteEditor({ship,ledgers}:{ship:ShipItem;ledgers:Ledgers}) {
       {minutes ? (minutes<=max ? " · Fits" : " · Some stays behind") : ""}
     </div>)}
     <div className="flex flex-wrap items-center gap-2">
-      <label>Full lap <Input className="w-24!" placeholder={unchanged && ship.rt ? Number(ship.rt.toFixed(2))+" min" : "mm:ss"}
+      <label>Full lap including queues and trading <Input className="w-24!" placeholder={unchanged && ship.rt ? Number(ship.rt.toFixed(2))+" min" : "mm:ss"}
         aria-label={"Full lap for "+ship.name} value={time} onChange={e=>setTime(e.target.value)}/></label>
       <strong role="status">{time && !minutes ? "Use minutes or mm:ss" : check?.status ?? "Check production and demand"}</strong>
     </div>

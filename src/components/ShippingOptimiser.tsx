@@ -7,6 +7,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import { availableCarrier, lapMinutes, type shippingPlan } from "@/lib/shipping";
 import { shippingChecklist } from "@/lib/shippingChecklist";
 import { shipLabels, useCompanion } from "@/lib/store";
+import { CollectionEditor } from "./CollectionEditor";
 import { HarbourTraffic } from "./HarbourTraffic";
 import { TwoWayRoute } from "./TwoWayRoute";
 import { Button } from "./ui/button";
@@ -63,6 +64,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
         {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
       </div>
     </div>
+    {!batch && <CollectionEditor ledgers={ledgers}/>}
     {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>

@@ -282,3 +282,31 @@ assert.equal(measuredTraffic(6),undefined);
 assert.equal(measuredTraffic(26),undefined);
 assert.equal(measuredTraffic(12).saved,5);
 console.log("Harbour visits, slot limits and protected routes verified");
+
+const {editableCollection,editCollection}=require("./build/lib/collectionEdit");
+const edit=(names,target,reserves={},trader="Eli Bleakworth")=>
+  editCollection(harbour,exports4,names,target,trader,reserves,type=>type+" #9");
+const moved=edit(["One"],"idle:Hood");
+assert.equal(moved.tasks.length,2);
+assert.equal(moved.tasks[0].after.name,"Hood");
+assert.equal(moved.tasks[0].after.rt,undefined);
+assert.equal(moved.tasks[1].after.doing,"Idle");
+const mergedRoutes=edit(["One","Two"],"new:Clipper",{Soap:"45"});
+assert.equal(mergedRoutes.tasks.length,3);
+assert.deepEqual(mergedRoutes.tasks[0].after.collection.minimums,[45,20,12,20]);
+assert.equal(mergedRoutes.tasks[0].after.name,"Clipper #9");
+assert.equal(mergedRoutes.maxLap,25);
+assert.equal(first.collection.minimums[0],12);
+assert.ok(edit(["One","Two"],"new:Schooner").error);
+assert.ok(edit(["One"],"new:Cargo Ship").error);
+assert.ok(edit(["One"],"keep:Two").error);
+assert.ok(edit(["One"],"keep:One").error);
+assert.ok(edit(["One"],"keep:One",{Soap:"-1"}).error);
+const sameHull=edit(["One"],"keep:One",{Soap:"30"});
+assert.equal(sameHull.tasks.length,1);
+assert.equal(sameHull.tasks[0].after.rt,12);
+assert.equal(edit(["One"],"keep:One",{},"Sir Archibald Blake").tasks[0].after.rt,undefined);
+assert.equal(editableCollection(pinned),false);
+assert.ok(editCollection({...harbour,ships:[first,{...second,to:"Other"}]},exports4,
+  ["One","Two"],"new:Clipper","Eli Bleakworth",{},()=>assert.fail()).error);
+console.log("Collection editing, safe transfers, merges and timing resets verified");

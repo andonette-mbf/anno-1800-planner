@@ -59,7 +59,8 @@ export function harbourTraffic(data:CompanionData,ledgers:Record<string,LedgerRo
     b.cargo.length-a.cargo.length)[0];
 }
 
-type Swap=NonNullable<ReturnType<typeof harbourTraffic>>;
+type Swap=Pick<NonNullable<ReturnType<typeof harbourTraffic>>,
+  "ships"|"from"|"to"|"cargo"|"collection"|"type"|"trader"|"idle">;
 
 export function harbourOrders(swap:Swap,label:(type:string)=>string):FleetTask[] {
   const {from,to,type,idle,cargo,collection,trader}=swap;
