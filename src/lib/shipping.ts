@@ -1,3 +1,4 @@
+import { compareHulls } from "./unlockedShips";
 import { cargoSlots, optimizeTimedFleet } from "./fleetOptimizer";
 export { cargoSlots } from "./fleetOptimizer";
 import { chartTimes } from "./seedChart";
@@ -66,6 +67,7 @@ interface Inputs {
   hub: string;
   estimates: Record<string, string>;
   extraType: string;
+  newShips?: string[];
 }
 
 /** A preview only. Actual flows already consumed their surplus. Route only the
@@ -173,7 +175,8 @@ export function shippingPlan(input: Inputs) {
       const chart = !charts.length ? times(r.from,r.to,r.via,r.trader?.name)
         : charts.every(c=>c===charts[0]) ? charts[0] : undefined;
       const minutesFor = chart ? (type:string)=>chart.get(norm(type)) ?? generic : undefined;
-      const estimate = minutesFor?.(extraType) ?? generic;
+      const estimate = minutesFor?.(extraType) ?? generic ??
+        input.newShips?.map(type=>minutesFor?.(type)).find(Boolean);
       const ships = r.ships.map((s,i)=>s.rt || !charts[i] ? s : {...s,rt:charts[i]?.get(norm(s.type))});
       const queue = (goods: Cargo[]) => goods.slice().sort((a, b) => a.rank - b.rank || b.rate - a.rate)
         .map(g => ({ ...g }));
@@ -224,6 +227,7 @@ export function shippingPlan(input: Inputs) {
   const plans = prepared.map(({ outbound, inbound, blocked, ...r }, index) => {
     const { estimate } = r;
     const loads: Load[] = [];
+    let comparison: string | undefined;
     function fill(name: string, type: string, kind: Load["kind"], minutes: number,
       size: number, count = 1, allocation?: number[], fromRun?: string) {
       function pack(pending: Cargo[], capacity:number, offset: number) {
@@ -267,13 +271,24 @@ export function shippingPlan(input: Inputs) {
           source && [source.from, source.to].join(" → "));
       }
       if (slotsLeft() && extra) {
+        const quotes=(input.newShips ?? [extraType]).flatMap(type=>{
+          const size=sizes.get(norm(type));
+          const minutes=r.minutesFor?.(type) ?? r.generic;
+          if (!size || !minutes) return [];
+          return [{type,size,minutes,count:Math.ceil(slotsLeft(minutes)/size),
+            cost:prices.get(norm(type)) ?? Infinity,verified:true}];
+        }).sort(compareHulls);
+        const best=quotes[0];
+        if (quotes.length>1) comparison=quotes.map(q=>
+          q.count+" × "+q.type+" · "+q.count*q.cost+" gold/min").join(" vs ")+".";
+        const size=best?.size ?? extra, minutes=best?.minutes ?? estimate!, type=best?.type ?? extraType;
         // Batch only identical full manifests. Stop at the first cargo
         // change on either side, including a partially filled return.
-        while (slotsLeft()) {
+        while (slotsLeft(minutes)) {
           const repeats = [outbound, inbound].map(q => q.find(g => g.rate > EPS))
             .filter((g): g is Cargo => !!g)
-            .map(g => Math.floor(g.rate * estimate! / (extra * tons)));
-          fill(extraType, extraType, "extra", estimate!, extra, Math.max(1, Math.min(...repeats)));
+            .map(g => Math.floor(g.rate * minutes / (size * tons)));
+          fill(type, type, "extra", minutes, size, Math.max(1, Math.min(...repeats)));
         }
       }
     }
@@ -284,7 +299,7 @@ export function shippingPlan(input: Inputs) {
       : undefined;
     const used = new Set(loads.filter(l => l.kind === "assigned").map(l => l.name));
     const released = blocked || remaining ? [] : r.ships.filter(s => !used.has(s.name)).map(s => s.name);
-    return { ...r, loads, upkeepPerMinute, released,
+    return { ...r, loads, upkeepPerMinute, released, ...(comparison && {comparison}),
       needsEstimate: !blocked && remaining && !estimate };
   });
   return { plans, missing, limited, priced };

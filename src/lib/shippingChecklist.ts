@@ -1,3 +1,4 @@
+import { unlockedShips } from "./unlockedShips";
 import { permanentPlan } from "./permanentCargo";
 import { collectionReview } from "./collectionReview";
 import { collectionLoop, collectionRoutes, slotSize } from "./collectionRoutes";
@@ -14,10 +15,10 @@ const sameRun = (a:ShipItem,b:ShipItem) => a.doing===b.doing && ports(a)===ports
   cargo(a.cargo)===cargo(b.cargo) && cargo(a.returnCargo)===cargo(b.returnCargo);
 
 export function shippingChecklist(data:CompanionData, ledgers:Record<string,LedgerRow[]>, plans:Plans,
-  label:(type:string)=>string,extra?:string) {
+  label:(type:string)=>string) {
   const tasks:FleetTask[]=[];
   const checks = new Set<string>();
-  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),extra);
+  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),unlockedShips(data));
   // Resolve the fixed runs first, then recalculate any displaced cargo
   // against the confirmed fleet before proposing another ship.
   for (const ship of data.ships) {
@@ -112,7 +113,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
       continue;
     }
     tasks.push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
-      note:r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
+      note:(r.comparison ? r.comparison+" " : "")+r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
   }
   if (tasks.length) return {tasks,checks:[...checks],timings:[]};
 
@@ -143,6 +144,10 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     for (const task of fleetTasks(ready,data.ships,label)) {
       if (task.before && sameRun(task.before,task.after)) continue;
       task.note=task.note.replace(/ · Tick after setting up in game\.$/,"").replace(/ 50 t \(1 slot\)/g,"");
+      const quote=!task.before && ready.find(r=>r.id && r.comparison &&
+        ((r.from===task.after.from && r.to===task.after.to) ||
+         (r.from===task.after.to && r.to===task.after.from)))?.comparison;
+      if (quote) task.note=quote+" "+task.note;
       tasks.push(task);
     }
   }

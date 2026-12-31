@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
-import { Dropdown } from "./ui/Dropdown";
-import { collectionHulls, collectionLoop } from "@/lib/collectionRoutes";
+import { unlockedShips } from "@/lib/unlockedShips";
+import { collectionLoop } from "@/lib/collectionRoutes";
 import { fleetBatch, recordOrder } from "@/lib/fleetOrders";
 import type { LedgerRow } from "@/lib/ledger";
 import { availableCarrier, lapMinutes, type shippingPlan } from "@/lib/shipping";
@@ -24,7 +24,7 @@ function Timing({route,save}:{route:string;save:(value:string)=>void}) {
   </form>;
 }
 
-export function ShippingOptimiser({plans,ledgers,estimate,extra,chooseExtra}:{extra?:string;chooseExtra:(type:string)=>void;plans:ReturnType<typeof shippingPlan>["plans"];
+export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typeof shippingPlan>["plans"];
   ledgers:Record<string,LedgerRow[]>;estimate:(id:string,value:string)=>void}) {
   const {data,queueFleet,toggleQuest,closeFleet,setShip}=useCompanion();
   const {shipHolds,slotTons}=GAME_CONTENT.anno1800;
@@ -36,7 +36,7 @@ export function ShippingOptimiser({plans,ledgers,estimate,extra,chooseExtra}:{ex
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
   const {tasks:proposed,checks,timings:pending}=batch ? {tasks:[],checks:[],timings:[]} :
-    shippingChecklist(data,ledgers,plans,shipLabels(data.ships),extra);
+    shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
   // The editable six-stop card owns this change. Recompute other
   // purchases once its two collection goods have been confirmed.
   const configuring=proposed.some(t=>t.after.collection?.returnTrader && t.before?.type==="Schooner" && !t.before.collection && t.before.cargo?.length===1);
@@ -57,10 +57,10 @@ export function ShippingOptimiser({plans,ledgers,estimate,extra,chooseExtra}:{ex
         <strong>Available ships</strong>
         {idle.length ? idle.map(s=><div key={s.name}>{s.name} · {describe(s.type!)}</div>) : <div>No idle ships</div>}
       </div>
-      {!batch && <label>New ships
-        <Dropdown ariaLabel="New ships" value={extra ?? ""} onChange={chooseExtra}
-          options={[{value:"",label:"Planner defaults"},...collectionHulls.map(value=>({value,label:describe(value)}))]}/>
-      </label>}
+      <div>
+        <strong>Can build or buy</strong>
+        {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
+      </div>
     </div>
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>

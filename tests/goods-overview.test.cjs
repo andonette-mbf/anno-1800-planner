@@ -231,3 +231,28 @@ assert.deepEqual(fixed.after.collection.minimums,[33,10]);
 assert.ok(!permanentPlan(pinnedData,both,pinnedRows,[]).after);
 assert.deepEqual(collectionReview({...pinnedData,ships:[fixed.after],goodsPlans:{Windows:{action:"Discard"}}},{}),[]);
 console.log("Permanent cargo and flexible return slots verified");
+
+const {unlockedShips}=require("./build/lib/unlockedShips");
+const {shippingPlan}=require("./build/lib/shipping");
+const autoData={...save,ships:[],islandPop:{[from]:{artisans:750}},islandSetups:{[from]:{},[hub]:{id:plan.hubId}},
+  goodsPlans:{Glass:plan,Windows:plan,Iron:plan,Wood:plan}};
+const autos=unlockedShips(autoData);
+assert.deepEqual(autos,["Schooner","Clipper"]);
+assert.deepEqual(unlockedShips({...autoData,islandPop:{[from]:{artisans:749}}}),["Schooner"]);
+assert.deepEqual(unlockedShips({...autoData,islandPop:{},islandSetups:{[from]:{growth:{peak:{artisans:800}}}}}),autos);
+const rows4={[from]:Object.keys(autoData.goodsPlans).map(g=>production(g))};
+const optimise=d=>collectionRoutes(d,goodsOverview(d,rows4),unlockedShips(d)).routes;
+const cheapRuns=optimise(autoData);
+assert.deepEqual(cheapRuns.map(r=>r.type),["Schooner","Schooner"]);
+assert.match(cheapRuns[0].comparison,/30 gold.*175 gold/);
+assert.equal(optimise({...autoData,ships:[{name:"Hood",type:"Clipper"}]})[0].ship,"Hood");
+const timedData={...autoData,islandSetups:{[from]:{chart:{site:"L13",laps:[
+  {via:["L6"],to:"eli",type:"Clipper",minutes:20},{via:["L6"],to:"eli",type:"Schooner",minutes:30}]}},
+  [hub]:{id:plan.hubId,chart:{site:"L6",laps:[]}}}};
+assert.deepEqual(optimise(timedData).map(r=>r.type),["Clipper"]);
+const shippingInput={board:{legs:[]},ledgers:{},fleet:[],hub:"",extraType:"Schooner",newShips:autos,
+  suggestions:Object.keys(autoData.goodsPlans).map(good=>({good,from,to:hub,tpm:2})),
+  estimates:{[JSON.stringify([from.toLowerCase(),hub.toLowerCase()])]:"12"},holds:{Schooner:2,Clipper:4},tons:50,upkeep:{Schooner:15,Clipper:175}};
+assert.equal(shippingPlan(shippingInput).plans[0].upkeepPerMinute,30);
+assert.equal(shippingPlan({...shippingInput,upkeep:{Schooner:15,Clipper:25}}).plans[0].upkeepPerMinute,25);
+console.log("Unlocked hulls, idle reuse, timed collections and automatic freight prices verified");

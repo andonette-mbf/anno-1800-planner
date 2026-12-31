@@ -13,7 +13,7 @@ import { routeInstructions, shippingPlan } from "@/lib/shipping";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { fleetBatch, fleetTasks, recordOrder, undoFleet } from "@/lib/fleetOrders";
 import { Checkbox } from "./ui/checkbox";
-import { collectionHulls } from "@/lib/collectionRoutes";
+import { unlockedShips } from "@/lib/unlockedShips";
 import { ShippingOptimiser } from "./ShippingOptimiser";
 import { CollectionReview } from "./CollectionReview";
 import { GoodIcon } from "./GoodIcon";
@@ -22,7 +22,6 @@ import { Dropdown } from "./ui/Dropdown";
 
 interface Preview {
   reserve?: string;
-  optimiserType?: string;
   hub: string;
   type: string;
   estimates: Record<string, string>;
@@ -35,7 +34,7 @@ function readPreview(key: string): Preview {
     if (!raw || typeof raw.hub !== "string" || typeof raw.type !== "string") return empty;
     const estimates = Object.fromEntries(Object.entries(raw.estimates || {})
       .filter((pair): pair is [string, string] => typeof pair[1] === "string"));
-    return { hub: raw.hub, type: raw.type, estimates, optimiserType: raw.optimiserType, reserve: typeof raw.reserve === "string" ? raw.reserve : "" };
+    return { hub: raw.hub, type: raw.type, estimates, reserve: typeof raw.reserve === "string" ? raw.reserve : "" };
   } catch {
     return empty;
   }
@@ -70,16 +69,15 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
   if (!active || !holds || !tons) return null;
   const { hub, estimates } = preview;
   const type = Object.hasOwn(holds, preview.type) ? preview.type : "Cargo Ship";
-  const optimiserHull = optimiser && collectionHulls.includes(preview.optimiserType ?? "") ? preview.optimiserType : undefined;
+  const newShips = optimiser ? unlockedShips(data) : undefined;
   const central = game === "anno1800" ? centralHub(data) : undefined;
   const via = !central && data.islands.includes(hub) ? hub : "";
   const { plans, missing, limited, priced } = shippingPlan({
     central, hubFor:central ? good=>destination(data,good) : undefined, setups: game === "anno1800" ? data.islandSetups : undefined,
     board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
-    hub: via, extraType: optimiserHull ?? type, estimates,
+    hub: via, extraType: newShips?.[0] ?? type, newShips, estimates,
   });
   if (optimiser) return <ShippingOptimiser plans={plans} ledgers={ledgers}
-    extra={optimiserHull} chooseExtra={optimiserType=>change({optimiserType})}
     estimate={(id,value)=>change({estimates:{...estimates,[id]:value}})}/>;
   const needs = setup && game === "anno1800" ? taskBuildSteps(data,game) : {};
   const pickups = setup ? data.islands.flatMap(island => [
