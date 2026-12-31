@@ -350,6 +350,8 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       return;
     }
     // from/to are filled in, so this ship IS a run whatever its job says.
+    for (const pickup of s.collection?.pickups?.slice(1) ?? [])
+      for(const good of pickup.goods) addGood(leg(pickup.from,s.to!),good,s.name);
     const d = leg(s.from!, s.to!);
     const hold = holds.get(norm(s.type));
     const rt = Number(s.rt) > 0 ? Number(s.rt) : lapEstimate(s.observed)?.mean;

@@ -24,18 +24,39 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
   fallback="Schooner", buffer=5, ordinary="eli", construction=20) {
   const groups = new Map<string,Group>();
   const held:string[] = [];
+  const deliveries=otherDeliveries(data);
+  const details:string[]=[];
+  const qty=(n:number)=>Number(n.toFixed(3))+" t/min";
   const plans = goods.filter(g=>g.unlocked && g.plan.hubId && ["Store","Sell"].includes(g.plan.action ?? ""));
   for (const {name,plan,total,uses} of plans) {
     const hub = data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId);
     if (!hub) { held.push(name+" · choose a current hub"); continue; }
     if (data.islandRegions[hub]!=="ow") continue;
-    if (!total) { held.push(name+" · no recorded output"); continue; }
+    const covered=deliveries.some(r=>same(r.good,name) && same(r.to,hub));
+    if (!total) {
+      if(!covered) details.push(name+" → "+hub+" · No production or inventory entry. You can still plan a pickup on the map.");
+      continue;
+    }
     // Recorded pickups have already been deducted from the source ledger.
-    const recorded = data.ships.filter(s=>s.collection && s.to===hub && s.cargo?.includes(name));
+    const recorded = data.ships.filter(s=>s.collection && s.to===hub && (s.cargo?.includes(name) || s.collection.pickups?.some(p=>p.goods.includes(name))));
     const sources = total.entries.filter(e=>e.island!==hub && e.row && localSurplus(e.row)>1e-9);
-    if (!sources.length) { if (!recorded.length) held.push(name+" · no spare local production"); continue; }
+    if (!sources.length) {
+      if (!recorded.length && !covered) {
+        for (const {island,row} of total.entries) {
+          const stock=data.islandSetups[island]?.stocks?.[name]?.stock;
+          const sent=row?.exp?.map(e=>qty(e.tpm)+" to "+e.to).join(", ");
+          const why=island===hub ? "at the destination hub" : row?.traded ? "marked as bought" :
+            sent ? "shipping "+sent : row?.imp?.length ? "imports excluded from pickups" :
+            !row?.produced ? "no local output recorded" : "used locally";
+          details.push(name+" · "+island+" · "+why+(row?" · makes "+qty(row.produced)+", uses "+qty(row.used):"")+
+            (stock!=null?" · "+stock+" t in storage":""));
+        }
+      }
+      continue;
+    }
     for (const {island:from,row,sales} of sources) {
-      if (recorded.some(s=>s.from===from)) continue;
+      if (recorded.some(s=>(s.from===from && s.cargo?.includes(name)) || s.collection?.pickups?.some(p=>p.from===from && p.goods.includes(name))) ||
+          deliveries.some(r=>same(r.good,name) && same(r.from,from) && same(r.to,hub))) continue;
       const setup = data.islandSetups[from];
       const stock = setup?.stocks?.[name];
       const reason = (why:string)=>held.push(name+" · "+from+" · "+why);
@@ -96,5 +117,28 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
         maxLap});
     }
   }
-  return {routes,held};
+  return {routes,held,details,deliveries};
+}
+
+// A recorded delivery can consume the entire surplus before the picker runs.
+// Keep it visible even when the source has no ledger row or the flow is zero.
+export function otherDeliveries(data:CompanionData) {
+  const rows=new Map<string,{from:string;to:string;good:string;ships:string[]}>();
+  const collections=new Set<string>();
+  function add(from:string,to:string,good:string,ship?:string,collection=false) {
+    const key=JSON.stringify([from,to,good]).toLowerCase();
+    if (collection) {collections.add(key); return}
+    const row=rows.get(key) ?? {from,to,good,ships:[] as string[]};
+    if (ship && !row.ships.includes(ship)) row.ships.push(ship);
+    rows.set(key,row);
+  }
+  for (const l of data.islandLinks) add(l.from,l.to,l.good,l.a7sVia?.carrier);
+  for (const s of data.ships) {
+    if (!s.from || !s.to) continue;
+    for(const p of s.collection?.pickups ?? [{from:s.from,goods:s.cargo ?? []}])
+      for(const g of p.goods) add(p.from,s.to,g,s.name,!!s.collection);
+    for(const g of s.returnCargo ?? []) add(s.to,s.from,g,s.name);
+  }
+  return [...rows].filter(([k,r])=>!collections.has(k) || r.ships.length).map(([,r])=>r)
+    .sort((a,b)=>a.good.localeCompare(b.good));
 }

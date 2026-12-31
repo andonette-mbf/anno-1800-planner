@@ -1,3 +1,5 @@
+import { MapOrders } from "./MapPickups";
+import Link from "next/link";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { collectionHulls, collectionRoutes, type CollectionRun } from "@/lib/collectionRoutes";
@@ -47,22 +49,33 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
   const [buffer,setBuffer] = useState("5");
   const [construction,setConstruction] = useState("20");
   const [ordinary,setTrader] = useState("eli");
-  const {routes,held} = collectionRoutes(data,goods,hull,Number(buffer),ordinary,Number(construction));
+  const {routes,held,details,deliveries} = collectionRoutes(data,goods,hull,Number(buffer),ordinary,Number(construction));
   return <div className="goods-collections">
+      <Button variant="outline" asChild><Link href="/chart?mode=collection">Plan pickups on the map →</Link></Button>
       <p>Sell only the overflow after unloading at the hub. Leave ship names blank to use the suggested names.</p>
+      <MapOrders/>
       <div role="status">{message}</div>
       {!!running.length && <section aria-label="Running routes">
         <h2 className="text-lg font-semibold">Running routes ({running.length})</h2>
         {running.map(s=><div className="goods-run" key={s.name}>
           <div className="goods-run-head">
-            <strong>{s.name} · {s.from} → {s.to} → {s.collection!.trader} → {s.from}</strong>
+            <strong>{s.name} · {[...(s.collection!.pickups?.map(p=>p.from) ?? [s.from]),s.to,s.collection!.trader,s.from].filter(Boolean).join(" → ")}</strong>
             <Button variant="outline" onClick={()=>{
               setShip(data.ships.indexOf(s),{doing:"Idle",from:"",to:"",cargo:[],rt:undefined});
               report(s.name+" returned to idle");
             }}>Stop tracking route</Button>
           </div>
+          {s.collection!.pickups ? <div>{s.collection!.pickups.map(p=><div key={p.from}>
+            Collect at {p.from} · {p.goods.join(" + ")}</div>)}<b>Unload all at {s.to}</b></div> :
           <div className="mt-2 flex flex-wrap gap-4">{s.cargo!.map((good,j)=>
-            <span key={good}><GoodIcon name={good} size={22}/> {good} · min {s.collection!.minimums[j]}</span>)}</div>
+            <span key={good}><GoodIcon name={good} size={22}/> {good} · min {s.collection!.minimums[j]} t</span>)}</div>}
+        </div>)}
+      </section>}
+      {!!deliveries.length && <section aria-label="Other trade routes">
+        <h2 className="my-2 text-lg font-semibold">Other trade routes ({deliveries.length})</h2>
+        {deliveries.map(r=><div key={JSON.stringify([r.from,r.to,r.good])} className="goods-run-head">
+          <b><GoodIcon name={r.good} size={20}/> {r.good}</b>
+          <span>{r.from} → {r.to}</span><span>{r.ships.join(", ") || "Island link"}</span>
         </div>)}
       </section>}
       <h2 className="my-2 text-lg font-semibold">Suggested routes ({routes.length})</h2>
@@ -103,7 +116,11 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
             </div>
             <StartRun run={run} report={report}/>
           </div>);})}
-      </> : <p>No pickups ready. Choose a hub for a locally produced good with spare output on another Old World island.</p>}
+      </> : <p>No additional automatic pickups. Existing deliveries are listed above.</p>}
+      {!!details.length && <section><strong>Production and stock checks</strong>
+        <p>Automatic pickups use remaining production per minute. You can plan a pickup from stored stock on the map.</p>
+        {details.map(line=><div key={line}>{line}</div>)}
+      </section>}
       {!!held.length && <section><strong>Skipped pickups ({held.length})</strong>
         {held.map(line=><div key={line}>{line}</div>)}
       </section>}

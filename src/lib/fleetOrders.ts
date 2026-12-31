@@ -23,6 +23,7 @@ export function fleetTasks(plans: Run[], ships: ShipItem[], label: (type: string
     cargo.map(c => c.good + " " + c.tons + " t (" + c.slots + (c.slots === 1 ? " slot)" : " slots)")).join(", ");
   const route = (s: ShipItem) => [s.from, ...(s.via ?? []), s.to].join(" → ");
   for (const run of plans) {
+    if (run.ships.some(s=>ships[s.idx]?.collection?.pickups)) continue;
     if (!run.loads.length || run.needsEstimate || run.unknown.length || run.unsized.length) continue;
     for (const l of run.loads) {
       for (let i = 0; i < l.count; i++) {
@@ -86,7 +87,7 @@ export function recordOrder(d: CompanionData, order: FleetOrder, done: boolean):
   const target = done ? order.after : order.before;
   const index = d.ships.findIndex(s => key(s.name) === key(order.after.name));
   if (snapshot(d.ships[index]) !== snapshot(expected)) return null;
-  if (target && [target.from, target.to, ...(target.via ?? [])].some(n =>
+  if (target && [target.from, target.to, ...(target.via ?? []),...(target.collection?.pickups?.map(p=>p.from) ?? [])].some(n =>
     n && !d.islands.some(island => key(island) === key(n)))) return null;
   const ships = d.ships.slice();
   if (index < 0 && target) ships.push(target);

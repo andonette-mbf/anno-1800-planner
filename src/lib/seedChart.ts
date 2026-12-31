@@ -63,7 +63,8 @@ export function renameMappedIsland(d:CompanionData, old:string, name:string):Com
   const replace=(s:string)=>norm(s)===norm(old)?name:s;
   const keys=<T,>(o:Record<string,T>)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[replace(k),v]));
   const values=(o:Record<string,string>)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,replace(v)]));
-  const ship=(s:ShipItem)=>({...s,from:s.from && replace(s.from),to:s.to && replace(s.to),
+  const ship=(s:ShipItem)=>({...s,...(s.collection?.pickups && {collection:{...s.collection,
+    pickups:s.collection.pickups.map(p=>({...p,from:replace(p.from)}))}}),from:s.from && replace(s.from),to:s.to && replace(s.to),
     at:s.at && replace(s.at),via:s.via?.map(replace)});
   const setups=keys(d.islandSetups);
   for(const [n,s] of Object.entries(setups)) setups[n]={...s,

@@ -17,7 +17,7 @@ export function collectionReview(data: Pick<CompanionData,"ships"|"islands"|"isl
       const incoming = row?.imp?.filter(i=>i.from===from).reduce((sum,i)=>sum+i.tpm,0) ?? 0;
       const warning = collect && plan.hubId && !hub ? "Choose a current hub in Goods."
         : row && incoming>0 && row.net-incoming < -1e-9 ? "Cover demand at "+to+" before removing this delivery."
-        : ship.returnCargo?.length || ship.via?.length ? "Check the full itinerary in Fleet." : "";
+        : collection.pickups || ship.returnCargo?.length || ship.via?.length ? "Check the full itinerary in Fleet." : "";
       const instruction = collect && hub && hub!==from ? "Switch collection to "+hub+"."
         : plan.action==="Sell" ? "Sell excess at "+from+" above "+collection.minimums[slot]+" t."
         : plan.action==="Discard" ? "Discard excess at "+from+"."

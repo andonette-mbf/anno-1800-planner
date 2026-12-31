@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { MapOrders, MapPickups } from "./MapPickups";
+import { useEffect, useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
 import { circuitKey, lapStops, sites, trader, traders, type ChartLap } from "@/lib/seedChart";
 import { lapMinutes } from "@/lib/shipping";
@@ -41,6 +42,9 @@ function Chart() {
   const {data,saves,saveId,addIsland,unlinkChart,renameIsland,setIslandSetup,setIslandRegion}=useCompanion();
   const [mode,setMode]=useState<"direct"|"collection">("direct");
   const [stops,setStops]=useState<string[]>([]);
+  useEffect(()=>{
+    if(new URLSearchParams(window.location.search).get("mode")==="collection") setMode("collection");
+  },[]);
   const collecting=mode==="collection";
   const [focus,select]=useState("");
   const [start,from]=useState("");
@@ -97,7 +101,7 @@ function Chart() {
   }
   const target=focus!==start && (linked || trader(focus)) ? focus : "";
   const path=collecting ? stops : [start,target].filter(Boolean);
-  const ready=path.length>=(collecting ? 3 : 2);
+  const ready=path.length>=2;
   const key=circuitKey(path);
   const current=ready ? list.find(l=>l.type===type && circuitKey(lapStops(l.site,l))===key) : undefined;
   const describe=(ids:string[])=>ids.length>2 ? [...ids,ids[0]].map(title).join(" → ") : ids.map(title).join(" ↔ ");
@@ -109,9 +113,10 @@ function Chart() {
     setIslandSetup(owner,{chart:{site:chart.site,laps}});
     write(""); say(remove?"Timing removed.":"Round trip saved.");
   }
+  const minutes=lapMinutes(raw);
+  const invalidLap=!!raw.trim() && (!minutes || minutes<1/60 || minutes>1440);
   function save() {
-    const minutes=lapMinutes(raw);
-    if (!minutes || minutes<1/60 || minutes>1440) return say("Enter a time from 0:01 to 1440:00.");
+    if (!minutes || invalidLap) return say("Enter a time from 0:01 to 1440:00.");
     const owner=current?.owner || mapped.get(path[0]);
     if (!ready || !owner) return;
     const route=current ?? {to:path[path.length-1],via:path.slice(1,-1)};
@@ -126,6 +131,7 @@ function Chart() {
         onPick={v=>{if(v!==mode){reset();setMode(v)}}}/>
       {collecting && <span>Click ports in sailing order. Return to stop 1 is automatic.</span>}
     </div>
+    <MapOrders/>
     <div className={css.grid}>
       <svg viewBox="140 0 1680 1640" aria-label="Old World island map">
         <defs>
@@ -194,7 +200,11 @@ function Chart() {
             <Input aria-label="Full lap" placeholder={current?clock(current.minutes):"4:30"} value={raw} onChange={e=>write(e.target.value)}/>
           </label>
           <Button variant="primary" disabled={!raw.trim()}>{current?"Update timing":"Save timing"}</Button>
-        </form> : <p>{collecting?"Choose at least three different ports.":start?"Select another mapped island or trader on the chart.":"Link your departure island first."}</p>}
+        </form> : <p>{collecting?"Choose at least two different ports.":start?"Select another mapped island or trader on the chart.":"Link your departure island first."}</p>}
+        {collecting && ready && <MapPickups stops={path} title={title} type={type} invalidLap={invalidLap} onCreate={()=>{
+          if (raw.trim()) save();
+          reset(); window.scrollTo(0,0);
+        }}/>}
         <div role="status">{notice}</div>
         <small>{collecting?"One full lap for this ship type and stop order. The optimiser uses it on matching routes. Saving a time does not assign a ship.":"The fleet optimiser uses this ship type’s time in either direction."} Individual ship measurements take priority.</small>
       </aside>
@@ -205,6 +215,6 @@ function Chart() {
         {describe(lapStops(l.site,l))} · {l.type} · {clock(l.minutes)}</Button>
       <Button variant="ghost" onClick={()=>record(l.owner,l,true)}>Remove</Button>
     </div>)}
-    <small>Approximate coastlines from your Old World screenshot · build 363 · Collection timings</small>
+    <small>Approximate coastlines from your Old World screenshot · build 364 · Map pickups</small>
   </section>;
 }

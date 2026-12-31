@@ -63,3 +63,31 @@ assert.equal(assigned({rt:4},{collection:{trader:"Eli Bleakworth"}}).loads[0].mi
 assert.equal(assigned({},{collection:{trader:"Madame Kahina"}}).loads.length,0);
 assert.equal(detachSite(circuits,"C").B.chart.laps.length,1);
 console.log("Ordered full-lap timings and trader stops verified");
+
+const {pickupTask,syncPickupLinks,parsePickups}=require("./build/lib/mapPickups");
+const {recordOrder}=require("./build/lib/fleetOrders");
+const {collectionRoutes}=require("./build/lib/collectionRoutes");
+const {routeBoard}=require("./build/lib/routes");
+const stops=[{from:"B",goods:["Bricks"]},{from:"C",goods:["Steel"]}];
+const task=pickupTask("Wind","Schooner",stops,"A","",fleet[0]);
+assert.deepEqual(parsePickups(stops,"B","A",["Bricks"]),stops);
+assert.equal(parsePickups(stops,"B","C",["Bricks"]),undefined);
+const base={...d,islandLinks:[],ships:[fleet[0]]};
+const live=syncPickupLinks(recordOrder(base,task,true));
+assert.deepEqual(live.islandLinks,[{good:"Steel",from:"C",to:"A",mapPickup:true}]);
+assert.deepEqual(syncPickupLinks(recordOrder(live,task,false)),base);
+const ledgers={B:[{name:"Bricks",exp:[{to:"A",tpm:2}]}],C:[{name:"Steel",exp:[{to:"A",tpm:1}]}],A:[]};
+const board=routeBoard({links:live.islandLinks,ships:live.ships,islands:d.islands,ledgers,
+  holds:{Schooner:2},slotTons:50,tradeJob:"Trade route"});
+const result=plan({board,ledgers,suggestions:[],fleet:live.ships});
+assert.equal(result.length,1);
+assert.deepEqual(result[0].loads[0].cargo.map(c=>c.good).sort(),["Bricks","Steel"]);
+assert.equal(result[0].loads[0].minutes,6);
+const other={...base,ships:[{name:"Regular",from:"B",to:"A",cargo:["Bricks","Steel"]}],
+  islandSetups:{A:{id:"ihub0000"}},islandRegions:{A:"ow",B:"ow"}};
+const overview=["Bricks","Steel"].map(name=>({name,unlocked:true,plan:{action:"Store",hubId:"ihub0000"},
+  total:{entries:[{island:"B",row:{net:0,produced:3,used:1,exp:[{to:"A",tpm:2}]}}]}}));
+const review=collectionRoutes(other,overview);
+assert.deepEqual(review.deliveries.map(r=>r.good),["Bricks","Steel"]);
+assert.deepEqual([review.routes,review.held,review.details],[[],[],[]]);
+console.log("Multi-source collection, undo, and ordinary trade visibility verified");

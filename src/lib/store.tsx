@@ -1,6 +1,7 @@
 "use client";
 import { salePorts } from "./traderStops";
 import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
+import { parsePickups, syncPickupLinks, type PickupStop } from "./mapPickups";
 import { detachSite, renameMappedIsland } from "./seedChart";
 import { logPurchase, recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
@@ -239,7 +240,7 @@ export interface QuestItem {
 export interface ShipItem {
   // The overflow stop belongs to this hull, since other runs on the same leg
   // may carry goods for a different trader. Reserves follow cargo slot order.
-  collection?: { trader: string; minimums: number[] };
+  collection?: { trader: string; minimums: number[]; pickups?: PickupStop[] };
   bought?: true;
   a7sId?: string;
   a7sRoute?: string;
@@ -271,6 +272,7 @@ export interface ShipItem {
  *  the good as exported, the destination stops alarming on its deficit.
  *  `good` is the ledger row's display name; islands are their given names. */
 export interface TradeLink {
+  mapPickup?: true;
   a7sVia?: { carrier: string; title: string; observed?: TradeSample };
   good: string;
   from: string;
@@ -288,7 +290,7 @@ function parseLinks(raw: unknown): TradeLink[] {
   const seen = new Set<string>();
   const out: TradeLink[] = [];
   for (const x of raw) {
-    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown; observed?: unknown } };
+    const o = x as { mapPickup?:unknown; good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown; observed?: unknown } };
     const good = String(o?.good ?? "").trim();
     const from = String(o?.from ?? "").trim();
     const to = String(o?.to ?? "").trim();
@@ -306,6 +308,7 @@ function parseLinks(raw: unknown): TradeLink[] {
       ...(o?.tpm != null && Number.isFinite(cap) && cap >= 0 ? { tpm: cap } : {}),
       ...(typeof o?.a7sVia?.carrier === "string" && typeof o.a7sVia.title === "string"
         ? { a7sVia: { carrier: o.a7sVia.carrier, title: o.a7sVia.title, ...(observed ? { observed } : {}) } } : {}),
+      ...(o?.mapPickup===true ? {mapPickup:true as const}:{}),
       ...(o?.make === true ? { make: true } : {}),
     });
   }
@@ -410,11 +413,12 @@ function parseShips(raw: unknown): ShipItem[] {
       const cargo = parseCargo(o?.cargo);
       const returnCargo = parseCargo(o?.returnCargo);
       const c = o?.collection;
+      const pickups=parsePickups(c?.pickups,from,to,cargo);
       const collection = c && from && to && cargo.length && doing==="Trade route" &&
-        salePorts.some(p=>p.name===c.trader && p.region==="ow") &&
+        ((pickups && c.trader==="") || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
         Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
         c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
-        ? {trader:c.trader,minimums:c.minimums} : undefined;
+        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups})} : undefined;
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);
@@ -2090,7 +2094,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // M14 2b: …and the list's keys, links and order keys are put in step.
         // Settle the construction first so the added population cannot turn
         // a completed building into a withdrawn demand task.
-        const supplied = withBuildTasks(was, fn(was), game);
+        const changed = fn(was);
+        const supplied = withBuildTasks(was, changed.ships===was.ships && changed.islandLinks===was.islandLinks
+          ? changed : syncPickupLinks(changed), game);
         const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
         const ordered = growthLast(was, pierChanged(was, edited, game));
         const tracked = game === "anno1800" ? rememberSupply(was, promotionOrder(was, ordered)) : ordered;

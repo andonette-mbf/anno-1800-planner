@@ -98,12 +98,14 @@ export function shippingPlan(input: Inputs) {
     item.rate += rate;
     if (proposed) item.proposed += rate;
   }
+  const collectors=new Map(fleet.filter(s=>s.collection?.pickups).map(s=>[s.name,s]));
   for (const leg of board.legs) {
     run(leg.from,leg.to).ships = leg.ships;
     for (const g of leg.goods) {
       const circuit = g.ships.length===1 && board.legs.find(l=>l.from===leg.from &&
         l.ships.some(s=>s.name===g.ships[0] && s.via?.includes(leg.to)));
-      const r = run(leg.from,circuit ? circuit.to : leg.to);
+      const collector = g.ships.length===1 ? collectors.get(g.ships[0]) : undefined;
+      const r = run(collector?.from ?? leg.from,circuit ? circuit.to : leg.to);
       if (g.tpm == null) {
         // A recorded zero receipt at an empty hub's destination is known.
         const receipt = ledgers[leg.to]?.find(x => norm(x.name) === norm(g.good))?.imp?.find(i => norm(i.from) === norm(leg.from));
@@ -160,7 +162,7 @@ export function shippingPlan(input: Inputs) {
         const saved=fleet[s.idx];
         if (saved?.a7sRoute) return undefined;
         const from=saved?.from || r.from, to=saved?.to || r.to;
-        const via=saved?.via ?? s.via;
+        const via=saved?.collection?.pickups?.slice(1).map(p=>p.from) ?? saved?.via ?? s.via;
         const sale=saved?.collection?.trader ?? saleStop(input.setups,from,to,via)?.name;
         return times(from,to,via,sale);
       });
@@ -198,7 +200,7 @@ export function shippingPlan(input: Inputs) {
       return assigned.flatMap((ship, i) => {
         const saved = fleet[run.ships[i].idx];
         if (!saved || saved.name !== ship.name || saved.a7sRoute || saved.a7sId ||
-            saved.observed || saved.via?.length || !saved.cargo?.length ||
+            saved.observed || saved.collection?.pickups || saved.via?.length || !saved.cargo?.length ||
             (saved.doing && norm(saved.doing) !== "trade route") ||
             choice.assigned.some(p => p.ship === ship)) return [];
         return [{ ship, origin }];

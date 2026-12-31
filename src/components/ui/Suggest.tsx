@@ -79,13 +79,17 @@ export function Suggest({
     const out: SuggestOption[] = [];
     for (const o of all) {
       const v = o.value.toLowerCase();
-      // Offering back exactly what is already typed is noise.
-      if (v.trim() === q) continue;
+      // A strict picker must accept an exact name on Enter (Steel vs
+      // Steel Beams). Free text already contains the user's choice.
+      if (v.trim() === q) {
+        if (strict) out.unshift(o);
+        continue;
+      }
       if (!q || v.includes(q) || o.hint?.toLowerCase().includes(q)) out.push(o);
       if (out.length >= CAP) break;
     }
     return out;
-  }, [options, filter, text]);
+  }, [options, filter, text, strict]);
 
   const shown = open && (rows.length > 0 || !!empty);
   const reset = () => setLit(strict ? 0 : -1);
