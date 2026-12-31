@@ -17,12 +17,17 @@ function supplyChains(data:CompanionData,only?:string|null) {
   const rows=settledLedgers(data,"anno1800",true);
   const steps=taskBuildSteps(data,"anno1800");
   return islands.flatMap(island=>(rows[island] ?? []).flatMap(row=>{
-    if (!row.res || row.traded || row.net>=-1e-9) return [];
+    if (row.traded || row.net>=-1e-9) return [];
+    // Existing factories and silo feed keep consuming after a growth stop.
+    // Exclude exports and resident use when identifying local production inputs.
+    const input=row.used-(row.res ?? 0)-(row.exp ?? []).reduce((sum,e)=>sum+e.tpm,0)>1e-9;
     // Enabled lifestyle consumption is already gated by the resident ledger.
     // It has no regular unlock threshold to compare with the growth stop.
-    if (!withinTarget(data,island,row.name) && !row.consumers?.some(c=>lifestyle.get(c.tier)?.has(row.name))) return [];
+    const enabled=row.res && (withinTarget(data,island,row.name) ||
+      row.consumers?.some(c=>lifestyle.get(c.tier)?.has(row.name)));
+    if (!enabled && !input) return [];
     const need=Object.fromEntries(Object.entries(steps[island] ?? {})
-      .filter(([,step])=>step.root===row.name).map(([building,step])=>[building,step.count]));
+      .filter(([,step])=>step.root===row.name || (input && step.good===row.name)).map(([building,step])=>[building,step.count]));
     return [{island,good:row.name,short:-row.net,need}];
   })).sort((a,b)=>b.short-a.short);
 }

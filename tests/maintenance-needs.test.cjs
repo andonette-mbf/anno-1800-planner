@@ -19,7 +19,7 @@ assert.ok(!gaps.some(g=>g.good==="Rum" || g.good==="Fur Coats"));
 const sausages=gaps.find(g=>g.good==="Sausages");
 assert.equal(sausages.short.toFixed(2),"0.16");
 const tasks=sausages.plan.add;
-assert.deepEqual(tasks.map(q=>q.t),["Tally Ho: build 1× Silo on Pig Farm","Tally Ho: build 1× Slaughterhouse"]);
+assert.deepEqual(tasks.map(q=>q.t),["Tally Ho: build 1× Slaughterhouse"]);
 assert.ok(!maintenanceNeeds({...data,quests:tasks}).some(g=>g.good==="Sausages"));
 assert.deepEqual(maintenanceNeeds(data,"Manchester"),[]);
 assert.deepEqual(maintenanceNeeds({...data,islandSetups:{[name]:{...setup,purpose:undefined}}}),[]);
@@ -58,14 +58,14 @@ const actual={...data,islands:[name,hub],islandRegions:{[name]:"ow",[hub]:"ow"},
   islandSetups:{[name]:{...setup,purpose:{through:"artisans/fur_coats"},houses:{farmers:151,workers:119,artisans:43}},
     [hub]:{growth:{paused:true},houses:{farmers:24}}},
   islandPop:{[name]:{farmers:1812,workers:2618,artisans:1204},[hub]:{farmers:264}},
-  islandChecks:{[name]:[["Clay Pit",3],["Brick Factory",4],["Cattle Farm",3,2],["Artisanal Kitchen",2],
+  islandChecks:{[name]:[["Clay Pit",3],["Brick Factory",4],["Cattle Farm",3,2],["Artisanal Kitchen",4],
     ["Flour Mill",4],["Bakery",4],["Grain Farm",14]].map(([t,n,s])=>({t,n,s,done:true}))},
   popCfg:{...data.popCfg,supply:{[name]:{basic:true,wants:"all",lifestyle:["Clay","Flour","Beef"]},
     [hub]:{basic:true,wants:"all",lifestyle:["Flour"]}}}};
 const active=supplyWatch(actual,name);
 const clay=active.find(r=>r.good==="Clay");
 assert.ok(clay.short && clay.net.toFixed(2)==="-1.44");
-for(const [good,n] of [["Flour","0.38"],["Beef","0.01"]]){
+for(const [good,n] of [["Flour","0.38"]]){
   const row=active.find(r=>r.good===good);
   assert.ok(!row.short && row.net.toFixed(2)===n);
 }
@@ -83,7 +83,7 @@ const {supplyOrders}=require("./build/lib/maintenanceNeeds");
 const {parseSetups}=require("./build/lib/islandSetup");
 const orders=supplyOrders(actual);
 assert.deepEqual(orders.add.filter(q=>q.t.includes("Clay Pit")),fixClay.plan.add);
-assert.ok(!orders.add.some(q=>/Manchester|Cattle Farm|Flour Mill/.test(q.t)));
+assert.ok(!orders.add.some(q=>/Manchester|Flour Mill/.test(q.t)));
 assert.ok(!supplyOrders(queued).add.some(q=>q.t.includes("Clay Pit")));
 const dismissed={...actual,islandSetups:parseSetups(JSON.parse(JSON.stringify(orders.setups)))};
 assert.equal(supplyOrders(dismissed),null);
@@ -100,11 +100,32 @@ const missing=supplyOrders({...dismissed,islandChecks:{[name]:actual.islandCheck
 for (const building of ["Cattle Farm","Flour Mill","Grain Farm"])
   assert.equal(missing.add.filter(q=>q.t.endsWith(building)).length,1);
 const beef=active.find(r=>r.good==="Beef");
-assert.equal(beef.supply,2.5);
-assert.equal(beef.used,1+119/80);
-const extra=changed({houses:{...actual.islandSetups[name].houses,workers:121}});
-assert.ok(supplyOrders(extra).add.some(q=>q.t.includes("Cattle Farm")));
-console.log("Automatic supply orders, dismissal, repeat shortages and Beef threshold verified");
+assert.ok(Math.abs(beef.supply-19/6)<1e-9);
+assert.equal(beef.used,2+119/80);
+assert.ok(beef.short && beef.net.toFixed(2)==="-0.32");
+assert.deepEqual(orders.add.filter(q=>q.t.includes("Cattle Farm")).map(q=>q.t),
+  ["Tally Ho: build 1× Silo on Cattle Farm"]);
+const fitted={...dismissed,islandChecks:{[name]:actual.islandChecks[name].map(c=>
+  c.t==="Cattle Farm" ? {...c,s:3} : c)}};
+const {settledLedgers}=require("./build/lib/autotasks");
+const supplied=settledLedgers(fitted,"anno1800")[name].find(r=>r.name==="Beef");
+assert.equal(supplied.produced,4);
+assert.ok(supplied.net>0 && !supplyOrders(fitted).setups[name].supplyOrders?.["Silo on Cattle Farm"]);
+console.log("Tally Ho with four kitchens, two silos short, three supplied");
+
+// Four mills, two malthouses and eleven silos use 14.2 Grain.
+// Keep the standing production chain supplied even after growth stops.
+const running={...fitted, islandChecks:{[name]:[...fitted.islandChecks[name],
+  ...[["Sheep Farm",5,4],["Pig Farm",5,4],["Malthouse",2],["Cannery",3],["Iron Mine",2],
+      ["Furnace",3],["Brewery",4]].map(([t,n,s])=>({t,n,s,done:true}))]}};
+const ledger=settledLedgers(running,"anno1800")[name];
+const balance=good=>ledger.find(row=>row.name===good);
+assert.ok(Math.abs(balance("Grain").net+0.2)<1e-9);
+assert.equal(balance("Goulash").net,0);
+assert.equal(balance("Canned Food").produced,2);
+assert.equal(balance("Iron").net,0);
+assert.deepEqual(supplyOrders(running).add.filter(q=>q.t.includes("Grain Farm")).map(q=>q.t),
+  ["Tally Ho: build 1× Grain Farm"]);
 
 // Open a populated save with no island override and the legacy toggle off.
 async function verifyChecklist() {
@@ -116,7 +137,7 @@ async function verifyChecklist() {
   global.localStorage=window.localStorage;
   global.fetch=window.fetch=()=>Promise.reject(new Error("offline"));
   for (const [key,value] of Object.entries({
-    islands:actual.islands,island_pop:actual.islandPop,island_checks:actual.islandChecks,
+    islands:actual.islands,island_pop:actual.islandPop,island_checks:{[name]:running.islandChecks[name].map(c=>c.t==="Cattle Farm"?{...c,s:2}:c)},
     island_regions:actual.islandRegions,island_setups:actual.islandSetups,pop_cfg:{cons:100,lifestyle:false}
   })) localStorage.setItem("anno_"+key,JSON.stringify(value));
   const React=require("react");
@@ -133,6 +154,15 @@ async function verifyChecklist() {
   assert.equal(open().length,0);
   await React.act(async()=>api.setPopCfg({supply:actual.popCfg.supply}));
   assert.equal(open().length,1);
+  const tasksFor=building=>api.data.quests.filter(q=>!q.done && q.t.endsWith(building)).map(q=>q.t);
+  const indexOf=building=>api.data.islandChecks[name].findIndex(c=>c.t===building);
+  assert.deepEqual(tasksFor("Silo on Cattle Farm"),["Tally Ho: build 1× Silo on Cattle Farm"]);
+  await React.act(async()=>api.setIslandSilo(name,indexOf("Cattle Farm"),3));
+  assert.deepEqual(tasksFor("Silo on Cattle Farm"),[]);
+  assert.deepEqual(tasksFor("Grain Farm"),["Tally Ho: build 1× Grain Farm"]);
+  await React.act(async()=>api.bumpIslandCheck(name,indexOf("Grain Farm"),1));
+  assert.deepEqual(tasksFor("Grain Farm"),[]);
+  assert.ok(Math.abs(settledLedgers(api.data,"anno1800")[name].find(r=>r.name==="Grain").net-0.8)<1e-9);
   await React.act(async()=>root.unmount());
   dom.window.close();
   console.log("Populated save defaults and live checklist verified");

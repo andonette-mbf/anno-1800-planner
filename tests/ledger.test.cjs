@@ -195,7 +195,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   for (const t of ["Sanga Farm","Goat Farm"]) {
     const farm = {t,done:true,irrigated:1};
     if (L.lineOut(farm)!==2 || L.lineOut({...farm,n:3})!==4) fail(t+" irrigated coverage");
-    if (L.lineOut({...farm,s:1})!==3 || rows([{...farm,s:1}],5).find(r=>r.name==="Teff")?.used!==0.2)
+    if (!near(L.lineOut({...farm,s:1}),4) || rows([{...farm,s:1}],5).find(r=>r.name==="Teff")?.used!==0.2)
       fail(t+" irrigation stacks additively with silo and keeps feed unchanged");
     if (L.lineOut({...farm,productivity:{percent:130,specialist:"test",covered:1}})!==2.3 ||
         L.lineOut({...farm,s:1,productivity:{percent:200,covered:1}})!==2) fail(t+" productivity overlap");
@@ -230,10 +230,10 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const rum = rows([{ t: "Rum Distillery", n: 2, e: 1, done: true }], NW);
   if (!near(rum.find((r) => r.name === "Rum").produced, 6))
     fail("2 Rum Distilleries, 1 fuelled should make 6 t/min Rum");
-  // 2 Sheep Farms, 1 silo'd: (2 + 1) x 2 = 6 t/min, and 0.2 t/min of Grain feed.
+  // 2 Sheep Farms, 1 silo'd: 2 + 4 × 4/3 = 22/3 t/min, and 0.2 t/min of Grain feed.
   const sheep = rows([{ t: "Sheep Farm", n: 2, s: 1, done: true }], OW);
-  if (!near(sheep.find((r) => r.name === "Wool").produced, 6))
-    fail("2 Sheep Farms, 1 silo'd should make 6 t/min Wool");
+  if (!near(sheep.find((r) => r.name === "Wool").produced, 22/3))
+    fail("2 Sheep Farms, 1 silo'd should make 22/3 t/min Wool");
   if (!near(sheep.find((r) => r.name === "Grain").used, 0.2))
     fail("one silo should eat 0.2 t/min of Grain");
   ok("chains, silos, electricity and fuel stations behave");
@@ -946,7 +946,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   if (L.siloRoom(farm, "anno1800", "nw", { workers: 300 }) !== undefined) fail("the New World waits for an Obrero");
   if (!L.siloRoom(farm, "anno1800", "nw", { obreros: 1 })) fail("…and gets it at 1");
   if (L.siloRoom(farm, "anno117", "la", { workers: 9999 }) !== undefined) fail("no unlock row, no offer (117)");
-  // Pigs 0.5 short. A Pig Farm makes 1 t/min, so ONE silo (+1) covers it; the
+  // Pigs 0.5 short. A Pig Farm makes 1 t/min, so ONE silo (+5/3) covers it; the
   // silo eats 0.2 Grain, and a Grain Farm makes 1 t/min → 1 Grain Farm first.
   const short = (net) => [{ name: "Pigs", net }];
   const plain = L.constructionSteps(short(-0.5), "anno1800", OW);
@@ -961,8 +961,8 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const withSilo = L.constructionSteps(short(-0.5), "anno1800", OW, [], room());
   if (withSilo.map(s => `${s.count} ${s.silo ? "silo " : ""}${s.building}`).join() !== "1 Grain Farm,1 silo Pig Farm")
     fail("with a bare farm: its feed, then the silo — got " + JSON.stringify(withSilo));
-  // 1.5 short with one bare farm: the silo gives 1, the last 0.5 is a new farm.
-  const both = L.constructionSteps(short(-1.5), "anno1800", OW, [], room());
+  // 1.8 short with one bare farm: the silo adds 5/3, the rest needs a new farm.
+  const both = L.constructionSteps(short(-1.8), "anno1800", OW, [], room());
   if (!both.some(s => s.silo && s.count === 1) || !both.some(s => !s.silo && s.building === "Pig Farm" && s.count === 1))
     fail("silo first, then a farm for the rest — got " + JSON.stringify(both));
   // Grain already spare: the feed costs nothing extra.
@@ -972,7 +972,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const cattle = beef(1.95,0.39);
   if (cattle[0].building !== "Grain Farm" || cattle[1].count !== 2 || cattle[1].newSilos !== 2 ||
       beef(1.95,0.4).length !== 1) fail("two siloed Cattle Farms require 0.4 t/min Grain");
-  if (beef(1.2,1)[0].count !== 2 || beef(1.2,1)[0].newSilos !== 1 || beef(0.5,1)[0].newSilos)
+  if (beef(1.2,1)[0].count !== 1 || beef(1.2,1)[0].newSilos !== 1 || beef(0.5,1)[0].newSilos)
     fail("only include silos that save a farm");
   if (L.constructionSteps([{name:"Beef",net:-1.95}],"anno1800",1)[0].count !== 4)
     fail("keep plain farms below the silo gate");

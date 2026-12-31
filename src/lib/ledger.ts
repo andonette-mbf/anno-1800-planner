@@ -4,8 +4,8 @@ import { farmSeed, woodAshCoverage, withWoodAsh, type plannedSeeds } from "./see
 // buildings make and what those buildings' own chains consume — in t/min at
 // base rates (100% productivity). Silos and electricity are bolt-on counters
 // on the item: `CheckItem.s` = how many of the line's farms have a silo (×2
-// output, SILO_FEED t/min of feed each), `CheckItem.e` = how many are powered
-// (×2, Old World only, no feed) — same multipliers as the engine's `effRate`.
+// cycles plus the 1800 third-cycle bonus, SILO_FEED t/min of feed each), `CheckItem.e` = how many are powered
+// (×2, Old World only, no feed).
 //
 // Building names repeat across regions (Lumberjack's Hut exists in three).
 // Where the rate is identical the entries are merged — the goods share a
@@ -154,18 +154,21 @@ function build1800(): Index {
   for (const g of Object.values(GOODS).sort(
     (a, b) => a.region - b.region || a.name.localeCompare(b.name)
   )) {
+    // Keep exact cycle rates in the ledger. Three 90-second canneries
+    // use exactly 2 Iron and 2 Goulash per minute, not 2.000001.
+    const rate = 60 / g.time;
     const clash = ix.variants.get(g.building.toLowerCase());
-    const name = clash && clash.rate !== g.rate ? `${g.building} (${g.regionName})` : g.building;
+    const name = clash && clash.rate !== rate ? `${g.building} (${g.regionName})` : g.building;
     // 1800's silo is a fact about the GOOD (SILO's animals), so every building
     // that makes one — primary or alt — can take a silo.
     const siloFeed = SILO[g.id] || undefined;
-    if (register(name, { good: g.id, rate: g.rate, inputs: g.inputs, siloFeed }))
+    if (register(name, { good: g.id, rate, inputs: g.inputs, siloFeed }))
       ix.primaryName[g.id] = name;
     noteRegion(name, g.region);
-    if (!ix.producer[g.name]) ix.producer[g.name] = { building: name, rate: g.rate };
-    notePro(g.name, g.region, name, g.rate);
+    if (!ix.producer[g.name]) ix.producer[g.name] = { building: name, rate };
+    notePro(g.name, g.region, name, rate);
     for (const a of g.alts) {
-      register(a.building, { good: g.id, rate: a.rate, inputs: g.inputs, siloFeed });
+      register(a.building, { good: g.id, rate: 60 / a.time, inputs: g.inputs, siloFeed });
       noteRegion(a.building, g.region);
     }
   }
@@ -1056,6 +1059,10 @@ export function lineInputs(t: string, game: Game = "anno1800"): string[] {
   const I = ix(game);
   return (I.variants.get(t.trim().toLowerCase())?.inputs || []).map((i) => I.goodName(i.good));
 }
+// Bright Harvest, Game Update 8.1: one extra good every third cycle.
+// https://www.anno-union.com/updates/game-update-8-1-june-17-2020/
+const SILO_BONUS = 1 / 3;
+
 /** t/min a whole inventory line makes as it stands, fully staffed. */
 export function lineOut(c: CheckItem, game: Game = "anno1800", packs=0, region=0): number {
   return islandLedger([{ ...c, done: true, off: false }], game,region,undefined,game==="anno117"?{romePacks:packs}:undefined).reduce((a, r) => a + r.produced, 0);
@@ -1156,6 +1163,15 @@ export function islandLedger(
         units -= Math.min(k, watered) + Math.min(k, sc) * extra + Math.min(k, ec) + Math.min(k, sc, ec) * extra;
         seen = k * (mod.percent / 100);
       }
+    }
+    // Only silo-equipped cycles earn the bonus. An explicit observed
+    // output already includes it. Feed is still per silo, not per good.
+    if (game === "anno1800" && sc) {
+      const covered = Math.min(sc, mod?.covered ?? 0);
+      const cycles = sc * 2 + Math.min(sc, watered) + 2 * Math.min(sc, ec);
+      const observed = mod && !mod.specialist ? 2 * covered + Math.min(covered, watered) + 2 * Math.min(covered, ec) : 0;
+      const boost = mod?.specialist ? covered * (mod.percent / 100 - 1) : 0;
+      units += (cycles - observed + boost) * SILO_BONUS;
     }
     const out = ((units - seen) * (ctx?.staff?.(c.t) ?? 1) + seen) * v.rate;
     const gname = I.goodName(v.good);
@@ -1448,15 +1464,21 @@ export function constructionSteps(
       if (mines && room !== undefined) mines[key] = room - n;
       if (n > 0) {
         step.building = fix.building;
-        // n is the number of plain-farm outputs. Pair them across all
-        // consumers of this good, leaving an odd last farm without a silo.
+        // Size the fewest farms, then fit only the silos
+        // needed for the precise remaining demand across all consumers.
         const feed = silos && siloCapable(fix.building, game) && index.variants.get(key)?.siloFeed;
         if (feed) {
-          const units = step.count + (step.newSilos || 0) + n;
-          const fitted = Math.floor(units / 2);
-          const extra = fitted - (step.newSilos || 0);
-          step.count = units - fitted;
+          const plain = index.variants.get(key)!.rate * (percent ?? 100) / 100;
+          const gain = game === "anno1800" ? 2 * (1 + SILO_BONUS) - 1 : 1;
+          const prior = step.newSilos || 0;
+          const units = step.count + prior * gain + deficit / plain;
+          const farms = Math.ceil(units / (1 + gain) - 1e-9);
+          const fitted = Math.max(prior, Math.ceil((units - farms) / gain - 1e-9));
+          const extra = fitted - prior;
+          const added = farms - step.count;
+          step.count = farms;
           if (fitted) step.newSilos = fitted;
+          balances.set(good, (balances.get(good) || 0) + plain * (added + extra * gain));
           if (extra) {
             const name = index.goodName(feed);
             step.feed = name;
@@ -1467,8 +1489,10 @@ export function constructionSteps(
             cover(name, priority, good);
             visiting.delete(good);
           }
-        } else step.count += n;
-        raise(fix.building, n, deficit);
+        } else {
+          step.count += n;
+          raise(fix.building, n, deficit);
+        }
       }
       // Build 209: out of deposits. What the mines that fit leave uncovered
       // is a kiln's job for coal, and otherwise has to arrive by ship.
