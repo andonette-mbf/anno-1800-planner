@@ -1018,18 +1018,21 @@ export function TasksTab({
             resetList();
             jump("ready-task-" + i);
           })}
-          {quickHousing && <div className="taskHousing">
-            {islands.length === 1 || effFilter ? <strong>{target}</strong> :
-              <div className="flex flex-wrap gap-1" role="group" aria-label="Island to edit">
-                {islands.map(name => <Chip key={name} on={target === name} onClick={() => choose?.(name)}>{name}{pausedIsles.has(name) && " · Paused"}</Chip>)}
-              </div>}
-            <IslandPause name={target} showName />
-            <ResidentExtras key={JSON.stringify([game, saveId, target, region])} compact housingOnly
-              game={game} island={target} tiers={housingTiers} pop={data.islandPop?.[target] || {}}
-              houses={data.islandSetups?.[target]?.houses || {}} quarters={data.islandSetups?.[target]?.quarters || {}}
-              setHouses={houses => setIslandSetup(target, { houses })}
-              cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={allLedgers[target] || []} />
-          </div>}
+          {quickHousing && <section className="housingFold" aria-label="Homes and residents">
+            <h3 className="m-0! text-base font-semibold">Homes and residents · {target}</h3>
+            <div className="taskHousing">
+              {islands.length === 1 || effFilter ? null :
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Island to edit">
+                  {islands.map(name => <Chip key={name} on={target === name} onClick={() => choose?.(name)}>{name}{pausedIsles.has(name) && " · Paused"}</Chip>)}
+                </div>}
+              <IslandPause name={target} showName />
+              <ResidentExtras key={JSON.stringify([game, saveId, target, region])} compact housingOnly
+                game={game} island={target} tiers={housingTiers} pop={data.islandPop?.[target] || {}}
+                houses={data.islandSetups?.[target]?.houses || {}} quarters={data.islandSetups?.[target]?.quarters || {}}
+                setHouses={houses => setIslandSetup(target, { houses })}
+                cfg={data.popCfg || DEFAULT_POP_CFG} setPopCfg={setPopCfg} rows={allLedgers[target] || []} />
+            </div>
+          </section>}
           {!scopedIsland && toolbar}
           <div id="newTask" hidden={!adding}>
           <div className="plrow">
