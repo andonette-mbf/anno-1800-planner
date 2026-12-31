@@ -105,6 +105,9 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
           ship.returnCargo?.length || ship.via?.length || ship.a7sRoute || ship.observed ||
           saleStop(data.islandSetups,ship.from,ship.to)) return [];
       const sellReturn=ship.cargo.every(g=>data.goodsPlans?.[g]?.action==="Sell" && !data.goodsPlans[g].hubId);
+      const buyers = new Set(ship.cargo.map(g=>data.goodsPlans?.[g]?.traderId).filter(Boolean));
+      const chosen = salePorts.find(p=>buyers.has(p.id));
+      if (sellReturn && (buyers.size>1 || (chosen && chosen.region!=="ow"))) return [];
       const holds=hulls.get(ship.type.toLowerCase()) ?? 0;
       if (ship.cargo.length>holds) return [];
       const slots=sellReturn ? holds : holds-ship.cargo.length;
@@ -116,7 +119,7 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
       const delivery=sellReturn && ship.cargo.length===1 ? deliveryCheck(
         entries?.find(e=>e.island===ship.from)?.row,entries?.find(e=>e.island===ship.to)?.row,
         ship.from,ship.to,ship.cargo[0],data.islandSetups,holds*slotSize) : undefined;
-      return [{ship,slots,sellReturn,delivery,rate:Math.max(...rates)/ (sellReturn && ship.cargo.length===1 ? holds : 1)}];
+      return [{ship,slots,sellReturn,returnBuyer:chosen?.name,delivery,rate:Math.max(...rates)/ (sellReturn && ship.cargo.length===1 ? holds : 1)}];
     });
     const quoted=new Set<string>();
     while (remaining.length) {
@@ -124,7 +127,7 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
       const trader = salePorts.find(p=>p.id===buyer && p.region==="ow")!.name;
       const measured=times(group.from,group.hub,[],trader);
       const compatible=remaining.filter(c=>!c.buyer || c.buyer===buyer);
-      const reuse=backhauls.flatMap(({ship,slots,rate,sellReturn,delivery},index)=>{
+      const reuse=backhauls.flatMap(({ship,slots,rate,sellReturn,delivery,returnBuyer},index)=>{
         const type=ship.type!;
         // A three-stop chart lap cannot time a loop with repeat visits.
         const minutes=sellReturn ? undefined : measured?.get(type.toLowerCase());
@@ -140,14 +143,14 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
         const cargo=pair || options.slice(0,slots);
         const maxLap=delivery ? delivery.max ?? Infinity : slotSize/rate;
         if (!cargo.length || (minutes ?? ship.rt ?? 0)>maxLap) return [];
-        return [{ship,index,type,cargo,minutes,maxLap,sellReturn}];
+        return [{ship,index,type,cargo,minutes,maxLap,sellReturn,returnBuyer}];
       }).sort((a,b)=>Number(!!b.minutes)-Number(!!a.minutes) || b.cargo.length-a.cargo.length)[0];
       if (reuse) {
         const {ship,index,type,cargo,minutes,maxLap,sellReturn}=reuse;
         backhauls.splice(index,1);
         for (const item of cargo) remaining.splice(remaining.indexOf(item),1);
         routes.push({...group,cargo,type,ship:ship.name,trader,minutes,maxLap,returnCargo:ship.cargo,
-          returnTrader:sellReturn ? (ship.cargo!.includes("Red Peppers") ? salePorts.find(p=>p.id==="archie")!.name : trader) : undefined,
+          returnTrader:sellReturn ? reuse.returnBuyer ?? (ship.cargo!.includes("Red Peppers") ? salePorts.find(p=>p.id==="archie")!.name : trader) : undefined,
           special:cargo.filter(c=>c.buyer).map(c=>c.good)});
         continue;
       }

@@ -1,3 +1,4 @@
+import { salePorts } from "./traderStops";
 import { beforeShipping } from "./beforeShipping";
 import { GOODS, POP, SILO, TIER_ORDER } from "./data";
 import { hubGoods } from "./distribution";
@@ -7,17 +8,18 @@ import type { CompanionData } from "./store";
 import unlocks from "./unlocks-1800.json";
 
 export const policies = ["Keep locally", "Store", "Sell", "Passive sale", "Discard"];
-export type GoodsPlan = { action?: string; hubId?: string; unlocked?: boolean };
+export type GoodsPlan = { action?: string; traderId?: string; hubId?: string; unlocked?: boolean };
 
 export function parseGoodsPlans(raw: unknown): Record<string, GoodsPlan> {
   const plans: Record<string, GoodsPlan> = {};
   if (!raw || typeof raw !== "object") return plans;
   for (const [name, value] of Object.entries(raw)) {
     if (!hubGoods.includes(name) || !value || typeof value !== "object") continue;
-    const { action, hubId, unlocked } = value as GoodsPlan;
+    const { action, traderId, hubId, unlocked } = value as GoodsPlan;
     const plan: GoodsPlan = {};
     if (action && policies.includes(action)) plan.action = action;
-    if (plan.action !== "Passive sale" && typeof hubId === "string" && hubId) plan.hubId = hubId;
+    if (action === "Sell" && traderId && salePorts.some(p=>p.id===traderId)) plan.traderId = traderId;
+    if (!plan.traderId && plan.action !== "Passive sale" && typeof hubId === "string" && hubId) plan.hubId = hubId;
     if (unlocked === true) plan.unlocked = true;
     if (Object.keys(plan).length) plans[name] = plan;
   }

@@ -57,6 +57,15 @@ const production = (name,used=0)=>({name,produced:used+2,used,net:2});
 const live = {[from]:goods.map(name=>production(name,name==="Soap"?0.617:0))};
 const ideas = (...args)=>collectionRoutes(save,goodsOverview(save,live),...args).routes;
 assert.equal(ideas().length,5);
+{
+  const direct={Beer:{action:"Sell",traderId:"isabel"}};
+  assert.deepEqual(parseGoodsPlans(JSON.parse(JSON.stringify(direct))),direct);
+  assert.deepEqual(parseGoodsPlans({Beer:{action:"Passive sale",traderId:"eli"},Fish:{action:"Sell",traderId:"bad"}}),
+    {Beer:{action:"Passive sale"},Fish:{action:"Sell"}});
+  assert.deepEqual(parseGoodsPlans({Beer:{...direct.Beer,hubId:plan.hubId}}),direct);
+  const d={...save,goodsPlans:parseGoodsPlans({Soap:{...plan,action:"Sell",traderId:"isabel"}})};
+  assert.equal(collectionRoutes(d,goodsOverview(d,live)).routes.length,0);
+}
 assert.deepEqual(ideas()[0].cargo.map(c=>c.good),["Soap","Bread"]);
 for (const {good,keep} of ideas().flatMap(r=>r.cargo))
   assert.equal(keep, ["Bricks","Steel Beams"].includes(good) ? 100 : 10, good);
@@ -184,6 +193,9 @@ const entries={[from]:[production("Bread"),production("Soap")],[hub]:[{...produc
 const pickups=()=>collectionRoutes(backhaul,goodsOverview(backhaul,entries)).routes;
 assert.equal(pickups().length,1);
 assert.equal(pickups()[0].returnTrader,"Sir Archibald Blake");
+backhaul.goodsPlans["Red Peppers"].traderId="eli";
+assert.equal(pickups()[0].returnTrader,"Eli Bleakworth");
+delete backhaul.goodsPlans["Red Peppers"].traderId;
 assert.equal(pickups()[0].minutes,undefined);
 assert.equal(pickups()[0].maxLap,50);
 const changed=shippingChecklist(backhaul,entries,[],()=>assert.fail()).tasks[0];

@@ -20,10 +20,11 @@ const traders=salePorts.filter(p=>p.region==="ow").map(p=>({value:p.name,label:s
 
 export function TwoWayRoute({ledgers}:{ledgers:Ledgers}) {
   const {data}=useCompanion();
+  const buyerFor=(good:string)=>salePorts.find(p=>p.id===data.goodsPlans?.[good]?.traderId);
   const ships=data.ships.filter(s=>s.type==="Schooner" && s.doing==="Trade route" && s.from && s.to &&
     !s.a7sRoute && !s.observed && !s.via?.length && !s.collection?.pickups &&
     (s.collection?.returnTrader ? s.returnCargo?.length===1 : !s.collection && !s.returnCargo?.length &&
-      s.cargo?.length===1 && data.goodsPlans?.[s.cargo[0]]?.action==="Sell") &&
+      s.cargo?.length===1 && data.goodsPlans?.[s.cargo[0]]?.action==="Sell" && (buyerFor(s.cargo[0])?.region ?? "ow")==="ow") &&
     data.islandRegions[s.from]==="ow" && data.islandRegions[s.to]==="ow");
   const [selected,select]=useState("");
   const ship=ships.find(s=>s.name===selected) ?? ships[0];
@@ -32,7 +33,7 @@ export function TwoWayRoute({ledgers}:{ledgers:Ledgers}) {
 
     {ships.length>1 && <Dropdown ariaLabel="Two-way schooner" value={ship.name} onChange={select}
       options={ships.map(s=>({value:s.name,label:s.name}))}/>}
-    <RouteEditor key={JSON.stringify({...ship,collection:{...ship.collection,permanent:undefined}})} ship={ship} ledgers={ledgers}/>
+    <RouteEditor key={JSON.stringify({...ship,buyer:ship.cargo?.map(buyerFor),collection:{...ship.collection,permanent:undefined}})} ship={ship} ledgers={ledgers}/>
   </div>;
 }
 
@@ -57,7 +58,7 @@ function RouteEditor({ship,ledgers}:{ship:ShipItem;ledgers:Ledgers}) {
   const suggested=routes.find(r=>r.ship===ship.name);
   const initial=saved ? ship.cargo! : (suggested?.cargo ?? options).map(c=>c.good).slice(0,2);
   const [cargo,change]=useState(initial);
-  const [buyer,buy]=useState(ship.collection?.returnTrader ?? suggested?.returnTrader ?? traders[0].value);
+  const [buyer,buy]=useState(ship.collection?.returnTrader ?? suggested?.returnTrader ?? salePorts.find(p=>p.id===data.goodsPlans?.[good]?.traderId)?.name ?? traders[0].value);
   const [overflow,sell]=useState(ship.collection?.trader ?? suggested?.trader ?? traders[1].value);
   const unchanged=saved && buyer===ship.collection?.returnTrader && overflow===ship.collection.trader;
   const [time,setTime]=useState("");

@@ -1,3 +1,4 @@
+import { portNames, salePorts } from "@/lib/traderStops";
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmt, POP, REGIONS } from "@/lib/data";
@@ -18,6 +19,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 const options = (values: string[]) => values.map(value=>({value,label:value}));
 const actions = [{value:"",label:"Undecided"}, ...options(policies)];
+const traders = salePorts.map(p=>({
+    value:"trader:"+p.id, label:portNames[p.id] ? portNames[p.id]+" · "+p.name :
+    p.name+" · "+(p.region==="ct" ? "Cape Trelawney" : p.region==="ar" ? "The Arctic" : "Enbesa"),
+}));
 const categories = ["Need","Want","Lifestyle","Construction","Input"];
 const filters = ["All goods","Surplus","Shortage","Unbuilt",...categories];
 const amount = (n:number) => Math.abs(n)<1e-9 ? "0" : Math.abs(n)<0.0005 ? "<0.001" : fmt(Math.abs(n),3);
@@ -114,19 +119,22 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   const [open,expand] = useState("");
   const goods = useMemo(()=>goodsOverview(data,ledgers),[data,ledgers]);
   const reviews = collectionReview(data,ledgers);
-  const hubs = [{value:"",label:"No hub"},...data.islands.flatMap(label=>{
+  const hubs = [{value:"",label:"No destination"},...data.islands.flatMap(label=>{
     const value = data.islandSetups[label]?.id;
     return value ? [{value,label}] : [];
   })];
-  const hubIds = new Set(hubs.map(h=>h.value));
-  const hubOf = (id?:string)=>id && hubIds.has(id) ? id : "";
-  const selectedHub = hubIds.has(hub) ? hub : "*";
+  const destinations = [hubs[0],{group:"Neutral traders",options:traders},
+    ...(hubs.length>1 ? [{group:"Island hubs",options:hubs.slice(1)}] : [])];
+  const ids = new Set([...hubs,...traders].map(h=>h.value));
+  const destinationOf = ({hubId,traderId}:{hubId?:string;traderId?:string})=>
+    traderId ? "trader:"+traderId : hubId && ids.has(hubId) ? hubId : "";
+  const selectedHub = ids.has(hub) ? hub : "*";
   const unlocked = goods.filter(g=>g.unlocked);
   const rows = (locked ? goods : unlocked).map(g=>({...g,
     visible:g.local.filter(e=>island ? e.island===island : e.made>0 || e.used>0)
   })).filter(g=>{
     if (!g.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    if (selectedHub!=="*" && hubOf(g.plan.hubId)!==selectedHub) return false;
+    if (selectedHub!=="*" && destinationOf(g.plan)!==selectedHub) return false;
     if (intent!=="*" && (g.plan.action ?? "")!==intent) return false;
     switch(filter) {
       case "All goods": return true;
@@ -159,7 +167,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
         options={[{value:"",label:"All islands"},...options(data.islands)]}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
       <Dropdown ariaLabel="Filter by intent" value={intent} options={[{value:"*",label:"All intents"},...actions]} onChange={setIntent}/>
-      <Dropdown ariaLabel="Filter by destination hub" value={selectedHub} options={[{value:"*",label:"All hubs"},...hubs]} onChange={setHub}/>
+      <Dropdown ariaLabel="Filter by destination" value={selectedHub} options={[{value:"*",label:"All destinations"},...destinations]} onChange={setHub}/>
       <Dropdown ariaLabel="Sort goods" value={sort} options={options(["A–Z","Unlock order"])} onChange={value=>{
         setSort(value);
         try { localStorage.setItem("anno_goods_sort",value); } catch {}
@@ -168,7 +176,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     </div>
     <p>Before shipping = local production minus local use. Select an island to plan pickups or a number to see transfers and sales. Grey icons mean no producer recorded.</p>
     <table aria-label="Goods and surplus"><thead><tr>
-      <th>Good</th><th>Used for</th><th>Surplus before shipping</th><th>Surplus action</th><th>Destination hub</th>
+      <th>Good</th><th>Used for</th><th>Surplus before shipping</th><th>Surplus action</th><th>Destination</th>
     </tr></thead><tbody>
     {rows.map(({name,unlock,built,uses,tiers,gates,unlocked,automatic,plan,total,balance,local,visible})=>{
       const expanded = open===name;
@@ -203,8 +211,12 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
         </td>
         <td>{plan.action==="Passive sale"
           ? <small>At each trading post, sell above your reserve.</small>
-          : <Dropdown ariaLabel={name+" destination hub"} value={hubOf(plan.hubId)}
-          options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/>}</td>
+          : <Dropdown ariaLabel={name+" destination"} value={destinationOf(plan)}
+              options={plan.action==="Sell" ? destinations : hubs}
+              disabled={plan.action!=="Sell" && hubs.length===1}
+              onChange={value=>setGoodsPlan(name,value.startsWith("trader:")
+                ? {traderId:value.slice(7),hubId:undefined}
+                : {hubId:value,traderId:undefined})}/>}</td>
       </tr>
       {expanded && <tr className="goods-detail"><td colSpan={5}>
         <b>{name} by island</b>
@@ -233,6 +245,6 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     </tbody></table>
     {!rows.length && <p>No matching goods. Try another filter or show locked goods.</p>}
     <p>Estimates use recorded production, trade, consumption and known sales. Storage limits and unrecorded sales can change what’s available.</p>
-    <p>Actions and hubs are saved plans. They leave shipments and island settings unchanged.</p>
+    <p>Actions, traders and hubs are saved plans. They leave shipments and island settings unchanged.</p>
   </section>;
 }
