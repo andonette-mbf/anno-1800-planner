@@ -1,4 +1,4 @@
-.goods-page {margin:16px auto;padding:clamp(12px,2vw,24px);max-width:1150px;background:var(--panel,#fff);border:1px solid #8885;border-radius:10px;font-size:15px}
+.goods-page {width:100%;margin:16px auto;padding:clamp(12px,2vw,24px);max-width:1150px;background:var(--panel,#fff);border:1px solid #8885;border-radius:10px;font-size:15px}
 .goods-page header,.goods-tools,.goods-tools label,.goods-good,.goods-uses {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .goods-page header {justify-content:space-between}
 .goods-page h1 {font-size:28px;font-weight:650;margin:0}

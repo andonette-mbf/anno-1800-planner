@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmt, POP, REGIONS } from "@/lib/data";
 import { byUnlock, goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
@@ -15,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 const options = (values: string[]) => values.map(value=>({value,label:value}));
 const actions = [{value:"",label:"Undecided"}, ...options(policies)];
 const categories = ["Need","Want","Lifestyle","Construction","Input"];
-const filters = ["All goods","Surplus","Shortage","Unbuilt","Undecided",...categories];
+const filters = ["All goods","Surplus","Shortage","Unbuilt",...categories];
 const amount = (n:number) => Math.abs(n)<1e-9 ? "0" : Math.abs(n)<0.0005 ? "<0.001" : fmt(Math.abs(n),3);
 function Balance({value}:{value:number}) {
   const sign = value>1e-9 ? "+" : value< -1e-9 ? "−" : "";
@@ -76,6 +77,8 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   const [badge,setBadge] = useState("");
   const [locked,showLocked] = useState(false);
   const [search,find] = useState("");
+  const [hub,setHub] = useState("*");
+  const [intent,setIntent] = useState("*");
   const [filter,select] = useState(filters[0]);
   const [open,expand] = useState("");
   const goods = useMemo(()=>goodsOverview(data,ledgers),[data,ledgers]);
@@ -83,15 +86,19 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     const value = data.islandSetups[label]?.id;
     return value ? [{value,label}] : [];
   })];
+  const hubIds = new Set(hubs.map(h=>h.value));
+  const hubOf = (id?:string)=>id && hubIds.has(id) ? id : "";
+  const selectedHub = hubIds.has(hub) ? hub : "*";
   const unlocked = goods.filter(g=>g.unlocked);
   const rows = (locked ? goods : unlocked).filter(g=>{
     if (!g.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    if (selectedHub!=="*" && hubOf(g.plan.hubId)!==selectedHub) return false;
+    if (intent!=="*" && (g.plan.action ?? "")!==intent) return false;
     switch(filter) {
       case "All goods": return true;
       case "Surplus": return g.balance>1e-9;
       case "Shortage": return g.balance< -1e-9;
       case "Unbuilt": return !g.built;
-      case "Undecided": return !g.plan.action;
       default: return g.uses.includes(filter);
     }
   });
@@ -104,11 +111,14 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   </section>;
   return <section className="goods-page" aria-label="Goods overview">
     <header><h1>Goods</h1><span>{unlocked.length} unlocked · {unlocked.filter(g=>g.built).length} built</span>
+      <Button variant="outline" asChild><Link href="/chart">Island map &amp; timings</Link></Button>
       <Button variant="outline" onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Collection routes →</Button>
     </header>
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
+      <Dropdown ariaLabel="Filter by intent" value={intent} options={[{value:"*",label:"All intents"},...actions]} onChange={setIntent}/>
+      <Dropdown ariaLabel="Filter by destination hub" value={selectedHub} options={[{value:"*",label:"All hubs"},...hubs]} onChange={setHub}/>
       <Dropdown ariaLabel="Sort goods" value={sort} options={options(["A–Z","Unlock order"])} onChange={value=>{
         setSort(value);
         try { localStorage.setItem("anno_goods_sort",value); } catch {}
@@ -143,7 +153,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
         </td>
         <td><Dropdown ariaLabel={name+" surplus action"} value={plan.action ?? ""} options={actions}
           onChange={action=>setGoodsPlan(name,{action})}/></td>
-        <td><Dropdown ariaLabel={name+" destination hub"} value={hubs.find(h=>h.value===plan.hubId)?.value ?? ""}
+        <td><Dropdown ariaLabel={name+" destination hub"} value={hubOf(plan.hubId)}
           options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/></td>
       </tr>
       {expanded && <tr className="goods-detail"><td colSpan={5}>
