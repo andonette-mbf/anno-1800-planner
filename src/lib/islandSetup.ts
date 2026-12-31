@@ -95,6 +95,8 @@ export interface IslandSetup {
   /** Build 164: tier id → residences of that tier. Residents eat per house at
    *  full capacity, so this (when entered) sets demand instead of headcount. */
   houses?: Record<string, number>;
+  /** Last building counts offered for ongoing supply at a growth stop. */
+  supplyOrders?: Record<string, number>;
   /** Last fully supplied demand in full-house resident equivalents, keyed by tier and good. */
   servedNeeds?: Record<string, number>;
   estimatedPop?: Record<string, number>;
@@ -170,6 +172,8 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       const list = g?.[key];
       if (Array.isArray(list)) growth[key] = list.filter(x => typeof x === "string");
     }
+    const supplyOrders = Object.fromEntries(Object.entries(s.supplyOrders || {}).filter(([building, n]) =>
+      building.trim() && positive(n) && Number.isSafeInteger(n)));
     const servedNeeds = Object.fromEntries(Object.entries(s.servedNeeds || {}).filter(([id, n]) =>
       /^[a-z]+\|.+$/.test(id) && positive(n)));
     const estimatedPop = Object.fromEntries(Object.entries(s.estimatedPop || {}).filter(([tier, n]) =>
@@ -224,6 +228,7 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
       ...(buildOn && { buildOn }),
       ...(noPool.length && { noPool }),
       ...(Object.keys(purpose).length && { purpose }),
+      ...(Object.keys(supplyOrders).length && { supplyOrders }),
       ...(Object.keys(servedNeeds).length && { servedNeeds }),
       ...(Object.keys(estimatedPop).length && { estimatedPop }),
       ...(Object.keys(houses).length && { houses }),

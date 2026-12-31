@@ -1,4 +1,4 @@
-import { islandIdOf, planBuildTasks, settledLedgers, taskBuildSteps } from "./autotasks";
+import { type BuildNeeds, islandIdOf, planBuildTasks, settledLedgers, taskBuildSteps } from "./autotasks";
 import { islandPaused } from "./islandSetup";
 import { thinRow } from "./ledger";
 import { GOODS, POP } from "./data";
@@ -10,7 +10,7 @@ import type { CompanionData } from "./store";
 // Keep enabled needs and wants through the selected unlock, even if the
 // island has no production yet or needs to import the entire good.
 // Use the full-staffing ledger so a workforce gap never orders more factories.
-export function maintenanceNeeds(data:CompanionData,only?:string|null) {
+function supplyChains(data:CompanionData,only?:string|null) {
   const islands=data.islands.filter(n=>(!only || only===n) &&
     !islandPaused(data.islandSetups?.[n]) && reachedNeedLimit(data,n));
   if (!islands.length) return [];
@@ -23,10 +23,38 @@ export function maintenanceNeeds(data:CompanionData,only?:string|null) {
     if (!withinTarget(data,island,row.name) && !row.consumers?.some(c=>lifestyle.get(c.tier)?.has(row.name))) return [];
     const need=Object.fromEntries(Object.entries(steps[island] ?? {})
       .filter(([,step])=>step.root===row.name).map(([building,step])=>[building,step.count]));
-    const plan=planBuildTasks(data.quests ?? [],{},{[island]:need},false,islandIdOf(data));
-    if (!plan.add.length) return [];
-    return [{island,good:row.name,short:-row.net,plan}];
+    return [{island,good:row.name,short:-row.net,need}];
   })).sort((a,b)=>b.short-a.short);
+}
+
+export function maintenanceNeeds(data:CompanionData,only?:string|null) {
+  return supplyChains(data,only).flatMap(({island,good,short,need})=>{
+    const plan=planBuildTasks(data.quests ?? [],{},{[island]:need},false,islandIdOf(data));
+    return plan.add.length ? [{island,good,short,plan}] : [];
+  });
+}
+
+// Include existing saves once. Remember the demand even when a task is
+// dismissed, so reopening the planner doesn't put it back on the checklist.
+export function supplyOrders(data:CompanionData) {
+  const before:BuildNeeds={}, after:BuildNeeds={};
+  for (const {island,need} of supplyChains(data)) {
+    Object.assign(after[island] ??= {},need);
+  }
+  let setups=data.islandSetups;
+  for (const island of data.islands) {
+    const setup=setups?.[island];
+    const prior=setup?.supplyOrders ?? {}, current=after[island] ?? {};
+    before[island]=prior;
+    if (Object.keys(prior).length===Object.keys(current).length &&
+        Object.keys(current).every(key=>prior[key]===current[key])) continue;
+    if (setups===data.islandSetups) setups={...setups};
+    setups[island]={...setup,supplyOrders:Object.keys(current).length ? current : undefined};
+  }
+  if (setups===data.islandSetups) return null;
+  // The normal checklist already handles completion, withdrawal and rewording.
+  const {add}=planBuildTasks(data.quests,before,after,false,islandIdOf(data));
+  return {setups,add};
 }
 
 const lifestyle=new Map(Object.entries(POP).map(([tier,t])=>[tier,new Set(Object.entries(t.n)

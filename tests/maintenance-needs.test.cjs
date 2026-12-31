@@ -78,3 +78,63 @@ const queued={...actual,quests:fixClay.plan.add};
 assert.ok(!maintenanceNeeds(queued).some(r=>r.good==="Clay"));
 assert.ok(supplyWatch(queued).some(r=>r.good==="Clay"));
 console.log("Live lifestyle shortages, paused island warnings and low margins verified");
+
+const {supplyOrders}=require("./build/lib/maintenanceNeeds");
+const {parseSetups}=require("./build/lib/islandSetup");
+const orders=supplyOrders(actual);
+assert.deepEqual(orders.add.filter(q=>q.t.includes("Clay Pit")),fixClay.plan.add);
+assert.ok(!orders.add.some(q=>/Manchester|Cattle Farm|Flour Mill/.test(q.t)));
+assert.ok(!supplyOrders(queued).add.some(q=>q.t.includes("Clay Pit")));
+const dismissed={...actual,islandSetups:parseSetups(JSON.parse(JSON.stringify(orders.setups)))};
+assert.equal(supplyOrders(dismissed),null);
+const changed=patch=>({...dismissed,islandSetups:{...dismissed.islandSetups,
+  [name]:{...dismissed.islandSetups[name],...patch}}});
+const skipped=supplyOrders(changed({growth:{off:["Clay"]}}));
+assert.ok(!skipped.setups[name].supplyOrders?.["Clay Pit"]);
+const fixed=supplyOrders({...dismissed,islandChecks:{[name]:actual.islandChecks[name].map(c=>
+  c.t==="Clay Pit" ? {...c,n:4} : c)}});
+assert.ok(!fixed.setups[name].supplyOrders?.["Clay Pit"]);
+assert.ok(supplyOrders({...actual,islandSetups:fixed.setups}).add.some(q=>q.t.includes("Clay Pit")));
+const missing=supplyOrders({...dismissed,islandChecks:{[name]:actual.islandChecks[name].filter(c=>
+  !["Cattle Farm","Flour Mill","Grain Farm"].includes(c.t))}});
+for (const building of ["Cattle Farm","Flour Mill","Grain Farm"])
+  assert.equal(missing.add.filter(q=>q.t.endsWith(building)).length,1);
+const beef=active.find(r=>r.good==="Beef");
+assert.equal(beef.supply,2.5);
+assert.equal(beef.used,1+119/80);
+const extra=changed({houses:{...actual.islandSetups[name].houses,workers:121}});
+assert.ok(supplyOrders(extra).add.some(q=>q.t.includes("Cattle Farm")));
+console.log("Automatic supply orders, dismissal, repeat shortages and Beef threshold verified");
+
+// Open a populated save with no island override and the legacy toggle off.
+async function verifyChecklist() {
+  const {JSDOM}=require("jsdom");
+  const dom=new JSDOM("<div id=root></div>",{url:"https://x.test/"});
+  global.IS_REACT_ACT_ENVIRONMENT=true;
+  global.window=dom.window;
+  global.document=window.document;
+  global.localStorage=window.localStorage;
+  global.fetch=window.fetch=()=>Promise.reject(new Error("offline"));
+  for (const [key,value] of Object.entries({
+    islands:actual.islands,island_pop:actual.islandPop,island_checks:actual.islandChecks,
+    island_regions:actual.islandRegions,island_setups:actual.islandSetups,pop_cfg:{cons:100,lifestyle:false}
+  })) localStorage.setItem("anno_"+key,JSON.stringify(value));
+  const React=require("react");
+  const {createRoot}=require("react-dom/client");
+  const {AppProviders,useCompanion}=require("./build/lib/store");
+  let api;
+  function Probe(){api=useCompanion();return null;}
+  const root=createRoot(document.getElementById("root"));
+  await React.act(async()=>root.render(React.createElement(AppProviders,null,React.createElement(Probe))));
+  assert.equal(api.data.popCfg.supply[name].lifestyle,"all");
+  const open=()=>api.data.quests.filter(q=>!q.done && q.t.endsWith("Clay Pit"));
+  assert.deepEqual(open().map(q=>q.t),["Tally Ho: build 1× Clay Pit"]);
+  await React.act(async()=>api.setPopCfg({supply:{[name]:{basic:true,wants:"all",lifestyle:[]}}}));
+  assert.equal(open().length,0);
+  await React.act(async()=>api.setPopCfg({supply:actual.popCfg.supply}));
+  assert.equal(open().length,1);
+  await React.act(async()=>root.unmount());
+  dom.window.close();
+  console.log("Populated save defaults and live checklist verified");
+}
+verifyChecklist().catch(error=>{console.error(error);process.exitCode=1;});

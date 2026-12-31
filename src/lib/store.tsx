@@ -42,7 +42,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { maintenanceNeeds, raisedTargetTasks } from "./maintenanceNeeds";
+import { maintenanceNeeds, raisedTargetTasks, supplyOrders } from "./maintenanceNeeds";
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
@@ -2228,6 +2228,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       return { ...d, quests };
     }, true);
   }, [data, update]);
+
+  // Growth may stop while the residents and factories still need supplies.
+  useEffect(() => {
+    if (game !== "anno1800" || !supplyOrders(data)) return;
+    update(d => {
+      const orders = supplyOrders(d);
+      if (!orders) return d;
+      const next = { ...d, islandSetups: orders.setups };
+      return orders.add.length ? applyTaskPlan(next, { add: orders.add, retext: [], done: [], drop: [] }, game) : next;
+    }, true);
+  }, [data, game, update]);
 
   // Build 181: the app's own build tasks are brought back in line with the
   // ledger on load — a count reworded, a task nothing asks for withdrawn.
