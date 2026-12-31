@@ -1,3 +1,6 @@
+import { Anchor, ListChecks, Sailboat, Store } from "lucide-react";
+import { GoodIcon } from "./GoodIcon";
+import type { ShipItem } from "@/lib/store";
 import { useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
 import { unlockedShips } from "@/lib/unlockedShips";
@@ -13,6 +16,24 @@ import { TwoWayRoute } from "./TwoWayRoute";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
+
+function OrderDetails({ship,note}:{ship:ShipItem;note?:string}) {
+  const {collection,cargo,from}=ship;
+  if (!cargo?.length || !collection || collection.pickups) return <div className="mt-1 text-sm">{note}</div>;
+  // Omit only the stock instructions represented verbatim by the slot tiles.
+  const standard=cargo.map((g,i)=>g+" · keep "+collection.minimums[i]+" t at "+from).join(" • ")+". Sell overflow at "+collection.trader+".";
+  const extra=note?.endsWith(standard) ? note.slice(0,-standard.length) : note;
+  return <div className="mt-2 text-sm">
+    <div className="grid grid-cols-1 gap-2 min-[410px]:grid-cols-2 md:grid-cols-4">
+      {cargo.map((g,i)=><div key={g} className="flex items-center gap-2 border border-(--line) bg-[#fffaf0] p-2">
+        <GoodIcon name={g} size={32}/><span><b>{g}</b><small className="block">Keep {collection.minimums[i]} t</small></span>
+      </div>)}
+    </div>
+    {note?.endsWith(standard) && <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Store size={16} aria-hidden/> Sell overflow at {collection.trader}</div>}
+    {extra && <div className="mt-2">{extra}</div>}
+  </div>;
+}
 
 function Timing({route,save}:{route:string;save:(value:string)=>void}) {
   const [value,set]=useState("");
@@ -49,18 +70,18 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
     tasks.map((t,i)=>({title:t.title,note:t.note,done:false,order:t,tick:()=>queueFleet(tasks,i)}));
   const left=rows.filter(r=>!r.done).length;
   const assigning=rows.some(r=>!r.done && r.order.after.doing!=="Idle");
-  return <section aria-label="Shipping Optimiser" className="mx-auto w-full max-w-3xl p-3">
+  return <section aria-label="Shipping Optimiser" className="mx-auto w-full box-border max-w-5xl px-2 py-3 sm:px-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
       {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
     </div>
-    <div className="my-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+    <div className="my-3 grid gap-3 border-y border-(--line) py-3 text-sm sm:grid-cols-2">
       <div>
-        <strong>Available ships</strong>
+        <strong className="mb-1 flex items-center gap-2"><Sailboat size={17} aria-hidden/>Available ships</strong>
         {idle.length ? idle.map(s=><div key={s.name}>{s.name} · {describe(s.type!)}</div>) : <div>No idle ships</div>}
       </div>
       <div>
-        <strong>Can build or buy</strong>
+        <strong className="mb-1 flex items-center gap-2"><Anchor size={17} aria-hidden/>Can build or buy</strong>
         {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
       </div>
     </div>
@@ -68,17 +89,20 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
     {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>
-      {left>0 && <p>Tick each change once you’ve made it in game.</p>}
+      <div className="mt-5 flex flex-wrap items-center gap-x-3">
+        <ListChecks size={22} aria-hidden/><h2 className="m-0! text-lg!">{batch?"In-game checklist":"Suggested changes"}</h2>
+        {left>0 && <span className="text-sm text-muted-foreground">Tick after making each change in game.</span>}
+      </div>
       {rows.map(({title,note,done,order,tick})=>{
         const changed=!recordOrder(data,order,!done);
         const restore=done && order.after.doing!=="Idle" && rows.some(r=>r.done && r.order.after.doing==="Idle" && r.title.startsWith("Release "));
         const wait=assigning && !done && order.after.doing==="Idle" && title.startsWith("Release ");
-        return <div key={order.after.name} className="my-3 flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+        return <div key={order.after.name} className="my-3 flex items-start gap-3 border border-(--line) border-l-4 border-l-primary bg-card p-3 sm:p-4">
           <Checkbox className="mt-0.5 size-5" aria-label={title} checked={done} disabled={changed || wait || restore} onCheckedChange={tick}/>
-          <div className="min-w-0 break-words">
+          <div className="min-w-0 flex-1 break-words">
             <strong className={done?"line-through text-muted-foreground":""}>{title}</strong>
             {!done && order.after.type && <div className="text-sm text-muted-foreground">{describe(order.after.type)}</div>}
-            {!done && <div className="mt-1 text-sm">{note}</div>}
+            {!done && <OrderDetails ship={order.after} note={note}/>}
             {restore && <small>Undo the releases first to undo this assignment.</small>}
             {wait && <small>Assign the replacement first.</small>}
             {changed && <small>Fleet changed. Refresh the list to check this ship.</small>}
