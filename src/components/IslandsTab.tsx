@@ -402,7 +402,7 @@ export function IslandsTab({
   calcState,
   go,
   openCulture,
-  working, choose,
+  working, choose, openUsage,
   focusIsland,
   onFocused,
   focus,
@@ -420,6 +420,7 @@ export function IslandsTab({
   openCulture?: (name: string) => void;
   working: string;
   choose: (name: string) => void;
+  openUsage?: (name:string) => void;
   focusIsland?: IslandVisit | null;
   onFocused?: () => void;
   focus: Focus;
@@ -1072,6 +1073,7 @@ export function IslandsTab({
                         if (tuck) toggleTuck(name);
                         requestAnimationFrame(() => target?.scrollIntoView({ block: "start" }));
                       }}>Building inventory ↓</Button>
+                      {openUsage && <Button variant="ghost" onClick={()=>openUsage(name)}>Usage</Button>}
                       {fertList && <Button variant="ghost" aria-label={`Edit fertilities on ${name}`}
                         onClick={e => {
                           const panel = e.currentTarget.closest(".isleblk")?.querySelector<HTMLDetailsElement>("details.fertblk");

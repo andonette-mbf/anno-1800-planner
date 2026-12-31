@@ -157,7 +157,7 @@ function steps(d: CompanionData, island: string, tier: string) {
   const map = new Map<number, Step>();
   function add(at: number, name: string, action?: string) {
     if (at > ceiling || (limit?.tier === tier && at > limit.at)) return;
-    if (setup?.purpose && action && !services.has(name)) action = undefined;
+    if (setup?.purpose?.output && action && !services.has(name) && !action.endsWith(" expedition")) action = undefined;
     const step = map.get(at) || { at, names: [], actions: [] };
     if (!step.names.includes(name)) step.names.push(name);
     if (action) step.actions.push(action);

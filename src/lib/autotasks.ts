@@ -467,6 +467,23 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
   if (!fresh.length && !cancelled && !beerChanged && !WATCHED.some((k) => prev[k] !== next[k])) return null;
   const after = buildNeeds(next, game, true);
   const before = buildNeeds(prev, game, true);
+  // A new consumer can deepen a shortage without changing the rounded
+  // producer count. Surface a missing task only for the affected input.
+  if (game === "anno1800" && prev.islandChecks !== next.islandChecks) {
+    for (const [name, needs] of Object.entries(after)) {
+      if (prev.islandChecks?.[name] === next.islandChecks?.[name] || !before[name]) continue;
+      const old = new Map((settledLedgers(prev,game)[name] ?? []).map(r=>[r.name,r]));
+      const current = new Map((settledLedgers(next,game)[name] ?? []).map(r=>[r.name,r]));
+      const steps = taskBuildSteps(next,game)[name];
+      for (const [building,count] of Object.entries(needs)) {
+        if (before[name][building] !== count) continue;
+        const good = steps[building].good;
+        const row = current.get(good), prior = old.get(good);
+        if (row && !row.traded && row.net < Math.min(0,prior?.net ?? 0)-1e-9 &&
+            row.used > (prior?.used ?? 0)+1e-9) before[name][building] = 0;
+      }
+    }
+  }
   // When this very edit adds a Brewery, include its grain in the same batch.
   if (game === "anno1800") for (const [name, need] of Object.entries(after)) {
     if (need.Brewery > (before[name]?.Brewery || 0) &&

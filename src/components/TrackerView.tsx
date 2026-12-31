@@ -4,6 +4,7 @@ import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
 import { GAME_CONTENT, gameKey } from "@/lib/games";
+import { UsagePage } from "./UsagePage";
 import { GoodsTab } from "./GoodsTab";
 import { settledLedgers } from "@/lib/autotasks";
 import { projectedCargo, surplusTrades } from "@/lib/surplus";
@@ -143,7 +144,9 @@ export function TrackerView({
           <JourneyPrompt key={"journeys-"+selectionKey} board={routes} ledgers={allLedgers} />
           {(journeys || screen===undefined) && <JourneyChecks board={routes} ledgers={allLedgers} />}
         </>}
-      {section === "goods" && game === "anno1800" && <GoodsTab key={selectionKey} ledgers={allLedgers} destination={jump?.anchor} />}
+      {section === "goods" && game === "anno1800" && (screen==="usage"
+        ? <UsagePage key={selectionKey} ledgers={allLedgers} island={working || islands[0]} choose={choose} />
+        : <GoodsTab key={selectionKey} ledgers={allLedgers} destination={jump?.anchor} />)}
       {section === "overview" && go && (
         <Overview focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions} go={go}
           review={reviewIsland} reviewRoute={({from,to,ship})=>{
@@ -157,6 +160,10 @@ export function TrackerView({
       {section==="tasks" && screen==="taskpop" && !islands.length && <p>Add an island to record residents.</p>}
       <TasksTab screen={screen} menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab addFromMenu={jump?.addIsland}
+        openUsage={game==="anno1800" && selectDestination ? name=>{
+          choose(name);
+          selectDestination({view:"goods",anchor:"usage"});
+        } : undefined}
         working={working} choose={choose}
         active={section === "islands"}
         calcState={calcState}

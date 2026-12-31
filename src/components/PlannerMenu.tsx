@@ -13,12 +13,13 @@ import { Menubar, MenubarContent, MenubarGroup, MenubarItem, MenubarLabel,
   MenubarMenu, MenubarSeparator, MenubarTrigger } from "./ui/menubar";
 
 const screens = {
+  goods:["usage"],
   distribution:["send","recorded","hubs","deliveries","orders","strategy","traders"],
   tasks:["taskpop","taskNotes"], ships:["journeys"],
 } as const;
 export type Screen = typeof screens[keyof typeof screens][number];
 export function screenFor(view:string, anchor?:string):Screen | undefined {
-  if (view==="distribution" || view==="tasks" || view==="ships")
+  if (view==="goods" || view==="distribution" || view==="tasks" || view==="ships")
     return screens[view].find(id=>id===anchor);
 }
 
@@ -97,6 +98,7 @@ export function usePlannerMenus() {
 
   if (anno) {
     const goods=group("goods");
+    goods("Usage",{anchor:"usage"},"supply demand bars shortages spare capacity");
     goods("Goods overview",{anchor:"goods-overview"},"surplus unlocked policies");
     goods("Collection routes",{anchor:"goods-collections"},"hub pickups overflow neutral trader");
   }
