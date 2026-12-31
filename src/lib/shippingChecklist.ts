@@ -14,10 +14,10 @@ const sameRun = (a:ShipItem,b:ShipItem) => a.doing===b.doing && ports(a)===ports
   cargo(a.cargo)===cargo(b.cargo) && cargo(a.returnCargo)===cargo(b.returnCargo);
 
 export function shippingChecklist(data:CompanionData, ledgers:Record<string,LedgerRow[]>, plans:Plans,
-  label:(type:string)=>string) {
+  label:(type:string)=>string,extra?:string) {
   const tasks:FleetTask[]=[];
   const checks = new Set<string>();
-  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers));
+  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),extra);
   // Resolve the fixed runs first, then recalculate any displaced cargo
   // against the confirmed fleet before proposing another ship.
   for (const ship of data.ships) {

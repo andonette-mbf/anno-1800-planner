@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { collectionLoop } from "@/lib/collectionRoutes";
+import { GAME_CONTENT } from "@/lib/games";
+import { Dropdown } from "./ui/Dropdown";
+import { collectionHulls, collectionLoop } from "@/lib/collectionRoutes";
 import { fleetBatch, recordOrder } from "@/lib/fleetOrders";
 import type { LedgerRow } from "@/lib/ledger";
-import { lapMinutes, type shippingPlan } from "@/lib/shipping";
+import { availableCarrier, lapMinutes, type shippingPlan } from "@/lib/shipping";
 import { shippingChecklist } from "@/lib/shippingChecklist";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { TwoWayRoute } from "./TwoWayRoute";
@@ -22,13 +24,19 @@ function Timing({route,save}:{route:string;save:(value:string)=>void}) {
   </form>;
 }
 
-export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typeof shippingPlan>["plans"];
+export function ShippingOptimiser({plans,ledgers,estimate,extra,chooseExtra}:{extra?:string;chooseExtra:(type:string)=>void;plans:ReturnType<typeof shippingPlan>["plans"];
   ledgers:Record<string,LedgerRow[]>;estimate:(id:string,value:string)=>void}) {
   const {data,queueFleet,toggleQuest,closeFleet,setShip}=useCompanion();
+  const {shipHolds,slotTons}=GAME_CONTENT.anno1800;
+  const describe=(type:string)=>{
+    const slots=shipHolds?.[type];
+    return slots && slotTons ? type+" · "+slots+" slots · "+slots*slotTons+" t" : type;
+  };
+  const idle=data.ships.filter(s=>availableCarrier(s) && s.type && shipHolds?.[s.type]);
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
   const {tasks:proposed,checks,timings:pending}=batch ? {tasks:[],checks:[],timings:[]} :
-    shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
+    shippingChecklist(data,ledgers,plans,shipLabels(data.ships),extra);
   // The editable six-stop card owns this change. Recompute other
   // purchases once its two collection goods have been confirmed.
   const configuring=proposed.some(t=>t.after.collection?.returnTrader && t.before?.type==="Schooner" && !t.before.collection && t.before.cargo?.length===1);
@@ -44,6 +52,16 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
       {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
     </div>
+    <div className="my-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <div>
+        <strong>Available ships</strong>
+        {idle.length ? idle.map(s=><div key={s.name}>{s.name} · {describe(s.type!)}</div>) : <div>No idle ships</div>}
+      </div>
+      {!batch && <label>New ships
+        <Dropdown ariaLabel="New ships" value={extra ?? ""} onChange={chooseExtra}
+          options={[{value:"",label:"Planner defaults"},...collectionHulls.map(value=>({value,label:describe(value)}))]}/>
+      </label>}
+    </div>
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>
       {left>0 && <p>Tick each change once you’ve made it in game.</p>}
@@ -54,6 +72,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
           <Checkbox className="mt-0.5 size-5" aria-label={title} checked={done} disabled={changed || wait} onCheckedChange={tick}/>
           <div className="min-w-0 break-words">
             <strong className={done?"line-through text-muted-foreground":""}>{title}</strong>
+            {!done && order.after.type && <div className="text-sm text-muted-foreground">{describe(order.after.type)}</div>}
             {!done && <div className="mt-1 text-sm">{note}</div>}
             {wait && <small>Assign the replacement first.</small>}
             {changed && <small>Fleet changed. Refresh the list to check this ship.</small>}
