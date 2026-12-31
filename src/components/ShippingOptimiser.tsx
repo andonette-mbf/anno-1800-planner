@@ -5,6 +5,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import { lapMinutes, type shippingPlan } from "@/lib/shipping";
 import { shippingChecklist } from "@/lib/shippingChecklist";
 import { shipLabels, useCompanion } from "@/lib/store";
+import { TwoWayRoute } from "./TwoWayRoute";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
@@ -26,8 +27,13 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
   const {data,queueFleet,toggleQuest,closeFleet,setShip}=useCompanion();
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
-  const {tasks,checks,timings}=batch ? {tasks:[],checks:[],timings:[]} :
+  const {tasks:proposed,checks,timings:pending}=batch ? {tasks:[],checks:[],timings:[]} :
     shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
+  // The editable six-stop card owns this change. Recompute other
+  // purchases once its two collection goods have been confirmed.
+  const configuring=proposed.some(t=>t.after.collection?.returnTrader && t.before?.type==="Schooner" && t.before.cargo?.length===1);
+  const tasks=configuring ? [] : proposed;
+  const timings=pending.filter(p=>!p.ships.length || p.ships.some(s=>!data.ships[s.idx]?.collection?.returnTrader));
   const rows=batch ? saved.map(q=>({title:q.t,note:q.note,done:q.done,order:q.fleet!,
     tick:()=>toggleQuest(data.quests.indexOf(q),!q.done)})) :
     tasks.map((t,i)=>({title:t.title,note:t.note,done:false,order:t,tick:()=>queueFleet(tasks,i)}));
@@ -38,6 +44,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
       {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
     </div>
+    {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>
       {left>0 && <p>Tick each change once you’ve made it in game.</p>}
       {rows.map(({title,note,done,order,tick})=>{
@@ -55,12 +62,13 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       })}
       {batch && <Button variant="outline" onClick={()=>closeFleet(batch,false)}>{left?"Refresh list and keep completed changes":"Check for more changes"}</Button>}
     </>}
-    {!rows.length && <p>{checks.length || timings.length ? "No confirmed changes yet." : "No shipping changes suggested."}</p>}
+    {!configuring && !rows.length && <p>{checks.length || timings.length ? "No confirmed changes yet." : "No shipping changes suggested."}</p>}
     {!!timings.length && <>
       <h2 className="mt-4 font-semibold">Time a round trip</h2>
       <p>Include loading, unloading and any trader stop.</p>
       {timings.map(p=>{
-        const missing=p.ships.filter(s=>!s.rt && !p.generic);
+        const missing=p.ships.filter(s=>!s.rt && !p.generic && !data.ships[s.idx]?.collection?.returnTrader);
+        if (!missing.length && p.ships.some(s=>data.ships[s.idx]?.collection?.returnTrader)) return null;
         return missing.length ? missing.map(s=>{
           const ship=data.ships[s.idx];
           const route=ship.collection?.returnTrader ? collectionLoop(ship.from!,ship.to!,ship.collection.trader,ship.collection.returnTrader).join(" → ") : [ship.from,...(ship.collection?.pickups?.slice(1).map(x=>x.from) ?? ship.via ?? []),ship.to,ship.collection?.trader ?? p.trader?.name,ship.from].filter(Boolean).join(" → ");

@@ -1,3 +1,5 @@
+import { GOODS } from "./data";
+import { deliveryCheck } from "./twoWay";
 import { chartTimes } from "./seedChart";
 import { GAME_CONTENT } from "./games";
 import type { goodsOverview } from "./goodsOverview";
@@ -109,19 +111,32 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
       const rates=ship.cargo.map(name=>goods.find(g=>same(g.name,name))?.total?.entries
         .find(e=>e.island===group.hub)?.row?.exp?.find(x=>x.to===group.from)?.tpm ?? 0);
       if (rates.some(rate=>rate<=0)) return [];
-      return [{ship,slots,sellReturn,rate:Math.max(...rates)}];
+      const entries=goods.find(g=>g.name===ship.cargo![0])?.total?.entries;
+      const delivery=sellReturn && ship.cargo.length===1 ? deliveryCheck(
+        entries?.find(e=>e.island===ship.from)?.row,entries?.find(e=>e.island===ship.to)?.row,
+        ship.from,ship.to,ship.cargo[0],data.islandSetups,holds*slotSize) : undefined;
+      return [{ship,slots,sellReturn,delivery,rate:Math.max(...rates)/ (sellReturn && ship.cargo.length===1 ? holds : 1)}];
     });
     while (remaining.length) {
       const buyer = remaining[0].buyer ?? ordinary;
       const trader = salePorts.find(p=>p.id===buyer && p.region==="ow")!.name;
       const measured=times(group.from,group.hub,[],trader);
       const compatible=remaining.filter(c=>!c.buyer || c.buyer===buyer);
-      const reuse=backhauls.flatMap(({ship,slots,rate,sellReturn},index)=>{
+      const reuse=backhauls.flatMap(({ship,slots,rate,sellReturn,delivery},index)=>{
         const type=ship.type!;
         // A three-stop chart lap cannot time a loop with repeat visits.
         const minutes=sellReturn ? undefined : measured?.get(type.toLowerCase());
-        const cargo=compatible.filter(c=>!ship.cargo!.some(g=>same(g,c.good))).slice(0,slots);
-        const maxLap=slotSize/Math.max(rate,...cargo.map(c=>c.rate));
+        const options=compatible.filter(c=>!ship.cargo!.some(g=>same(g,c.good)));
+        // Prefer related storage goods such as Glass and Windows. Their
+        // surplus rates do not set the deadline for the delivery.
+        const pair=sellReturn && slots===2 && !remaining[0].buyer && options.flatMap(a=>{
+          if (a.priority!==3) return [];
+          const product=options.find(b=>b!==a && b.priority===3 && Object.values(GOODS).some(g=>
+            g.name===b.good && g.inputs.some(i=>GOODS[i.good].name===a.good)));
+          return product ? [[a,product]] : [];
+        })[0];
+        const cargo=pair || options.slice(0,slots);
+        const maxLap=delivery ? delivery.max ?? Infinity : slotSize/rate;
         if (!cargo.length || (minutes ?? ship.rt ?? 0)>maxLap) return [];
         return [{ship,index,type,cargo,minutes,maxLap,sellReturn}];
       }).sort((a,b)=>Number(!!b.minutes)-Number(!!a.minutes) || b.cargo.length-a.cargo.length)[0];

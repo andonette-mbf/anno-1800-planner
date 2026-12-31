@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { fmt } from "@/lib/data";
+import { deliveryCheck } from "@/lib/twoWay";
 import { DATASETS } from "@/lib/dataset";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
@@ -235,7 +236,7 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
         </div>
         {sh && !!GAME_CONTENT[game].slotTons && <div className="routeTiming">
           <LapChip ship={sh} rates={rates} onSave={(rt)=>onTime(sh.idx,rt)} />
-          {limit!=null && Number.isFinite(limit) && <small title="Longest full loop at one slot per good, including all stops.">
+          {limit!=null && Number.isFinite(limit) && <small title="Longest full loop including all stops. Combined routes use delivery demand only.">
             {sh.rt && sh.rt>limit ? "Over target · " : ""}Max lap {Math.floor(limit*10)/10} min
           </small>}
           {sh.load && <small hidden={!rates}>Planned load {fmt(sh.load.tons)} t/lap · {fmt(sh.load.percent)}% by weight · {sh.load.slots}/{sh.holds} slots</small>}
@@ -279,7 +280,12 @@ export function RouteBoardCard({
     if (g.ships.length!==1 || !g.tpm || g.tpm<=0) continue;
     const ship=multiStop.get(g.ships[0]);
     if (!ship?.holds || ship.via?.length || ship.goods.length>ship.holds) continue;
-    ship.limit=Math.min(ship.limit ?? Infinity,tons/g.tpm);
+    const recorded=data.ships[ship.idx];
+    if (recorded?.collection?.returnTrader && recorded.returnCargo?.length===1) {
+      if (leg.from!==recorded.to || leg.to!==recorded.from || g.good!==recorded.returnCargo[0]) continue;
+      ship.limit=deliveryCheck(ledgers[leg.from]?.find(r=>r.name===g.good),ledgers[leg.to]?.find(r=>r.name===g.good),
+        leg.from,leg.to,g.good,data.islandSetups,tons*ship.holds)?.max;
+    } else ship.limit=Math.min(ship.limit ?? Infinity,tons/g.tpm);
   }
   const term = query.trim().toLowerCase();
   const [filter, setFilter] = useState<keyof typeof groups>("All");

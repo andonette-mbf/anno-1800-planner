@@ -94,7 +94,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
           "Keep "+r.returnCargo.join(" + ")+" from "+r.hub+" to "+r.from+". "+
           r.cargo.map(c=>"Load "+c.good+" in a separate slot at "+r.from+" (keep "+c.keep+" t).").join(" ")+
           " Unload at "+r.hub+". Sell only leftover "+after.cargo!.join(" + ")+" at "+r.trader+".")+
-          (!r.minutes?" Time the full loop · max "+Math.floor(r.maxLap*10)/10+" min.":"")});
+          (!r.minutes && Number.isFinite(r.maxLap)?" Time the full loop · max "+Math.floor(r.maxLap*10)/10+" min.":"")});
       continue;
     }
     tasks.push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),

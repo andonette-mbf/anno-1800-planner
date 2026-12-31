@@ -175,7 +175,7 @@ const pickups=()=>collectionRoutes(backhaul,goodsOverview(backhaul,entries)).rou
 assert.equal(pickups().length,1);
 assert.equal(pickups()[0].returnTrader,"Sir Archibald Blake");
 assert.equal(pickups()[0].minutes,undefined);
-assert.equal(pickups()[0].maxLap,25);
+assert.equal(pickups()[0].maxLap,50);
 const changed=shippingChecklist(backhaul,entries,[],()=>assert.fail()).tasks[0];
 assert.deepEqual(changed.after.returnCargo,["Red Peppers"]);
 assert.deepEqual(changed.after.cargo,["Soap","Bread"]);
@@ -188,3 +188,17 @@ assert.equal(pickups()[1].ship,undefined);
 pepperShip.via=["Other"];
 assert.equal(pickups()[0].ship,undefined);
 console.log("Return collection slots verified");
+
+const {deliveryCheck}=require("./build/lib/twoWay");
+const pepperSource={name:"Red Peppers",net:0,exp:[{to:from,tpm:2}]};
+const pepperTarget={name:"Red Peppers",net:1.6,imp:[{from:hub,tpm:2}]};
+const timing=(lap)=>deliveryCheck(pepperSource,pepperTarget,hub,from,"Red Peppers",{},100,lap);
+assert.equal(timing(30).required,12);
+assert.equal(timing(30).status,"Delivery keeps up");
+assert.equal(timing(251).status,"Delivery too slow");
+const returnSave={...backhaul,ships:[{...pepperShip,via:undefined}],goodsPlans:{"Red Peppers":{action:"Sell"},Glass:plan,Windows:plan,Clay:plan}};
+const loads={[from]:[pepperTarget,production("Glass"),production("Windows"),production("Clay")],[hub]:[pepperSource]};
+const trip=collectionRoutes(returnSave,goodsOverview(returnSave,loads)).routes[0];
+assert.deepEqual(trip.cargo.map(c=>c.good),["Glass","Windows"]);
+assert.ok(Math.abs(trip.maxLap-250)<1e-6);
+console.log("Two-way delivery timing verified");
