@@ -40,7 +40,7 @@ export function parseHubRules(raw:unknown) {
   return rows.length ? Object.fromEntries(rows) as Record<string,string> : undefined;
 }
 
-type Ports = { islands: string[]; islandSetups: Record<string, IslandSetup> };
+type Ports = { goodsPlans?: Record<string,import("./goodsOverview").GoodsPlan>; islands: string[]; islandSetups: Record<string, IslandSetup> };
 export function configuredHub(data: Ports) {
   return data.islands.find(n => data.islandSetups?.[n]?.distribution != null);
 }
@@ -56,9 +56,19 @@ export function distributes(data: Ports, hub: string, good: string) {
     || data.islands.some(n => data.islandSetups[n]?.importOnly?.includes(good));
 }
 
+// A specific Goods decision takes precedence over the general hub rules.
+// An island that was removed must not silently redirect cargo to another hub.
+export function plannedHub(data: Ports, name: string) {
+  const plan = data.goodsPlans?.[name];
+  if (!plan?.hubId || (plan.action!=="Store" && plan.action!=="Sell")) return;
+  return data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId) ?? null;
+}
+
 export function destination(data: Ports, good: string, hub = centralHub(data)) {
-  if (!hub) return;
   const name = canonical.get(good.trim().toLowerCase()) ?? good;
+  const chosen = plannedHub(data,name);
+  if (chosen!==undefined) return chosen ?? undefined;
+  if (!hub) return;
   if (!distributes(data,hub,name)) return;
   const rules = data.islandSetups[hub].distribution?.hubs;
   if (!rules) return hub;

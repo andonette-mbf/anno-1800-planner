@@ -415,3 +415,33 @@ assert.equal(warehousePlan.pickups[0].hubStock,325);
 assert.equal(warehousePlan.pickups[0].rate,.031);
 assert.equal(shippingChecklist(warehouse,lowLedger,[],()=>assert.fail()).tasks[0].after.cargo[2],"Coal");
 console.log("Distribution stock stays on its ship and optional pickups are separate from the checklist");
+
+{
+  const {goodsDecisions}=require("./build/lib/goodsDecisions");
+  const {distributionStrategy}=require("./build/lib/distributionStrategy");
+  const {destination:port}=require("./build/lib/distribution");
+  const d={...save,islands:["Manola","Rio Verde","Manchester"],ships:[],islandLinks:[],
+    islandSetups:{"Rio Verde":{id:"rio"},Manchester:{id:"manc",distribution:{enabled:true}}},
+    islandRegions:{Manola:"nw","Rio Verde":"nw",Manchester:"ow"},
+    goodsPlans:{Ponchos:{action:"Store",hubId:"rio"},Beer:{action:"Sell",traderId:"isabel"},Fish:{action:"Passive sale"}}};
+  const ledger={Manola:["Beer","Fish","Ponchos"].map(g=>production(g))};
+  const decisions=()=>goodsDecisions(d,goodsOverview(d,ledger));
+  assert.equal(port(d,"Ponchos"),"Rio Verde");
+  const offers=surplusTrades(d,ledger,[]);
+  assert.deepEqual(offers.map(l=>[l.good,l.to,l.tpm]),[["Ponchos","Rio Verde",2]]);
+  assert.equal(distributionStrategy(d,ledger,{legs:[]},offers).recommended[0].to,"Rio Verde");
+  assert(decisions().some(g=>g.label==="Passive sale · Manola"));
+  assert(decisions().some(g=>g.label==="Collect · Manola → Rio Verde"));
+  d.ships=[{name:"Seller",from:"Manola",to:"El Puerto",doing:"Trade route",cargo:["Beer"]},
+    {name:"Pickup",from:"St Matthew",to:"Rio Verde",doing:"Trade route",collection:{pickups:[{from:"Manola",goods:["Ponchos"]}]}}];
+  assert(decisions().some(g=>g.label.includes("Seller assigned")));
+  assert(!decisions().some(g=>g.label.startsWith("Direct sale")||g.label.startsWith("Collect")));
+  ledger.Manchester=[{name:"Fish",net:-1,used:1,produced:0}];
+  assert(!decisions().some(g=>g.label.startsWith("Passive sale")));
+  assert.match(decisions().find(g=>g.label.startsWith("Cover demand")).items[0],/Manchester 1 t\/min short/);
+  delete d.islandSetups.Manchester.distribution;
+  assert.equal(surplusTrades(d,ledger,[]).find(x=>x.good==="Ponchos").to,"Rio Verde");
+  delete d.islandSetups["Rio Verde"];
+  assert.equal(port(d,"Ponchos"),undefined);
+  console.log("Goods decisions, specific hubs, passive sales and existing ships verified");
+}

@@ -1,5 +1,5 @@
 import { prefersLocal } from "./localSupply";
-import { centralHub, destination, exportSpare, usePoolFor } from "./distribution";
+import { destination, exportSpare, usePoolFor } from "./distribution";
 import { planningRegion } from "./empire";
 import { suggestTrades, type LedgerRow, type TradeFlow } from "./ledger";
 import { balance, defaultPolicy, spareRate, type Stock } from "./stock";
@@ -48,7 +48,6 @@ export function surplusTrades(d: Snapshot, ledgers: Ledgers, flows: TradeFlow[])
       return { ...r, net: shareableRate(d, island, r) };
     });
   }
-  if (!centralHub(d)) return suggestTrades(adjusted, flows);
   // Offer each spare rate once. Even without a current shortage, a
   // designated good has a destination. Never suggest reversing a link.
   const direct = Object.fromEntries(Object.entries(adjusted).map(([name, rows]) =>
@@ -85,7 +84,7 @@ export function warning(good: string, row: LedgerRow | undefined, s: Stock) {
 // A conditional earlier stop has first claim, so later stops cannot be
 // promised its cargo. Nothing here records a shipment or alters a ledger.
 export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offer[] {
-  const hub = destination(d, good);
+  const hub = localExcess(d,good) ? undefined : destination(d, good);
   const ports = d.islands.map(name => {
     const setup = d.islandSetups[name];
     const s = stockFor(d, name, good);
@@ -112,6 +111,7 @@ export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offe
     let left = src.available;
     for (const dest of destinations) {
       if (src === dest || dest.room === 0 || sent.has(dest.name) || left === 0) continue;
+      if (localExcess(d,good) && !dest.demand) continue;
       const feeder = hub && src.name !== hub;
       if (hub && (!usePoolFor(d,dest.name,good) || (feeder && dest.name !== hub))) continue;
       const project = src.policy === "build" && (dest.site || dest.capital) && src.region && src.region === dest.region;
@@ -143,7 +143,6 @@ export function allocateStock(d: Snapshot, ledgers: Ledgers, good: string): Offe
 // Cargo preview only. Allocate potential feeder arrivals once, after the
 // hub's own deficit and sales. Existing deliveries are already in the ledger.
 export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, ledgers: Ledgers, suggestions: ReturnType<typeof surplusTrades>) {
-  if (!centralHub(d)) return suggestions;
   const result = [...suggestions];
   const supply = new Map<string, number>();
   for (const s of suggestions) {

@@ -1,5 +1,5 @@
 import { prefersLocal } from "./localSupply";
-import { centralHub, destination } from "./distribution";
+import { centralHub, destination, plannedHub } from "./distribution";
 import { GAME_CONTENT } from "./games";
 import type { LedgerRow, TradeSuggestion } from "./ledger";
 import type { RouteBoard } from "./routes";
@@ -34,6 +34,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
   const hub=centralHub(d);
   const goods=[...new Set(cargo.map(l=>l.good))];
   const plans=goods.flatMap(good=>{
+    const assigned=plannedHub(d,good);
     const via=destination(d,good);
     const row=(name:string)=>ledgers[name]?.find(r=>r.name===good);
     const all=cargo.filter(l=>l.good===good);
@@ -49,7 +50,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
     let needed=own+relay;
     if (relay>eps) needed+=Math.max(0,(held.sold ?? 0)-Math.max(0,atHub?.net ?? 0));
     const feeders=[...inbound].sort((a,b)=>b.tpm-a.tpm).flatMap(l=>{
-      const tpm=Math.min(needed,l.tpm);
+      const tpm=assigned ? l.tpm : Math.min(needed,l.tpm);
       needed-=tpm;
       return tpm>eps ? [{...l,tpm}] : [];
     });
@@ -64,7 +65,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
     const source=feeders[0]?.from;
     const linked=(a:string,b:string)=>board.legs.some(l=>norm(l.from)===norm(a) && norm(l.to)===norm(b) &&
       l.goods.some(g=>norm(g.good)===norm(good)));
-    const bypass=!!via && feeders.length===1 && own<=eps && spare<=eps && drops.length>0 &&
+    const bypass=!assigned && !!via && feeders.length===1 && own<=eps && spare<=eps && drops.length>0 &&
       !held.sold && drops.every(l=>l.from===via && l.to!==source && !linked(via,l.to) &&
         !linked(source,l.to) && !linked(l.to,source));
     const legs=bypass ? drops.map(l=>({...l,from:source})) : pooled;
@@ -72,6 +73,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
     const kind=circuit ? "Circuit" : feeders.length && outward.length && !bypass ? "Hub" :
       feeders.length && !bypass ? "Feeder" : "Direct";
     const reason=kind==="Hub" ? "Pool these loads before sending them on." :
+      kind==="Feeder" && assigned ? "Store surplus at "+via+" as planned in Goods." :
       kind==="Feeder" ? "Cover "+via+"’s own use and existing deliveries." :
       circuit ? "Load once and offer the remaining cargo at each stop." :
       bypass ? "Skip the extra unload at "+via+"." : "Supply the destination in one trip.";
@@ -81,7 +83,7 @@ export function distributionStrategy(d:CompanionData, ledgers:Ledgers, board:Rou
   const recommended=plans.flatMap(p=>p.legs);
   const pooled=plans.flatMap(p=>p.pooled);
   const spareOnly=[...new Set(d.islands.flatMap(n=>(ledgers[n] ?? [])
-    .filter(r=>localSurplus(r)>eps && shareableRate(d,n,r)>eps && !plans.some(p=>p.good===r.name))
+    .filter(r=>!d.goodsPlans?.[r.name]?.action && localSurplus(r)>eps && shareableRate(d,n,r)>eps && !plans.some(p=>p.good===r.name))
     .map(r=>r.name)))].sort();
   return {hub,plans,recommended,pooled,spareOnly};
 }

@@ -1,3 +1,4 @@
+import { goodsDecisions } from "@/lib/goodsDecisions";
 import { RecordCollection } from "./RecordCollection";
 import { MapOrders } from "./MapPickups";
 import Link from "next/link";
@@ -51,6 +52,7 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
   const [hull,setHull] = useState("Schooner");
   const [ordinary,setTrader] = useState("eli");
   const {routes,held,details,deliveries} = collectionRoutes(data,goods,hull,ordinary);
+  const decisions = goodsDecisions(data,goods);
   const links = deliveries.filter(r=>!r.ships.length || r.ships.some(name=>!running.some(s=>s.name===name)));
   return <div className="goods-collections">
       <Button variant="outline" asChild><Link href="/chart?mode=collection">Plan pickups on the map →</Link></Button>
@@ -86,6 +88,13 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
             </div>
           </details>;
         })}
+      </section>}
+      {!!decisions.length && <section aria-label="Saved Goods decisions">
+        <h2 className="my-2 text-lg font-semibold">From your Goods decisions</h2>
+        <p>After local use and recorded shipments. Set passive sales above your reserve at the trading post.</p>
+        {decisions.map(({label,items})=><div key={label} className="my-2">
+          <strong>{label}</strong><div>{items.join(", ")}</div>
+        </div>)}
       </section>}
       <MapOrders/>
       {!!links.length && <details className="my-3">
