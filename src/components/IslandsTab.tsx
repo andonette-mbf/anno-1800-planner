@@ -30,7 +30,6 @@ import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurp
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
-import { LookAhead } from "./LookAhead";
 import { rome,enabled,normalRun } from "@/lib/rome";
 import { GrowthControls, ResidentExtras } from "./ResidentExtras";
 import { LedgerTiles } from "./LedgerTiles";
@@ -1066,7 +1065,6 @@ export function IslandsTab({
                   {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
                     <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
                   {game === "anno1800" && current && <SurplusPanel key={JSON.stringify([saveId,name])} island={name} ledgers={allLedgers} />}
-                  {!shut && <LookAhead key={JSON.stringify(["forecast", game, saveId, name])} island={name} />}
                   {!shut && (
                     <div className="islandLinks">
                       <Button variant="ghost" onClick={e => {
@@ -1087,80 +1085,6 @@ export function IslandsTab({
                         if (lshut) toggleLedg(name);
                         requestAnimationFrame(() => block?.querySelector(".iledghead")?.scrollIntoView({ block: "start" }));
                       }}>Ledger ↓</Button>}
-                    </div>
-                  )}
-                  {/* The ledger stays OUTSIDE the fold — a collapsed island is
-                      exactly its header plus this production list (build 99). */}
-                  {ledger.length > 0 && (
-                    <div
-                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
-                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
-                    >
-                      {!lfold && (
-                        <BuildList key={JSON.stringify([game, saveId, name])} island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
-                      )}
-                      <div className="iledgrow iledghead">
-                        <span>
-                          <Button
-                            className="iledgtog"
-                            aria-expanded={!lfold}
-                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
-                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
-                          >
-                            {lfold ? "▸" : "▾"} Ledger
-                            {lfold
-                              ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
-                              : " · t/min"}
-                          </Button>
-                          {!lfold && <span className="balanceStatus">{shortN ? `${shortN} ${shortN === 1 ? "good" : "goods"} short` : "No shortages"}</span>}
-                          {shut && !shortN && <span className="balanceStatus">No shortages</span>}
-                          {lfold && shortN > 0 && (
-                            <span
-                              className="isleshort"
-                              title={shortages.map(r => r.name).join(", ")}
-                            >
-                              <Button variant="bare" onClick={() => reviewIsland(name)}
-                                aria-label={`Review shortages on ${name}`}>
-                                {shortN} short · {shortages.slice(0, 3).map(r => r.name).join(", ")}
-                                {shortN > 3 && ` +${shortN - 3} more`}
-                              </Button>
-                            </span>
-                          )}
-                          {/* A SHORT final never hides — count only the healthy ones. */}
-                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
-                            <Button
-                              className="iledgtgl"
-                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
-                              onClick={toggleFin}
-                            >
-                              {hideFin
-                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
-                                : "hide finals"}
-                            </Button>
-                          )}
-                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
-                            <Button
-                              className="iledgtgl"
-                              title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
-                              onClick={toggleZero}
-                            >
-                              {hideZero
-                                ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
-                                : "hide 0s"}
-                            </Button>
-                          )}
-                        </span>
-                      </div>
-                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
-                      {!lfold && (
-                        <LedgerTiles
-                          island={name}
-                          game={game}
-                          rows={ledger.slice().sort((a, b) => Number(isShort(b)) - Number(isShort(a)))
-                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
-                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
-                        />
-                      )}
                     </div>
                   )}
                   {!shut && (
@@ -1515,6 +1439,80 @@ export function IslandsTab({
                   </div>
                   )}
                     </>
+                  )}
+                  {/* The ledger stays OUTSIDE the fold — a collapsed island is
+                      exactly its header plus this production list (build 99). */}
+                  {ledger.length > 0 && (
+                    <div
+                      className={"iledger productionLedger" + (lfold ? " shut" : "")}
+                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
+                    >
+                      {!lfold && (
+                        <BuildList key={JSON.stringify([game, saveId, name])} island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
+                      )}
+                      <div className="iledgrow iledghead">
+                        <span>
+                          <Button
+                            className="iledgtog"
+                            aria-expanded={!lfold}
+                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
+                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
+                          >
+                            {lfold ? "▸" : "▾"} Ledger
+                            {lfold
+                              ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
+                              : " · t/min"}
+                          </Button>
+                          {!lfold && <span className="balanceStatus">{shortN ? `${shortN} ${shortN === 1 ? "good" : "goods"} short` : "No shortages"}</span>}
+                          {shut && !shortN && <span className="balanceStatus">No shortages</span>}
+                          {lfold && shortN > 0 && (
+                            <span
+                              className="isleshort"
+                              title={shortages.map(r => r.name).join(", ")}
+                            >
+                              <Button variant="bare" onClick={() => reviewIsland(name)}
+                                aria-label={`Review shortages on ${name}`}>
+                                {shortN} short · {shortages.slice(0, 3).map(r => r.name).join(", ")}
+                                {shortN > 3 && ` +${shortN - 3} more`}
+                              </Button>
+                            </span>
+                          )}
+                          {/* A SHORT final never hides — count only the healthy ones. */}
+                          {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
+                              onClick={toggleFin}
+                            >
+                              {hideFin
+                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
+                                : "hide finals"}
+                            </Button>
+                          )}
+                          {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
+                            <Button
+                              className="iledgtgl"
+                              title="Balanced rows (net 0) — hidden, the list is exactly your surpluses and shortfalls."
+                              onClick={toggleZero}
+                            >
+                              {hideZero
+                                ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
+                                : "hide 0s"}
+                            </Button>
+                          )}
+                        </span>
+                      </div>
+                      {/* Build 174: a tile per good, not a row — LedgerTiles.tsx. */}
+                      {!lfold && (
+                        <LedgerTiles
+                          island={name}
+                          game={game}
+                          rows={ledger.slice().sort((a, b) => Number(isShort(b)) - Number(isShort(a)))
+                            .filter((r) => !hideFin || !r.final || r.net < -1e-9)
+                            .filter((r) => !hideZero || Math.abs(r.net) > 1e-9)}
+                        />
+                      )}
+                    </div>
                   )}
                   {!shut && GAME_CONTENT[game].portRegions?.includes(region) && (
                     <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />

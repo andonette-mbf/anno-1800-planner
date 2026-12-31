@@ -541,6 +541,13 @@ check(
   !ledgNames("Crown Falls").some((n) => n.includes("Timber")),
   ledgNames("Crown Falls").join()
 );
+{
+  const card = blockFor("Crown Falls");
+  const inventory = card.querySelector(".isletuck");
+  const ledger = card.querySelector(".productionLedger");
+  check("inventory comes before production chains", !!ledger && !!(inventory.compareDocumentPosition(ledger) & 4));
+  check("the island omits Look ahead", !card.textContent.includes("Look ahead"));
+}
 check(
   "the island still counts it as built",
   blockFor("Crown Falls").textContent.includes("2/2")
