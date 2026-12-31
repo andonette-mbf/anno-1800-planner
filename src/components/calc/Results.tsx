@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 379 · Growth limit warning</span>
+      <span style={{ opacity: 0.55 }}>build 380 · Supply through target</span>
     </div>
   );
 }

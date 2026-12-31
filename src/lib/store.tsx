@@ -42,7 +42,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { maintenanceNeeds } from "./maintenanceNeeds";
+import { maintenanceNeeds, raisedTargetTasks } from "./maintenanceNeeds";
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
@@ -807,6 +807,10 @@ function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): C
     const changed = JSON.stringify(setup?.purpose) !== JSON.stringify(was);
     if (!changed && (!setup?.purpose?.output ||
         growthStep(prev, game, island)?.t === growthStep(next, game, island)?.t)) continue;
+    if (game === "anno1800" && was?.through !== setup?.purpose?.through) {
+      const add = raisedTargetTasks(prev, result, island);
+      if (add.length) result = applyTaskPlan(result, { add, retext: [], done: [], drop: [] }, game);
+    }
     result = { ...result, quests: syncGrowth(result.quests, result, game, island, !setup?.hidePop) };
   }
   return result;

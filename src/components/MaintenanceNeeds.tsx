@@ -16,8 +16,8 @@ export function MaintenanceNeeds({island,search,reset}:{island?:string|null;sear
   return <>
     {warnings.map(w=><div key={w.island} role="status" className="mb-3 rounded-lg border border-border p-3">
       <strong>{w.island} is past its growth target</strong>
-      <div>{w.current} now · Target was {w.target}. New growth tasks are paused.</div>
-      <div className="text-sm">To resume, change “Go up to” in the island’s purpose settings.</div>
+      <div>{w.current} now · Target is {w.target}.</div>
+      <div className="text-sm">Supply tasks include this target. Further growth is paused.</div>
     </div>)}
     {trips.map(trip=><div key={trip.action} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
       <div><strong>{trip.label}</strong><div>{trip.island} · {trip.at===1 ? (trip.tier==="engineers" ? "First Engineer" : "First Artisan") : trip.threshold}</div></div>

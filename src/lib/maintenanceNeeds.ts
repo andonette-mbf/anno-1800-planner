@@ -1,10 +1,13 @@
 import { islandIdOf, planBuildTasks, settledLedgers, taskBuildSteps } from "./autotasks";
 import { islandPaused } from "./islandSetup";
-import { reachedNeedLimit } from "./progression";
+import { GOODS, POP } from "./data";
+import { needLimit } from "./needLimit";
+import { reachedNeedLimit, tierLine } from "./progression";
 import type { CompanionData } from "./store";
 
 // At a growth stop the ordinary catch-up plan is intentionally empty.
-// Show existing basic supply chains that no longer cover current residents.
+// Keep enabled needs and wants through the selected unlock, even if the
+// island has no production yet or needs to import the entire good.
 // Use the full-staffing ledger so a workforce gap never orders more factories.
 export function maintenanceNeeds(data:CompanionData,only?:string|null) {
   const islands=data.islands.filter(n=>(!only || only===n) &&
@@ -13,11 +16,33 @@ export function maintenanceNeeds(data:CompanionData,only?:string|null) {
   const rows=settledLedgers(data,"anno1800",true);
   const steps=taskBuildSteps(data,"anno1800");
   return islands.flatMap(island=>(rows[island] ?? []).flatMap(row=>{
-    if (row.cat!==0 || !row.res || row.traded || row.net>=-1e-9 || row.produced<=0) return [];
+    if (!row.res || row.traded || row.net>=-1e-9 || !withinTarget(data,island,row.name)) return [];
     const need=Object.fromEntries(Object.entries(steps[island] ?? {})
       .filter(([,step])=>step.root===row.name).map(([building,step])=>[building,step.count]));
     const plan=planBuildTasks(data.quests ?? [],{},{[island]:need},false,islandIdOf(data));
     if (!plan.add.length) return [];
     return [{island,good:row.name,short:-row.net,plan}];
   })).sort((a,b)=>b.short-a.short);
+}
+
+function withinTarget(data:CompanionData,island:string,good:string) {
+  const limit=needLimit(data.islandSetups?.[island]?.purpose?.through);
+  if (!limit) return false;
+  const tiers=tierLine(data,island);
+  return tiers.slice(0,tiers.indexOf(limit.tier)+1).some(tier=>
+    Object.entries(POP[tier].n).some(([id,need])=>GOODS[id]?.name===good && need[1]!==2 &&
+      (tier!==limit.tier || (need[3] || 1)<=limit.at)));
+}
+
+// Only a deliberate increase queues missing work. Loading an older plan
+// or editing an unrelated setting must never recreate deleted tasks.
+export function raisedTargetTasks(prev:CompanionData,next:CompanionData,island:string) {
+  const before=needLimit(prev.islandSetups?.[island]?.purpose?.through);
+  const after=needLimit(next.islandSetups?.[island]?.purpose?.through);
+  if (!before || !after || !reachedNeedLimit(next,island)) return [];
+  const tiers=tierLine(next,island);
+  if (before.tier===after.tier ? before.at>=after.at :
+      tiers.indexOf(before.tier)>=tiers.indexOf(after.tier)) return [];
+  return maintenanceNeeds(next,island).filter(g=>!withinTarget(prev,island,g.good))
+    .flatMap(g=>g.plan.add);
 }
