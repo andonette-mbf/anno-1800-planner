@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
+import { MaintenanceNeeds } from "./MaintenanceNeeds";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
 import { firstSettlement, heldGrowth, CHECK_IN_NOTE, GROW_NOTE, LEAVE_NOTE, aboveCap, buildingChoices, construction, showSuggestion, checkInText, populationGoal, unlockWhy } from "@/lib/progression";
@@ -1360,6 +1361,7 @@ export function TasksTab({
             <strong className="text-sm">Plan materials · {effFilter || islands[0]}</strong>
             {materials.map(askBuild)}
           </section>}
+          <MaintenanceNeeds island={effFilter} search={needle} reset={resetList}/>
           <div id="questList">
             {visOpen.length ? (
               <ItemGroup aria-label="To do">

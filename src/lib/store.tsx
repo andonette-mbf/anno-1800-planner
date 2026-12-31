@@ -42,6 +42,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
+import { maintenanceNeeds } from "./maintenanceNeeds";
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
@@ -1822,6 +1823,7 @@ interface CompanionCtx {
   /** Set one tier's headcount on one island (M8). 0 clears the entry. */
   setIslandPop: (island: string, tid: string, count: number) => void;
   /** Build 154: queue the shortfalls and passed unlocks that predate the watching. */
+  addMaintenance: (island:string,good:string) => void;
   catchUp: (island?: string | null) => void;
   setGoodsPlan: (name: string, patch: GoodsPlan) => void;
   setWorkforceBonus: (value: number) => void;
@@ -3175,6 +3177,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete all[island];
           return syncLeave(advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n), game, island);
         }),
+      addMaintenance: (island,good) => update(d=>{
+        const gap=game==="anno1800" && maintenanceNeeds(d,island).find(g=>g.good===good);
+        return gap ? applyTaskPlan(d,gap.plan,game) : d;
+      }),
       catchUp: (island) => update((d) => applyTaskPlan(d, catchUpPlan(d, game, island))),
       setGoodsPlan: (name, patch) => update(d => ({
         ...d, goodsPlans: parseGoodsPlans({...d.goodsPlans, [name]: {...d.goodsPlans?.[name], ...patch}}),
