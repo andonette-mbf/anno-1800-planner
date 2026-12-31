@@ -310,3 +310,29 @@ assert.equal(editableCollection(pinned),false);
 assert.ok(editCollection({...harbour,ships:[first,{...second,to:"Other"}]},exports4,
   ["One","Two"],"new:Clipper","Eli Bleakworth",{},()=>assert.fail()).error);
 console.log("Collection editing, safe transfers, merges and timing resets verified");
+
+const {cargoBoard,moveSlot,cargoOrders}=require("./build/lib/cargoMoves");
+const moveFleet={...autoData,ships:[{...pinned,collection:{...pinned.collection,permanent:["Red Peppers"]}},
+  {name:"Hood",type:"Clipper"}],goodsPlans:{"Canned Food":plan,Coal:plan}};
+const moves=cargoBoard(moveFleet,pinnedRows,from,hub);
+const food=[0,moves.rows[0].findIndex(p=>p.good==="Canned Food")];
+assert.ok(food[1]>=0);
+const replaced=moveSlot(moves.rows,food,[1,0]);
+assert.match(cargoOrders(moves,replaced).error,/Glass/);
+const completed=moveSlot(replaced,food,[2,0]);
+const assignments=cargoOrders(moves,completed).tasks;
+assert.equal(assignments.length,2);
+assert.equal(assignments[0].after.name,"Hood");
+assert.deepEqual(assignments[0].after.cargo,["Glass"]);
+assert.deepEqual(assignments[0].after.collection.minimums,[19]);
+assert.deepEqual(assignments[1].after.cargo,["Canned Food","Windows"]);
+assert.deepEqual(assignments[1].after.collection.minimums,[10,33]);
+assert.deepEqual(assignments[1].after.returnCargo,["Red Peppers"]);
+assert.equal(assignments[1].after.collection.returnTrader,"Sir Archibald Blake");
+assert.deepEqual(assignments[1].after.collection.permanent,["Red Peppers"]);
+assert.deepEqual(moveSlot(moveSlot(moves.rows,[1,0],[2,0]),food,[1,0]),completed);
+const protectedSlots=cargoBoard({...moveFleet,ships:[both]},pinnedRows,from,hub).rows;
+assert.equal(moveSlot(protectedSlots,[1,1],[1,0]),protectedSlots);
+assert.ok(!cargoBoard({...moveFleet,islandSetups:{...moveFleet.islandSetups,[from]:{keepLocal:["Coal"]}}},
+  pinnedRows,from,hub).rows[0].some(p=>p.good==="Coal"));
+console.log("Individual moves, protected outbound cargo and local-only goods verified");

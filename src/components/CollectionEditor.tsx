@@ -4,6 +4,7 @@ import { fleetBatch } from "@/lib/fleetOrders";
 import type { LedgerRow } from "@/lib/ledger";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { salePorts } from "@/lib/traderStops";
+import { CargoMoves } from "./CargoMoves";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
@@ -14,16 +15,17 @@ type Props={ledgers:Record<string,LedgerRow[]>};
 export function CollectionEditor({ledgers}:{ledgers:Props["ledgers"]}) {
   const {data}=useCompanion();
   const [open,show]=useState(false);
-  if (!data.ships.some(editableCollection)) return null;
+
   if (fleetBatch(data.quests).length) return <small>Finish or refresh the Shipping Optimiser checklist before editing routes.</small>;
-  return <Dialog open={open} onOpenChange={show}>
+  if (!data.ships.some(editableCollection)) return <CargoMoves ledgers={ledgers}/>;
+  return <div className="my-2 flex flex-wrap gap-2"><CargoMoves ledgers={ledgers}/><Dialog open={open} onOpenChange={show}>
     <DialogTrigger asChild><Button variant="outline">Edit collection routes</Button></DialogTrigger>
     <DialogContent className="box-border max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
       <DialogTitle>Move or combine collection routes</DialogTitle>
       <DialogDescription>Choose a ship. Drag a route onto it, or click a route to add it. Add another to combine them.</DialogDescription>
       <Board key={JSON.stringify(data.ships)} ledgers={ledgers} close={()=>show(false)}/>
     </DialogContent>
-  </Dialog>;
+  </Dialog></div>;
 }
 
 function Board({ledgers,close}:Props & {close:()=>void}) {
