@@ -129,5 +129,5 @@ const {surplusTrades}=require("./build/lib/surplus");
 const central={...save,islandSetups:{[hub]:{distribution:{enabled:true}}},goodsPlans:{Beer:{action:"Sell"}}};
 const output={[from]:[production("Beer")]};
 assert.deepEqual(surplusTrades(central,output,[]),[]);
-assert.equal(surplusTrades(central,{...output,[hub]:[{name:"Beer",net:-1}]},[])[0].tpm,1);
+assert.equal(surplusTrades(central,{...output,[hub]:[{name:"Beer",net:-1,imp:[{from:"Other",tpm:1}]}]},[])[0].tpm,1);
 assert.equal(surplusTrades({...central,goodsPlans:{}},output,[])[0].tpm,2);
