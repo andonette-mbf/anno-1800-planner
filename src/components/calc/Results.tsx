@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 393 · Silo output and factory inputs</span>
+      <span style={{ opacity: 0.55 }}>build 394 · Save protection</span>
     </div>
   );
 }

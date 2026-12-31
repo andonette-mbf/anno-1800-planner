@@ -23,17 +23,19 @@ export async function POST(req: NextRequest) {
   const db = getDb();
   if (!db) return NextResponse.json({ error: "no database configured" }, { status: 503 });
   if (!isAuthed(req)) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
-  let body: { data?: unknown; restore?: unknown };
+  let body: { data?: unknown; restore?: unknown; base?: unknown; protocol?: unknown };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "bad body" }, { status: 400 });
   }
   try {
+    if (typeof body?.restore === "number" && (body.protocol !== "tab-base-v1" || !Number.isSafeInteger(body.base)))
+      return NextResponse.json({ error: "Reload the planner before restoring" }, { status: 428 });
     const b = prismaBackend(db);
     const r =
       typeof body?.restore === "number"
-        ? await restoreVersion(b, body.restore)
+        ? await restoreVersion(b, body.restore, body.base as number)
         : await setAside(b, body?.data);
     return NextResponse.json(r.json, { status: r.status });
   } catch (e) {

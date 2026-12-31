@@ -168,3 +168,18 @@ async function verifyChecklist() {
   console.log("Populated save defaults and live checklist verified");
 }
 verifyChecklist().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Tally Ho sends spare Bread to Manchester. The route can't commission a
+// fifth Bakery. Recording a real fifth Bakery does change Flour demand.
+const pickup={...running,
+  islandPop:{...running.islandPop,[name]:{farmers:1788,workers:2618,artisans:1288}},
+  islandSetups:{...running.islandSetups,[name]:{...running.islandSetups[name],
+    houses:{farmers:149,workers:119,artisans:46}}},
+  islandLinks:[{from:name,to:hub,good:"Bread"}]};
+const bread=settledLedgers(pickup,"anno1800")[name].find(r=>r.name==="Bread");
+assert.equal(bread.produced,4);
+assert.equal(bread.res.toFixed(2),"3.84");
+assert.equal(bread.exp[0].tpm.toFixed(2),"0.16");
+assert.ok(!require("./build/lib/autotasks").taskBuildSteps(pickup,"anno1800")[name].Bakery);
+const fifth={...pickup,islandChecks:{[name]:pickup.islandChecks[name].map(c=>c.t==="Bakery"?{...c,n:5}:c)}};
+assert.equal(settledLedgers(fifth,"anno1800")[name].find(r=>r.name==="Flour").net.toFixed(2),"-0.58");

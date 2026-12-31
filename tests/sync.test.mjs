@@ -67,7 +67,7 @@ dom.window.fetch = async (url, init = {}) => {
   if (url === "/api/state/history" && m === "GET")
     return reply({ status: 200, json: { versions: await backend.list() } });
   if (url === "/api/state/history" && m === "POST") {
-    if (typeof body.restore === "number") return reply(await H.restoreVersion(backend, body.restore));
+    if (typeof body.restore === "number") return reply(await H.restoreVersion(backend, body.restore, body.base));
     if (asideFails) return reply({ status: 500, json: {} });
     return reply(await H.setAside(backend, body.data, srv.now));
   }
@@ -239,6 +239,8 @@ asideFails = false;
 await unmount();
 
 // A database restored to an earlier timestamp must not cause a retry loop.
+const futureCopy = JSON.parse(localStorage.getItem("anno_planner_checkpoint"));
+if (futureCopy) localStorage.setItem("anno_planner_checkpoint", JSON.stringify({...futureCopy,updatedAt:srv.row.updatedAt+100000}));
 localStorage.setItem("anno_sync_ts", String(srv.row.updatedAt + 100000));
 await mount();
 await wait(PUSH + 200);
@@ -306,10 +308,14 @@ await unmount();
 
 // Offline edit, including an actual reload before reconnecting.
 localStorage.setItem("anno_quests", JSON.stringify([{ t: "Legacy page" }]));
-const offline = JSON.parse(localStorage.getItem("tracker_anno_quests"));
-offline[0].t = "Pier";
-localStorage.setItem("tracker_anno_quests", JSON.stringify(offline));
-localStorage.setItem("anno_dirty", "1");
+// Edit through the same offline provider as a real disconnected browser.
+// The old field keys are compatibility mirrors, not the authoritative copy.
+const onlineFetch = global.fetch;
+global.fetch = async () => reply({status:200,json:{auth:false, db:false}});
+await mount();
+await act(async () => api.renameQuest(0, "Pier"));
+await unmount();
+global.fetch = onlineFetch;
 await elsewhere(d => { d.quests[1].done = true; });
 await mount();
 await wait(PUSH);
@@ -428,6 +434,66 @@ global.fetch = normalFetch;
 await act(async () => api.retrySync());
 await wait(PUSH);
 check("retry reconnects without a page reload", api.sync === "synced" && api.data.islands.join(",") === srvIslands());
+await unmount();
+
+// Two tabs share storage but have different React state. Test the interval
+// before a storage event arrives, not just the eventual reload warning.
+localStorage.clear();
+srv.row = null;
+const key = "anno_planner_checkpoint";
+const town = "Tally Ho";
+localStorage.setItem("anno_islands", JSON.stringify([town]));
+localStorage.setItem("anno_island_regions",JSON.stringify({[town]:"ow"}));
+localStorage.setItem("anno_island_pop",JSON.stringify({[town]:{workers:2800}}));
+localStorage.setItem("anno_island_checks",JSON.stringify({[town]:[{t:"Bakery",done:true,n:4}]}));
+localStorage.setItem("anno_island_setups",JSON.stringify({[town]:{houses:{workers:140}}}));
+await mount();
+await act(async()=>api.setIslandSetup(town,{houses:{workers:240}}));
+await wait(PUSH);
+const second=document.createElement("div");
+document.body.appendChild(second);
+let older;
+function Other(){ older=S.useCompanion();return null; }
+const secondRoot=createRoot(second);
+await act(async()=>secondRoot.render(React.createElement(S.AppProviders,null,React.createElement(Other))));
+await wait(80);
+const bakeryIndex=api.data.quests.findIndex(q=>!q.done && q.t.endsWith("1× Bakery"));
+const count=d=>d.islandChecks[town].find(c=>c.t==="Bakery").n;
+check("four bakeries and a fifth requested", bakeryIndex>=0 && count(api.data)===4);
+await act(async()=>api.toggleQuest(bakeryIndex,true,0));
+check("unverified inventory changes leave the task open", count(api.data)===4 &&
+  !api.data.quests[bakeryIndex].done && document.body.textContent.includes("left open"));
+await act(async()=>api.toggleQuest(bakeryIndex,true));
+const saved=localStorage.getItem(key);
+const latest=JSON.parse(saved).saves.anno1800.data[""];
+check("Bakery tick and new inventory are saved together", count(latest)===5 &&
+  latest.quests.some(q=>q.t.endsWith("1× Bakery") && q.done));
+await act(async()=>older.addIsland("Stale write"));
+check("older tab stops before changing shared storage",localStorage.getItem(key)===saved &&
+  !!second.querySelector('[role="alert"]') && second.textContent.includes("Reload planner"));
+await wait(PUSH);
+check("older tab cannot replace fifth Bakery on server",count(srv.row.data.saves.anno1800.data[""])===5 &&
+  !srvIslands().includes("Stale write"));
+await act(async()=>secondRoot.unmount());
+const current=localStorage.getItem(key);
+const proto=dom.window.Storage.prototype;
+const real=proto.setItem;
+proto.setItem=function(k,v){ if(k===key) throw new Error("quota"); return real.call(this,k,v); };
+try {
+  await act(async()=>api.addIsland("Not persisted"));
+  check("failed checkpoint blocks the edit and warns",localStorage.getItem(key)===current &&
+    !api.data.islands.includes("Not persisted") && document.body.textContent.includes("could not verify"));
+} finally { proto.setItem=real; }
+await unmount();
+// A pre-upgrade tab can still write the old per-field keys.
+localStorage.setItem("tracker_anno_island_checks","{}");
+localStorage.setItem("anno_sync_ts","9999999999999");
+localStorage.setItem("anno_dirty","1");
+await mount();
+check("reopening ignores superseded field keys",count(api.data)===5);
+const wasVersion=srv.row.updatedAt;
+const obsolete = await H.restoreVersion(backend,srv.versions[0].id,wasVersion-1);
+check("stale history restore is refused",obsolete.status===409 && srv.row.updatedAt===wasVersion);
 await unmount();
 
 let fail = 0;

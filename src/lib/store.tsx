@@ -679,6 +679,24 @@ function unbuy(d: CompanionData, q: QuestItem): CompanionData {
   return { ...d, islandTrade };
 }
 
+// Only generated construction tasks promise an inventory change. Unlock
+// reminders may refer to a building already recorded by another action.
+function recordedBuild(before: CompanionData, after: CompanionData, task: QuestItem, built?: number) {
+  const supply = task.note === BUILD_TASK_NOTE;
+  const name = supply ? taskBuilding(task.t) : unlockWhy(task) ? /: Build (.+)$/.exec(task.t.trim())?.[1] : null;
+  if (!name || name.startsWith(SHIP_IN)) return true;
+  const island = taskIsle(before, task);
+  if (!island) return false;
+  const silo = name.startsWith(SILO_ON);
+  const building = qkey(silo ? name.slice(SILO_ON.length) : name);
+  const count = (d: CompanionData) => (d.islandChecks[island] ?? []).reduce((sum,c) =>
+    sum + (c.done && qkey(c.t) === building ? (silo ? c.s || 0 : c.n || 1) : 0), 0);
+  const prior = count(before);
+  if (!supply && prior && built === undefined) return true;
+  const asked = Number(/build (\d+)× /i.exec(task.t)?.[1] ?? 1);
+  return count(after) - prior === (built ?? asked);
+}
+
 function completeConstruction(d: CompanionData, task: QuestItem, game: Game, built?: number): CompanionData {
   if (task.done) return d;
   if (task.note !== BUILD_TASK_NOTE) {
@@ -1883,7 +1901,91 @@ export function useCompanion(): CompanionCtx {
   return c;
 }
 
+// A single atomic checkpoint pairs the exact local copy with its server base.
+// Older tabs write the legacy per-field keys but cannot change this checkpoint.
+const CHECKPOINT = "anno_planner_checkpoint";
+type Checkpoint = SyncBase & { dirty: boolean; revision: string };
+
+function useSaveGuard() {
+  const [warning, setWarning] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  const guard = useRef<ReturnType<typeof createGuard> | null>(null);
+  function createGuard() {
+    let raw: string | null = null;
+    let stopped = false;
+    let copy: Checkpoint;
+    function stop(message: string) {
+      stopped = true;
+      queueMicrotask(() => { setBlocked(true); setWarning(message); });
+      return false;
+    }
+    const failed = () => stop("The browser could not verify the local save. Editing has stopped. Check available browser storage before reloading.");
+    function current() {
+      if (stopped || !copy) return false;
+      try {
+        return localStorage.getItem(CHECKPOINT) === raw ||
+          stop("Another tab changed this planner. Editing here has stopped to protect the newer save. Reload before continuing.");
+      } catch { return failed(); }
+    }
+    function load() {
+      try {
+        raw = localStorage.getItem(CHECKPOINT);
+        if (raw !== null) {
+          const saved: Checkpoint = JSON.parse(raw);
+          if (!saved?.saves || !Number.isSafeInteger(saved.updatedAt) || !saved.revision ||
+              !GAMES.every(g => saved.saves[g.id]?.data?.[saved.saves[g.id].cur])) throw Error();
+          copy = { ...saved, saves: fromBlob(toBlob(saved.saves), saved.saves) };
+        } else {
+          copy = { saves: loadAllGames(), updatedAt: Number(ls.get("anno_sync_ts") || 0),
+            dirty: ls.get("anno_dirty") === "1", revision: "" };
+        }
+        return copy.saves;
+      } catch { failed(); }
+    }
+    function write(saves: SyncBase["saves"], dirty: boolean, updatedAt = copy.updatedAt) {
+      if (!current()) return false;
+      try {
+        const next = { saves, dirty, updatedAt, revision: newSaveId() };
+        const value = JSON.stringify(next);
+        if (!current()) return false;
+        localStorage.setItem(CHECKPOINT, value);
+        raw = value;
+        if (!current()) return false;
+        copy = next;
+        return true;
+      } catch { return failed(); }
+    }
+    return { load, current, write, get copy() { return copy; }, get protected() { return raw !== null; } };
+  }
+  const gate = guard.current ??= createGuard();
+  useEffect(() => {
+    const check = (e: StorageEvent) => { if (!e.key || e.key === CHECKPOINT) gate.current(); };
+    const resume = () => { gate.current(); };
+    window.addEventListener("storage", check);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      window.removeEventListener("storage", check);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, [gate]);
+  useEffect(() => {
+    if (!warning || blocked) return;
+    const timer = window.setTimeout(() => setWarning(""), 12000);
+    return () => window.clearTimeout(timer);
+  }, [warning, blocked]);
+  return { gate, warn: setWarning, banner: warning && (
+    <div role="alert" className="fixed inset-x-0 top-0 z-[9999] flex items-center justify-center gap-3 bg-[#582e29] p-4 text-white">
+      <strong>{warning}</strong>
+      {blocked && <a className="underline text-white" href="" onClick={e => {
+        e.preventDefault();
+        window.location.reload();
+      }}>Reload planner</a>}
+    </div>
+  ), blocked };
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
+  const {gate, warn, banner, blocked} = useSaveGuard();
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [db, setDb] = useState(false);
   // Both games are held at once, with all their saves: the Tracker shows one,
@@ -1907,7 +2009,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   // Initial local load + auth probe.
   useEffect(() => {
-    setAll(loadAllGames());
+    const initial = gate.load();
+    if (!initial) return;
+    setAll(initial);
     const g = ls.get(GAME_KEY);
     // A stored game that has since been hidden (build 116) has no switcher
     // chip to leave by, so it restores to the default instead. Its data stays
@@ -1942,7 +2046,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     pushTimer.current = null;
     pending.current = false;
     pushSeq.current++;
-    const merged = fromBlob(blob, loadAllGames());
+    if (!gate.current()) return;
+    const merged = fromBlob(blob, gate.copy.saves);
+    if (!gate.write(merged, false, updatedAt)) return;
     setAll(merged);
     for (const g of GAMES) saveGame(g.id, merged[g.id]);
     rememberBase(updatedAt, merged);
@@ -1959,7 +2065,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     const seq = ++pushSeq.current;
     pending.current = true;
     const send = async () => {
-      if (seq !== pushSeq.current || !canSync.current) return;
+      if (seq !== pushSeq.current || !canSync.current || !gate.current()) return;
       try {
         setSync("syncing");
         const r = await fetch("/api/state", {
@@ -1967,9 +2073,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             data: toBlob(next),
-            base: Number(ls.get("anno_sync_ts") || 0),
+            base: gate.copy.updatedAt, protocol: "tab-base-v1",
           }),
         });
+        if (!gate.current()) return;
         if (r.status === 409) {
           // Someone else saved since this device last looked.
           if (seq !== pushSeq.current) return;
@@ -1978,8 +2085,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
-        if (seq === pushSeq.current || j.updatedAt > Number(ls.get("anno_sync_ts") || 0))
-          rememberBase(j.updatedAt, next);
+        if (!gate.current()) return;
+        // An earlier PUT can finish while the next edit is still queued.
+        // Acknowledge its version without replacing the pending edit.
+        if (!gate.write(gate.copy.saves, seq !== pushSeq.current && gate.copy.dirty, j.updatedAt)) return;
+        rememberBase(j.updatedAt, next);
         // An edit made while this was in the air has its own push coming.
         if (seq === pushSeq.current) {
           ls.set("anno_dirty", "");
@@ -1987,7 +2097,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           setSync("synced");
         }
       } catch {
-        if (seq !== pushSeq.current) return;
+        if (seq !== pushSeq.current || !gate.current()) return;
         pending.current = false;
         ls.set("anno_dirty", "1");
         setSync("error");
@@ -1999,22 +2109,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }, 1200);
   }, []);
 
-  // Compare this device with the server and settle it. `pushAnyway` (sign-in)
-  // sends the local copy up even when nothing is marked unsaved — the app's
-  // own on-load corrections are not marked, but should still reach the server.
+  // On first connection, migrate older saves. Reopening a clean, protected
+  // copy must not invalidate a different tab merely by visiting the planner.
   const reconcile = useCallback(
     async (pushAnyway: boolean, conflict = false) => {
       try {
+        if (!gate.current()) return;
         setSync("syncing");
         const seq = pushSeq.current;
         const r = await fetch("/api/state");
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
-        if (canSync.current && seq !== pushSeq.current) return;
-        const localTs = Number(ls.get("anno_sync_ts") || 0);
-        const dirty = ls.get("anno_dirty") === "1";
+        if (!gate.current() || (canSync.current && seq !== pushSeq.current)) return;
+        const { updatedAt: localTs, dirty, saves: local } = gate.copy;
         canSync.current = true;
-        const local = loadAllGames();
         // Copy once before switching keys. An old standalone page must not
         // overwrite tasks or island data on the next offline reconnect.
         if (ls.get("anno_tracker_split") !== "1") {
@@ -2029,6 +2137,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (match) {
               // Rebase on the exact server copy. Keep the merged work dirty
               // until its own conditional PUT succeeds, including on reload.
+              if (!gate.write(match.merged, true, j.updatedAt)) return;
               setAll(match.merged);
               for (const g of GAMES) saveGame(g.id, match.merged[g.id]);
               rememberBase(j.updatedAt, match.remote);
@@ -2045,7 +2154,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (seq !== pushSeq.current) return;
           }
           adopt(j.data as SyncBlob, j.updatedAt);
-        } else if (pushAnyway || dirty || !j.data) {
+        } else if (dirty || !j.data || (pushAnyway && !gate.protected)) {
           push(local);
         } else {
           setSync("synced");
@@ -2091,6 +2200,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     // work, so it can never be the reason an old copy beats a newer one.
     (fn: (d: CompanionData) => CompanionData, auto?: boolean) => {
       setAll((prev) => {
+        if (!gate.current()) return prev;
         const g = prev[game];
         const cur = g.cur;
         const was = g.data[cur] ?? EMPTY_DATA;
@@ -2103,6 +2213,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Settle the construction first so the added population cannot turn
         // a completed building into a withdrawn demand task.
         const changed = fn(was);
+        if (changed === was) return prev;
         const supplied = withBuildTasks(was, changed.ships===was.ships && changed.islandLinks===was.islandLinks
           ? changed : syncPickupLinks(changed), game);
         const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
@@ -2114,6 +2225,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },
         } as Record<Game, GameSaves>;
+        if (!gate.write(next, !auto || gate.copy.dirty)) return prev;
         saveLocal(one, game, cur);
         if (!auto) ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
@@ -2161,6 +2273,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }
     if (!Object.keys(isles).length && !Object.keys(tasks).length && !untidy) return;
     setAll((prev) => {
+      if (!gate.current()) return prev;
       const next = { ...prev };
       const had = new Set<string>();
       for (const g of GAMES) {
@@ -2196,15 +2309,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const tidy = tidyTasks(hit ? { ...d, islandSetups, quests } : d);
           if (tidy === d) continue;
           data[sid] = tidy;
-          saveLocal(data[sid], g.id, sid);
           changed = true;
         }
         if (changed) next[g.id] = { ...gs, data };
       }
+      if (!gate.write(next, gate.copy.dirty)) return prev;
+      for (const g of GAMES) if (next[g.id] !== prev[g.id]) saveGame(g.id, next[g.id]);
       if (canSync.current) push(next);
       return next;
     });
-  }, [all, push]);
+  }, [all, push, gate]);
 
   useEffect(() => {
     if (recipeWaits(data, game) === data.quests) return;
@@ -2253,8 +2367,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const updateSaves = useCallback(
     (fn: (g: GameSaves) => GameSaves) => {
       setAll((prev) => {
+        if (!gate.current()) return prev;
         const g = fn(prev[game]);
         const next = { ...prev, [game]: g } as Record<Game, GameSaves>;
+        if (!gate.write(next, true)) return prev;
         saveGame(game, g);
         ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
@@ -2381,6 +2497,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             data: { ...gsave.data, [id]: d },
           };
           const next = { ...prev, [g]: gnext } as Record<Game, GameSaves>;
+          if (!gate.write(next, true)) return prev;
           saveGame(g, gnext);
           ls.set("anno_dirty", "1");
           if (canSync.current) push(next);
@@ -2404,16 +2521,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
       },
       restoreVersion: async (id) => {
+        if (!gate.current() || gate.copy.dirty) return false;
+        const revision = gate.copy.revision;
         try {
           const r = await fetch("/api/state/history", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ restore: id }),
+            body: JSON.stringify({ restore: id, base: gate.copy.updatedAt, protocol: "tab-base-v1" }),
           });
           if (!r.ok) return false;
           const j = await r.json();
+          if (!gate.current() || gate.copy.revision !== revision) {
+            void reconcile(false);
+            return false;
+          }
           adopt(j.data as SyncBlob, j.updatedAt);
-          return true;
+          return gate.current();
         } catch {
           return false;
         }
@@ -2493,12 +2616,23 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       toggleQuest: (i, done, built) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
+          const target = d.quests[i];
+          // A recalculation between render and click can reorder the list.
+          if (data.quests[i]?.id !== target.id || data.quests[i]?.t !== target.t) {
+            queueMicrotask(() => warn("The task list changed. Check the current task before ticking it again."));
+            return d;
+          }
+          const updated = done ? completeConstruction(d, target, game, built) : unbuy(d, target);
+          if (done && !target.done && !target.fleet && !recordedBuild(d, updated, target, built)) {
+            queueMicrotask(() => warn("Could not verify the inventory change for " + target.t + ". The task was left open. Check the island count."));
+            return d;
+          }
           // Build 198: fewer built than the task asked for is not a finished
           // task. Record them and leave it open — the update wrapper rewords
           // it to what is still owed ("build 4×" → "build 3×").
           const asked = Number(/build (\d+)× /i.exec(d.quests[i].t)?.[1]);
           if (done && built !== undefined && d.quests[i].note === BUILD_TASK_NOTE && built < asked)
-            return completeConstruction(d, d.quests[i], game, built);
+            return updated;
           // Keep the array partitioned open → waiting → done: ticking sinks the
           // quest to the bottom (out of the way, completions read in order),
           // unticking re-surfaces it at the end of the open list, above the
@@ -2523,7 +2657,6 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             const recorded = recordOrder(d, q.fleet, done);
             return recorded ? { ...recorded, quests } : d;
           }
-          const updated = done ? completeConstruction(d, q, game, built) : unbuy(d, q);
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
           return done ? leftIsland(reachedGrowth({ ...updated, quests }, game, q), game, q) : { ...updated, quests };
@@ -3413,7 +3546,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={auth}>
-      <CompanionContext.Provider value={companion}>{children}</CompanionContext.Provider>
+      {banner}
+      <CompanionContext.Provider value={companion}>{!blocked && children}</CompanionContext.Provider>
     </AuthContext.Provider>
   );
 }
