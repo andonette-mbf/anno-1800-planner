@@ -1,6 +1,6 @@
 import type { IslandSetup } from "./islandSetup";
 import type { CompanionData, ShipItem } from "./store";
-import { salePorts } from "./traderStops";
+import { salePorts, portNames } from "./traderStops";
 
 // Stable site keys for the player's Old World chart. Coordinates only locate
 // the buttons on the chart. They cannot supply a sailing time or a save area ID.
@@ -36,7 +36,6 @@ export function parseChart(chart?:ChartSite):ChartSite|undefined {
   return {site:chart.site,laps};
 }
 const norm = (v:string)=>v.trim().toLowerCase();
-const portNames:Record<string,string>={archie:"High Clarence Hall",eli:"Wormways Prison",kahina:"Emporium Exotique"};
 export function chartTimes(setups:Record<string,IslandSetup> = {}) {
   const ids=new Map<string,string>(), times=new Map<string,Map<string,number>>();
   for (const p of traders) for(const n of [p.name,portNames[p.id]]) ids.set(norm(n),p.id);

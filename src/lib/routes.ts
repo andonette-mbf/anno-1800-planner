@@ -26,6 +26,7 @@
 // rule `applyTrade` and `suggestTrades` use, because these names are typed by
 // hand in three different places.
 
+import { neutralTrader } from "./traderStops";
 import { collectionPorts } from "./distributionPorts";
 import type { LedgerRow, TradeFlow } from "./ledger";
 import { availableCarrier, cargoSlots } from "./shipping";
@@ -118,6 +119,7 @@ export interface RouteGood {
 }
 
 export interface RouteLeg {
+  directSale?: string;
   from: string;
   to: string;
   goods: RouteGood[];
@@ -164,6 +166,7 @@ export function carries(s:ShipItem,from:string,to:string,good:string) {
 }
 
 export interface RouteBoardInput {
+  game?: import("./games").Game;
   setups?: Record<string, import("./islandSetup").IslandSetup>;
   hubFor?: (good:string)=>string|undefined;
   /** Ticked links — `islandLinks`, the same rows `applyTrade` is fed. */
@@ -420,15 +423,19 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   });
 
   const rowOf = ledgerLookup(ledgers);
+  const trader = (name:string) => (input.game ?? "anno1800")==="anno1800" && !held.has(norm(name))
+    ? neutralTrader(name) : undefined;
   const out: RouteLeg[] = [];
   for (const d of legs.values()) {
+    const directSale = trader(d.to);
     const notes: RouteNote[] = [];
     const ranks = new Map<string, number>();
     const goods: RouteGood[] = [...d.goods.values()]
       .sort((a, b) => a.good.localeCompare(b.good))
       .map((g) => {
         const source = rowOf(d.from, g.good);
-        const tpm = movedOn(source, d.to);
+        // Sales have no receiving island ledger from which to infer a rate.
+        const tpm = directSale ? undefined : movedOn(source, d.to);
         const u = urgencyOf(rowOf(d.to, g.good), source);
         ranks.set(g.good, u.rank);
         return {
@@ -453,7 +460,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const dispensable = [...byUrgency].reverse();
 
     // --- an end that isn't yours any more -------------------------------
-    const lost = [d.from, d.to].filter((n) => !held.has(norm(n)));
+    const lost = [d.from, d.to].filter((n) => !held.has(norm(n)) && !trader(n));
     if (lost.length)
       notes.push({
         kind: "orphan",
@@ -495,7 +502,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       });
 
     // --- the destination makes its own now ------------------------------
-    const stale = hubs.has(norm(d.to)) ? [] : goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
+    const stale = directSale || hubs.has(norm(d.to)) ? [] : goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
       coversItsOwn(rowOf(d.to,g.good))).map(g=>g.good);
     if (stale.length)
       notes.push({
@@ -678,7 +685,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       }
     }
 
-    out.push({ from: d.from, to: d.to, goods, ships: d.ships, notes, needed, capacity, untimed });
+    out.push({ ...(directSale && {directSale}), from: d.from, to: d.to, goods, ships: d.ships, notes, needed, capacity, untimed });
   }
 
   // --- hulls doing nothing while a leg goes uncarried --------------------

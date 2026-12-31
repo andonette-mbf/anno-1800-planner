@@ -956,6 +956,21 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");
 }
 
+{
+  const isles = { Home:["Fishery"] };
+  const sale = (to, cargo=["Fish"]) => ({name:"Seller",type:"Schooner",doing:TRADE,from:"Home",to,cargo});
+  for (const [to, name] of [[" el PUERTO ","Isabel Sarmento"],["High Clarence Hall","Sir Archibald Blake"],
+    ["Wormways Prison","Eli Bleakworth"],["Emporium Exotique","Madame Kahina"],
+    ["Emperor Ketema","Emperor Ketema"],["Old Nate","Old Nate"],["Isabel Sarmento","Isabel Sarmento"]]) {
+    const leg=board({isles,ships:[sale(to)]}).legs[0];
+    if (leg.directSale!==name || leg.notes.length || leg.goods[0].tpm!==undefined) fail("sale to "+to);
+  }
+  const owned=board({isles:{...isles,"El Puerto":[]},ships:[sale("El Puerto")]}).legs[0];
+  if (owned.directSale || owned.goods[0].tpm!==2) fail("owned island wins over trader");
+  for (const [ship,kind] of [[sale("El Puertoo"),"orphan"],[sale("El Puerto",[]),"no-cargo"],
+    [sale("El Puerto",["Fish","Wood","Beer"]),"overloaded"]])
+    if (!board({isles,ships:[ship]}).legs[0].notes.some(n=>n.kind===kind)) fail("missing "+kind);
+}
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

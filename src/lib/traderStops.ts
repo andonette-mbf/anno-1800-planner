@@ -11,6 +11,23 @@ export const salePorts = [
   {id:"nate-arctic",name:"Old Nate",region:"ar"},
 ] as const;
 
+export const portNames:Record<string,string>={
+  archie:"High Clarence Hall", eli:"Wormways Prison", kahina:"Emporium Exotique", isabel:"El Puerto",
+};
+
+const aliases:Record<string,string[]> = {
+  archie:["Archibald Blake","Archie"], eli:["Eli"], kahina:["Kahina"], isabel:["Isabel"],
+  ketema:["Ketema"], "nate-cape":["Old Nate (Cape Trelawney)"], "nate-arctic":["Old Nate (The Arctic)"],
+};
+const key = (value:string) => value.trim().toLowerCase().replace(/\s+/g," ");
+const traders = new Map<string,string>();
+export const traderDestinations = [...new Set(salePorts.flatMap(p => {
+  const labels = [portNames[p.id], p.name].filter(Boolean);
+  for (const label of [...labels,...(aliases[p.id] ?? [])]) traders.set(key(label),p.name);
+  return labels;
+}))];
+export const neutralTrader = (name:string) => traders.get(key(name));
+
 export type TraderStop = { to:string; via?:string[]; trader:string };
 export const itinerary = (to:string, via:string[] = []) =>
   JSON.stringify([...via,to].map(n=>n.trim().toLowerCase()));
