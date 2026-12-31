@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 364 · Shipping Optimiser</span>
+      <span style={{ opacity: 0.55 }}>build 365 · Island inventory first</span>
     </div>
   );
 }

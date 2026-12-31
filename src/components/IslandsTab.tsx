@@ -724,7 +724,7 @@ export function IslandsTab({
   const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
     openIsle(name, panel);
     if (panel==="residents") setPopOpen({[name]:true});
-    if (panel==="inventory" && isleTuck[name]) toggleTuck(name);
+    if ((!panel || panel==="inventory") && isleTuck[name]) toggleTuck(name);
     if (ledgShut[name]) toggleLedg(name);
   };
   useLayoutEffect(() => {
@@ -1025,7 +1025,7 @@ export function IslandsTab({
                   {!shut && <FertilityBlock island={name} game={game} region={region} />}
                   {/* 👥 residents stay OUTSIDE the fold like the ledger they
                       feed (M8) — a folded island still says who lives there. */}
-                  {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>View tasks</Button>}
+                  {!shut && !current && <Button variant="outline" onClick={() => reviewIsland(name)}>View island</Button>}
                   <ResidentsBlock
                     island={name}
                     tiers={popTiers}
@@ -1062,10 +1062,6 @@ export function IslandsTab({
                   />
                   {current && showPop && <div className="flex flex-wrap items-center gap-2 text-sm mt-2">
                     {GAME_CONTENT[game].populationGoals && <GrowthControls name={name} tiers={GROWTH_TIERS} />}
-                  </div>}
-                  {current && <div className="clear-both pt-2">
-                    <TasksTab suggestions={taskRoutes} key={JSON.stringify([game, saveId, name])} active scopedIsland={name}
-                      focus={focus} allLedgers={allLedgers} reviewIsland={reviewIsland} openMaster={openMaster} />
                   </div>}
                   {game === "anno1800" && REGION_NUM[region] > 0 && !shut &&
                     <IslandPurposePanel key={JSON.stringify([saveId, name, region])} island={name} region={region} />}
@@ -1640,6 +1636,11 @@ export function IslandsTab({
                     game={game}
                     domId={isleDomId(name)}
                   />
+                  {current && <details className="clear-both pt-2" key={JSON.stringify([game, saveId, name])}>
+                    <summary className="cursor-pointer py-2 font-semibold">Tasks on {name}</summary>
+                    <TasksTab suggestions={taskRoutes} active scopedIsland={name}
+                      focus={focus} allLedgers={allLedgers} reviewIsland={reviewIsland} openMaster={openMaster} />
+                  </details>}
 
                     </>
                   )}

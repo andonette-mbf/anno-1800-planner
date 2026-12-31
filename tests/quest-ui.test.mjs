@@ -1773,6 +1773,12 @@ check("clicking the name opens and scrolls to the correct folded island", scroll
   !JSON.parse(localStorage.getItem("anno_isle_ledger")).includes("Crown Falls"), scrolledIsland);
 check("visiting an island leaves tasks untouched", beforeVisit === localStorage.getItem("anno_quests"));
 const currentBoard = () => document.querySelector(".isleblk .taskBoard");
+const islandTasks = currentBoard().closest("details");
+check("island tasks start folded below inventory", !islandTasks.open &&
+  islandTasks.querySelector("summary").textContent.includes("Crown Falls") &&
+  !!(islandTasks.closest(".isleblk").querySelector(".isletuck").compareDocumentPosition(islandTasks) & 4));
+await fire(islandTasks.querySelector("summary"), "click");
+check("the island task list opens on request", islandTasks.open);
 check("only the visited island's task is actionable", openRows().length === 1 &&
   currentBoard().closest(".isleblk") === document.querySelector(".isleblk") &&
   answer("Tick off Crown Falls: check the harbour") && !answer("Tick off Andonville: visit the port"));

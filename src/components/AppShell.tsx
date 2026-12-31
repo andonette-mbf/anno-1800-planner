@@ -31,10 +31,10 @@ function jumpTo(id: string) {
   section?.scrollIntoView({ block: "start" });
 }
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
-  ["overview", "Overview", faHouse],
+  ["tasks", "Tasks", faListCheck],
   ["islands", "Islands", faUmbrellaBeach],
   ["goods", "Goods", faWheatAwn],
-  ["tasks", "Tasks", faListCheck],
+  ["overview", "Overview", faHouse],
   ["distribution", "Distribution", faScaleBalanced],
   ["ships", "Trade & Ships", faShip],
   ["culture", "Culture", faLandmark],

@@ -93,9 +93,9 @@ export function usePlannerMenus(working="") {
   const island=group("islands");
   island("All islands");
   island("Add an island",{addIsland:true});
-  if (islands.includes(working)) menus.islands.push({label:working,items:islandTools(working,anno)});
   const visit=group("islands","Choose an island");
   for (const name of islands) visit(name,{island:{name}});
+  if (islands.includes(working)) menus.islands.push({label:working,items:islandTools(working,anno)});
 
   if (anno) {
     const goods=group("goods");
