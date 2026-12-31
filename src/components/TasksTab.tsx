@@ -378,18 +378,17 @@ function TaskTransfer({ island, good, all, suggestions }: {
   const linked = receipt || data.islandLinks.some(l => !l.make && l.from === hub && l.to === island && l.good === good);
   const feeders = suggestions.filter(s => s.to === hub && s.good === good && s.from !== island);
   const pooled = suggestions.find(s => s.from === hub && s.to === island && s.good === good)?.tpm ?? 0;
-  const link = () => {
-    if (!linked) makeOn(good,hub,island);
-    for (const s of feeders)
-      addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined);
-  };
+  // Recording a delivery never confirms the suggested trips into its hub.
   if (linked && !feeders.length) return null;
   return <span className="inline-flex flex-wrap items-center gap-1 text-xs">
-    {feeders.length > 0 && <span>{feeders.map(s=>s.from).join(" + ")} → {hub}</span>}
-    {pooled > 0 && <span>{fmt(pooled,3)} t/min available for {island}</span>}
-    <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${island}`} onClick={link}>
-        {feeders.length ? `Record shipments via ${hub}` : `Record shipment from ${hub}`}
-    </Button>
+    {!linked && <Button variant="outline" aria-label={`Record shipment of ${good} from ${hub} to ${island}`}
+      onClick={()=>makeOn(good,hub,island)}>Record shipment from {hub} to {island}</Button>}
+    {!!feeders.length && <span>Suggested pickups{pooled>0 ? " · up to "+fmt(pooled,3)+" t/min for "+island : ""}</span>}
+    {feeders.map(s=><Button key={s.from} variant="outline"
+      aria-label={`Record pickup of ${good} from ${s.from} to ${hub}`}
+      onClick={()=>addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined)}>
+      Record pickup · {s.from} → {hub}
+    </Button>)}
   </span>;
 }
 

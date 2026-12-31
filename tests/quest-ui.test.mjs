@@ -1941,6 +1941,34 @@ await act(async () => navigation.unmount());
   await act(async()=>root.unmount());
 }
 
+for (const onward of [true,false]) {
+  localStorage.clear();
+  const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
+  localStorage.setItem("anno_islands",JSON.stringify(["Taborime","Rio Verde","St Matthew","St James"]));
+  localStorage.setItem("anno_island_regions",JSON.stringify({Taborime:"en","Rio Verde":"nw","St Matthew":"nw","St James":"nw"}));
+  localStorage.setItem("anno_island_pop",JSON.stringify({Taborime:{shepherds:300},"St Matthew":{jornaleros:260},"St James":{jornaleros:260}}));
+  localStorage.setItem("anno_pop_cfg",JSON.stringify({supply:{Taborime:{basic:true,wants:"all",lifestyle:"all"}}}));
+  localStorage.setItem("anno_island_setups",JSON.stringify({"Rio Verde":{distribution:{enabled:true,extras:[]}},Taborime:{houses:{shepherds:26}}}));
+  const lines=[{t:"Poncho Darner",done:true,n:3}];
+  localStorage.setItem("anno_island_checks",JSON.stringify({"St Matthew":lines,"St James":lines}));
+  localStorage.setItem("anno_quests",JSON.stringify([{...seed("Taborime: ship in Ponchos"),note:BUILD_TASK_NOTE}]));
+  const root = createRoot(document.getElementById("root"));
+  await switchSection(root,"tasks");
+  const links=()=>JSON.parse(localStorage.getItem("anno_island_links") || "[]");
+  const record=()=>answer("Record shipment of Ponchos from Rio Verde to Taborime");
+  const pickup=name=>answer("Record pickup of Ponchos from "+name+" to Rio Verde");
+  check("both Poncho suppliers are suggestions",record() && pickup("St James") && pickup("St Matthew"));
+  if (onward) {
+    if (record()) await fire(record(),"click");
+    check("recording the onward leg saves no pickups",links().length===1 && links()[0].from==="Rio Verde" && links()[0].to==="Taborime",links());
+  } else {
+    if (pickup("St James")) await fire(pickup("St James"),"click");
+    check("selecting St James records just that pickup",links().length===1 &&
+      links()[0].from==="St James" && links()[0].to==="Rio Verde",links());
+  }
+  await act(async()=>root.unmount());
+}
+
 {
   localStorage.clear();
   const { BUILD_TASK_NOTE } = await import(path.join(out,"lib/autotasks.js"));
@@ -1973,16 +2001,8 @@ await act(async () => navigation.unmount());
   check("reopening keeps warehouse stock and ongoing shortage",sourcePanel().textContent.includes("50 t in stock") &&
     sourcePanel().textContent.includes("still needs"));
   await fire(btn(sourcePanel(),"Done · source saved"),"click");
-  const feeder = answer("Record shipment of Ponchos from Queen Anne to Taborime");
-  check("the open import shows pooled supply at the empty hub",feeder &&
-    feeder.closest(".questrow").textContent.includes("St Matthew → Queen Anne") &&
-    feeder.closest(".questrow").textContent.includes("0.832 t/min available"),document.querySelector("#questList")?.textContent);
-  if (feeder) {
-    await fire(feeder,"click");
-    check("the feeder covers the import without ordering production at Queen Anne",
-      links().some(l=>l.from==="St Matthew" && l.to==="Queen Anne" && l.good==="Ponchos") &&
-      !answer("Record shipment of Ponchos from Queen Anne to Taborime"),links());
-  }
+  check("the onward shipment did not assume a St Matthew pickup",links().length===1 &&
+    !links().some(l=>l.from==="St Matthew"),links());
   await act(async()=>root.unmount());
 }
 
