@@ -7,6 +7,7 @@ import type { LedgerRow } from "@/lib/ledger";
 import { availableCarrier, lapMinutes, type shippingPlan } from "@/lib/shipping";
 import { shippingChecklist } from "@/lib/shippingChecklist";
 import { shipLabels, useCompanion } from "@/lib/store";
+import { HarbourTraffic } from "./HarbourTraffic";
 import { TwoWayRoute } from "./TwoWayRoute";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -62,18 +63,21 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
         {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
       </div>
     </div>
+    {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>
       {left>0 && <p>Tick each change once you’ve made it in game.</p>}
       {rows.map(({title,note,done,order,tick})=>{
         const changed=!recordOrder(data,order,!done);
+        const restore=done && order.after.doing!=="Idle" && rows.some(r=>r.done && r.order.after.doing==="Idle" && r.title.startsWith("Release "));
         const wait=assigning && !done && order.after.doing==="Idle" && title.startsWith("Release ");
         return <div key={order.after.name} className="my-3 flex items-start gap-3 rounded-lg border border-border bg-card p-4">
-          <Checkbox className="mt-0.5 size-5" aria-label={title} checked={done} disabled={changed || wait} onCheckedChange={tick}/>
+          <Checkbox className="mt-0.5 size-5" aria-label={title} checked={done} disabled={changed || wait || restore} onCheckedChange={tick}/>
           <div className="min-w-0 break-words">
             <strong className={done?"line-through text-muted-foreground":""}>{title}</strong>
             {!done && order.after.type && <div className="text-sm text-muted-foreground">{describe(order.after.type)}</div>}
             {!done && <div className="mt-1 text-sm">{note}</div>}
+            {restore && <small>Undo the releases first to undo this assignment.</small>}
             {wait && <small>Assign the replacement first.</small>}
             {changed && <small>Fleet changed. Refresh the list to check this ship.</small>}
           </div>

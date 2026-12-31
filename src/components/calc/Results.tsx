@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 383 · Automatic ship comparison</span>
+      <span style={{ opacity: 0.55 }}>build 384 · Harbour traffic</span>
     </div>
   );
 }

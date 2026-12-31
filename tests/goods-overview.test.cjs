@@ -256,3 +256,29 @@ const shippingInput={board:{legs:[]},ledgers:{},fleet:[],hub:"",extraType:"Schoo
 assert.equal(shippingPlan(shippingInput).plans[0].upkeepPerMinute,30);
 assert.equal(shippingPlan({...shippingInput,upkeep:{Schooner:15,Clipper:25}}).plans[0].upkeepPerMinute,25);
 console.log("Unlocked hulls, idle reuse, timed collections and automatic freight prices verified");
+
+const {harbourTraffic,harbourOrders}=require("./build/lib/harbourTraffic");
+const first={type:"Schooner",...running("One",["Soap","Bread"]),rt:12};
+const second={type:"Schooner",...running("Two",["Schnapps","Work Clothes"]),rt:12};
+const harbour={...autoData,goodsPlans:{},ships:[first,second,{name:"Hood",type:"Clipper"}]};
+const exports4={[from]:[...first.cargo,...second.cargo].map(name=>({name,exp:[{to:hub,tpm:2}]}))};
+const traffic=(d=harbour)=>harbourTraffic(d,exports4);
+const swap=traffic();
+assert.equal(swap.visits,10);
+assert.equal(swap.minLap,6);
+assert.equal(swap.maxLap,25);
+const planSwap=harbourOrders(swap,()=>assert.fail());
+assert.equal(planSwap[0].after.name,"Hood");
+assert.deepEqual(planSwap[0].after.collection.minimums,[12,20,12,20]);
+assert.deepEqual(planSwap[0].after.cargo,["Soap","Bread","Schnapps","Work Clothes"]);
+assert.ok(planSwap.slice(1).every(o=>o.after.doing==="Idle" && !o.after.rt && !o.after.cargo && !o.after.collection));
+assert.equal(traffic({...harbour,ships:[first,second]}).idle,undefined);
+for (const change of [{rt:undefined},{a7sRoute:"game"},{returnCargo:["Red Peppers"]},{via:["Other"]},
+    {collection:{...first.collection,permanent:["Soap"]}},{collection:{...first.collection,trader:"Sir Archibald Blake"}}])
+  assert.equal(traffic({...harbour,ships:[{...first,...change},second]}),undefined);
+const measuredTraffic=minutes=>traffic({...harbour,islandSetups:{...timedData.islandSetups,
+  [from]:{chart:{site:"L13",laps:[{via:["L6"],to:"eli",type:"Clipper",minutes}]}}}});
+assert.equal(measuredTraffic(6),undefined);
+assert.equal(measuredTraffic(26),undefined);
+assert.equal(measuredTraffic(12).saved,5);
+console.log("Harbour visits, slot limits and protected routes verified");
