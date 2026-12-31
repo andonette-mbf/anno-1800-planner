@@ -202,3 +202,32 @@ const trip=collectionRoutes(returnSave,goodsOverview(returnSave,loads)).routes[0
 assert.deepEqual(trip.cargo.map(c=>c.good),["Glass","Windows"]);
 assert.ok(Math.abs(trip.maxLap-250)<1e-6);
 console.log("Two-way delivery timing verified");
+
+// The pepper delivery clears both slots. Reserve one on the way back,
+// choose a compatible extra and preserve both buyers and the timed lap.
+const pinned={...changed.after,rt:12,cargo:["Glass","Windows"],
+  collection:{...changed.after.collection,minimums:[19,33],permanent:["Red Peppers","Canned Food"]}};
+const pinnedData={...returnSave,ships:[pinned],goodsPlans:{...returnSave.goodsPlans,
+  "Canned Food":plan,Iron:plan,Coal:plan}};
+const pinnedRows={...loads,[from]:[pepperTarget,production("Canned Food"),production("Iron"),production("Coal")]};
+const order=shippingChecklist(pinnedData,pinnedRows,[],()=>assert.fail()).tasks;
+assert.equal(order.length,1);
+assert.deepEqual(order[0].after.cargo,["Canned Food","Iron"]);
+assert.deepEqual(order[0].after.returnCargo,["Red Peppers"]);
+assert.equal(order[0].after.collection.trader,pinned.collection.trader);
+assert.equal(order[0].after.collection.returnTrader,pinned.collection.returnTrader);
+assert.equal(order[0].after.rt,12);
+assert.deepEqual(pinned.cargo,["Glass","Windows"]);
+const {permanentPlan}=require("./build/lib/permanentCargo");
+const candidates=collectionRoutes(pinnedData,goodsOverview(pinnedData,pinnedRows)).routes;
+const timed=permanentPlan(pinnedData,{...pinned,rt:30},pinnedRows,candidates);
+assert.deepEqual(timed.after.cargo,["Canned Food"]);
+assert.equal(timed.limits[0].max,25);
+assert.match(timed.warning,/Canned Food/);
+const both={...pinned,collection:{...pinned.collection,permanent:["Red Peppers","Windows","Canned Food"]}};
+const fixed=permanentPlan(pinnedData,both,pinnedRows,candidates);
+assert.deepEqual(fixed.after.cargo,["Windows","Canned Food"]);
+assert.deepEqual(fixed.after.collection.minimums,[33,10]);
+assert.ok(!permanentPlan(pinnedData,both,pinnedRows,[]).after);
+assert.deepEqual(collectionReview({...pinnedData,ships:[fixed.after],goodsPlans:{Windows:{action:"Discard"}}},{}),[]);
+console.log("Permanent cargo and flexible return slots verified");

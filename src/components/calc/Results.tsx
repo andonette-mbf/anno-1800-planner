@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 380 · Supply through target</span>
+      <span style={{ opacity: 0.55 }}>build 381 · Permanent cargo</span>
     </div>
   );
 }

@@ -241,7 +241,7 @@ export interface QuestItem {
 export interface ShipItem {
   // The overflow stop belongs to this hull, since other runs on the same leg
   // may carry goods for a different trader. Reserves follow cargo slot order.
-  collection?: { trader: string; minimums: number[]; returnTrader?: string; pickups?: PickupStop[] };
+  collection?: { trader: string; minimums: number[]; returnTrader?: string; permanent?: string[]; pickups?: PickupStop[] };
   bought?: true;
   a7sId?: string;
   a7sRoute?: string;
@@ -415,11 +415,13 @@ function parseShips(raw: unknown): ShipItem[] {
       const returnCargo = parseCargo(o?.returnCargo);
       const c = o?.collection;
       const pickups=parsePickups(c?.pickups,from,to,cargo);
+      const permanent=parseCargo(c?.permanent);
       const collection = c && from && to && cargo.length && doing==="Trade route" &&
         ((pickups && c.trader==="") || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
         Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
         c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
-        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups}),...(returnCargo.length && !pickups && salePorts.some(p=>p.region==="ow" && p.name===c.returnTrader) && {returnTrader:c.returnTrader})} : undefined;
+        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups}),...(returnCargo.length && !pickups && salePorts.some(p=>p.region==="ow" && p.name===c.returnTrader) && {returnTrader:c.returnTrader,
+          ...(permanent.length && permanent.filter(g=>!returnCargo.includes(g)).length<=2 && {permanent})})} : undefined;
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);

@@ -31,7 +31,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
     shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
   // The editable six-stop card owns this change. Recompute other
   // purchases once its two collection goods have been confirmed.
-  const configuring=proposed.some(t=>t.after.collection?.returnTrader && t.before?.type==="Schooner" && t.before.cargo?.length===1);
+  const configuring=proposed.some(t=>t.after.collection?.returnTrader && t.before?.type==="Schooner" && !t.before.collection && t.before.cargo?.length===1);
   const tasks=configuring ? [] : proposed;
   const timings=pending.filter(p=>!p.ships.length || p.ships.some(s=>!data.ships[s.idx]?.collection?.returnTrader));
   const rows=batch ? saved.map(q=>({title:q.t,note:q.note,done:q.done,order:q.fleet!,

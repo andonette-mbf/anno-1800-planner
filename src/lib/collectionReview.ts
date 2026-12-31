@@ -8,6 +8,7 @@ export function collectionReview(data: Pick<CompanionData,"ships"|"islands"|"isl
     const {from,to,cargo,collection} = ship;
     if (!collection || !from || !to || !cargo?.length) return [];
     const changes = cargo.flatMap((good,slot)=>{
+      if (collection.permanent?.includes(good)) return [];
       const plan = data.goodsPlans?.[good];
       if (!plan?.action) return [];
       const hub = plan.hubId && data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId);

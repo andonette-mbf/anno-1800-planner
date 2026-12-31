@@ -1,3 +1,4 @@
+import { permanentPlan } from "./permanentCargo";
 import { collectionReview } from "./collectionReview";
 import { collectionLoop, collectionRoutes, slotSize } from "./collectionRoutes";
 import { fleetTasks, type FleetTask } from "./fleetOrders";
@@ -16,6 +17,20 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
   label:(type:string)=>string) {
   const tasks:FleetTask[]=[];
   const checks = new Set<string>();
+  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers));
+  // Resolve the fixed runs first, then recalculate any displaced cargo
+  // against the confirmed fleet before proposing another ship.
+  for (const ship of data.ships) {
+    const plan=permanentPlan(data,ship,ledgers,routes);
+    if (plan?.warning) checks.add(ship.name+" · "+plan.warning);
+    if (!plan?.changed || !plan.after) continue;
+    const after=plan.after;
+    tasks.push({before:ship,after,title:ship.name+" · "+ports(ship)+" · "+after.cargo!.join(" + "),
+      note:"Keep "+ship.returnCargo!.join(" + ")+" outbound. "+
+        after.cargo!.map((g,i)=>"Slot "+(i+1)+" · "+g+" · keep "+after.collection!.minimums[i]+" t at "+ship.from+".").join(" ")+
+        (after.cargo!.length===1 ? " Clear slot 2 on the return." : "")});
+    return {tasks,checks:[...checks],timings:[]};
+  }
   const reviews = collectionReview(data,ledgers);
   // Finish changes to existing collections before allocating the freed hulls.
   for (const {ship,changes,remaining,patch} of reviews) {
@@ -73,7 +88,6 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
   }
   if (tasks.length) return {tasks,checks:[...checks],timings:[]};
 
-  const {routes}=collectionRoutes(data,goodsOverview(data,ledgers));
   for (const r of routes) {
     if (r.minutes && r.minutes>r.maxLap) {
       checks.add(r.from+" → "+r.hub+" · Use a faster ship for "+r.cargo.map(c=>c.good).join(" + ")+".");
