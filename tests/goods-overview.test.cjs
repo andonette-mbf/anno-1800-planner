@@ -93,3 +93,17 @@ save.ships=[{name:"Schooner #1",type:"Schooner",doing:"Trade route",from,to:hub,
 const confirmed=collectionRoutes(save,goodsOverview(save,live));
 assert.deepEqual(confirmed.routes.flatMap(r=>r.cargo.map(c=>c.good)),["Bread"]);
 assert.deepEqual(confirmed.held,[]);
+
+// One slot for Bread can handle a 25-minute circuit. Only the smaller
+// ship has a verified lap below that limit on the exact overflow route.
+save.goodsPlans={Bread:plan};
+save.ships=[{name:"Slow",type:"Clipper"},{name:"Quick",type:"Schooner"}];
+save.islandSetups[from].chart={site:"L13",laps:[
+  {via:["L6"],to:"eli",type:"Clipper",minutes:30},
+  {via:["L6"],to:"eli",type:"Schooner",minutes:20}
+]};
+save.islandSetups[hub].chart={site:"L6",laps:[]};
+assert.equal(ideas()[0].ship,"Quick");
+assert.equal(ideas()[0].minutes,20);
+assert.equal(ideas("Schooner",5,"kahina")[0].minutes,undefined);
+console.log("Collection timing selection verified");

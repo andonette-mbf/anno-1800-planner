@@ -153,11 +153,22 @@ export function shippingPlan(input: Inputs) {
     .map(r => {
       const estimateText = estimates[r.id] ?? estimates[r.reverseId] ?? "";
       const generic = lapMinutes(estimateText);
-      const chart = r.trader || r.ships.some(s=>s.via?.length || fleet[s.idx]?.collection || fleet[s.idx]?.a7sRoute)
-        ? undefined : times(r.from,r.to);
+      // Several ships can share endpoints but call at different ports.
+      // Use each one's actual circuit. A replacement can inherit a timing
+      // only if the route is unambiguous.
+      const charts=r.ships.map(s=>{
+        const saved=fleet[s.idx];
+        if (saved?.a7sRoute) return undefined;
+        const from=saved?.from || r.from, to=saved?.to || r.to;
+        const via=saved?.via ?? s.via;
+        const sale=saved?.collection?.trader ?? saleStop(input.setups,from,to,via)?.name;
+        return times(from,to,via,sale);
+      });
+      const chart = !charts.length ? times(r.from,r.to,r.via,r.trader?.name)
+        : charts.every(c=>c===charts[0]) ? charts[0] : undefined;
       const minutesFor = chart ? (type:string)=>chart.get(norm(type)) ?? generic : undefined;
       const estimate = minutesFor?.(extraType) ?? generic;
-      const ships = r.ships.map(s=>s.rt || !chart ? s : {...s,rt:chart.get(norm(s.type))});
+      const ships = r.ships.map((s,i)=>s.rt || !charts[i] ? s : {...s,rt:charts[i]?.get(norm(s.type))});
       const queue = (goods: Cargo[]) => goods.slice().sort((a, b) => a.rank - b.rank || b.rate - a.rate)
         .map(g => ({ ...g }));
       const outbound = queue(r.goods), inbound = queue(r.returns);

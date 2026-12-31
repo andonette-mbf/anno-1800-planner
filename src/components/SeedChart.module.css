@@ -15,3 +15,8 @@
 .grid [role=status] {font-weight:600}
 .row {border-bottom:1px solid var(--line);padding-bottom:8px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.grid text{font-size:45px}}
+.modes {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
+.grid .number text {fill:#153f42;stroke:none;font-weight:800}
+.grid ol {padding-left:24px;overflow-wrap:anywhere}
+.grid li::marker {font-weight:bold}
+.row button {white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:100%}

@@ -25,7 +25,8 @@ function StartRun({run,report}:{run:CollectionRun;report:(message:string)=>void}
     report(vessel+" running · "+route.cargo.join(" + "));
   }
   return <div className="goods-run-head mt-2">
-    <small>{specialLabel(run)} · Max lap {fmt(Math.floor(run.maxLap*10)/10,1)} min</small>
+    <small>{specialLabel(run)} · Max lap {fmt(Math.floor(run.maxLap*10)/10,1)} min
+      {run.minutes && <> · Timed {fmt(run.minutes,2)} min{run.minutes>run.maxLap && " · Too slow for this load"}</>}</small>
     <div className="flex flex-wrap items-center gap-2">
       {!ship && <Input aria-label={"Ship name for "+cargo.map(c=>c.good).join(" and ")}
         className="w-40!" placeholder={vessel} value={name} onChange={e=>rename(e.target.value)}/>}

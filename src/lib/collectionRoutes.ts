@@ -1,3 +1,4 @@
+import { chartTimes } from "./seedChart";
 import { GAME_CONTENT } from "./games";
 import type { goodsOverview } from "./goodsOverview";
 import { availableCarrier } from "./shipping";
@@ -16,7 +17,7 @@ const premium: Record<string,string> = {
 };
 type Pickup = {good:string; rate:number; keep:number; priority:number; buyer?:string};
 type Group = {from:string; hub:string; cargo:Pickup[]};
-export type CollectionRun = Group & {ship?:string; type:string; trader:string; special:string[]; maxLap:number};
+export type CollectionRun = Group & {ship?:string; type:string; trader:string; special:string[]; minutes?:number; maxLap:number};
 const same = (a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 
 export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goodsOverview>,
@@ -67,20 +68,32 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
 
   const idle = data.ships.filter(s=>availableCarrier(s) && !s.returnCargo?.length && hulls.has(s.type?.toLowerCase() ?? ""))
     .sort((a,b)=>hulls.get(b.type!.toLowerCase())!-hulls.get(a.type!.toLowerCase())!);
+  const times=chartTimes(data.islandSetups);
   const routes:CollectionRun[] = [];
   for (const group of groups.values()) {
     const remaining = group.cargo.sort((a,b)=>a.priority-b.priority || a.good.localeCompare(b.good));
     while (remaining.length) {
-      const ship = idle.shift();
-      const type = ship?.type ?? fallback;
-      const slots = hulls.get(type.toLowerCase()) ?? 2;
       const buyer = remaining[0].buyer ?? ordinary;
-      const cargo = remaining.filter(c=>!c.buyer || c.buyer===buyer).slice(0,slots);
-      for (const item of cargo) remaining.splice(remaining.indexOf(item),1);
       const trader = salePorts.find(p=>p.id===buyer && p.region==="ow")!.name;
-      routes.push({...group,cargo,type,ship:ship?.name,trader,
+      const measured=times(group.from,group.hub,[],trader);
+      const compatible=remaining.filter(c=>!c.buyer || c.buyer===buyer);
+      const options=(measured ? [...idle,undefined] : [idle[0]]).map((ship,index)=>{
+        const type=ship?.type ?? fallback;
+        const cargo=compatible.slice(0,hulls.get(type.toLowerCase()) ?? 2);
+        const minutes=measured?.get(type.toLowerCase());
+        const maxLap=slotSize/Math.max(...cargo.map(c=>c.rate));
+        return {ship,index,type,cargo,minutes,maxLap};
+      });
+      // Prefer a verified fit among available ships. Never claim that a
+      // single slot can keep up when the recorded lap exceeds its limit.
+      const choice=options.find(o=>o.ship && o.minutes && o.minutes<=o.maxLap)
+        ?? options.find(o=>!o.minutes || o.minutes<=o.maxLap) ?? options[0];
+      const {ship,type,cargo,minutes,maxLap}=choice;
+      if (ship) idle.splice(choice.index,1);
+      for (const item of cargo) remaining.splice(remaining.indexOf(item),1);
+      routes.push({...group,cargo,type,ship:ship?.name,trader,minutes,
         special:cargo.filter(c=>c.buyer).map(c=>c.good),
-        maxLap:slotSize/Math.max(...cargo.map(c=>c.rate))});
+        maxLap});
     }
   }
   return {routes,held};

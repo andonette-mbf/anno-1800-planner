@@ -44,3 +44,22 @@ assert.equal(chartTimes(saved.islandSetups)("South","A").get("schooner"),5);
 assert.equal(renameMappedIsland(saved,"South","C"),saved);
 assert.equal(detachSite(saved.islandSetups,"South").A.chart.laps.length,3);
 console.log("Island links, timing persistence, mixed fleet competition and route exclusions passed");
+
+// A full lap is independent of the first port, but never of stop order.
+setups.B.chart.laps.push(
+  {via:["L12R"],to:"eli",type:"Schooner",minutes:9},
+  {via:["M9R"],to:"L12R",type:"Schooner",minutes:6}
+);
+const circuits=parseSetups(JSON.parse(JSON.stringify(setups)));
+const read=chartTimes(circuits);
+assert.equal(read("B","A",[],"Eli Bleakworth").get("schooner"),9);
+assert.equal(read("A","B",["Eli Bleakworth"]).get("schooner"),9);
+assert.equal(read("A","B",[],"Eli Bleakworth"),undefined);
+assert.equal(read("B","A").get("schooner"),5);
+assert.equal(read("B","A",["C"]).get("clipper"),undefined);
+assert.equal(assigned({via:["C"]}).loads[0].minutes,6);
+assert.equal(assigned({},{collection:{trader:"Eli Bleakworth"}}).loads[0].minutes,9);
+assert.equal(assigned({rt:4},{collection:{trader:"Eli Bleakworth"}}).loads[0].minutes,4);
+assert.equal(assigned({},{collection:{trader:"Madame Kahina"}}).loads.length,0);
+assert.equal(detachSite(circuits,"C").B.chart.laps.length,1);
+console.log("Ordered full-lap timings and trader stops verified");

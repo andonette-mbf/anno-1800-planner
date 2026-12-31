@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
-import { sites, trader, traders, type ChartLap } from "@/lib/seedChart";
+import { circuitKey, lapStops, sites, trader, traders, type ChartLap } from "@/lib/seedChart";
 import { lapMinutes } from "@/lib/shipping";
 import { useCompanion } from "@/lib/store";
 import { Button } from "./ui/button";
+import { Segmented } from "./ui/Segmented";
 import { Input } from "./ui/input";
 import Dropdown from "./ui/Dropdown";
 import css from "./SeedChart.module.css";
@@ -28,7 +29,7 @@ const coast: Record<string,string> = {
 };
 const clock=(m:number)=>Math.floor(Math.round(m*60)/60)+":"+String(Math.round(m*60)%60).padStart(2,"0");
 const hulls=Object.keys(GAME_CONTENT.anno1800.shipHolds!).map(value=>({value,label:value}));
-const ids=Object.keys(sites);
+
 const forbidden=(name:string)=>!name || name in Object.prototype || /[\x00-\x1f]/.test(name) ||
   traders.some(p=>p.name.toLowerCase()===name.toLowerCase());
 export function SeedChart() {
@@ -38,6 +39,9 @@ export function SeedChart() {
 
 function Chart() {
   const {data,saves,saveId,addIsland,unlinkChart,renameIsland,setIslandSetup,setIslandRegion}=useCompanion();
+  const [mode,setMode]=useState<"direct"|"collection">("direct");
+  const [stops,setStops]=useState<string[]>([]);
+  const collecting=mode==="collection";
   const [focus,select]=useState("");
   const [start,from]=useState("");
   const [name,edit]=useState("");
@@ -59,6 +63,21 @@ function Chart() {
     select(id); edit(mapped.get(id) || ""); write(""); say("");
     if (!start && mapped.has(id)) from(id);
   }
+  function reset() {
+    setStops([]);from("");pick("");
+  }
+  function append(id:string) {
+    if (!stops.length && trader(id)) return say("Start with one of your islands.");
+    if (stops.includes(id)) return say(id===stops[0] ? "The return to stop 1 is included." : "That port is already on the run.");
+    setStops([...stops,id]);
+  }
+  function clickPort(id:string) {
+    pick(id);
+    if (collecting) {
+      if (mapped.has(id) || trader(id)) append(id);
+      else say("Link this island to add it to the run.");
+    }
+  }
   function connect(n:string) {
     const existing=data.islands.find(i=>i.toLowerCase()===n.toLowerCase());
     if (forbidden(n) || (existing && existing!==linked && !free.includes(existing))) {
@@ -73,25 +92,40 @@ function Chart() {
     }
     edit(linked?n:existing || n);
     if (!start) from(focus);
+    if (collecting) append(focus);
     say("Island saved.");
   }
   const target=focus!==start && (linked || trader(focus)) ? focus : "";
-  const current=list.find(l=>l.type===type && ((l.site===start && l.to===target)||(l.site===target && l.to===start)));
+  const path=collecting ? stops : [start,target].filter(Boolean);
+  const ready=path.length>=(collecting ? 3 : 2);
+  const key=circuitKey(path);
+  const current=ready ? list.find(l=>l.type===type && circuitKey(lapStops(l.site,l))===key) : undefined;
+  const describe=(ids:string[])=>ids.length>2 ? [...ids,ids[0]].map(title).join(" → ") : ids.map(title).join(" ↔ ");
   function record(owner:string,lap:ChartLap,remove=false) {
     const chart=data.islandSetups[owner].chart!;
-    const laps=chart.laps.filter(l=>l.to!==lap.to || l.type!==lap.type);
-    if (!remove) laps.push({to:lap.to,type:lap.type,minutes:lap.minutes});
+    const route=circuitKey(lapStops(chart.site,lap));
+    const laps=chart.laps.filter(l=>circuitKey(lapStops(chart.site,l))!==route || l.type!==lap.type);
+    if (!remove) laps.push({to:lap.to,type:lap.type,minutes:lap.minutes,...(lap.via?.length && {via:lap.via})});
     setIslandSetup(owner,{chart:{site:chart.site,laps}});
     write(""); say(remove?"Timing removed.":"Round trip saved.");
   }
   function save() {
     const minutes=lapMinutes(raw);
     if (!minutes || minutes<1/60 || minutes>1440) return say("Enter a time from 0:01 to 1440:00.");
-    record(current?.owner || mapped.get(start)!,{to:current?.to || target,type,minutes:Math.round(minutes*60)/60});
+    const owner=current?.owner || mapped.get(path[0]);
+    if (!ready || !owner) return;
+    const route=current ?? {to:path[path.length-1],via:path.slice(1,-1)};
+    record(owner,{to:route.to,via:route.via,type,minutes:Math.round(minutes*60)/60});
   }
   return <section className={css.chart}>
     <header><div><small>OLD WORLD　·　19399145</small><h1>Island map &amp; timings</h1></div>
       <span>Save · <b>{saves.find(s=>s.id===saveId)?.name}</b></span></header>
+    <div className={css.modes}>
+      <Segmented<"direct"|"collection"> value={mode} aria-label="Route type"
+        options={[{value:"direct",label:"Round trip"},{value:"collection",label:"Collection run"}]}
+        onPick={v=>{if(v!==mode){reset();setMode(v)}}}/>
+      {collecting && <span>Click ports in sailing order. Return to stop 1 is automatic.</span>}
+    </div>
     <div className={css.grid}>
       <svg viewBox="140 0 1680 1640" aria-label="Old World island map">
         <defs>
@@ -100,21 +134,34 @@ function Chart() {
           </pattern>
         </defs>
         <path d="M980 8 1810 838 980 1630 150 838Z" fill="url(#nautical)" stroke="#a4d3cb69" strokeWidth="4"/>
-        {start && target && <line x1={sites[start as keyof typeof sites][0]} y1={sites[start as keyof typeof sites][1]}
-          x2={sites[target as keyof typeof sites][0]} y2={sites[target as keyof typeof sites][1]} stroke="white" strokeDasharray="15 11" strokeWidth="7"/>}
+        {path.length>=2 && <polyline points={[...path,...(collecting?[path[0]]:[])].map(id=>sites[id as keyof typeof sites].join(",")).join(" ")}
+          fill="none" stroke="white" strokeDasharray="15 11" strokeWidth="7" pointerEvents="none"/>}
         {Object.entries(sites).map(([id,[x,y]])=>{
           const label=({archie:"Blake",eli:"Eli",kahina:"Kahina"} as Record<string,string>)[id] || title(id);
           return <g key={id} transform={`translate(${x} ${y})`} tabIndex={0} role="button" aria-label={title(id)}
-            aria-pressed={focus===id} onClick={()=>pick(id)} onKeyDown={e=>{if (e.key==="Enter" || e.key===" ") { e.preventDefault(); pick(id); }}}>
+            aria-pressed={focus===id} onClick={()=>clickPort(id)} onKeyDown={e=>{if (e.key==="Enter" || e.key===" ") { e.preventDefault(); clickPort(id); }}}>
             <title>{title(id)}</title>
             <circle r="79" fill="transparent" stroke={focus===id?"white":id===start?"#ffce62":"transparent"} strokeWidth="9"/>
             <polygon points={coast[id] || "-52,-6 -24,-45 11,-41 51,-16 27,27 -7,49 -36,29"}
               stroke="#f1daa1" strokeWidth="7" fill={trader(id)?"#925530":mapped.has(id)?"#289984":"#a99769"}/>
             <text y="12" textAnchor="middle">{label.length>10?label.slice(0,9)+"…":label}</text>
+            {collecting && path.includes(id) && <g className={css.number} transform="translate(0 -58)">
+              <circle r="31" fill="#ffda83"/><text y="13" textAnchor="middle">{path.indexOf(id)+1}</text>
+            </g>}
           </g>;
         })}
       </svg>
       <aside>
+        {collecting && <>
+          <h2>Collection run</h2>
+          {stops.length ? <ol>{stops.map(id=><li key={id}>{title(id)}</li>)}</ol> : <p>Start by clicking your first island.</p>}
+          {!!stops.length && <>
+            <div>↩ Return to {title(stops[0])}</div>
+            <Button variant="outline" onClick={()=>{setStops(stops.slice(0,-1));pick("")}}>Undo last stop</Button>
+            <Button variant="ghost" onClick={reset}>Clear run</Button>
+          </>}
+        </>}
+        {(!collecting || (focus && !linked && !trader(focus))) && <>
         <h2>{focus ? title(focus) : "Choose an island"}</h2>
         {!focus && <p>Click a coastline to link an existing island or record a new one. Choose a second port to time a trip.</p>}
         {focus && !trader(focus) && <>
@@ -127,34 +174,37 @@ function Chart() {
             <Button variant="outline" disabled={!name.trim() || name.trim()===linked}>{linked?"Rename island":"Add to planner"}</Button>
           </form>
           {linked && <Button variant="ghost" onClick={()=>{
-            if (list.some(l=>l.site===focus || l.to===focus) &&
+            if (list.some(l=>lapStops(l.site,l).includes(focus)) &&
                 !window.confirm("Remove this map pin and its saved timings? The island stays in your planner.")) return;
             unlinkChart(linked); if(start===focus)from(""); pick(""); say("Island unlinked.");
           }}>Unlink from map</Button>}
         </>}
+        </>}
         <hr/>
+        {!collecting && <>
         <h2>Round trip</h2>
         <Dropdown ariaLabel="Departure island" value={start}
           options={[{value:"",label:"Choose departure"},...[...mapped].map(([value,label])=>({value,label}))]}
           onChange={id=>{from(id); write("");say("")}}/>
-        {start && target ? <form onSubmit={e=>{e.preventDefault();save()}}>
-          <b>{title(start)} ↔ {title(target)}</b>
+        </>}
+        {ready ? <form onSubmit={e=>{e.preventDefault();save()}}>
+          {!collecting && <b>{describe(path)}</b>}
           <Dropdown ariaLabel="Ship type" value={type} options={hulls} onChange={v=>{hull(v);write("");say("")}}/>
           <label>Full lap including loading (m:ss)
             <Input aria-label="Full lap" placeholder={current?clock(current.minutes):"4:30"} value={raw} onChange={e=>write(e.target.value)}/>
           </label>
           <Button variant="primary" disabled={!raw.trim()}>{current?"Update timing":"Save timing"}</Button>
-        </form> : <p>{start?"Select another mapped island or trader on the chart.":"Link your departure island first."}</p>}
+        </form> : <p>{collecting?"Choose at least three different ports.":start?"Select another mapped island or trader on the chart.":"Link your departure island first."}</p>}
         <div role="status">{notice}</div>
-        <small>Direct trips only. The fleet optimiser uses this ship type’s time in either direction. Individual ship measurements take priority.</small>
+        <small>{collecting?"One full lap for this ship type and stop order. The optimiser uses it on matching routes. Saving a time does not assign a ship.":"The fleet optimiser uses this ship type’s time in either direction."} Individual ship measurements take priority.</small>
       </aside>
     </div>
     <h2>Saved round trips ({list.length})</h2>
-    {list.map(l=><div className={css.row} key={JSON.stringify([l.site,l.to,l.type])}>
-      <Button variant="outline" onClick={()=>{pick(l.to);from(l.site);hull(l.type);write(clock(l.minutes))}}>
-        {l.owner} ↔ {title(l.to)} · {l.type} · {clock(l.minutes)}</Button>
+    {list.map(l=><div className={css.row} key={JSON.stringify([l.site,l.via,l.to,l.type])}>
+      <Button variant="outline" onClick={()=>{setMode(l.via?.length?"collection":"direct");setStops(lapStops(l.site,l));pick(l.to);from(l.site);hull(l.type);write(clock(l.minutes))}}>
+        {describe(lapStops(l.site,l))} · {l.type} · {clock(l.minutes)}</Button>
       <Button variant="ghost" onClick={()=>record(l.owner,l,true)}>Remove</Button>
     </div>)}
-    <small>Approximate coastlines from your Old World screenshot · build 362 · Island timings</small>
+    <small>Approximate coastlines from your Old World screenshot · build 363 · Collection timings</small>
   </section>;
 }

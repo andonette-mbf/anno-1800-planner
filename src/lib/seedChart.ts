@@ -15,14 +15,24 @@ export const traders = salePorts.filter(p=>p.region==="ow");
 export const trader = (id:string)=>traders.find(p=>p.id===id);
 export const siteKey = (v:unknown):v is keyof typeof sites =>
   typeof v==="string" && Object.prototype.hasOwnProperty.call(sites,v);
-export type ChartLap = { to:string; type:string; minutes:number };
+export type ChartLap = { via?:string[]; to:string; type:string; minutes:number };
 export type ChartSite = { site:string; laps:ChartLap[] };
+// Rotate a closed circuit to the same first port without reversing it.
+// Two ports are symmetric. On longer runs sailing order matters.
+export function circuitKey(stops:string[]) {
+  const first=stops.reduce((best,s,i)=>s<stops[best]?i:best,0);
+  return [...stops.slice(first),...stops.slice(0,first)].join("/");
+}
+export const lapStops=(site:string,l:ChartLap)=>[site,...(l.via ?? []),l.to];
+
 export function parseChart(chart?:ChartSite):ChartSite|undefined {
   if (!chart || !siteKey(chart.site) || trader(chart.site)) return;
+  const site=chart.site;
   const laps = (Array.isArray(chart.laps) ? chart.laps : []).flatMap(l =>
-    siteKey(l?.to) && l.to!==chart.site && typeof l.type==="string" && l.type.trim() &&
+    siteKey(l?.to) && (l.via===undefined || (Array.isArray(l.via) && l.via.every(siteKey))) &&
+    new Set(lapStops(site,l)).size===(l.via?.length ?? 0)+2 && typeof l.type==="string" && l.type.trim() &&
     Number.isFinite(l.minutes) && l.minutes>=1/60 && l.minutes<=1440
-      ? [{to:l.to,type:l.type.trim(),minutes:l.minutes}] : []);
+      ? [{to:l.to,type:l.type.trim(),minutes:l.minutes,...(l.via?.length && {via:l.via})}] : []);
   return {site:chart.site,laps};
 }
 const norm = (v:string)=>v.trim().toLowerCase();
@@ -30,19 +40,18 @@ const portNames:Record<string,string>={archie:"High Clarence Hall",eli:"Wormways
 export function chartTimes(setups:Record<string,IslandSetup> = {}) {
   const ids=new Map<string,string>(), times=new Map<string,Map<string,number>>();
   for (const p of traders) for(const n of [p.name,portNames[p.id]]) ids.set(norm(n),p.id);
-  const pair=(a:string,b:string)=>[a,b].sort().join("/");
   for (const [name,{chart}] of Object.entries(setups)) {
     if (!chart) continue;
     ids.set(norm(name),chart.site);
     for (const l of chart.laps) {
-      const key=pair(chart.site,l.to);
+      const key=circuitKey(lapStops(chart.site,l));
       if (!times.has(key)) times.set(key,new Map());
       times.get(key)!.set(norm(l.type),l.minutes);
     }
   }
-  return (from:string,to:string)=>{
-    const a=ids.get(norm(from)), b=ids.get(norm(to));
-    return a && b ? times.get(pair(a,b)) : undefined;
+  return (from:string,to:string,via:string[]=[],sale?:string)=>{
+    const stops=[from,...via,to,...(sale?[sale]:[])].map(n=>ids.get(norm(n)));
+    if (stops.every((id):id is string=>!!id)) return times.get(circuitKey(stops));
   };
 }
 
@@ -82,8 +91,8 @@ export function detachSite(setups:Record<string,IslandSetup>,name:string) {
     if (n===name) {
       next[n]={...setup};
       delete next[n].chart;
-    } else if(c.laps.some(l=>l.to===site)) {
-      next[n]={...setup,chart:{...c,laps:c.laps.filter(l=>l.to!==site)}};
+    } else if(c.laps.some(l=>lapStops(c.site,l).includes(site))) {
+      next[n]={...setup,chart:{...c,laps:c.laps.filter(l=>!lapStops(c.site,l).includes(site))}};
     }
   }
   return next;
