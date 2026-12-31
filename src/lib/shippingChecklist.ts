@@ -1,5 +1,5 @@
 import { collectionReview } from "./collectionReview";
-import { collectionRoutes, slotSize } from "./collectionRoutes";
+import { collectionLoop, collectionRoutes, slotSize } from "./collectionRoutes";
 import { fleetTasks, type FleetTask } from "./fleetOrders";
 import { goodsOverview } from "./goodsOverview";
 import type { LedgerRow } from "./ledger";
@@ -82,7 +82,21 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     const before = data.ships.find(s=>s.name===r.ship);
     const name = r.ship ?? label(r.type);
     const after:ShipItem = {...before,name,type:before?.type ?? r.type,doing:"Trade route",from:r.from,to:r.hub,
-      cargo:r.cargo.map(c=>c.good),collection:{trader:r.trader,minimums:r.cargo.map(c=>c.keep)}};
+      cargo:r.cargo.map(c=>c.good),collection:{trader:r.trader,...(r.returnTrader && {returnTrader:r.returnTrader}),minimums:r.cargo.map(c=>c.keep)}};
+    if (r.returnCargo) {
+      after.returnCargo=r.returnCargo;
+      delete after.rt;
+      delete after.laps;
+      tasks.push({before,after,title:name+" · Collect "+after.cargo!.join(" + ")+" on the way back",
+        note:(r.returnTrader ?
+          collectionLoop(r.from,r.hub,r.trader,r.returnTrader).join(" → ")+". Deliver "+r.returnCargo.join(" + ")+" first. Sell excess at "+r.returnTrader+". Sell leftover "+after.cargo!.join(" + ")+" at "+r.trader+". "+
+          r.cargo.map(c=>"Keep "+c.keep+" t of "+c.good+" at "+r.from+".").join(" ") :
+          "Keep "+r.returnCargo.join(" + ")+" from "+r.hub+" to "+r.from+". "+
+          r.cargo.map(c=>"Load "+c.good+" in a separate slot at "+r.from+" (keep "+c.keep+" t).").join(" ")+
+          " Unload at "+r.hub+". Sell only leftover "+after.cargo!.join(" + ")+" at "+r.trader+".")+
+          (!r.minutes?" Time the full loop · max "+Math.floor(r.maxLap*10)/10+" min.":"")});
+      continue;
+    }
     tasks.push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
       note:r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
   }

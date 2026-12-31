@@ -352,7 +352,7 @@ await closeEditorAt(0);
 // the run is sized — a Clipper's 4 slots x 50 t, lapped every 4.5 minutes, is
 // 4 x 50 / 4.5 = 44.44 t/min.
 const lapChip = () => legs()[0].querySelector(".laptime");
-check("cargo without resident demand leaves timing optional", !lapChip());
+check("storage cargo shows its timing control", lapChip()?.textContent==="+ Time");
 await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
 check("an untimed hull offers a short time button", lapChip().textContent==="+ Time", lapChip().textContent);
 await fire(lapChip());
@@ -919,9 +919,9 @@ localStorage.setItem("anno_ships",JSON.stringify([
 ]));
 app=await mount();
 const manifest=name=>document.querySelector('.carrierPair[aria-label="'+name+'"]');
-check("cargo is grouped by hull with resident timing first",
+check("cargo is grouped by hull with timing for each ship",
   manifest("Rio Grande")?.textContent.includes("Fish") && !manifest("Rio Grande").textContent.includes("Wood") &&
-  manifest("Rio Grande").textContent.includes("+ Time") && !manifest("Ganges").textContent.includes("+ Time"));
+  manifest("Rio Grande").textContent.includes("+ Time") && manifest("Ganges").textContent.includes("+ Time"));
 check("plain supply states come before rates",manifest("Ganges").textContent.includes("No surplus") &&
   manifest("Ganges").textContent.includes("For storage") && !manifest("Ganges").textContent.includes("t/min"));
 await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));

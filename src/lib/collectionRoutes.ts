@@ -5,7 +5,7 @@ import { availableCarrier } from "./shipping";
 import { materials, protectedStock } from "./stock";
 import type { CompanionData } from "./store";
 import { localSurplus } from "./surplus";
-import { salePorts } from "./traderStops";
+import { salePorts, saleStop } from "./traderStops";
 
 const {shipHolds,slotTons} = GAME_CONTENT.anno1800;
 export const slotSize = slotTons!;
@@ -17,7 +17,7 @@ const premium: Record<string,string> = {
 };
 type Pickup = {good:string; rate:number; keep:number; priority:number; buyer?:string};
 type Group = {from:string; hub:string; cargo:Pickup[]};
-export type CollectionRun = Group & {ship?:string; type:string; trader:string; special:string[]; minutes?:number; maxLap:number};
+export type CollectionRun = Group & {returnCargo?:string[]; returnTrader?:string; ship?:string; type:string; trader:string; special:string[]; minutes?:number; maxLap:number};
 const same = (a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 
 export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goodsOverview>,
@@ -94,11 +94,46 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
   const routes:CollectionRun[] = [];
   for (const group of groups.values()) {
     const remaining = group.cargo.sort((a,b)=>a.priority-b.priority || a.good.localeCompare(b.good));
+    // A sale after each unload clears both holds before the next pickup.
+    // Without explicit sale intent, keep the original delivery slots separate.
+    const backhauls=data.ships.flatMap(ship=>{
+      if (ship.doing!=="Trade route" || !ship.type || !ship.cargo?.length ||
+          ship.from!==group.hub || ship.to!==group.from || ship.collection ||
+          ship.returnCargo?.length || ship.via?.length || ship.a7sRoute || ship.observed ||
+          saleStop(data.islandSetups,ship.from,ship.to)) return [];
+      const sellReturn=ship.cargo.every(g=>data.goodsPlans?.[g]?.action==="Sell" && !data.goodsPlans[g].hubId);
+      const holds=hulls.get(ship.type.toLowerCase()) ?? 0;
+      if (ship.cargo.length>holds) return [];
+      const slots=sellReturn ? holds : holds-ship.cargo.length;
+      if (slots<1) return [];
+      const rates=ship.cargo.map(name=>goods.find(g=>same(g.name,name))?.total?.entries
+        .find(e=>e.island===group.hub)?.row?.exp?.find(x=>x.to===group.from)?.tpm ?? 0);
+      if (rates.some(rate=>rate<=0)) return [];
+      return [{ship,slots,sellReturn,rate:Math.max(...rates)}];
+    });
     while (remaining.length) {
       const buyer = remaining[0].buyer ?? ordinary;
       const trader = salePorts.find(p=>p.id===buyer && p.region==="ow")!.name;
       const measured=times(group.from,group.hub,[],trader);
       const compatible=remaining.filter(c=>!c.buyer || c.buyer===buyer);
+      const reuse=backhauls.flatMap(({ship,slots,rate,sellReturn},index)=>{
+        const type=ship.type!;
+        // A three-stop chart lap cannot time a loop with repeat visits.
+        const minutes=sellReturn ? undefined : measured?.get(type.toLowerCase());
+        const cargo=compatible.filter(c=>!ship.cargo!.some(g=>same(g,c.good))).slice(0,slots);
+        const maxLap=slotSize/Math.max(rate,...cargo.map(c=>c.rate));
+        if (!cargo.length || (minutes ?? ship.rt ?? 0)>maxLap) return [];
+        return [{ship,index,type,cargo,minutes,maxLap,sellReturn}];
+      }).sort((a,b)=>Number(!!b.minutes)-Number(!!a.minutes) || b.cargo.length-a.cargo.length)[0];
+      if (reuse) {
+        const {ship,index,type,cargo,minutes,maxLap,sellReturn}=reuse;
+        backhauls.splice(index,1);
+        for (const item of cargo) remaining.splice(remaining.indexOf(item),1);
+        routes.push({...group,cargo,type,ship:ship.name,trader,minutes,maxLap,returnCargo:ship.cargo,
+          returnTrader:sellReturn ? (ship.cargo!.includes("Red Peppers") ? salePorts.find(p=>p.id==="archie")!.name : trader) : undefined,
+          special:cargo.filter(c=>c.buyer).map(c=>c.good)});
+        continue;
+      }
       const options=(measured ? [...idle,undefined] : [idle[0]]).map((ship,index)=>{
         const type=ship?.type ?? fallback;
         const cargo=compatible.slice(0,hulls.get(type.toLowerCase()) ?? 2);
@@ -142,4 +177,8 @@ export function otherDeliveries(data:CompanionData) {
   }
   return [...rows].filter(([k,r])=>!collections.has(k) || r.ships.length).map(([,r])=>r)
     .sort((a,b)=>a.good.localeCompare(b.good));
+}
+
+export function collectionLoop(from:string,hub:string,trader:string,returnTrader?:string) {
+  return returnTrader ? [hub,from,returnTrader,from,hub,trader,hub] : [from,hub,trader,from];
 }

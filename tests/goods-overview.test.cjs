@@ -166,3 +166,25 @@ for (const g of early.filter(g=>g.uses.includes("Input"))) {
   assert.ok(uses.outputs.length || uses.silos.length,g.name);
 }
 console.log("Current and future inputs verified");
+
+// Reuse both slots only if the existing delivery can be cleared at a trader.
+const pepperShip={name:"Schooner #5",type:"Schooner",doing:"Trade route",from:hub,to:from,cargo:["Red Peppers"],rt:8};
+const backhaul={...save,ships:[pepperShip],goodsPlans:{Bread:plan,Soap:plan,"Red Peppers":{action:"Sell"}}};
+const entries={[from]:[production("Bread"),production("Soap")],[hub]:[{...production("Red Peppers"),net:0,exp:[{to:from,tpm:2}]}]};
+const pickups=()=>collectionRoutes(backhaul,goodsOverview(backhaul,entries)).routes;
+assert.equal(pickups().length,1);
+assert.equal(pickups()[0].returnTrader,"Sir Archibald Blake");
+assert.equal(pickups()[0].minutes,undefined);
+assert.equal(pickups()[0].maxLap,25);
+const changed=shippingChecklist(backhaul,entries,[],()=>assert.fail()).tasks[0];
+assert.deepEqual(changed.after.returnCargo,["Red Peppers"]);
+assert.deepEqual(changed.after.cargo,["Soap","Bread"]);
+assert.equal(changed.after.rt,undefined);
+assert.equal(changed.after.collection.returnTrader,"Sir Archibald Blake");
+assert.equal(pepperShip.rt,8);
+backhaul.goodsPlans["Red Peppers"]={action:"Keep locally"};
+assert.equal(pickups()[0].cargo.length,1);
+assert.equal(pickups()[1].ship,undefined);
+pepperShip.via=["Other"];
+assert.equal(pickups()[0].ship,undefined);
+console.log("Return collection slots verified");

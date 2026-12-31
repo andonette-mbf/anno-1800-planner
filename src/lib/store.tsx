@@ -240,7 +240,7 @@ export interface QuestItem {
 export interface ShipItem {
   // The overflow stop belongs to this hull, since other runs on the same leg
   // may carry goods for a different trader. Reserves follow cargo slot order.
-  collection?: { trader: string; minimums: number[]; pickups?: PickupStop[] };
+  collection?: { trader: string; minimums: number[]; returnTrader?: string; pickups?: PickupStop[] };
   bought?: true;
   a7sId?: string;
   a7sRoute?: string;
@@ -418,7 +418,7 @@ function parseShips(raw: unknown): ShipItem[] {
         ((pickups && c.trader==="") || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
         Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
         c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
-        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups})} : undefined;
+        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups}),...(returnCargo.length && !pickups && salePorts.some(p=>p.region==="ow" && p.name===c.returnTrader) && {returnTrader:c.returnTrader})} : undefined;
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);
@@ -3234,6 +3234,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           }
           if (next.from !== ships[i].from || next.to !== ships[i].to ||
               next.doing !== ships[i].doing || !next.cargo?.length) delete next.returnCargo;
+          if (patch.returnCargo && next.from && next.to && next.cargo?.length) {
+            const back = parseCargo(patch.returnCargo);
+            if (back.length) next.returnCargo = back;
+            else delete next.returnCargo;
+          }
           if (next.from!==ships[i].from || next.to!==ships[i].to || next.cargo?.length!==1) {
             if (next.via?.length) { delete next.rt; delete next.laps; }
             delete next.via;

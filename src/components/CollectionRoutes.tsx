@@ -2,7 +2,7 @@ import { MapOrders } from "./MapPickups";
 import Link from "next/link";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
-import { collectionHulls, collectionRoutes, type CollectionRun } from "@/lib/collectionRoutes";
+import { collectionHulls, collectionLoop, collectionRoutes, type CollectionRun } from "@/lib/collectionRoutes";
 import type { goodsOverview } from "@/lib/goodsOverview";
 import { nextShipLabel, useCompanion } from "@/lib/store";
 import { salePorts } from "@/lib/traderStops";
@@ -21,7 +21,8 @@ function StartRun({run,report}:{run:CollectionRun;report:(message:string)=>void}
   function record() {
     if (duplicate) return;
     const route = {doing:"Trade route", from, to:hub, cargo:cargo.map(c=>c.good),
-      collection:{trader,minimums:cargo.map(c=>c.keep)}};
+      ...(run.returnCargo && {returnCargo:run.returnCargo,rt:undefined}),
+      collection:{trader,...(run.returnTrader && {returnTrader:run.returnTrader}),minimums:cargo.map(c=>c.keep)}};
     if (ship) setShip(data.ships.findIndex(s=>s.name===ship),route);
     else addShip(vessel,type,route);
     report(vessel+" running · "+route.cargo.join(" + "));
@@ -58,21 +59,25 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
         {running.map(s=>{
           const pickups=s.collection?.pickups;
           const cargo=[...new Set(pickups?.flatMap(p=>p.goods) ?? s.cargo)];
-          const stops=[...(pickups?.map(p=>p.from) ?? [s.from,...(s.via ?? [])]),s.to,s.collection?.trader];
+          const stops=s.collection?.returnTrader ? collectionLoop(s.from!,s.to!,s.collection.trader,s.collection.returnTrader) : [...(pickups?.map(p=>p.from) ?? [s.from,...(s.via ?? [])]),s.to,s.collection?.trader];
           return <details key={s.name} className="goods-run">
             <summary className="cursor-pointer">
               <strong>{s.name}</strong> · {stops.filter(Boolean).join(" → ")}
+              {!!s.returnCargo?.length && <span> · Return with {s.returnCargo.join(" + ")}</span>}
               <span className="mt-1 flex flex-wrap gap-x-4">
                 {cargo.map(good=><span key={good}><GoodIcon name={good} size={20}/> {good}</span>)}
               </span>
             </summary>
             <div className="mt-3 grid justify-items-start gap-2">
               {pickups?.map(p=><span key={p.from}>Collect {p.goods.join(" and ")} at {p.from}</span>)}
-              <span>Unload at {s.to}{s.collection?.trader && <> and sell leftovers to {s.collection.trader}</>}.</span>
-              {!!s.returnCargo?.length && <span>Bring back {s.returnCargo.join(" and ")}.</span>}
+              {s.collection?.returnTrader ? <span>Deliver {s.returnCargo?.join(" + ")} at {s.from}, then {cargo.join(" + ")} at {s.to}. Sell leftovers after each delivery.</span> : <span>Unload at {s.to}{s.collection?.trader && <> and sell leftovers to {s.collection.trader}</>}.</span>}
+              {!s.collection?.returnTrader && !!s.returnCargo?.length && <span>Bring back {s.returnCargo.join(" and ")}.</span>}
               {s.rt && <span>Round trip · {fmt(s.rt,2)} min</span>}
               {s.collection && !pickups && <span>Keep at {s.from} · {s.cargo!.map((g,i)=>g+" "+s.collection!.minimums[i]+" t").join(" · ")}</span>}
-              {s.collection && <Button variant="outline" onClick={()=>{
+              {s.collection && s.returnCargo?.length ? <Button variant="outline" onClick={()=>{
+                setShip(data.ships.indexOf(s),{from:s.to,to:s.from,cargo:s.returnCargo,rt:undefined});
+                report(s.name+" kept on "+s.returnCargo!.join(" + "));
+              }}>Stop collection only</Button> : s.collection && <Button variant="outline" onClick={()=>{
                 setShip(data.ships.indexOf(s),{doing:"Idle",from:"",to:"",cargo:[],rt:undefined});
                 report(s.name+" returned to idle");
               }}>Stop tracking route</Button>}
@@ -106,13 +111,14 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
           return (
           <details className="goods-run" key={JSON.stringify([from,hub,ship,type,cargo.map(c=>c.good)])}>
             <summary className="cursor-pointer">
-              <strong>{i+1}. {from} → {hub} → {trader} → {from}</strong>
-              <span className="block">{cargo.map(c=>c.good).join(" + ")} · {ship ?? type+" needed"}</span>
+              <strong>{i+1}. {collectionLoop(from,hub,trader,run.returnTrader).join(" → ")}</strong>
+              <span className="block">{cargo.map(c=>c.good).join(" + ")} · {ship ?? type+" needed"}{run.returnCargo && " · Return trip of "+run.returnCargo.join(" + ")}</span>
             </summary>
+            {run.returnTrader ? <p>Deliver {run.returnCargo?.join(" + ")} at {from}. Sell excess at {run.returnTrader}. Reload at {from}, deliver to {hub} and sell leftovers at {trader}.</p> : run.returnCargo && <p>Keep {run.returnCargo.join(" + ")} from {hub} to {from} in a separate slot. Sell only leftover {cargo.map(c=>c.good).join(" + ")} at {trader}.</p>}
             <div className="goods-manifest">
               <b>Slot</b><b>Cargo</b><b>Spare</b><b>Min. stock</b>
               {cargo.map(({good,rate,keep},j)=><div key={good}>
-                <span>{j+1}</span><span><GoodIcon name={good} size={22}/>{good}</span>
+                <span>{j+1+(run.returnTrader ? 0 : run.returnCargo?.length ?? 0)}</span><span><GoodIcon name={good} size={22}/>{good}</span>
                 <span>+{rate<0.0005?"<0.001":fmt(rate,3)}</span><strong>{keep}</strong>
               </div>)}
             </div>

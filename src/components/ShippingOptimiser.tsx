@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { collectionLoop } from "@/lib/collectionRoutes";
 import { fleetBatch, recordOrder } from "@/lib/fleetOrders";
 import type { LedgerRow } from "@/lib/ledger";
 import { lapMinutes, type shippingPlan } from "@/lib/shipping";
@@ -62,7 +63,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
         const missing=p.ships.filter(s=>!s.rt && !p.generic);
         return missing.length ? missing.map(s=>{
           const ship=data.ships[s.idx];
-          const route=[ship.from,...(ship.collection?.pickups?.slice(1).map(x=>x.from) ?? ship.via ?? []),ship.to,ship.collection?.trader ?? p.trader?.name,ship.from].filter(Boolean).join(" → ");
+          const route=ship.collection?.returnTrader ? collectionLoop(ship.from!,ship.to!,ship.collection.trader,ship.collection.returnTrader).join(" → ") : [ship.from,...(ship.collection?.pickups?.slice(1).map(x=>x.from) ?? ship.via ?? []),ship.to,ship.collection?.trader ?? p.trader?.name,ship.from].filter(Boolean).join(" → ");
           return <Timing key={s.name} route={s.name+" · "+route} save={value=>setShip(s.idx,{rt:lapMinutes(value)})}/>;
         }) : <Timing key={p.id} route={p.from+" → "+p.to+" → "+p.from+" · estimated"} save={value=>estimate(p.id,value)}/>;
       })}

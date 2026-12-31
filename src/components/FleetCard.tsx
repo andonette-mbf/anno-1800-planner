@@ -6,7 +6,6 @@ import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
 import type { RouteVisit } from "@/lib/supplyAlerts";
 import type { RouteBoard, RouteShipRef } from "@/lib/routes";
-import { residentRate } from "@/lib/journey";
 import { lapMinutes } from "@/lib/shipping";
 import { nextShipLabel, useCompanion, type ShipItem } from "@/lib/store";
 import type { Ledgers } from "./trackerShared";
@@ -189,7 +188,7 @@ function AssignCarrier({ leg, game, onFleet }: {
 // The board estimates allocation from island ledgers. A lap time is a
 // separate capacity check, never evidence that a delivery actually arrived.
 function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
-  multiStop: Map<string,RouteShipRef>;
+  multiStop: Map<string,RouteShipRef & {limit?:number}>;
   leg:RouteBoard["legs"][number]; game:Game; ledgers:Ledgers; rates:boolean;
   onShip:(idx:number)=>void; onTime:(idx:number,rt:number)=>void;
 }) {
@@ -217,8 +216,7 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
   return <div className="routeManifest">
     {[...carriers].map(([name,sh])=>{
       const goods=cargo.filter(({g})=>name ? g.ships.includes(name) : !g.ships.length);
-      const forResidents=goods.some(({g})=>[...sh?.via ?? [],leg.to].some(to=>
-        residentRate(ledgers,leg.from,to,g.good)>1e-9));
+      const limit=multiStop.get(name)?.limit;
       return <div key={sh ? "ship"+sh.idx : "other"+name} className="carrierPair" role="group"
         aria-label={name || "Unassigned goods"}>
         {sh ? <Button variant="ghost" className="routeship" title={"Open "+name+" in Fleet"} onClick={()=>onShip(sh.idx)}>
@@ -236,7 +234,10 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
             </span>)}
         </div>
         {sh && !!GAME_CONTENT[game].slotTons && <div className="routeTiming">
-          {(rates || forResidents || sh.rt) && <LapChip ship={sh} rates={rates} onSave={(rt)=>onTime(sh.idx,rt)} />}
+          <LapChip ship={sh} rates={rates} onSave={(rt)=>onTime(sh.idx,rt)} />
+          {limit!=null && Number.isFinite(limit) && <small title="Longest full loop at one slot per good, including all stops.">
+            {sh.rt && sh.rt>limit ? "Over target · " : ""}Max lap {Math.floor(limit*10)/10} min
+          </small>}
           {sh.load && <small hidden={!rates}>Planned load {fmt(sh.load.tons)} t/lap · {fmt(sh.load.percent)}% by weight · {sh.load.slots}/{sh.holds} slots</small>}
         </div>}
       </div>;
@@ -267,11 +268,19 @@ export function RouteBoardCard({
     Ideas: board.legs.filter(l => l.notes.some(n => n.idea)),
     "Running fine": board.legs.filter(l => !l.notes.length),
   };
-  // Intermediate stops reference the same hull by name. Resolve it only
+  // Return cargo and intermediate stops reference the same hull by name. Resolve it only
   // for display so capacity is still counted once, on the main leg.
-  const multiStop = new Map<string,RouteShipRef>();
+  const multiStop = new Map<string,RouteShipRef & {limit?:number}>();
   for (const leg of board.legs) for (const ship of leg.ships)
-    if (ship.via?.length) multiStop.set(ship.name,ship);
+    multiStop.set(ship.name,{...ship});
+  // Both directions share a clock. The fastest filling slot sets the limit.
+  const tons=GAME_CONTENT[game].slotTons;
+  if (tons) for (const leg of board.legs) for (const g of leg.goods) {
+    if (g.ships.length!==1 || !g.tpm || g.tpm<=0) continue;
+    const ship=multiStop.get(g.ships[0]);
+    if (!ship?.holds || ship.via?.length || ship.goods.length>ship.holds) continue;
+    ship.limit=Math.min(ship.limit ?? Infinity,tons/g.tpm);
+  }
   const term = query.trim().toLowerCase();
   const [filter, setFilter] = useState<keyof typeof groups>("All");
   const shown = groups[filter].filter(l =>

@@ -160,7 +160,7 @@ export function shippingPlan(input: Inputs) {
       // only if the route is unambiguous.
       const charts=r.ships.map(s=>{
         const saved=fleet[s.idx];
-        if (saved?.a7sRoute) return undefined;
+        if (saved?.a7sRoute || saved?.collection?.returnTrader) return undefined;
         const from=saved?.from || r.from, to=saved?.to || r.to;
         const via=saved?.collection?.pickups?.slice(1).map(p=>p.from) ?? saved?.via ?? s.via;
         const sale=saved?.collection?.trader ?? saleStop(input.setups,from,to,via)?.name;
