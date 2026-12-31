@@ -39,6 +39,7 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
  *     nobody eats (bricks) is construction, and never hidden.
  *  No cap = never. Pure, a view rule like pause: nothing is deleted. */
 export function aboveCap(d: CompanionData, island: string, q: { t: string; note?: string }, root?: string): boolean {
+  if (voyages.some(([, , , name]) => q.t.endsWith(": Prepare " + name + " expedition"))) return false;
   const line = tierLine(d, island);
   const cap = growthTier(d.islandSetups?.[island], line);
   const purpose = d.islandSetups?.[island]?.purpose;
@@ -148,6 +149,43 @@ export function reachedNeedLimit(d: CompanionData, island: string) {
     line.slice(index + 1).some(t => peak(d, island, t) > 0));
 }
 
+// A peak keeps growth paused, but only today's residents can be over target.
+export function growthWarnings(d: CompanionData, only?: string | null) {
+  return d.islands.flatMap(island => {
+    const setup = d.islandSetups?.[island];
+    const limit = needLimit(setup?.purpose?.through);
+    if ((only && only !== island) || islandPaused(setup) || !limit) return [];
+    const line = tierLine(d, island);
+    const index = line.indexOf(limit.tier);
+    if (index < 0) return [];
+    const pop = d.islandPop?.[island] ?? {};
+    const tier = line.slice(index).reverse().find(t => (pop[t] || 0) > (t === limit.tier ? limit.at : 0));
+    if (!tier) return [];
+    return [{ island, current: pop[tier] + " " + POP[tier].lbl,
+      target: limit.good + " at " + limit.at + " " + POP[limit.tier].lbl }];
+  });
+}
+
+// Expeditions apply to the whole save even when local growth has stopped.
+export function missedExpeditions(d: CompanionData, only?: string | null) {
+  return voyages.flatMap(([tier, at, region, name]) => {
+    const action = "Prepare " + name + " expedition";
+    if (Object.values(d.islandRegions || {}).includes(region) ||
+        d.quests.some(q => q.t.endsWith(": " + action))) return [];
+    const island = d.islands.find(n => {
+      const setup = d.islandSetups?.[n];
+      return (!only || only === n) && !islandPaused(setup) && reachedNeedLimit(d,n) &&
+        tierLine(d,n).includes(tier) && peak(d,n,tier) >= at &&
+        !setup?.growth?.off?.includes(name) && !setup?.growth?.skip?.includes(tier + "-" + at);
+    });
+    if (!island) return [];
+    const label = region === "ct" ? name + " · Crown Falls" : name;
+    const threshold = at + " " + POP[tier].lbl;
+    return [{ island, tier, at, action, label, threshold, t: island + ": " + action,
+      note: threshold + " · " + label }];
+  });
+}
+
 function steps(d: CompanionData, island: string, tier: string) {
   const setup = d.islandSetups?.[island];
   const g = setup?.growth;
@@ -253,8 +291,16 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   const line = track(prev, island);
   if (islandPaused(setup) || n <= before || !(line.includes(tier) ||
       (tierLine(prev, island) === home && !setup?.growth?.cap && ["tourists", "scholars"].includes(tier)))) return result;
-  if (reachedNeedLimit(result, island))
-    return { ...result, quests: syncGrowth(next.quests, result, game, island, false) };
+  if (reachedNeedLimit(result, island)) {
+    const quests = [...syncGrowth(next.quests, result, game, island, false)];
+    for (const trip of missedExpeditions(result, island)) {
+      if (trip.tier !== tier || trip.at <= before || trip.at > n) continue;
+      const k = taskKey("unlock", idOf(result, island), trip.action);
+      quests.splice(openEnd(quests), 0, { t: trip.t, note: trip.note, done: false,
+        added: Date.now(), sess: next.sessions || 0, ...(k ? { k } : {}) });
+    }
+    return { ...result, quests };
+  }
   const quests = [...next.quests];
   for (const s of steps(prev, island, tier)) {
     if (s.at <= before || s.at > n) continue;
