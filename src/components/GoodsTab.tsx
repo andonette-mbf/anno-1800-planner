@@ -201,8 +201,10 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
           onChange={action=>setGoodsPlan(name,{action})}/>
           {reviews.some(r=>r.changes.some(c=>c.good===name)) && <Button onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Review shipping →</Button>}
         </td>
-        <td><Dropdown ariaLabel={name+" destination hub"} value={hubOf(plan.hubId)}
-          options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/></td>
+        <td>{plan.action==="Passive sale"
+          ? <small>At each trading post, sell above your reserve.</small>
+          : <Dropdown ariaLabel={name+" destination hub"} value={hubOf(plan.hubId)}
+          options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/>}</td>
       </tr>
       {expanded && <tr className="goods-detail"><td colSpan={5}>
         <b>{name} by island</b>

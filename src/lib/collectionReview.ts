@@ -21,6 +21,7 @@ export function collectionReview(data: Pick<CompanionData,"ships"|"islands"|"isl
         : collection.pickups || ship.returnCargo?.length || ship.via?.length ? "Check the full itinerary in Fleet." : "";
       const instruction = collect && hub && hub!==from ? "Switch collection to "+hub+"."
         : plan.action==="Sell" ? "Sell excess at "+from+" above "+collection.minimums[slot]+" t."
+        : plan.action==="Passive sale" ? "Set passive trade at "+from+" to sell above your reserve."
         : plan.action==="Discard" ? "Discard excess at "+from+"."
         : "Keep at "+from+".";
       return [{good,slot,warning,instruction}];

@@ -11,7 +11,7 @@ type Snapshot = Pick<CompanionData, "islands" | "islandSetups" | "islandRegions"
 // Local surplus decisions still allow shipments that fill a real shortfall.
 function localExcess(d: Snapshot, good: string) {
   const plan = d.goodsPlans?.[good];
-  return plan?.action === "Discard" || plan?.action === "Keep locally" ||
+  return plan?.action === "Passive sale" || plan?.action === "Discard" || plan?.action === "Keep locally" ||
     (plan?.action === "Sell" && !plan.hubId);
 }
 export type Offer = { from: string; to: string; tons?: number; free?: number; room?: number; reason: string };

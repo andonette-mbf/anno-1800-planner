@@ -6,7 +6,7 @@ import { QUARTERS, itemGood, type LedgerRow } from "./ledger";
 import type { CompanionData } from "./store";
 import unlocks from "./unlocks-1800.json";
 
-export const policies = ["Keep locally", "Store", "Sell", "Discard"];
+export const policies = ["Keep locally", "Store", "Sell", "Passive sale", "Discard"];
 export type GoodsPlan = { action?: string; hubId?: string; unlocked?: boolean };
 
 export function parseGoodsPlans(raw: unknown): Record<string, GoodsPlan> {
@@ -17,7 +17,7 @@ export function parseGoodsPlans(raw: unknown): Record<string, GoodsPlan> {
     const { action, hubId, unlocked } = value as GoodsPlan;
     const plan: GoodsPlan = {};
     if (action && policies.includes(action)) plan.action = action;
-    if (typeof hubId === "string" && hubId) plan.hubId = hubId;
+    if (plan.action !== "Passive sale" && typeof hubId === "string" && hubId) plan.hubId = hubId;
     if (unlocked === true) plan.unlocked = true;
     if (Object.keys(plan).length) plans[name] = plan;
   }
