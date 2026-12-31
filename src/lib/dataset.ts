@@ -113,6 +113,8 @@ export interface Recipe {
  *  structurally so dataset.ts does not have to import engine.ts (engine.ts
  *  imports this one). */
 export interface DatasetState {
+  /** Internal check for whole buildings at a rounded cycle-rate boundary. */
+  exactCycles?: boolean;
   game?: Game;
   regionFilter: number;
   coalTime: number;
@@ -253,7 +255,7 @@ const ANNO1800: Dataset = {
     const coal = id === "coal";
     return {
       building: coal ? (st.coalTime === 15 ? "Coal Mine" : "Charcoal Kiln") : g.building,
-      rate: coal ? 60 / st.coalTime : g.rate,
+      rate: coal ? 60 / st.coalTime : st.exactCycles ? 60 / g.time : g.rate,
       inputs: g.inputs,
       siloFeed: SILO[id] ?? null,
       fuel: false,

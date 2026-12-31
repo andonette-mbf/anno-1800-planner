@@ -99,6 +99,26 @@ assert.equal($("#summary .v").textContent.trim(), String(optimPlan(state).total)
 await fill($("#selected input"), "0");
 assert.match($(".calcStart").textContent, /above zero/);
 
+// A 90s cannery uses 2/3 t/min. Each pepper farm produces 1/2 t/min.
+// The sewing machine factory shares iron but doesn't consume peppers.
+await mount({ ...defaultStateFor("anno1800"), tab: "whole", round: false, coalTime: 15,
+  sel: { canned_food: { mode: "fac", val: 8 }, sewing_machines: { mode: "fac", val: 1 } } }, "cans");
+const pepperCount = () => all("tbody tr").find(row => row.textContent.includes("Red Peppers"))
+  .querySelector(".round").textContent.trim();
+assert.equal(pepperCount(), "×11"); // ceil(8 × 4/3)
+assert.deepEqual(perfectRatio(state).counts, [6, 2]);
+await fill(all("#selected input")[0], "6");
+await fill(all("#selected input")[1], "2");
+assert.equal(pepperCount(), "×8");
+assert.equal(optimPlan(state).baseTotal, 38);
+assert.equal(optimPlan(state).baseUtil, 1);
+await fill(all("#selected input")[0], "3");
+await fill(all("#selected input")[1], "1");
+assert.equal(pepperCount(), "×4");
+assert.equal(optimPlan(state).baseCounts.iron, 1); // 2 + 2 t/min fits one mine
+await fill(all("#selected input")[0], "3.01");
+assert.equal(pepperCount(), "×5"); // genuine excess still rounds up
+
 await mount(defaultStateFor("anno117"), "rome");
 assert.equal(state.rome.packs, 0);
 const specialist=$('[aria-label="Find a Rome specialist"]');

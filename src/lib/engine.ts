@@ -225,11 +225,29 @@ export interface OptimPlanResult {
   util: number;
 }
 
-export function optimPlan(st: CalcState): OptimPlanResult | null {
+// Legacy rates are rounded to six decimals. Six 90s canneries then
+// appear to consume 4.000002 peppers/min, forcing a ninth farm. Keep
+// legacy figures unless the cycle times change a whole-building decision.
+// Recompute the entire chain together so shared inputs and utilisation agree.
+function wholeDemand(st: CalcState) {
+  const { demand } = compute(st);
+  const exact = { ...st, exactCycles: true };
+  const precise = compute(exact).demand;
+  for (const id in demand) {
+    const rate = effRate(st, id);
+    if (rate <= 0) continue;
+    const count = Math.ceil(demand[id] / rate - 1e-9);
+    if (count !== Math.ceil(precise[id] / effRate(exact, id) - 1e-9))
+      return { state: exact, demand: precise };
+  }
+  return { state: st, demand };
+}
+
+export function optimPlan(input: CalcState): OptimPlanResult | null {
+  const { state: st, demand } = wholeDemand(input);
   const T = targets(st);
   const ids = Object.keys(T);
   if (!ids.length) return null;
-  const { demand } = compute(st);
   const counts: Record<string, number> = {};
   const cap: Record<string, number> = {};
   for (const g in demand) {
