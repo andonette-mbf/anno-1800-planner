@@ -1,3 +1,4 @@
+import { parseChart, type ChartSite } from "./seedChart";
 import { parsePort, type Port } from "./portMap";
 import { parseHubRules } from "./distribution";
 import { parseTraderStops, type TraderStop } from "./traderStops";
@@ -54,6 +55,7 @@ export const responsibilities = {
 export type Responsibility = keyof typeof responsibilities;
 
 export interface IslandSetup {
+  chart?: ChartSite;
   port?: Port;
   stocks?: Stocks;
   mainCapital?: boolean;
@@ -199,8 +201,10 @@ export function parseSetups(raw: unknown): Record<string, IslandSetup> {
     const buildOn = parseHubRules(s.buildOn);
     const hubs = parseHubRules(s.distribution?.hubs);
     const traderStops = parseTraderStops(s.traderStops);
+    const chart = parseChart(s.chart);
     const port = parsePort(s.port);
     result[name] = {
+      ...(chart && { chart }),
       ...(port && { port }),
       ...(stocks && { stocks }),
       ...(traderStops.length && { traderStops }),

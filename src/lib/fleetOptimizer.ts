@@ -6,6 +6,7 @@ export interface Carrier {
   holds: number;
   cost?: number;
   origin?: number;
+  poolIndex?: number;
 }
 
 export interface FleetRun {
@@ -35,9 +36,9 @@ interface Packing extends Score {
 
 // Bounded frontiers keep large saves responsive. The caller reports pruning
 // so the preview never implies that an approximate answer is proven optimal.
-export function optimizeFleet(runs: FleetRun[], idle: Carrier[], tons: number, extraSize: number) {
+export function optimizeFleet(runs: FleetRun[], idle: Carrier[], tons: number, extraSize: number, priceEnabled=true) {
   let limited = false;
-  const priced = idle.every(s => s.cost != null) &&
+  const priced = priceEnabled && idle.every(s => s.cost != null) &&
     runs.every(r => r.assigned.every(s => s.cost != null));
   const cost = (s: Carrier) => priced ? s.cost! : 0;
   const zero = { extra: 0, cost: 0, count: 0, holds: 0 };
@@ -194,4 +195,83 @@ export function optimizeFleet(runs: FleetRun[], idle: Carrier[], tons: number, e
       };
     }),
   };
+}
+
+// On charted runs idle slots are no longer interchangeable. Reuse the cargo
+// packing search with the actual speed of each eligible ship. If two local
+// optima use the same hull, one of them must relinquish it. Branch on which
+// one, keeping a feasible incumbent even if the search budget is exhausted.
+export function optimizeTimedFleet(runs: (FleetRun & {
+  minutesFor?: (type:string)=>number|undefined
+})[], idle:Carrier[], tons:number, extraSize:number) {
+  if (!idle.length || !runs.some(r=>r.minutesFor)) return optimizeFleet(runs,idle,tons,extraSize);
+  const priced=idle.every(s=>s.cost!=null) && runs.every(r=>r.assigned.every(s=>s.cost!=null));
+  let limited=false;
+  const cache=runs.map(()=>new Map<string,ReturnType<typeof pack>>());
+  function pack(i:number, excluded:Set<number>) {
+    const run=runs[i];
+    const assigned=run.assigned.slice();
+    const indices=new Map<Carrier,number>();
+    idle.forEach((ship,j)=>{
+      if (excluded.has(j) || ship.origin===i || !run.rates.length) return;
+      const minutes=run.minutesFor ? run.minutesFor(ship.type) : run.estimate;
+      if (!minutes) return;
+      const candidate={...ship,poolIndex:j,minutes,cost:priced?ship.cost:0};
+      indices.set(candidate,j);
+      assigned.push(candidate);
+    });
+    const result=optimizeFleet([{...run,assigned}],[],tons,extraSize,priced);
+    limited ||= result.limited;
+    const plan=result.assignments[0];
+    const used=plan.assigned.flatMap(p=>indices.has(p.ship)?[indices.get(p.ship)!]:[]);
+    const score=plan.assigned.reduce((s,{ship})=>({...s,count:s.count+1,
+      cost:s.cost+(priced?ship.cost??0:0),holds:s.holds+ship.holds}),
+      {extra:result.extra,cost:0,count:0,holds:0});
+    return {plan,used,score};
+  }
+  function solve(i:number,excluded:Set<number>) {
+    const key=[...excluded].sort((a,b)=>a-b).join();
+    if (!cache[i].has(key)) cache[i].set(key,pack(i,excluded));
+    return cache[i].get(key)!;
+  }
+  function score(rows:ReturnType<typeof pack>[]) {
+    return rows.reduce((s,r)=>({missing:s.missing+Number(!r.plan.complete && !r.score.extra),
+      extra:s.extra+r.score.extra,count:s.count+r.score.count,cost:s.cost+r.score.cost,holds:s.holds+r.score.holds}),
+      {missing:0,extra:0,count:0,cost:0,holds:0});
+  }
+  const taken=new Set<number>();
+  let best=runs.map((_,i)=>{
+    const row=solve(i,taken);
+    row.used.forEach(j=>taken.add(j));
+    return row;
+  });
+  let incumbent=score(best);
+  let budget=Math.max(24,Math.min(512,Math.floor(2048/idle.length)));
+  const stack=[runs.map(()=>new Set<number>())];
+  while(stack.length && budget-->0) {
+    const exclusions=stack.pop()!;
+    const rows=exclusions.map((set,i)=>solve(i,set));
+    const owners=new Map<number,number>();
+    let conflict=false;
+    outer:for (const [i,row] of rows.entries()) for (const j of row.used) {
+      const other=owners.get(j);
+      if (other!=null) {
+        for(const k of [i,other]) {
+          const next=exclusions.slice();
+          next[k]=new Set(next[k]).add(j);
+          stack.push(next);
+        }
+        conflict=true;
+        break outer;
+      }
+      owners.set(j,i);
+    }
+    if (conflict) continue;
+    const total=score(rows);
+    if ((total.missing-incumbent.missing || compare(total,incumbent))<0) {
+      best=rows;
+      incumbent=total;
+    }
+  }
+  return {limited:limited||!!stack.length,priced,extra:incumbent.extra,assignments:best.map(r=>r.plan)};
 }

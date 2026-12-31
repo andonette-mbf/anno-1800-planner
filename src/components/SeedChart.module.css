@@ -1,0 +1,17 @@
+.chart {margin:16px auto;max-width:1270px;width:100%}
+.chart header,.row {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
+.chart h1 {font-size:27px}
+.chart h2 {margin:10px 0;font-size:21px;overflow-wrap:anywhere}
+.chart small {display:block;font-size:13px;color:var(--muted);margin-top:12px}
+.grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,32%);gap:18px;align-items:start}
+.grid svg[aria-label] {width:100%;border-radius:12px;background:radial-gradient(ellipse at center,#396d72,#143944);max-height:78vh}
+.grid g {cursor:pointer}
+.grid g:focus circle,.grid g:hover circle {stroke:white}
+.grid text {font:600 37px system-ui;fill:white;paint-order:stroke;stroke:#143139;stroke-width:10;stroke-linejoin:round}
+.grid aside {padding:18px;background:var(--panel);border-radius:10px;border:1px solid var(--line);min-width:0}
+.grid form {display:grid;gap:10px;margin:14px 0}
+.grid :is(input,[role=combobox]) {width:100%;max-width:100%;margin-top:5px}
+.grid hr {border:0;border-top:1px solid var(--line);margin:18px 0}
+.grid [role=status] {font-weight:600}
+.row {border-bottom:1px solid var(--line);padding-bottom:8px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.grid text{font-size:45px}}

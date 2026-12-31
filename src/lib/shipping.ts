@@ -1,5 +1,6 @@
-import { cargoSlots, optimizeFleet } from "./fleetOptimizer";
+import { cargoSlots, optimizeTimedFleet } from "./fleetOptimizer";
 export { cargoSlots } from "./fleetOptimizer";
+import { chartTimes } from "./seedChart";
 import { saleStop } from "./traderStops";
 import type { IslandSetup } from "./islandSetup";
 import { protectedStock, type Stocks } from "./stock";
@@ -133,6 +134,7 @@ export function shippingPlan(input: Inputs) {
     norm(r.from) === norm(input.central) ? 2 : 3;
   const volume = (r: Run) => r.goods.reduce((n, g) => n + g.rate, 0);
   const paired = new Set<string>();
+  const times=chartTimes(input.setups);
   const prepared = [...runs.values()].filter(r => r.goods.length || r.unknown.length)
     .sort((a,b)=>priority(a)-priority(b))
     .flatMap(r => {
@@ -150,27 +152,32 @@ export function shippingPlan(input: Inputs) {
     .sort((a, b) => b.volume - a.volume || a.id.localeCompare(b.id))
     .map(r => {
       const estimateText = estimates[r.id] ?? estimates[r.reverseId] ?? "";
-      const estimate = lapMinutes(estimateText);
+      const generic = lapMinutes(estimateText);
+      const chart = r.trader || r.ships.some(s=>s.via?.length || fleet[s.idx]?.collection || fleet[s.idx]?.a7sRoute)
+        ? undefined : times(r.from,r.to);
+      const minutesFor = chart ? (type:string)=>chart.get(norm(type)) ?? generic : undefined;
+      const estimate = minutesFor?.(extraType) ?? generic;
+      const ships = r.ships.map(s=>s.rt || !chart ? s : {...s,rt:chart.get(norm(s.type))});
       const queue = (goods: Cargo[]) => goods.slice().sort((a, b) => a.rank - b.rank || b.rate - a.rate)
         .map(g => ({ ...g }));
       const outbound = queue(r.goods), inbound = queue(r.returns);
       const unsized = r.ships.filter(s => !s.holds).map(s => s.name);
-      const needsTime = r.ships.some(s => !s.rt);
-      const blocked = !!(unsized.length || r.unknown.length || (needsTime && !estimate));
-      return { ...r, outbound, inbound, unsized, needsTime, estimate, estimateText, blocked };
+      const needsTime = ships.some(s => !s.rt);
+      const blocked = !!(unsized.length || r.unknown.length || (needsTime && !generic));
+      return { ...r, ships, outbound, inbound, unsized, needsTime, minutesFor, generic, estimate:blocked?undefined:estimate, estimateText, blocked };
     });
 
   const extra = sizes.get(norm(extraType));
   const candidates = prepared.map(r => ({
     rates: r.blocked ? [] : [...r.outbound, ...r.inbound].map(g => g.rate),
     split: r.blocked ? 0 : r.outbound.length + (r.trader ? r.inbound.length : 0),
-    estimate: r.estimate,
+    estimate: r.estimate, minutesFor:r.minutesFor,
     assigned: r.blocked ? [] : r.ships.map(s => ({
       name: s.name, type: s.type || "", holds: s.holds!, cost: prices.get(norm(s.type)),
-      minutes: s.rt || r.estimate!,
+      minutes: s.rt || r.generic!,
     })),
   }));
-  let result = optimizeFleet(candidates, idle, tons, extra || 1);
+  let result = optimizeTimedFleet(candidates, idle, tons, extra || 1);
   // Only offer ships the first pass actually frees on a complete direct
   // run. Remove them from the home pool before comparing allocations.
   if (result.extra && extra) {
@@ -188,7 +195,7 @@ export function shippingPlan(input: Inputs) {
     });
     if (freed.length) {
       const removed = new Set(freed.map(f => f.ship));
-      const trial = optimizeFleet(candidates.map(r => ({
+      const trial = optimizeTimedFleet(candidates.map(r => ({
         ...r, assigned: r.assigned.filter(s => !removed.has(s)),
       })), [...idle, ...freed.map(({ ship, origin }) => ({ ...ship, origin }))], tons, extra);
       if (trial.extra < result.extra) result = { ...trial, limited: result.limited || trial.limited };
@@ -232,8 +239,11 @@ export function shippingPlan(input: Inputs) {
     }
     if (!blocked) {
       const chosen = assignments[index];
-      for (const { ship, slots } of chosen.assigned)
-        fill(ship.name, ship.type, "assigned", ship.minutes, ship.holds, 1, slots);
+      for (const { ship, slots } of chosen.assigned) {
+        const source = ship.origin == null ? undefined : prepared[ship.origin];
+        fill(ship.name, ship.type, source ? "transfer" : ship.poolIndex!=null ? "idle" : "assigned",
+          ship.minutes, ship.holds, 1, slots, source && [source.from, source.to].join(" → "));
+      }
       for (const ship of chosen.idle) {
         const source = ship.origin == null ? undefined : prepared[ship.origin];
         fill(ship.name, ship.type, source ? "transfer" : "idle", estimate!, ship.holds, 1, undefined,

@@ -69,7 +69,7 @@ export type GrowthOption = ReturnType<typeof compareGrowth>[number];
 export function fleetEstimate(d: CompanionData, net: ReturnType<typeof network>, minutes:string, type:string) {
   const id = (s:string)=>s.trim().toLowerCase();
   const estimates = Object.fromEntries(net.board.legs.map(l => [JSON.stringify([id(l.from),id(l.to)]), minutes]));
-  const {plans} = shippingPlan({ ...net, suggestions:[], fleet:d.ships || [], holds:shipHolds!,
+  const {plans} = shippingPlan({ ...net, setups:d.islandSetups, suggestions:[], fleet:d.ships || [], holds:shipHolds!,
     upkeep:shipUpkeep, tons:slotTons!, hub:"", estimates, extraType:type });
   if (plans.some(p=>p.unknown.length || p.unsized.length || p.needsEstimate ||
     (p.needsTime && !p.estimate))) return;

@@ -1,6 +1,7 @@
 "use client";
 import { salePorts } from "./traderStops";
 import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
+import { detachSite, renameMappedIsland } from "./seedChart";
 import { logPurchase, recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
@@ -1777,6 +1778,8 @@ interface CompanionCtx {
   setDistribution: (hub: string, extras: string[], enabled?: boolean, selective?: boolean) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
+  unlinkChart: (name:string) => void;
+  renameIsland: (old:string,name:string) => void;
   removeIsland: (name: string) => void;
   addIslandCheck: (island: string, t: string, n?: number) => void;
   toggleIslandCheck: (island: string, i: number, v: boolean) => void;
@@ -2831,11 +2834,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandRegions = { ...(d.islandRegions || {}) };
           if (region) islandRegions[island] = region;
           else delete islandRegions[island];
+          if (region && region!=="ow") d={...d,islandSetups:detachSite(d.islandSetups,island)};
           const old = d.islandSetups[island];
           if (old?.capitalFor && old.capitalFor !== planningRegion(region ?? ""))
             return { ...d, islandRegions, islandSetups: { ...d.islandSetups, [island]: { ...old, capitalFor: undefined } } };
           return { ...d, islandRegions };
         }),
+      unlinkChart: name => update(d=>({...d,islandSetups:detachSite(d.islandSetups,name)})),
+      renameIsland: (old,name) => update(d=>renameMappedIsland(d,old,name.trim())),
       removeIsland: (name) =>
         update((d) => {
           const n = name.trim().toLowerCase();
@@ -2860,7 +2866,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const supply = { ...d.popCfg?.supply };
           for (const k of Object.keys(supply))
             if (k.toLowerCase() === n) delete supply[k];
-          const islandSetups = { ...d.islandSetups };
+          const islandSetups = { ...detachSite(d.islandSetups,d.islands.find(i=>i.toLowerCase()===n) ?? name) };
           for (const [k,setup] of Object.entries(islandSetups)) {
             if (k.toLowerCase() === n) delete islandSetups[k];
             else if (setup.traderStops) {
