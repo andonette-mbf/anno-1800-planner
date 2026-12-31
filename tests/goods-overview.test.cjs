@@ -336,3 +336,32 @@ assert.equal(moveSlot(protectedSlots,[1,1],[1,0]),protectedSlots);
 assert.ok(!cargoBoard({...moveFleet,islandSetups:{...moveFleet.islandSetups,[from]:{keepLocal:["Coal"]}}},
   pinnedRows,from,hub).rows[0].some(p=>p.good==="Coal"));
 console.log("Individual moves, protected outbound cargo and local-only goods verified");
+
+const {pickupReview}=require("./build/lib/pickupReview");
+const lex={name:"Lexington",type:"Clipper",doing:"Trade route",from,to:hub,
+  cargo:["Schnapps","Work Clothes","Grain","Steel"],collection:{trader:"Eli Bleakworth",minimums:[50,46,25,7]}};
+const lowData={...autoData,goodsPlans:{...save.goodsPlans,Coal:plan},ships:[lex,{name:"Hood",type:"Clipper"}],
+  islandSetups:{[from]:{},[hub]:{id:plan.hubId,stocks:{"Work Clothes":{stock:325,sales:"none"}}}}};
+const outgoing=(name,produced,tpm)=>({name,produced,used:produced,net:0,exp:[{to:hub,tpm}]});
+const lowLedger={[from]:[outgoing("Grain",14,0),outgoing("Work Clothes",12,.031),outgoing("Steel",6,1.333),production("Coal")],
+  [hub]:[{name:"Work Clothes",produced:2.031,used:.738,net:1.293,imp:[{from,tpm:.031}]}]};
+const lowPlan=shippingChecklist(lowData,lowLedger,[],()=>assert.fail());
+assert.deepEqual(lowPlan.pickups.map(i=>i.good),["Grain","Work Clothes"]);
+assert.equal(lowPlan.pickups[1].hubOutput,2);
+assert.equal(lowPlan.pickups[1].hubStock,325);
+assert.equal(lowPlan.pickups[1].replacement,undefined);
+assert.equal(lowPlan.tasks.length,1);
+assert.deepEqual(lowPlan.tasks[0].after.cargo,["Schnapps","Work Clothes","Coal","Steel"]);
+assert.deepEqual(lowPlan.tasks[0].after.collection.minimums,[50,46,10,7]);
+assert.equal(lowPlan.tasks[0].after.collection.trader,"Eli Bleakworth");
+const lowRoutes=collectionRoutes(lowData,goodsOverview(lowData,lowLedger)).routes;
+const examine=(ship,ledger=lowLedger)=>pickupReview({...lowData,ships:[ship]},ledger,lowRoutes)[0];
+assert.equal(examine({...lex,rt:26}).replacement,undefined);
+assert.equal(examine({...lex,collection:{...lex.collection,permanent:["Grain"]}}).replacement,undefined);
+assert.equal(examine(lex,{...lowLedger,[hub]:[{name:"Grain",net:-1,produced:0,used:1}]}).replacement,undefined);
+const stocked=pickupReview({...lowData,islandSetups:{...lowData.islandSetups,[from]:{stocks:{Grain:{stock:60}}}}},lowLedger,lowRoutes);
+assert.equal(stocked[0].ready,35);
+assert.equal(stocked[0].task,undefined);
+assert.equal(stocked[1].replacement.good,"Coal");
+assert.deepEqual(lex.cargo,["Schnapps","Work Clothes","Grain","Steel"]);
+console.log("Collection surplus, warehouse stock, slot replacements and hub production verified");

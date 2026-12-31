@@ -123,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 387 · Visual shipping routes</span>
+      <span style={{ opacity: 0.55 }}>build 388 · Low surplus pickups</span>
     </div>
   );
 }

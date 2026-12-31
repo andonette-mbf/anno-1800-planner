@@ -1,3 +1,4 @@
+import { pickupReview } from "./pickupReview";
 import { unlockedShips } from "./unlockedShips";
 import { permanentPlan } from "./permanentCargo";
 import { collectionReview } from "./collectionReview";
@@ -19,6 +20,8 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
   const tasks:FleetTask[]=[];
   const checks = new Set<string>();
   const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),unlockedShips(data));
+  const pickups=pickupReview(data,ledgers,routes);
+  const pendingReview=pickups.map(item=>({...item,replacement:undefined,task:undefined}));
   // Resolve the fixed runs first, then recalculate any displaced cargo
   // against the confirmed fleet before proposing another ship.
   for (const ship of data.ships) {
@@ -30,7 +33,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
       note:"Keep "+ship.returnCargo!.join(" + ")+" outbound. "+
         after.cargo!.map((g,i)=>"Slot "+(i+1)+" · "+g+" · keep "+after.collection!.minimums[i]+" t at "+ship.from+".").join(" ")+
         (after.cargo!.length===1 ? " Clear slot 2 on the return." : "")});
-    return {tasks,checks:[...checks],timings:[]};
+    return {tasks,checks:[...checks],timings:[],pickups:pendingReview};
   }
   const reviews = collectionReview(data,ledgers);
   // Finish changes to existing collections before allocating the freed hulls.
@@ -48,7 +51,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
       note:[...changes.map(c=>c.good+" · "+c.instruction),remaining.length ?
         "Keep "+remaining.join(" + ")+" on board for "+ship.to+" then "+ship.collection!.trader+"." : "Leave the ship idle."].join(" ")});
   }
-  if (tasks.length) return {tasks,checks:[...checks],timings:[]};
+  if (tasks.length) return {tasks,checks:[...checks],timings:[],pickups:pendingReview};
 
   // Combine compatible part-loads before suggesting a purchase. Keep
   // each slot's reserve and check the surviving ship's actual round trip.
@@ -87,7 +90,13 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
       }
     }
   }
-  if (tasks.length) return {tasks,checks:[...checks],timings:[]};
+  if (tasks.length) return {tasks,checks:[...checks],timings:[],pickups:pendingReview};
+
+
+  // Prefer reusing a slot with no recurring supply to assigning a new ship.
+  // Positive trickles stay optional, since they can build up between visits.
+  const reuse=pickups.find(p=>p.rate<=1e-9 && p.task);
+  if (reuse?.task) return {tasks:[reuse.task],checks:[...checks],timings:[],pickups};
 
   for (const r of routes) {
     if (r.minutes && r.minutes>r.maxLap) {
@@ -115,7 +124,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     tasks.push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
       note:(r.comparison ? r.comparison+" " : "")+r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
   }
-  if (tasks.length) return {tasks,checks:[...checks],timings:[]};
+  if (tasks.length) return {tasks,checks:[...checks],timings:[],pickups};
 
   const timings:Plans=[];
   const ready = plans.filter(p=>{
@@ -152,5 +161,5 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     }
   }
   tasks.sort((a,b)=>Number(a.after.doing==="Idle")-Number(b.after.doing==="Idle"));
-  return {tasks,checks:[...checks],timings};
+  return {tasks,checks:[...checks],timings,pickups};
 }

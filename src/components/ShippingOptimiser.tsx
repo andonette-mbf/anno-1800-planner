@@ -1,3 +1,4 @@
+import { PickupReview } from "./PickupReview";
 import { Anchor, ListChecks, Sailboat, Store } from "lucide-react";
 import { GoodIcon } from "./GoodIcon";
 import type { ShipItem } from "@/lib/store";
@@ -58,7 +59,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
   const idle=data.ships.filter(s=>availableCarrier(s) && s.type && shipHolds?.[s.type]);
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
-  const {tasks:proposed,checks,timings:pending}=batch ? {tasks:[],checks:[],timings:[]} :
+  const {tasks:proposed,checks,timings:pending,pickups}=batch ? {tasks:[],checks:[],timings:[],pickups:[]} :
     shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
   // The editable six-stop card owns this change. Recompute other
   // purchases once its two collection goods have been confirmed.
@@ -86,6 +87,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       </div>
     </div>
     {!batch && <CollectionEditor ledgers={ledgers}/>}
+    <PickupReview items={pickups} suggested={tasks[0]}/>
     {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
     {!!rows.length && <>
