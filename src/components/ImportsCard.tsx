@@ -1,5 +1,6 @@
 "use client";
 
+import { arrangedImports } from "../lib/arrangedImports";
 import { spareRate } from "../lib/stock";
 
 /* Build 206: every good an island needs shipped in, in one place.
@@ -50,7 +51,9 @@ export function ImportsCard({
   );
   const made = (data.islandLinks || []).filter((l) => l.make && islands.includes(l.to));
   const bought = islands.flatMap((island) => (data.islandTrade?.[island] || []).map((good) => ({ island, good })));
-  const arranged = made.length + bought.length;
+  const shipments = game === "anno1800" ? arrangedImports(data).routes.filter(r =>
+    islands.includes(r.to) && !r.make) : [];
+  const arranged = made.length + bought.length + shipments.length;
   if (!needed.length && !arranged) return null;
 
   // Best source first: an island with the good spare, then one that makes it.
@@ -161,6 +164,15 @@ export function ImportsCard({
                     onClick={() => removeIslandLink(l.good, l.from, l.to)}>
                     <Fa icon={faXmark} /><span className="ml-1">Undo</span>
                   </Button>
+                </div>
+              ))}
+              {shipments.map(r => (
+                <div key={JSON.stringify([r.from,r.to,r.good])} className="importsset flex flex-wrap items-center gap-2 border-b border-border py-1.5 text-[13px]">
+                  <GoodIcon name={r.good} game={game} />
+                  <b>{r.good}</b> for <IslandName name={r.to} review={review} /> from <IslandName name={r.from} review={review} />
+                  {r.ships.length ? <span>· {r.ships.join(", ")}</span> :
+                    r.linked && <Button variant="outline" aria-label={`Stop importing ${r.good} to ${r.to} from ${r.from}`}
+                      onClick={() => removeIslandLink(r.good,r.from,r.to)}>Undo</Button>}
                 </div>
               ))}
               {bought.map((b) => (

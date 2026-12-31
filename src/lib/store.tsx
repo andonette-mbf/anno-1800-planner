@@ -2359,7 +2359,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // ledger on load — a count reworded, a task nothing asks for withdrawn.
   useEffect(() => {
     const stale = staleBuildTasks(data, game);
-    if (!stale.retext.length && !stale.drop.length) return;
+    if (!stale.retext.length && !stale.drop.length && !stale.done.length) return;
     update((d) => applyTaskPlan(d, staleBuildTasks(d, game)), true);
   }, [data, game, update]);
 

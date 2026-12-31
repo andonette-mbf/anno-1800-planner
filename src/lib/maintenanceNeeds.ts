@@ -1,3 +1,4 @@
+import { arrangedImports, deliveryCeiling } from "./arrangedImports";
 import { type BuildNeeds, islandIdOf, planBuildTasks, settledLedgers, taskBuildSteps } from "./autotasks";
 import { islandPaused } from "./islandSetup";
 import { thinRow } from "./ledger";
@@ -69,15 +70,19 @@ const lifestyle=new Map(Object.entries(POP).map(([tier,t])=>[tier,new Set(Object
 // These observations never queue work, change a pause or price extra buildings.
 export function supplyWatch(data:CompanionData,only?:string|null) {
   const rows=settledLedgers(data,"anno1800");
+  const imports=arrangedImports(data);
+  const ceiling=deliveryCeiling(data,imports.routes);
   return data.islands.flatMap(island=>{
     if (only && only!==island) return [];
     const setup=data.islandSetups?.[island];
     return (rows[island] ?? []).flatMap(row=>{
       if (row.traded || setup?.growth?.off?.includes(row.name)) return [];
-      const short=row.net < -1e-9;
-      if (!short && !thinRow(row)) return [];
-      return [{island,good:row.name,short,net:row.net,paused:islandPaused(setup),
-        supply:row.produced,used:row.used}];
+      const delayed=(row.imp ?? []).reduce((sum,i)=>sum+Math.max(0,i.tpm-ceiling(i.from,island,row.name)),0);
+      const net=row.net-delayed;
+      const short=net < -1e-9;
+      if (!short && (imports.has(island,row.name) || !thinRow(row))) return [];
+      return [{island,good:row.name,short,net,delayed,paused:islandPaused(setup),
+        supply:row.produced-delayed,used:row.used}];
     });
   }).sort((a,b)=>a.net-b.net);
 }

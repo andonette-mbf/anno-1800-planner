@@ -1,4 +1,5 @@
 import { requiredImports } from "./localSupply";
+import { arrangedImports } from "./arrangedImports";
 import { plannedSeeds } from "./seeds";
 // Build 144: the to-do list writes itself. Enter an island's residents and
 // the ledger knows what they eat and what the island can't make; each "⚠ Short
@@ -254,16 +255,27 @@ export function taskBuildSteps(d: Slice, game: Game) {
     if (grain) result[name]["Grain Farm"] = grain;
     else delete result[name]["Grain Farm"];
   }
+  // A saved route finishes setup even before a planned consumer is built.
+  // Keep the full calculation available to production and shortage checks.
+  const imports = arrangedImports(d);
+  for (const [island, steps] of Object.entries(result)) {
+    const open = Object.entries(steps).filter(([name,step]) =>
+      !name.startsWith(SHIP_IN) || !imports.has(island,step.good));
+    if (open.length !== Object.keys(steps).length) result[island] = Object.fromEntries(open);
+  }
   taskStepCache.set(d, result);
   return result;
 }
 
 export function buildNeeds(d: Slice, game: Game, checklist = false): BuildNeeds {
   const steps = checklist ? taskBuildSteps(d, game) : buildSteps(d, game);
+  const imports = !checklist && game === "anno1800" ? arrangedImports(d) : undefined;
   return Object.fromEntries(
     Object.entries(steps).map(([n, need]) => [
       n,
-      Object.fromEntries(Object.entries(need).map(([b, w]) => [b, w.count])),
+      Object.fromEntries(Object.entries(need)
+        .filter(([b,w]) => !b.startsWith(SHIP_IN) || !imports?.has(n,w.good))
+        .map(([b, w]) => [b, w.count])),
     ])
   );
 }
@@ -410,6 +422,7 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game, 
   const mine = (d.quests || []).filter((q) => !q.done && q.note === BUILD_TASK_NOTE);
   if (!mine.length) return plan;
   const needs = scope ?? buildNeeds(d, game, true);
+  const imports = game === "anno1800" ? arrangedImports(d) : undefined;
   for (const q of mine) {
     const ship = /^(.+?):\s*ship in (.+)$/i.exec(q.t.trim());
     const m = ship ? [ship[0], ship[1], "1", SHIP_IN + ship[2]] : /^(.+?):\s*build (\d+)× (.+)$/i.exec(q.t.trim());
@@ -417,6 +430,10 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game, 
     const kp = keyParts(q.k);
     if (kp ? kp.kind !== "build" : !m) continue;
     const named = kp ? taskIsle(d, q) : m![1].trim();
+    if (named && ship && (!scope || named in scope) && imports?.has(named,ship[2])) {
+      plan.done.push(q);
+      continue;
+    }
     const isle = named ? Object.keys(needs).find((n) => n.toLowerCase() === named.toLowerCase()) : undefined;
     // An island that takes no part (no residents typed) is left alone.
     if (!isle) continue;
@@ -507,6 +524,17 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
     if (reachedNeedLimit(prev, island) && !reachedNeedLimit(next, island)) delete before[island];
   }
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit, islandIdOf(next));
+  if (game === "anno1800" && plan.drop.length) {
+    const imports = arrangedImports(next);
+    plan.drop = plan.drop.filter(q => {
+      const island = taskIsle(next,q);
+      const name = taskBuilding(q.t);
+      if (q.note !== BUILD_TASK_NOTE || !island || !name?.startsWith(SHIP_IN) ||
+          !imports.has(island,name.slice(SHIP_IN.length))) return true;
+      plan.done.push(q);
+      return false;
+    });
+  }
   plan.add = plan.add.filter(q => !reachedNeedLimit(next, taskIsle(next, q) ?? ""));
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan

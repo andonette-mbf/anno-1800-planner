@@ -60,12 +60,13 @@ export function MaintenanceNeeds({island,search,reset}:{island?:string|null;sear
       </DisclosureTitle>
       <div className="text-xs">Tonnes per minute · Low margin means less than 10% spare</div>
       <div className="grid gap-x-3 sm:grid-cols-2 lg:grid-cols-3">
-      {watch.map(({island,good,net,supply,used,short,paused,plan})=>
+      {watch.map(({island,good,net,supply,used,short,paused,plan,delayed})=>
         <div key={island+"|"+good} className="mt-2 flex flex-wrap items-center gap-2 border-t border-(--line) pt-2 text-sm">
           <GoodIcon name={good} size={30}/>
           <div className="min-w-24 flex-1">
             <b>{good}</b><div className="text-xs">{island}</div>
             {paused && <span className="block text-xs">Tasks paused</span>}
+            {delayed>1e-9 && <span className="block text-xs">Limited by shipping capacity</span>}
             {plan && <div className="text-xs">{plan.add.map(q=>q.t.slice(island.length+2)).join(" · ")}</div>}
           </div>
           <div className="text-right">
