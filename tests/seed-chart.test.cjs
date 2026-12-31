@@ -91,3 +91,11 @@ const review=collectionRoutes(other,overview);
 assert.deepEqual(review.deliveries.map(r=>r.good),["Bricks","Steel"]);
 assert.deepEqual([review.routes,review.held,review.details],[[],[],[]]);
 console.log("Multi-source collection, undo, and ordinary trade visibility verified");
+
+const draft=parseSetups({...setups,B:{chart:{site:"L6",laps:[
+  {via:["L12R"],to:"eli",type:"Clipper"},
+  {via:["L12R"],to:"eli",type:"Schooner",minutes:0}
+]}}});
+assert.equal(draft.B.chart.laps.length,1);
+assert.equal(chartTimes(draft)("B","A",[],"Eli Bleakworth"),undefined);
+console.log("Untimed stops persist without contributing a fleet speed");

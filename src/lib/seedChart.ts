@@ -15,7 +15,7 @@ export const traders = salePorts.filter(p=>p.region==="ow");
 export const trader = (id:string)=>traders.find(p=>p.id===id);
 export const siteKey = (v:unknown):v is keyof typeof sites =>
   typeof v==="string" && Object.prototype.hasOwnProperty.call(sites,v);
-export type ChartLap = { via?:string[]; to:string; type:string; minutes:number };
+export type ChartLap = { via?:string[]; to:string; type:string; minutes?:number };
 export type ChartSite = { site:string; laps:ChartLap[] };
 // Rotate a closed circuit to the same first port without reversing it.
 // Two ports are symmetric. On longer runs sailing order matters.
@@ -31,7 +31,7 @@ export function parseChart(chart?:ChartSite):ChartSite|undefined {
   const laps = (Array.isArray(chart.laps) ? chart.laps : []).flatMap(l =>
     siteKey(l?.to) && (l.via===undefined || (Array.isArray(l.via) && l.via.every(siteKey))) &&
     new Set(lapStops(site,l)).size===(l.via?.length ?? 0)+2 && typeof l.type==="string" && l.type.trim() &&
-    Number.isFinite(l.minutes) && l.minutes>=1/60 && l.minutes<=1440
+    (l.minutes===undefined || (Number.isFinite(l.minutes) && l.minutes>=1/60 && l.minutes<=1440))
       ? [{to:l.to,type:l.type.trim(),minutes:l.minutes,...(l.via?.length && {via:l.via})}] : []);
   return {site:chart.site,laps};
 }
@@ -44,6 +44,7 @@ export function chartTimes(setups:Record<string,IslandSetup> = {}) {
     if (!chart) continue;
     ids.set(norm(name),chart.site);
     for (const l of chart.laps) {
+      if (l.minutes===undefined) continue;
       const key=circuitKey(lapStops(chart.site,l));
       if (!times.has(key)) times.set(key,new Map());
       times.get(key)!.set(norm(l.type),l.minutes);

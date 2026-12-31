@@ -103,6 +103,12 @@ function Chart() {
   const path=collecting ? stops : [start,target].filter(Boolean);
   const ready=path.length>=2;
   const key=circuitKey(path);
+  function extendTrip() {
+    setStops(path);
+    setMode("collection");
+    say("Click the next island or choose a stop from the list.");
+  }
+  const nextStops=[...mapped.keys(),...traders.map(p=>p.id)].filter(id=>!path.includes(id));
   const current=ready ? list.find(l=>l.type===type && circuitKey(lapStops(l.site,l))===key) : undefined;
   const describe=(ids:string[])=>ids.length>2 ? [...ids,ids[0]].map(title).join(" → ") : ids.map(title).join(" ↔ ");
   function record(owner:string,lap:ChartLap,remove=false) {
@@ -111,16 +117,17 @@ function Chart() {
     const laps=chart.laps.filter(l=>circuitKey(lapStops(chart.site,l))!==route || l.type!==lap.type);
     if (!remove) laps.push({to:lap.to,type:lap.type,minutes:lap.minutes,...(lap.via?.length && {via:lap.via})});
     setIslandSetup(owner,{chart:{site:chart.site,laps}});
-    write(""); say(remove?"Timing removed.":"Round trip saved.");
+    write(""); say(remove?"Route removed.":lap.minutes?"Round trip saved.":"Route saved without a time. Add a full lap when you know it.");
   }
   const minutes=lapMinutes(raw);
   const invalidLap=!!raw.trim() && (!minutes || minutes<1/60 || minutes>1440);
   function save() {
-    if (!minutes || invalidLap) return say("Enter a time from 0:01 to 1440:00.");
+    if (invalidLap) return say("Enter a time from 0:01 to 1440:00.");
     const owner=current?.owner || mapped.get(path[0]);
     if (!ready || !owner) return;
+    if(!minutes && current) return say("This route is already saved.");
     const route=current ?? {to:path[path.length-1],via:path.slice(1,-1)};
-    record(owner,{to:route.to,via:route.via,type,minutes:Math.round(minutes*60)/60});
+    record(owner,{to:route.to,via:route.via,type,minutes:minutes ? Math.round(minutes*60)/60 : undefined});
   }
   return <section className={css.chart}>
     <header><div><small>OLD WORLD　·　19399145</small><h1>Island map &amp; timings</h1></div>
@@ -128,7 +135,12 @@ function Chart() {
     <div className={css.modes}>
       <Segmented<"direct"|"collection"> value={mode} aria-label="Route type"
         options={[{value:"direct",label:"Round trip"},{value:"collection",label:"Collection run"}]}
-        onPick={v=>{if(v!==mode){reset();setMode(v)}}}/>
+        onPick={v=>{
+          if(v===mode) return;
+          if(v==="collection" && path.length) extendTrip();
+          else {reset();setMode(v)}
+        }}/>
+      {!collecting && ready && <Button variant="primary" onClick={extendTrip}>+ Add third stop</Button>}
       {collecting && <span>Click ports in sailing order. Return to stop 1 is automatic.</span>}
     </div>
     <MapOrders/>
@@ -163,6 +175,9 @@ function Chart() {
           {stops.length ? <ol>{stops.map(id=><li key={id}>{title(id)}</li>)}</ol> : <p>Start by clicking your first island.</p>}
           {!!stops.length && <>
             <div>↩ Return to {title(stops[0])}</div>
+            {!!nextStops.length && <Dropdown ariaLabel="Add next stop" value="" onChange={id=>{if(id)clickPort(id)}}
+              options={[{value:"",label:"+ Add stop "+(stops.length+1)},...nextStops.map(value=>({value,label:title(value)}))]}/>}
+            <small>For an unlinked island, click its coastline and choose its name.</small>
             <Button variant="outline" onClick={()=>{setStops(stops.slice(0,-1));pick("")}}>Undo last stop</Button>
             <Button variant="ghost" onClick={reset}>Clear run</Button>
           </>}
@@ -170,6 +185,7 @@ function Chart() {
         {(!collecting || (focus && !linked && !trader(focus))) && <>
         <h2>{focus ? title(focus) : "Choose an island"}</h2>
         {!focus && <p>Click a coastline to link an existing island or record a new one. Choose a second port to time a trip.</p>}
+        {linked && <small>Linked and saved in {saves.find(s=>s.id===saveId)?.name}.</small>}
         {focus && !trader(focus) && <>
           {!linked && !!free.length && <Dropdown ariaLabel="Link existing island" value=""
             options={[{value:"",label:"Link existing island"},...free.map(value=>({value,label:value}))]}
@@ -186,6 +202,7 @@ function Chart() {
           }}>Unlink from map</Button>}
         </>}
         </>}
+        <div role="status" aria-live="polite">{notice}</div>
         <hr/>
         {!collecting && <>
         <h2>Round trip</h2>
@@ -196,25 +213,26 @@ function Chart() {
         {ready ? <form onSubmit={e=>{e.preventDefault();save()}}>
           {!collecting && <b>{describe(path)}</b>}
           <Dropdown ariaLabel="Ship type" value={type} options={hulls} onChange={v=>{hull(v);write("");say("")}}/>
-          <label>Full lap including loading (m:ss)
-            <Input aria-label="Full lap" placeholder={current?clock(current.minutes):"4:30"} value={raw} onChange={e=>write(e.target.value)}/>
+          <label>Full lap including loading (m:ss, optional)
+            <Input aria-label="Full lap" placeholder={current?.minutes?clock(current.minutes):"4:30"} value={raw} onChange={e=>write(e.target.value)}/>
           </label>
-          <Button variant="primary" disabled={!raw.trim()}>{current?"Update timing":"Save timing"}</Button>
+          {current && !raw.trim() ? <b>{current.minutes?"Saved lap · "+clock(current.minutes):"Route saved · awaiting timing"}</b> :
+            <Button variant="primary">{!raw.trim()?"Save route":current?.minutes?"Update timing":"Save timing"}</Button>}
+          <small>Saves the stops and ship type.{collecting?" Use Create route below for cargo and ship assignments.":" Choose Add third stop above the map for a collection run."}</small>
         </form> : <p>{collecting?"Choose at least two different ports.":start?"Select another mapped island or trader on the chart.":"Link your departure island first."}</p>}
         {collecting && ready && <MapPickups stops={path} title={title} type={type} invalidLap={invalidLap} onCreate={()=>{
           if (raw.trim()) save();
           reset(); window.scrollTo(0,0);
         }}/>}
-        <div role="status">{notice}</div>
         <small>{collecting?"One full lap for this ship type and stop order. The optimiser uses it on matching routes. Saving a time does not assign a ship.":"The fleet optimiser uses this ship type’s time in either direction."} Individual ship measurements take priority.</small>
       </aside>
     </div>
     <h2>Saved round trips ({list.length})</h2>
     {list.map(l=><div className={css.row} key={JSON.stringify([l.site,l.via,l.to,l.type])}>
-      <Button variant="outline" onClick={()=>{setMode(l.via?.length?"collection":"direct");setStops(lapStops(l.site,l));pick(l.to);from(l.site);hull(l.type);write(clock(l.minutes))}}>
-        {describe(lapStops(l.site,l))} · {l.type} · {clock(l.minutes)}</Button>
+      <Button variant="outline" onClick={()=>{setMode(l.via?.length?"collection":"direct");setStops(lapStops(l.site,l));pick(l.to);from(l.site);hull(l.type);write(l.minutes?clock(l.minutes):"");window.scrollTo(0,0)}}>
+        {describe(lapStops(l.site,l))} · {l.type} · {l.minutes?clock(l.minutes):"Add timing"}</Button>
       <Button variant="ghost" onClick={()=>record(l.owner,l,true)}>Remove</Button>
     </div>)}
-    <small>Approximate coastlines from your Old World screenshot · build 364 · Map pickups</small>
+    <small>Approximate coastlines from your Old World screenshot · build 365 · Save untimed routes</small>
   </section>;
 }
