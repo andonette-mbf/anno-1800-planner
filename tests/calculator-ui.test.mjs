@@ -107,6 +107,36 @@ const pepperCount = () => all("tbody tr").find(row => row.textContent.includes("
   .querySelector(".round").textContent.trim();
 assert.equal(pepperCount(), "×11"); // ceil(8 × 4/3)
 assert.deepEqual(perfectRatio(state).counts, [6, 2]);
+const beforePreview = encodeHash(state);
+await fire(button("Resource-led"));
+const resource = () => $('[aria-label="Resource building"]');
+const share = () => $('[aria-label="Share resource with"]');
+assert.match(resource().textContent, /Iron Mine · 4 t\/min/);
+assert.match($(".planAdvice").textContent, /3× Cannery2 t\/min Iron/);
+assert.match($(".planAdvice").textContent, /1× Sewing Machine Factory2 t\/min Iron/);
+assert.equal(pepperCount(), "×4");
+assert.equal($("#summary .v").textContent.trim(), "20");
+const pickResourceOption = async (trigger, name) => {
+  await fire(trigger);
+  const item = all(".ddopt").find(el => el.textContent.includes(name));
+  assert.ok(item, name);
+  await fire(item);
+};
+await pickResourceOption(share(), "Weapons · 0.67");
+assert.match($(".planAdvice").textContent, /Weapon Factory/);
+assert.equal(encodeHash(state), beforePreview);
+await fire($('[aria-label="Remove Weapons"]'));
+await pickResourceOption(resource(), "Red Pepper Farm");
+assert.equal(pepperCount(), "×1");
+assert.match($(".planAdvice").textContent, /75%/);
+assert.match($(".planAdvice").textContent, /unchanged.*Sewing Machines/);
+await fire(button("Meet targets"));
+assert.equal(pepperCount(), "×11");
+await fire(button("Resource-led"));
+await fire(button("Use as targets"));
+assert.equal($("#selected input").value, "3");
+assert.equal(state.sel.sewing_machines.val, 1);
+assert.equal(pepperCount(), "×4");
 await fill(all("#selected input")[0], "6");
 await fill(all("#selected input")[1], "2");
 assert.equal(pepperCount(), "×8");
@@ -118,6 +148,19 @@ assert.equal(pepperCount(), "×4");
 assert.equal(optimPlan(state).baseCounts.iron, 1); // 2 + 2 t/min fits one mine
 await fill(all("#selected input")[0], "3.01");
 assert.equal(pepperCount(), "×5"); // genuine excess still rounds up
+
+// Discover a second production line starting from only canned food.
+await mount({ ...defaultStateFor("anno1800"), tab: "whole",
+  sel: { canned_food: { mode: "fac", val: 1 } } }, "sharing");
+await fire(button("Resource-led"));
+assert.equal(pepperCount(), "×8");
+await pickResourceOption(share(), "Sewing Machines");
+assert.equal(pepperCount(), "×4");
+assert.equal(all("#selected input").length, 1);
+await fire(button("Use as targets"));
+assert.equal(all("#selected input").length, 2);
+assert.equal(state.sel.canned_food.val, 3);
+assert.equal(state.sel.sewing_machines.val, 1);
 
 await mount(defaultStateFor("anno117"), "rome");
 assert.equal(state.rome.packs, 0);

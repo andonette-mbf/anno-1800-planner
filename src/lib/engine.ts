@@ -232,6 +232,7 @@ export interface OptimPlanResult {
 function wholeDemand(st: CalcState) {
   const { demand } = compute(st);
   const exact = { ...st, exactCycles: true };
+  if ("exactCycles" in st && st.exactCycles) return { state: st, demand };
   const precise = compute(exact).demand;
   for (const id in demand) {
     const rate = effRate(st, id);
@@ -243,7 +244,7 @@ function wholeDemand(st: CalcState) {
   return { state: st, demand };
 }
 
-export function optimPlan(input: CalcState): OptimPlanResult | null {
+export function optimPlan(input: CalcState, includeExtras = true): OptimPlanResult | null {
   const { state: st, demand } = wholeDemand(input);
   const T = targets(st);
   const ids = Object.keys(T);
@@ -271,7 +272,7 @@ export function optimPlan(input: CalcState): OptimPlanResult | null {
   const dem = { ...demand };
   const added: Record<string, number> = {};
   let guard = 0;
-  while (guard++ < 300) {
+  while (includeExtras && guard++ < 300) {
     let best: { f: string; u: Record<string, number> } | null = null;
     let bestScore = 0;
     for (const f of ids) {

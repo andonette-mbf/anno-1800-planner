@@ -19,6 +19,7 @@ import { GAME_CONTENT } from "@/lib/games";
 import { Button } from "../ui/button";
 import { Chip } from "../ui/Chip";
 import { Input } from "../ui/input";
+import { ResourceControls, useResourceBuild } from "./ResourceBuild";
 import { Examples } from "./Examples";
 import { GoodIcon } from "../GoodIcon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
@@ -41,15 +42,17 @@ const TABS: { key: CalcState["tab"]; label: string; hint: string }[] = [
 export function Results({ st, patch, bumpGen }: Props) {
   const D = datasetFor(st);
   const R = buildingRows(st);
-  const ids = Object.keys(R.demand);
+  const controls = useResourceBuild(st);
+  const preview = controls.preview;
+  const ids = Object.keys(preview?.plan.dem ?? R.demand);
   const finals = ids.filter(id => D.goods[id].isFinal).length;
   const regions = new Set(ids.map(id => D.regionLabel(st, id))).size;
-  const optimal = st.tab === "whole" ? optimPlan(st) : null;
+  const optimal = st.tab === "whole" ? preview?.plan ?? optimPlan(st) : null;
   const ratio = st.tab === "ratio" ? perfectRatio(st) : null;
   const totalStat = st.tab === "whole"
     ? fmt(optimal?.total ?? wholePlan(st, R.demand).total, 0)
     : fmt(R.totalBuildings, st.round ? 0 : 1);
-  const selected = Object.keys(targets(st)).length;
+  const selected = preview ? preview.mix.length + preview.unchanged.length : Object.keys(targets(st)).length;
   const hasInputs = st.mode === "pop" ? Object.values(st.pop).some(n => n > 0) : !!Object.keys(st.sel).length;
   const summary = [
     [optimal && optimal.total > optimal.baseTotal ? "Buildings incl. extras" : ratio ? "Target buildings" : "Buildings", totalStat],
@@ -97,7 +100,10 @@ export function Results({ st, patch, bumpGen }: Props) {
             <TabsContent value={st.tab} className="bd">
               {st.tab === "buildings" ? <BuildingsPane st={st} R={R} /> :
                 st.tab === "shared" ? <SharedPane st={st} R={R} /> :
-                st.tab === "whole" ? <OptimalPane st={st} p={optimal} /> :
+                st.tab === "whole" ? <>
+                  <ResourceControls st={st} controls={controls} apply={sel => { patch({ sel }); bumpGen(); }} />
+                  <OptimalPane st={st} p={optimal} />
+                </> :
                 st.tab === "ratio" ? <RatioPane st={st} p={ratio} /> : <TreePane st={st} />}
             </TabsContent>
           </Tabs>
@@ -117,7 +123,7 @@ function Footer({ st }: { st: CalcState }) {
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
       </details>
-      <span style={{ opacity: 0.55 }}>build 362 · Goods and shipping</span>
+      <span style={{ opacity: 0.55 }}>build 363 · Resource-led builds</span>
     </div>
   );
 }
