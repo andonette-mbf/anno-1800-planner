@@ -1,4 +1,5 @@
 "use client";
+import { updateTimedShip } from "./routeTiming";
 import { salePorts } from "./traderStops";
 import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
 import { parsePickups, syncPickupLinks, type PickupStop } from "./mapPickups";
@@ -3415,7 +3416,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             }
             else delete next.rt;
           }
-          return { ...d, ships: ships.map((s, j) => (j === i ? next : s)) };
+          return { ...d, ships: updateTimedShip(ships, i, next, patch, d.islandSetups) };
         }),
       removeShip: (i) =>
         update((d) => ({ ...d, ships: (d.ships || []).filter((_, j) => j !== i) })),

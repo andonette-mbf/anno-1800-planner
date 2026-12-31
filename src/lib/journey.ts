@@ -57,3 +57,28 @@ export function journeyCheck(data:CompanionData,ledgers:Record<string,LedgerRow[
   const maxMinutes=capacity && demand && needed.length===1 ? Math.floor(capacity/demand*10)/10 : undefined;
   return {cargo:needed,minutes,slots,capacity,shared,maxMinutes,holds,other};
 }
+
+// One reminder per circuit and hull type. Keep the representative ship and
+// port together so the two drop-offs belong to the same delivery.
+export function timingGroups(board: RouteBoard, ledgers: Record<string, LedgerRow[]>) {
+  type Group = { key:string; ship:RouteShipRef; from:string; to:string; stops:string[]; names:string[]; checkGoods:string[]; goods:string[] };
+  const groups = new Map<string, Group>();
+  for (const {from,to,ships} of board.legs) for (const ship of ships) {
+    if (ship.rt) continue;
+    const stops = ship.stops ?? [from,...ship.via ?? [],to];
+    const deliveries = [
+      ...[...ship.via ?? [],to].map(port=>({source:from, port, cargo:ship.goods})),
+      {source:to, port:from, cargo:ship.returnGoods ?? []},
+    ];
+    for (const {source,port,cargo} of deliveries) {
+      const goods = cargo.filter(g=>residentRate(ledgers,source,port,g)>eps);
+      if (!goods.length) continue;
+      const key = ship.timingKey ?? JSON.stringify([from,to,ship.idx]);
+      const group = groups.get(key) ?? {key,ship,from:source,to:port,stops,names:[],checkGoods:goods,goods:[]};
+      if (!group.names.includes(ship.name)) group.names.push(ship.name);
+      for (const good of goods) if (!group.goods.includes(good)) group.goods.push(good);
+      groups.set(key,group);
+    }
+  }
+  return [...groups.values()];
+}

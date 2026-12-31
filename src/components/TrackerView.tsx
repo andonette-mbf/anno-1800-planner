@@ -87,6 +87,7 @@ export function TrackerView({
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
   // island rows' import/export chips rather than a second opinion.
   const routes = routeBoard({
+    setups: data.islandSetups,
     hubFor:game==="anno1800" ? good=>{
       const plan=data.goodsPlans?.[good];
       if (plan?.hubId && (plan.action==="Store" || plan.action==="Sell"))
@@ -162,7 +163,7 @@ export function TrackerView({
         review={go && (leg => {visitRoute({key:selectionKey,leg}); go("ships");})}
         ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
       {section==="tasks" && screen==="taskpop" && !islands.length && <p>Add an island to record residents.</p>}
-      <TasksTab screen={screen} menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      <TasksTab routeBoard={routes} screen={screen} menuTool={jump?.taskTool} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
       <IslandsTab addFromMenu={jump?.addIsland}
         openUsage={game==="anno1800" && selectDestination ? name=>{
           choose(name);

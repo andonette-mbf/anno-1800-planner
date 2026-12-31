@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS } from "@/lib/dataset";
 import { GAME_CONTENT, type Game } from "@/lib/games";
+import { timingGroups } from "@/lib/journey";
+import { TimingReminders } from "./TimingReminders";
 import { MaintenanceNeeds } from "./MaintenanceNeeds";
 import { BUILD_TASK_NOTE, SHIP_IN, taskBuildSteps, catchUpPlan, isAutoTask, skipTarget, taskBuilding } from "@/lib/autotasks";
 import { growthTitle } from "@/lib/objectives";
@@ -392,6 +394,7 @@ function TaskTransfer({ island, good, all, suggestions }: {
 }
 
 export function TasksTab({
+  routeBoard,
   menuTool,
   focus,
   active,
@@ -406,6 +409,7 @@ export function TasksTab({
   reviewIsland?: (name: string) => void;
   active: boolean;
   /** Every island's settled ledger, worked out once in TrackerView. */
+  routeBoard?: import("@/lib/routes").RouteBoard;
   allLedgers: Ledgers;
   suggestions?: TradeIdea[];
   screen?: import("./PlannerMenu").Screen | "";
@@ -1361,6 +1365,12 @@ export function TasksTab({
             <strong className="text-sm">Plan materials · {effFilter || islands[0]}</strong>
             {materials.map(askBuild)}
           </section>}
+          {game === "anno1800" && routeBoard && (kind === "all" || kind === "supply") &&
+            <TimingReminders groups={timingGroups(routeBoard, allLedgers).filter(group =>
+              (!effFilter || group.stops.includes(effFilter)) &&
+              ["time a route", group.ship.type, ...group.names, ...group.stops, ...group.goods]
+                .some(text => text?.toLowerCase().includes(needle))
+            )}/>}
           <MaintenanceNeeds island={effFilter} search={needle} reset={resetList}/>
           <div id="questList">
             {visOpen.length ? (

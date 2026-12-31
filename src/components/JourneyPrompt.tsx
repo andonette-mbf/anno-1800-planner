@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { residentRate } from "@/lib/journey";
+import { timingGroups } from "@/lib/journey";
 import type { Ledgers } from "./trackerShared";
 import { fmt } from "@/lib/data";
 import type { RouteBoard } from "@/lib/routes";
@@ -17,24 +17,18 @@ function age(raw: string) {
 
 export function JourneyPrompt({ board,ledgers }: { board: RouteBoard; ledgers:Ledgers }) {
   const { setShip } = useCompanion();
-  const pending = board.legs.flatMap(({ from, to, ships }) =>
-    ships.filter(s => !s.rt && s.goods.length).flatMap(ship => {
-      const stop=[...ship.via ?? [],to].find(n=>ship.goods.some(g=>residentRate(ledgers,from,n,g)>1e-9));
-      if (!stop) return [];
-      const goods=ship.goods.filter(g=>residentRate(ledgers,from,stop,g)>1e-9);
-      return [{from,to:stop,ship,goods,key:JSON.stringify([from,stop,ship.name,ship.idx])}];
-    }));
+  const pending = timingGroups(board, ledgers);
   if (!pending.length) return null;
   return <details className="card mb-3 p-3 text-sm" aria-label="Journey times">
     <summary className="cursor-pointer font-semibold">
-      ⏱ Record round trips after two drop-offs · {pending.length} {pending.length === 1 ? "ship" : "ships"} waiting
+      ⏱ Record round trips after two drop-offs · {pending.length} {pending.length === 1 ? "route" : "routes"} waiting
     </summary>
     <p>Open Storage → one cargo good → Trade Routes.
       Use two or three consecutive drop-offs or pickups by the same ship at the same port. Read all ages together in minutes or m:ss.
       If the ship skipped a delivery, wait for another pair.</p>
-    {pending.map(({from,to,ship,goods,key}) => <div key={key} className="border-t border-border py-2">
-      <b>{ship.name}</b> · {from} → {to}
-      <div className="muted">Check {goods.join(" or ")} at {to}</div>
+    {pending.map(({stops,to,ship,names,checkGoods,key}) => <div key={key} className="border-t border-border py-2">
+      <b>{ship.type} · {names.join(", ")}</b> · {stops.join(" → ")}
+      <div className="muted">Check {checkGoods.join(" or ")} on {ship.name} at {to}. One time covers matching ships.</div>
       <JourneyTime name={ship.name} save={(rt,laps) => setShip(ship.idx, { rt,laps })} />
     </div>)}
   </details>;

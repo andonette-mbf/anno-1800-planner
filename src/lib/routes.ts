@@ -30,6 +30,7 @@ import { collectionPorts } from "./distributionPorts";
 import type { LedgerRow, TradeFlow } from "./ledger";
 import { availableCarrier, cargoSlots } from "./shipping";
 export { availableCarrier } from "./shipping";
+import { fleetTimes, lapKey, lapPorts } from "./routeTiming";
 import { lapEstimate } from "./tradeHistory";
 import type { ShipItem } from "./store";
 
@@ -72,6 +73,8 @@ export interface RouteNote {
 /** One ship running a leg, carrying its stored position so a tap can open it
  *  in the fleet list (the list sorts, the store doesn't — build 82's rule). */
 export interface RouteShipRef {
+  timingKey?: string;
+  stops?: string[];
   name: string;
   type?: string;
   /** Its cargo on this leg, in the order it was typed. */
@@ -161,6 +164,7 @@ export function carries(s:ShipItem,from:string,to:string,good:string) {
 }
 
 export interface RouteBoardInput {
+  setups?: Record<string, import("./islandSetup").IslandSetup>;
   hubFor?: (good:string)=>string|undefined;
   /** Ticked links — `islandLinks`, the same rows `applyTrade` is fed. */
   links: TradeFlow[];
@@ -356,6 +360,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
 
   const loose: RouteNote[] = [];
   const idlers = idleShips.length;
+  const sharedTime = fleetTimes(ships.filter(s=>s && !gone.has(norm(s.doing))), input.setups);
   ships.forEach((s, idx) => {
     if (!s?.name) return;
     const job = (s.doing || "").trim();
@@ -380,7 +385,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       for(const good of pickup.goods) addGood(leg(pickup.from,s.to!),good,s.name);
     const d = leg(s.from!, s.to!);
     const hold = holds.get(norm(s.type));
-    const rt = Number(s.rt) > 0 ? Number(s.rt) : lapEstimate(s.observed)?.mean;
+    const rt = Number(s.rt) > 0 ? Number(s.rt) : sharedTime(s) ?? lapEstimate(s.observed)?.mean;
     // What a lap is worth: a full hold, delivered once per lap. Needs the hull
     // size, the game's tons-per-slot and a lap time — any one missing and the
     // run simply isn't sized rather than being sized on a guess.
@@ -395,6 +400,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       return true;
     }) : undefined;
     d.ships.push({
+      timingKey: lapKey(s, input.setups), stops: lapPorts(s, input.setups),
       ...(via?.length ? {via} : {}),
       name: s.name,
       ...(s.type ? { type: s.type } : {}),
