@@ -99,3 +99,10 @@ const draft=parseSetups({...setups,B:{chart:{site:"L6",laps:[
 assert.equal(draft.B.chart.laps.length,1);
 assert.equal(chartTimes(draft)("B","A",[],"Eli Bleakworth"),undefined);
 console.log("Untimed stops persist without contributing a fleet speed");
+
+const newWorld=[{from:"St Matthew",goods:["Rum"],tons:100},{from:"St James",goods:["Cotton Fabric"],tons:100}];
+assert.deepEqual(parsePickups(newWorld,"St Matthew","Rio Verde",["Rum"]),newWorld);
+const collector=pickupTask("Wave","Clipper",newWorld,"Rio Verde","Isabel Sarmento").after;
+const world=syncPickupLinks({ships:[collector],islands:["St Matthew","St James","Rio Verde"],islandLinks:[]});
+assert.deepEqual(world.islandLinks,[{from:"St James",to:"Rio Verde",good:"Cotton Fabric",mapPickup:true}]);
+assert.deepEqual(collector.cargo,["Rum"]);

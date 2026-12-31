@@ -1,0 +1,32 @@
+.islandManager .isleblk.shut .isletog,
+.islandManager .islandStrip .chip {
+  border-inline-start: 5px solid var(--island-colour);
+  padding-inline-start: 9px;
+}
+.islandManager .isleblk:not(.shut) .islehd {
+  position: sticky;
+  top: var(--pinned);
+  z-index: 19;
+  padding: 9px 12px;
+  border-inline-start: 6px solid var(--island-colour);
+  background: var(--bg2);
+  background: color-mix(in srgb, var(--island-colour) 10%, var(--bg2));
+  box-shadow: 0 1px var(--line), 0 4px 8px #38241412;
+  overflow-wrap: anywhere;
+}
+.islandManager .islehd :is(h2,h4) { margin: 0; color: var(--island-colour); }
+.islehd .islandSummary {
+  flex: 1 1 14rem;
+  font: 600 15px/1.35 var(--reading,system-ui);
+  color: var(--ink);
+}
+.islehd:has(.managementControls[data-state=open]) { max-height: 50dvh; overflow: auto; }
+.islandManager .isleblk:not(.shut) :is(button,input,summary,[id],.islandHousing,.productionLedger,.isletuck,.taskBoard,.fertblk) {
+  scroll-margin-top: calc(var(--pinned) + 82px);
+}
+@media (max-width:760px) {
+  .islandManager .isleblk:not(.shut) .islehd { gap: 4px 8px; padding: 6px 8px; }
+  .islehd .islandSummary { order: 1; flex-basis: 100%; font-size: 14px; }
+  .islehd .managementControls { order: 2; }
+  .islehd .islandRegion { font-size: 13px; }
+}

@@ -417,7 +417,7 @@ function parseShips(raw: unknown): ShipItem[] {
       const pickups=parsePickups(c?.pickups,from,to,cargo);
       const permanent=parseCargo(c?.permanent);
       const collection = c && from && to && cargo.length && doing==="Trade route" &&
-        ((pickups && c.trader==="") || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
+        ((pickups && (c.trader==="" || salePorts.some(p=>p.name===c.trader))) || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
         Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
         c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
         ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups}),...(returnCargo.length && !pickups && salePorts.some(p=>p.region==="ow" && p.name===c.returnTrader) && {returnTrader:c.returnTrader,

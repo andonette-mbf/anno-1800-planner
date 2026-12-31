@@ -1,3 +1,4 @@
+import { RecordCollection } from "./RecordCollection";
 import { MapOrders } from "./MapPickups";
 import Link from "next/link";
 import { useState } from "react";
@@ -44,7 +45,7 @@ const specialLabel = (run:CollectionRun) => run.special.length ? "Premium for "+
 export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>}) {
   const {data,setShip} = useCompanion();
   const [message,report] = useState("");
-  const running = data.ships.filter(s=>s.cargo?.length && s.from && s.to)
+  const running = data.ships.filter(s=>s.collection && s.cargo?.length && s.from && s.to)
     .sort((a,b)=>a.name.localeCompare(b.name,"en",{numeric:true}));
 
   const [hull,setHull] = useState("Schooner");
@@ -53,9 +54,10 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
   const links = deliveries.filter(r=>!r.ships.length || r.ships.some(name=>!running.some(s=>s.name===name)));
   return <div className="goods-collections">
       <Button variant="outline" asChild><Link href="/chart?mode=collection">Plan pickups on the map →</Link></Button>
+      <RecordCollection report={report}/>
       <div role="status">{message}</div>
       {!!running.length && <section aria-label="Running routes">
-        <h2 className="my-2 text-lg font-semibold">Ships running ({running.length})</h2>
+        <h2 className="my-2 text-lg font-semibold">Running collections ({running.length})</h2>
         {running.map(s=>{
           const pickups=s.collection?.pickups;
           const cargo=[...new Set(pickups?.flatMap(p=>p.goods) ?? s.cargo)];
@@ -69,7 +71,7 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
               </span>
             </summary>
             <div className="mt-3 grid justify-items-start gap-2">
-              {pickups?.map(p=><span key={p.from}>Collect {p.goods.join(" and ")} at {p.from}</span>)}
+              {pickups?.map(p=><span key={p.from}>Collect {p.tons && <>up to {p.tons} t of </>}{p.goods.join(" and ")} at {p.from}</span>)}
               {s.collection?.returnTrader ? <span>Deliver {s.returnCargo?.join(" + ")} at {s.from}, then {cargo.join(" + ")} at {s.to}. Sell leftovers after each delivery.</span> : <span>Unload at {s.to}{s.collection?.trader && <> and sell leftovers to {s.collection.trader}</>}.</span>}
               {!s.collection?.returnTrader && !!s.returnCargo?.length && <span>Bring back {s.returnCargo.join(" and ")}.</span>}
               {s.rt && <span>Round trip · {fmt(s.rt,2)} min</span>}

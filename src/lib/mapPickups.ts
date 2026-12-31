@@ -2,7 +2,7 @@ import type { CompanionData, ShipItem, TradeLink } from "./store";
 import type { FleetTask } from "./fleetOrders";
 import { hubGoods } from "./distribution";
 
-export type PickupStop={from:string; goods:string[]};
+export type PickupStop={from:string; goods:string[]; tons?:number};
 export function parsePickups(raw:unknown,from:string,to:string,cargo:string[]) {
   if (!Array.isArray(raw) || !raw.length || raw.length>19) return;
   const seen=new Set([to.toLowerCase()]);
@@ -12,7 +12,8 @@ export function parsePickups(raw:unknown,from:string,to:string,cargo:string[]) {
       !Array.isArray(stop.goods) || !stop.goods.length || stop.goods.some((g:unknown)=>typeof g!=="string" || !hubGoods.includes(g))
       || new Set(stop.goods).size!==stop.goods.length) return;
     seen.add(stop.from.toLowerCase());
-    stops.push({from:stop.from,goods:stop.goods});
+    stops.push({from:stop.from,goods:stop.goods,
+      ...(Number.isSafeInteger(stop.tons) && stop.tons>0 && stop.goods.length===1 ? {tons:stop.tons} : {})});
   }
   if(stops[0].from===from && JSON.stringify(stops[0].goods)===JSON.stringify(cargo)) return stops;
 }

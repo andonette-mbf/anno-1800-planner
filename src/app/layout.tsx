@@ -5,6 +5,7 @@ import "@/lib/fa";
 import "./tailwind.css";
 import "./globals.css";
 import "./goods.css";
+import "./islandIdentity.css";
 
 // Build 190: Geist, shadcn's own face, in place of the system font stack —
 // clearer figures and a heavier regular weight at the small sizes the tiles use.

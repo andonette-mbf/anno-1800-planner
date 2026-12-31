@@ -39,6 +39,7 @@ import ItemsBlock from "./ItemsBlock";
 import { BuildingSpecialists } from "./BuildingSpecialists";
 import PatronBlock from "./PatronBlock";
 import { IslandPause } from "./IslandPause";
+import { islandColour, islandSummary } from "./islandIdentity";
 import { islandPaused } from "@/lib/islandSetup";
 import { woodAshCoverage, islandSeeds, seedItem } from "@/lib/seeds";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
@@ -480,6 +481,9 @@ export function IslandsTab({
   const GROWTH_TIERS = growthTiers(game,data.popCfg?.romePacks);
   const GOOD_NAMES = GOOD_NAMES_BY_GAME[game];
   const islands = data.islands || [];
+  const islandStyle = (name: string) => ({
+    "--island-colour": islandColour(islands.indexOf(name)),
+  } as React.CSSProperties);
   useLayoutEffect(() => setPopOpen({}), [game, saveId]);
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState<string | null>(null);
@@ -807,7 +811,7 @@ export function IslandsTab({
           {islands.length > 1 && <nav aria-label="Choose an island" className="islandStrip">
             {islands.map(name => {
               const n = (allLedgers[name] || []).filter(isShort).length;
-              return <Chip key={name} on={working === name && !isleShut[name]} onClick={() => reviewIsland(name)}>
+              return <Chip key={name} style={islandStyle(name)} on={working === name && !isleShut[name]} onClick={() => reviewIsland(name)}>
                 {name}{islandPaused(data.islandSetups[name]) ? " · Paused" : n > 0 && <span> · {n} short</span>}
               </Chip>;
             })}
@@ -868,6 +872,7 @@ export function IslandsTab({
                   className={"isleblk" + (shut ? " shut" : "")}
                   key={name}
                   id={isleDomId(name)}
+                  style={islandStyle(name)}
                 >
                   <div className="islehd">
                     <h4>
@@ -884,6 +889,9 @@ export function IslandsTab({
                       </Button>
                     </h4>
                     <span className="islandRegion">{REGION_LABELS[region] || "Region unset"}</span>
+                    {!shut && game === "anno1800" && <span className="islandSummary">
+                      {islandSummary(data.islandSetups[name])}
+                    </span>}
                     {shut && <span className="islandCount">{items.length
                       ? <><span className="muted">{have}/{items.length}</span> built</>
                       : "No entries"}</span>}
