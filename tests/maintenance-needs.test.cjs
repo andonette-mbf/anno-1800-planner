@@ -51,3 +51,30 @@ assert.deepEqual(raisedTargetTasks(old,{...raised,quests:added},name),[]);
 assert.deepEqual(raisedTargetTasks(raised,old,name),[]);
 assert.ok(maintenanceNeeds(raised).some(g=>g.good==="Fur Coats"));
 console.log("Raising a passed target queues only newly included chains");
+
+const {supplyWatch}=require("./build/lib/maintenanceNeeds");
+const hub="Manchester";
+const actual={...data,islands:[name,hub],islandRegions:{[name]:"ow",[hub]:"ow"},
+  islandSetups:{[name]:{...setup,purpose:{through:"artisans/fur_coats"},houses:{farmers:151,workers:119,artisans:43}},
+    [hub]:{growth:{paused:true},houses:{farmers:24}}},
+  islandPop:{[name]:{farmers:1812,workers:2618,artisans:1204},[hub]:{farmers:264}},
+  islandChecks:{[name]:[["Clay Pit",3],["Brick Factory",4],["Cattle Farm",3,2],["Artisanal Kitchen",2],
+    ["Flour Mill",4],["Bakery",4],["Grain Farm",14]].map(([t,n,s])=>({t,n,s,done:true}))},
+  popCfg:{...data.popCfg,supply:{[name]:{basic:true,wants:"all",lifestyle:["Clay","Flour","Beef"]},
+    [hub]:{basic:true,wants:"all",lifestyle:["Flour"]}}}};
+const active=supplyWatch(actual,name);
+const clay=active.find(r=>r.good==="Clay");
+assert.ok(clay.short && clay.net.toFixed(2)==="-1.44");
+for(const [good,n] of [["Flour","0.38"],["Beef","0.01"]]){
+  const row=active.find(r=>r.good===good);
+  assert.ok(!row.short && row.net.toFixed(2)===n);
+}
+const flour=supplyWatch(actual).find(r=>r.good==="Flour" && r.island===hub);
+assert.ok(flour.paused && flour.short && flour.net.toFixed(2)==="-0.58");
+assert.deepEqual(maintenanceNeeds(actual,hub),[]);
+const fixClay=maintenanceNeeds(actual,name).find(r=>r.good==="Clay");
+assert.deepEqual(fixClay.plan.add.map(q=>q.t),["Tally Ho: build 1× Clay Pit"]);
+const queued={...actual,quests:fixClay.plan.add};
+assert.ok(!maintenanceNeeds(queued).some(r=>r.good==="Clay"));
+assert.ok(supplyWatch(queued).some(r=>r.good==="Clay"));
+console.log("Live lifestyle shortages, paused island warnings and low margins verified");

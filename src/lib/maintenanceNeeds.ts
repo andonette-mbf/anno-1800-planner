@@ -1,5 +1,6 @@
 import { islandIdOf, planBuildTasks, settledLedgers, taskBuildSteps } from "./autotasks";
 import { islandPaused } from "./islandSetup";
+import { thinRow } from "./ledger";
 import { GOODS, POP } from "./data";
 import { needLimit } from "./needLimit";
 import { reachedNeedLimit, tierLine } from "./progression";
@@ -16,13 +17,36 @@ export function maintenanceNeeds(data:CompanionData,only?:string|null) {
   const rows=settledLedgers(data,"anno1800",true);
   const steps=taskBuildSteps(data,"anno1800");
   return islands.flatMap(island=>(rows[island] ?? []).flatMap(row=>{
-    if (!row.res || row.traded || row.net>=-1e-9 || !withinTarget(data,island,row.name)) return [];
+    if (!row.res || row.traded || row.net>=-1e-9) return [];
+    // Enabled lifestyle consumption is already gated by the resident ledger.
+    // It has no regular unlock threshold to compare with the growth stop.
+    if (!withinTarget(data,island,row.name) && !row.consumers?.some(c=>lifestyle.get(c.tier)?.has(row.name))) return [];
     const need=Object.fromEntries(Object.entries(steps[island] ?? {})
       .filter(([,step])=>step.root===row.name).map(([building,step])=>[building,step.count]));
     const plan=planBuildTasks(data.quests ?? [],{},{[island]:need},false,islandIdOf(data));
     if (!plan.add.length) return [];
     return [{island,good:row.name,short:-row.net,plan}];
   })).sort((a,b)=>b.short-a.short);
+}
+
+const lifestyle=new Map(Object.entries(POP).map(([tier,t])=>[tier,new Set(Object.entries(t.n)
+  .filter(([,need])=>need[1]===2).map(([id])=>GOODS[id]?.name))]));
+
+// Show live supply even when growth is paused or a building task already exists.
+// These observations never queue work, change a pause or price extra buildings.
+export function supplyWatch(data:CompanionData,only?:string|null) {
+  const rows=settledLedgers(data,"anno1800");
+  return data.islands.flatMap(island=>{
+    if (only && only!==island) return [];
+    const setup=data.islandSetups?.[island];
+    return (rows[island] ?? []).flatMap(row=>{
+      if (row.traded || setup?.growth?.off?.includes(row.name)) return [];
+      const short=row.net < -1e-9;
+      if (!short && !thinRow(row)) return [];
+      return [{island,good:row.name,short,net:row.net,paused:islandPaused(setup),
+        supply:row.produced,used:row.used}];
+    });
+  }).sort((a,b)=>a.net-b.net);
 }
 
 function withinTarget(data:CompanionData,island:string,good:string) {
@@ -43,6 +67,6 @@ export function raisedTargetTasks(prev:CompanionData,next:CompanionData,island:s
   const tiers=tierLine(next,island);
   if (before.tier===after.tier ? before.at>=after.at :
       tiers.indexOf(before.tier)>=tiers.indexOf(after.tier)) return [];
-  return maintenanceNeeds(next,island).filter(g=>!withinTarget(prev,island,g.good))
+  return maintenanceNeeds(next,island).filter(g=>withinTarget(next,island,g.good) && !withinTarget(prev,island,g.good))
     .flatMap(g=>g.plan.add);
 }
