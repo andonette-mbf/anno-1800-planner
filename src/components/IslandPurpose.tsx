@@ -4,6 +4,7 @@ import { fmt, POP } from "@/lib/data";
 import { purposeHint, roleGoals, supplyIdeas } from "@/lib/advisor";
 import { IslandRoles } from "./IslandRoles";
 import { exportGoals, responsibilities, type Responsibility, type IslandPurpose } from "@/lib/islandSetup";
+import { reachedNeedLimit } from "@/lib/progression";
 import { needLimit } from "@/lib/needLimit";
 import { localOutputs, needOptions, productionPlan } from "@/lib/productionPlan";
 import { useCompanion } from "@/lib/store";
@@ -30,7 +31,6 @@ export function purposeFrom(d: PurposeDraft): IslandPurpose | undefined {
 export function PurposeFields({ island, region, draft, change, exclude = [] }: {
   island?: string; region: string; draft: PurposeDraft; change: (v: PurposeDraft) => void; exclude?: string[];
 }) {
-  const limit = needLimit(draft.through);
   const { data, game } = useCompanion();
   const selected = draft.outputs.map(o => o.good).filter(Boolean);
   const ideas = supplyIdeas(data, island ?? "", region, draft.roles, [...exclude, ...selected]);
@@ -106,18 +106,25 @@ export function PurposeFields({ island, region, draft, change, exclude = [] }: {
           {plan.warnings.filter(w => w.includes(" unlocks at ")).map(w => <p key={w}>{w}</p>)}
         </details>}
       </div>}
-      <details>
-        <summary>Optional growth limit{limit && ` · ${POP[limit.tier].lbl} · ${limit.good}`}</summary>
-        <label>Last need to include
-          <Dropdown ariaLabel="Last resident need" value={draft.through}
-            options={[{ value: "", label: selected.length ? "Workforce needed" : "No limit" }, ...needOptions(region)]}
-            onChange={through => change({ ...draft, through })} />
-        </label>
-      {limit && <p>Include needs available at {limit.at} {POP[limit.tier].lbl}, including {limit.good}.
-        {Number.isFinite(limit.next) && ` Stop before the next needs at ${limit.next}.`} Lifestyle choices stay separate.</p>}
-      </details>
+      {!island && <GrowthStop region={region} through={draft.through}
+        onChange={through => change({ ...draft, through })} />}
     </div>
   );
+}
+
+function GrowthStop({ region, through, reached, onChange }: {
+  region: string; through?: string; reached?: boolean; onChange: (value: string) => void;
+}) {
+  const limit = needLimit(through);
+  const options = needOptions(region);
+  if (!options.length) return null;
+  return <div className="my-2 flex flex-wrap items-center gap-2 text-sm">
+    <strong>Go up to</strong>
+    <Dropdown ariaLabel="Go up to" value={through ?? ""} onChange={onChange}
+      options={[{ value: "", label: "No limit" }, ...options]} />
+    {limit && <span>{reached ? "Target reached · automatic tasks stopped" :
+      `Automatic tasks stop at ${limit.at} ${POP[limit.tier].lbl}`}</span>}
+  </div>;
 }
 
 export function IslandPurposePanel({ island, region }: { island: string; region: string }) {
@@ -126,13 +133,18 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
   const purpose = setup?.purpose;
   const outputs = exportGoals(purpose);
   const roles = setup?.responsibilities ?? [];
-  const limit = needLimit(purpose?.through);
   const excluded = setup?.importOnly || [];
   const [open, setOpen] = useState(false);
   const [draft, change] = useState<PurposeDraft>(blankPurpose);
   const plan = productionPlan(data, game, island);
   const first = plan?.staff.map(w => `${POP[w.tier].lbl} ${w.have} of ${w.need}`).join(" · ");
   return (
+    <>
+    <GrowthStop region={region} through={purpose?.through} reached={reachedNeedLimit(data, island)}
+      onChange={through => {
+        change(d => ({ ...d, through }));
+        setIslandSetup(island, { purpose: { ...purpose, through: through || undefined } });
+      }} />
     <details className="purposePlan islandPurpose" onToggle={e => {
       if (e.target !== e.currentTarget) return;
       setOpen(e.currentTarget.open);
@@ -140,18 +152,17 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
         outputs: outputs.length ? outputs.map(o => ({ good: o.good, amount: String(o.tpm) })) : [blankOutput] });
     }}>
       <summary>
-        <strong>Island purpose</strong>
+        <strong>Advanced planning</strong>
         <span>{[...roles.map(r => responsibilities[r]), ...outputs.map(o => `${o.good} · ${fmt(o.tpm)} t/min`), first,
-          limit && `Stop at ${POP[limit.tier].lbl} · ${limit.good}`,
           excluded.length > 0 && `Import only · ${excluded.join(", ")}`,
-          plan?.warnings.length && "Check requirements"].filter(Boolean).join(" · ") || "Choose one or more purposes"}</span>
+          plan?.warnings.length && "Check requirements"].filter(Boolean).join(" · ") || ""}</span>
       </summary>
       {open && <section>
         <PurposeFields island={island} region={region} draft={draft} change={change} exclude={excluded} />
         <Button variant="outline" disabled={!validPurpose(draft)} onClick={() => setIslandSetup(island, { purpose: purposeFrom(draft), responsibilities: draft.roles })}>Save purpose</Button>
-        {(purpose || roles.length > 0) && <Button variant="ghost" onClick={() => {
-          change(blankPurpose);
-          setIslandSetup(island, { purpose: undefined, responsibilities: undefined });
+        {(outputs.length > 0 || roles.length > 0) && <Button variant="ghost" onClick={() => {
+          change({ ...blankPurpose, through: purpose?.through || "" });
+          setIslandSetup(island, { purpose: { through: purpose?.through }, responsibilities: undefined });
         }}>Clear purpose</Button>}
         <h4>Import only</h4>
         <p>Keep demand and existing buildings. Request imports instead of building more here.</p>
@@ -165,5 +176,6 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
         </Button>)}
       </section>}
     </details>
+    </>
   );
 }

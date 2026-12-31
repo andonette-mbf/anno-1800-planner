@@ -23,7 +23,7 @@ import { type GrainUse, SILO_ON, constructionSteps, lineInputs, lineOut, siloRoo
 import { depositRoom } from "./fertility";
 import unlocks from "./unlocks-1800.json";
 import { empirePop } from "./lifestyle";
-import { GROW_NOTE, LEAVE_NOTE, chosenBuilding, leaveText, missingGrowth, passedUnlocks } from "./progression";
+import { GROW_NOTE, LEAVE_NOTE, chosenBuilding, leaveText, missingGrowth, passedUnlocks, reachedNeedLimit } from "./progression";
 import type { CompanionData, QuestItem } from "./store";
 import { keyParts, nameParts, taskKey, withKey } from "./taskKey";
 
@@ -485,7 +485,12 @@ export function buildTaskPlan(prev: CompanionData, next: CompanionData, game: Ga
     // Build 186: so does "make it on…" — nothing was built or shipped here.
     makeSig(prev) !== makeSig(next) ||
     (prev.islandSetups !== next.islandSetups && offs(prev) !== offs(next));
+  // Re-evaluate unmet needs when a player raises or clears a reached limit.
+  for (const island of prev.islands || []) {
+    if (reachedNeedLimit(prev, island) && !reachedNeedLimit(next, island)) delete before[island];
+  }
   const plan = planBuildTasks(next.quests || [], before, after, demandEdit, islandIdOf(next));
+  plan.add = plan.add.filter(q => !reachedNeedLimit(next, taskIsle(next, q) ?? ""));
   return plan.add.length || plan.retext.length || plan.done.length || plan.drop.length
     ? plan
     : null;
@@ -502,7 +507,7 @@ export function catchUpPlan(d: CompanionData, game: Game, only?: string | null):
   // `only` (build 155): one island's share — the Tasks page's island filter.
   // Build 170: a paused island is owed nothing — its tasks are out of the list.
   const mine = (n: string) =>
-    (!only || n.toLowerCase() === only.toLowerCase()) && !islandPaused(d.islandSetups?.[n]);
+    (!only || n.toLowerCase() === only.toLowerCase()) && !islandPaused(d.islandSetups?.[n]) && !reachedNeedLimit(d, n);
   const needs = Object.fromEntries(Object.entries(buildNeeds(d, game)).filter(([n]) => mine(n)));
   const plan = planBuildTasks(d.quests || [], {}, needs, false, islandIdOf(d));
   for (const isle of (d.islands || []).filter(mine)) {
@@ -528,6 +533,11 @@ export function isAutoTask(q: QuestItem): boolean {
   const n = q.note || "";
   return !q.done && (!!keyParts(q.k) || n === BUILD_TASK_NOTE || n.startsWith(GROW_NOTE) || n.startsWith(LEAVE_NOTE) ||
     (/^\d+ [^·]+ · /.test(n) && /: (Build|Plan|Prepare) /.test(q.t)));
+}
+
+// Existing tasks stay in the save so clearing a limit restores their history.
+export function stoppedSuggestion(d: CompanionData, q: QuestItem) {
+  return isAutoTask(q) && reachedNeedLimit(d, taskIsle(d, q) ?? "");
 }
 
 /** M14 stage 2b — give the app's own tasks their key where they have none: a

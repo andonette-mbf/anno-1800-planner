@@ -679,6 +679,21 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const food = settledLedgers(api.data, "anno1800").Tins.filter(r => r.res).map(r => r.name);
   check("a canned food limit retains cans and stops before sewing machines",
     food.includes("Canned Food") && !food.includes("Sewing Machines") && !P.growthStep(api.data,"anno1800","Tins"), food.join(", "));
+  await act(async () => api.addIsland("Tailors", [], "ow", { through: "artisans/sewing_machines" }));
+  await act(async () => api.addQuest("Tailors: check the port"));
+  await set("Tailors", "artisans", 249);
+  const localTasks = () => api.data.quests.filter(q => !q.done && q.t.startsWith("Tailors: ") &&
+    !A.stoppedSuggestion(api.data,q));
+  check("Sewing Machines is the final growth step", localTasks().some(q => q.t.includes("reach 250 Artisans")));
+  await set("Tailors", "artisans", 250);
+  check("reaching the target leaves only personal tasks",localTasks().length === 1 &&
+    localTasks()[0].t === "Tailors: check the port",localTasks().map(q=>q.t).join(", "));
+  check("no catch-up or building suggestions at the stop",!A.catchUpPlan(api.data,"anno1800","Tailors").add.length &&
+    !options("Tailors").length && !P.growthStep(api.data,"anno1800","Tailors"));
+  await set("Tailors", "artisans", 240);
+  check("a population dip does not reopen the island",localTasks().length === 1);
+  await act(async () => api.setIslandSetup("Tailors",{purpose:undefined}));
+  check("clearing the stop restores automatic suggestions", localTasks().some(A.isAutoTask));
   const names = ["Steel first", "Soap second", "Grow to 500", "Separate job"];
   for (const name of names) await act(async () => api.addQuest(name));
   const index = i => api.data.quests.findIndex(q => q.t === names[i]);

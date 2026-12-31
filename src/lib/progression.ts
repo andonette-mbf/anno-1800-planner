@@ -137,6 +137,17 @@ function peak(d: CompanionData, island: string, tier: string) {
   return Math.max(d.islandPop?.[island]?.[tier] || 0, d.islandSetups?.[island]?.growth?.peak?.[tier] || 0);
 }
 
+// Growth milestones use the island's own high-water mark. A temporary
+// population dip must not restart suggestions after the chosen unlock.
+export function reachedNeedLimit(d: CompanionData, island: string) {
+  const limit = needLimit(d.islandSetups?.[island]?.purpose?.through);
+  if (!limit) return false;
+  const line = tierLine(d, island);
+  const index = line.indexOf(limit.tier);
+  return index >= 0 && (peak(d, island, limit.tier) >= limit.at ||
+    line.slice(index + 1).some(t => peak(d, island, t) > 0));
+}
+
 function steps(d: CompanionData, island: string, tier: string) {
   const setup = d.islandSetups?.[island];
   const g = setup?.growth;
@@ -180,7 +191,7 @@ function steps(d: CompanionData, island: string, tier: string) {
 /** Derive unanswered questions from peaks so existing saves catch up too. */
 export function buildingChoices(d: CompanionData, game: Game, island: string) {
   const setup = d.islandSetups?.[island];
-  if (!GAME_CONTENT[game].populationGoals || islandPaused(setup)) return [];
+  if (!GAME_CONTENT[game].populationGoals || islandPaused(setup) || reachedNeedLimit(d, island)) return [];
   const taken = new Set(d.quests.map(q => q.t.trim().toLowerCase()));
   const built = new Set(d.islandChecks?.[island]?.filter(c => c.done).map(c => c.t.trim().toLowerCase()));
   if (built.has("clay collector") || taken.has(island.toLowerCase()+": build clay collector"))
@@ -214,7 +225,7 @@ export function unlockedServices(d: CompanionData, island: string) {
 }
 
 export function populationGoal(d: CompanionData, island: string, includeHeld = false) {
-  if (!includeHeld && d.islandSetups?.[island]?.hold) return null;
+  if (reachedNeedLimit(d, island) || (!includeHeld && d.islandSetups?.[island]?.hold)) return null;
   const line = track(d, island);
   if (!line.length) return null;
   const purpose = d.islandSetups?.[island]?.purpose;
@@ -242,6 +253,8 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   const line = track(prev, island);
   if (islandPaused(setup) || n <= before || !(line.includes(tier) ||
       (tierLine(prev, island) === home && !setup?.growth?.cap && ["tourists", "scholars"].includes(tier)))) return result;
+  if (reachedNeedLimit(result, island))
+    return { ...result, quests: syncGrowth(next.quests, result, game, island, false) };
   const quests = [...next.quests];
   for (const s of steps(prev, island, tier)) {
     if (s.at <= before || s.at > n) continue;
@@ -525,7 +538,7 @@ export function missingGrowth(d: CompanionData, game: Game, island: string): { t
  *  counts as "there", and a paused island is left alone. */
 export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string; k?: string }[] {
   if (!GAME_CONTENT[game].populationGoals) return [];
-  if (islandPaused(d.islandSetups?.[island])) return [];
+  if (islandPaused(d.islandSetups?.[island]) || reachedNeedLimit(d, island)) return [];
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : line;
   // (A capped line is a slice, so never `home` itself: no tourists/scholars.)

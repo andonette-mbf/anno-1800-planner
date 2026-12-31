@@ -1237,6 +1237,14 @@ localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Reef"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ Reef: "en" }));
 app = await mount();
+const goUpTo = () => blockFor("Reef").querySelector('[aria-label="Go up to"]');
+await fire(goUpTo());
+await fire($(".ddpop .ddopt").find(el => el.textContent.includes("Goat Milk")));
+check("Go up to saves directly without an island role",
+  JSON.parse(localStorage.getItem("anno_island_setups")).Reef.purpose?.through === "shepherds/goat_milk");
+await fire(goUpTo());
+await fire($(".ddpop .ddopt").find(el => el.textContent === "No limit"));
+check("No limit clears the stopping point", !JSON.parse(localStorage.getItem("anno_island_setups")).Reef.purpose);
 const purposePanel = blockFor("Reef").querySelector(".purposePlan:not(.houseAddition)");
 await act(async () => {
   purposePanel.open = true;
