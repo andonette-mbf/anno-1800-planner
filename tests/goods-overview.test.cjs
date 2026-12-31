@@ -107,3 +107,27 @@ assert.equal(ideas()[0].ship,"Quick");
 assert.equal(ideas()[0].minutes,20);
 assert.equal(ideas("Schooner",5,"kahina")[0].minutes,undefined);
 console.log("Collection timing selection verified");
+
+const {collectionReview}=require("./build/lib/collectionReview");
+const running=(name,cargo)=>({name,cargo,from,to:hub,doing:"Trade route",collection:{trader:"Eli Bleakworth",minimums:[12,20]}});
+const fleet={...save,ships:[running("#3",["Beer","Bricks"]),running("#5",["Steel Beams","Weapons"])],
+  goodsPlans:{Beer:{action:"Sell"},Weapons:{action:"Sell"},Bricks:plan,"Steel Beams":plan}};
+const reviews=collectionReview(fleet,{});
+assert.deepEqual(reviews.map(r=>r.changes[0].slot),[0,1]);
+assert.deepEqual(reviews.map(r=>r.patch.cargo),[["Bricks"],["Steel Beams"]]);
+assert.deepEqual(reviews.map(r=>r.patch.collection.minimums),[[20],[12]]);
+assert.equal(reviews[0].patch.collection.trader,"Eli Bleakworth");
+assert.equal(fleet.ships[0].cargo.length,2);
+assert.equal(collectionReview({...fleet,ships:reviews.map(r=>({...r.ship,...r.patch}))},{}).length,0);
+assert.equal(collectionReview(fleet,{[hub]:[{name:"Beer",imp:[{from,tpm:2}],net:1}]})[0].patch,undefined);
+fleet.goodsPlans.Beer={action:"Sell",hubId:plan.hubId};
+fleet.goodsPlans.Weapons={action:"Keep locally",hubId:plan.hubId};
+fleet.goodsPlans["Steel Beams"]={action:"Discard"};
+assert.deepEqual(collectionReview(fleet,{}).map(r=>r.patch.doing),["Idle"]);
+console.log("Shipping changes verified");
+const {surplusTrades}=require("./build/lib/surplus");
+const central={...save,islandSetups:{[hub]:{distribution:{enabled:true}}},goodsPlans:{Beer:{action:"Sell"}}};
+const output={[from]:[production("Beer")]};
+assert.deepEqual(surplusTrades(central,output,[]),[]);
+assert.equal(surplusTrades(central,{...output,[hub]:[{name:"Beer",net:-1}]},[])[0].tpm,1);
+assert.equal(surplusTrades({...central,goodsPlans:{}},output,[])[0].tpm,2);

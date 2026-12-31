@@ -6,7 +6,14 @@ import { balance, defaultPolicy, spareRate, type Stock } from "./stock";
 import type { CompanionData } from "./store";
 
 type Ledgers = Record<string, LedgerRow[]>;
-type Snapshot = Pick<CompanionData, "islands" | "islandSetups" | "islandRegions">;
+type Snapshot = Pick<CompanionData, "islands" | "islandSetups" | "islandRegions" | "goodsPlans">;
+
+// Local surplus decisions still allow shipments that fill a real shortfall.
+function localExcess(d: Snapshot, good: string) {
+  const plan = d.goodsPlans?.[good];
+  return plan?.action === "Discard" || plan?.action === "Keep locally" ||
+    (plan?.action === "Sell" && !plan.hubId);
+}
 export type Offer = { from: string; to: string; tons?: number; free?: number; room?: number; reason: string };
 
 export function stockFor(d: Snapshot, name: string, good: string): Stock | undefined {
@@ -47,14 +54,14 @@ export function surplusTrades(d: Snapshot, ledgers: Ledgers, flows: TradeFlow[])
   const direct = Object.fromEntries(Object.entries(adjusted).map(([name, rows]) =>
     [name, rows.filter(r => {
       const hub = destination(d, r.name);
-      return !hub || (r.net < 0 ? usePoolFor(d,name,r.name) : name === hub);
+      return !hub || localExcess(d,r.name) || (r.net < 0 ? usePoolFor(d,name,r.name) : name === hub);
     })]));
   const ideas = suggestTrades(direct, flows);
   for (const [from, rows] of Object.entries(adjusted)) {
     for (const r of rows) {
       if (r.net <= 1e-9 || r.traded) continue;
       const to = destination(d, r.name);
-      if (!to || from === to || !usePoolFor(d,to,r.name)) continue;
+      if (localExcess(d,r.name) || !to || from === to || !usePoolFor(d,to,r.name)) continue;
       const pair = [from, to].map(n => n.toLowerCase());
       if (flows.some(f => f.good.toLowerCase() === r.name.toLowerCase() &&
         pair.includes(f.from.toLowerCase()) && pair.includes(f.to.toLowerCase()))) continue;
@@ -140,7 +147,7 @@ export function projectedCargo(d: Snapshot & Pick<CompanionData,"islandLinks">, 
   const result = [...suggestions];
   const supply = new Map<string, number>();
   for (const s of suggestions) {
-    if (s.to === destination(d,s.good)) supply.set(s.good,(supply.get(s.good) ?? 0) + s.tpm);
+    if (!localExcess(d,s.good) && s.to === destination(d,s.good)) supply.set(s.good,(supply.get(s.good) ?? 0) + s.tpm);
   }
   for (const [good, incoming] of supply) {
     const hub = destination(d,good)!;

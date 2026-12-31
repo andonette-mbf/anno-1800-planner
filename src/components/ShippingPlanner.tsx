@@ -13,6 +13,7 @@ import { routeInstructions, shippingPlan } from "@/lib/shipping";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { fleetBatch, fleetTasks, recordOrder, undoFleet } from "@/lib/fleetOrders";
 import { Checkbox } from "./ui/checkbox";
+import { CollectionReview } from "./CollectionReview";
 import { GoodIcon } from "./GoodIcon";
 import { Input } from "./ui/input";
 import { Dropdown } from "./ui/Dropdown";
@@ -98,6 +99,7 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
       {setup ? <p>Follow these orders in the game. Times include sailing, loading and unloading. Saved ship times take priority.</p> :
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
         Changes here leave your routes and ships untouched.</p>}
+      {game === "anno1800" && <CollectionReview ledgers={ledgers} />}
       <FleetChecklist plans={plans} />
       {!!pickups.length && <div className="flex flex-wrap items-center gap-2 mb-3">
         <strong>Imports</strong>

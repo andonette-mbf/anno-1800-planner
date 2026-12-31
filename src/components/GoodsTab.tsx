@@ -4,6 +4,8 @@ import { fmt, POP, REGIONS } from "@/lib/data";
 import { byUnlock, goodsOverview, policies, residentRegions } from "@/lib/goodsOverview";
 import type { LedgerRow } from "@/lib/ledger";
 import { useCompanion } from "@/lib/store";
+import { CollectionReview } from "./CollectionReview";
+import { collectionReview } from "@/lib/collectionReview";
 import { CollectionRoutes } from "./CollectionRoutes";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
@@ -82,6 +84,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
   const [filter,select] = useState(filters[0]);
   const [open,expand] = useState("");
   const goods = useMemo(()=>goodsOverview(data,ledgers),[data,ledgers]);
+  const reviews = collectionReview(data,ledgers);
   const hubs = [{value:"",label:"No hub"},...data.islands.flatMap(label=>{
     const value = data.islandSetups[label]?.id;
     return value ? [{value,label}] : [];
@@ -107,6 +110,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     <header><h1>Collection routes</h1>
       <Button variant="outline" onClick={()=>{showRoutes(false); window.scrollTo(0,0);}}>← Goods overview</Button>
     </header>
+    <CollectionReview ledgers={ledgers}/>
     <CollectionRoutes goods={goods}/>
   </section>;
   return <section className="goods-page" aria-label="Goods overview">
@@ -114,6 +118,9 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
       <Button variant="outline" asChild><Link href="/chart">Island map &amp; timings</Link></Button>
       <Button variant="outline" onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Collection routes →</Button>
     </header>
+    {!!reviews.length && <Button variant="primary" onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>
+      Review shipping changes ({reviews.length}) · {reviews.flatMap(r=>r.changes.map(c=>c.good)).join(", ")} →
+    </Button>}
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
       <Dropdown ariaLabel="Filter goods" value={filter} options={options(filters)} onChange={select}/>
@@ -152,7 +159,9 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
           {!!total?.short && balance>=0 && <small>Local shortage</small>}
         </td>
         <td><Dropdown ariaLabel={name+" surplus action"} value={plan.action ?? ""} options={actions}
-          onChange={action=>setGoodsPlan(name,{action})}/></td>
+          onChange={action=>setGoodsPlan(name,{action})}/>
+          {reviews.some(r=>r.changes.some(c=>c.good===name)) && <Button onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>Review shipping →</Button>}
+        </td>
         <td><Dropdown ariaLabel={name+" destination hub"} value={hubOf(plan.hubId)}
           options={hubs} disabled={hubs.length===1} onChange={hubId=>setGoodsPlan(name,{hubId})}/></td>
       </tr>
