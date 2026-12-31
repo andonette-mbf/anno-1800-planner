@@ -236,7 +236,7 @@ export function AppShell() {
         </div>
       </header>
       <SaveManager page={savePage} change={setSavePage} />
-      <PlannerMenu shown={shown} pages={destinations} working={workingIsland} select={selectDestination}/>
+      <PlannerMenu shown={shown} pages={destinations} select={selectDestination}/>
       <div className="wrap">
         <div className="workspaceTools flex-wrap">
           <GoTo pages={destinations.map(([v,title])=>[v,title])} manage={setSavePage}

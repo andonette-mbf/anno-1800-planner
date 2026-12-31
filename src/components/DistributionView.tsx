@@ -68,7 +68,7 @@ export function DistributionView({ screen, selectDestination, ledgers, full, sug
   return <section className="overview">
     <h2>Distribution</h2>
     {data.islands.length < 2 ? <p>Add at least two islands to record a shipment.</p> : <>
-      {screen==="" && selectDestination && <DistributionHome working={working} select={selectDestination}
+      {screen==="" && selectDestination && <DistributionHome select={selectDestination}
         routes={board.legs.length} hub={hub} />}
       {showPanel("hubs") && <details id="goto-hubs" className="card my-4 p-4">
         <summary className="cursor-pointer font-semibold">Hubs by region and goods{hub && " · Default "+hub}</summary>
@@ -159,10 +159,10 @@ export function DistributionView({ screen, selectDestination, ledgers, full, sug
   </section>;
 }
 
-function DistributionHome({working,select,routes,hub}:{
-  working:string; select:(target:Target)=>void; routes:number; hub?:string|null;
+function DistributionHome({select,routes,hub}:{
+  select:(target:Target)=>void; routes:number; hub?:string|null;
 }) {
-  const {menus,islands}=usePlannerMenus(working);
+  const {menus,islands}=usePlannerMenus();
   return <div className="card p-4">
     <p>{hub ? "Default hub · "+hub : "No default hub"} · {islands.length} islands · {routes} route legs</p>
     {menus.distribution.map(group=><section key={group.label ?? "shipments"}>

@@ -32,7 +32,6 @@ type Page = Jump["view"];
 type Props = {
   pages:[Page,string,typeof faHouse][];
   shown:Page;
-  working:string;
   select:(target:Target)=>void;
 };
 
@@ -53,7 +52,7 @@ export function islandTools(name:string,anno:boolean):Entry[] {
 }
 
 // Keep the search results and the menu destinations in the same order.
-export function usePlannerMenus(working="") {
+export function usePlannerMenus() {
   const {game,data}=useCompanion();
   const anno=game==="anno1800";
   const islands=[...data.islands].sort(alphabetic);
@@ -90,12 +89,11 @@ export function usePlannerMenus(working="") {
   saves.items.push({name:"Manage saves",target:"saves"},{name:"Backups",target:"backups",hint:"restore export"});
   menus.overview.push(saves);
 
+  const visit=group("islands");
+  for (const name of islands) visit(name,{island:{name}});
   const island=group("islands");
   island("All islands");
   island("Add an island",{addIsland:true});
-  const visit=group("islands","Choose an island");
-  for (const name of islands) visit(name,{island:{name}});
-  if (islands.includes(working)) menus.islands.push({label:working,items:islandTools(working,anno)});
 
   if (anno) {
     const goods=group("goods");
@@ -145,8 +143,8 @@ export function usePlannerMenus(working="") {
   return {menus,islands,anno};
 }
 
-export function PlannerMenu({pages,shown,working,select}:Props) {
-  const {menus}=usePlannerMenus(working);
+export function PlannerMenu({pages,shown,select}:Props) {
+  const {menus}=usePlannerMenus();
   const selected=useRef(false);
   return <nav id="appnav" aria-label="Planner">
     <Menubar className="playNav mx-auto flex items-center" aria-label="Planner sections">
