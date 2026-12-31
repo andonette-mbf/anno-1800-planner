@@ -46,7 +46,13 @@ export function pickupReview(data:CompanionData,ledgers:Record<string,LedgerRow[
     .filter(c=>c.rate>=slowPickup-eps).sort((a,b)=>b.rate-a.rate);
   return low.map(item=>{
     const {ship,from,to,good,slot,reason}=item;
-    const index=reason ? -1 : available.findIndex(c=>c.from===from && c.to===to &&
+    // A faster product alone is no reason to displace stock for distribution.
+    // Offer an optional alternative for a trickle only if the saved hub goal is met.
+    const dest=data.islandSetups[to]?.stocks?.[good];
+    const stocked=dest?.stock!=null && dest.target!=null && dest.stock>=dest.target;
+    const keepSupply=item.rate>eps && !stocked && (data.islandSetups[to]?.responsibilities?.includes("hub") ||
+      data.islandSetups[to]?.distribution?.enabled);
+    const index=reason || keepSupply ? -1 : available.findIndex(c=>c.from===from && c.to===to &&
       !ship.cargo?.includes(c.good) && !ship.returnCargo?.includes(c.good) &&
       (!ship.rt || ship.rt*c.rate<=slotSize+eps));
     const replacement=index<0 ? undefined : available.splice(index,1)[0];

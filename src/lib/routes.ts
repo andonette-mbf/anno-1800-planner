@@ -26,6 +26,7 @@
 // rule `applyTrade` and `suggestTrades` use, because these names are typed by
 // hand in three different places.
 
+import { collectionPorts } from "./distributionPorts";
 import type { LedgerRow, TradeFlow } from "./ledger";
 import { availableCarrier, cargoSlots } from "./shipping";
 export { availableCarrier } from "./shipping";
@@ -313,6 +314,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   );
   const gone = new Set((input.gone || []).map(norm));
   const holds = new Map(Object.entries(input.holds || {}).map(([k, v]) => [norm(k), v]));
+  const hubs=new Set(collectionPorts(ships).map(norm));
   const idleShips = ships.filter(availableCarrier);
   const spare = idleShips.flatMap(s => {
     const size = holds.get(norm(s.type));
@@ -487,8 +489,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       });
 
     // --- the destination makes its own now ------------------------------
-    const stale = goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
-      !d.ships.some(s=>g.ships.includes(s.name) && ships[s.idx].collection) &&
+    const stale = hubs.has(norm(d.to)) ? [] : goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
       coversItsOwn(rowOf(d.to,g.good))).map(g=>g.good);
     if (stale.length)
       notes.push({

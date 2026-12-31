@@ -98,6 +98,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
   const reuse=pickups.find(p=>p.rate<=1e-9 && p.task);
   if (reuse?.task) return {tasks:[reuse.task],checks:[...checks],timings:[],pickups};
 
+  const optional:FleetTask[]=[];
   for (const r of routes) {
     if (r.minutes && r.minutes>r.maxLap) {
       checks.add(r.from+" → "+r.hub+" · Use a faster ship for "+r.cargo.map(c=>c.good).join(" + ")+".");
@@ -121,10 +122,20 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
           (!r.minutes && Number.isFinite(r.maxLap)?" Time the full loop · max "+Math.floor(r.maxLap*10)/10+" min.":"")});
       continue;
     }
-    tasks.push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
+    // Extra stock runs are optional. A measured shortage still belongs in the checklist.
+    const required=r.cargo.some(c=>{
+      const row=ledgers[r.hub]?.find(x=>x.name===c.good);
+      return row && row.net < -1e-9;
+    });
+    (required ? tasks : optional).push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
       note:(r.comparison ? r.comparison+" " : "")+r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
   }
-  if (tasks.length) return {tasks,checks:[...checks],timings:[],pickups};
+  if (tasks.length || optional.length) {
+    const alternatives=pickups.map(p=>p.replacement && [...tasks,...optional].some(t=>
+      t.after.from===p.from && t.after.to===p.to && t.after.cargo?.includes(p.replacement!.good))
+      ? {...p,replacement:undefined,task:undefined} : p);
+    return {tasks,optional,checks:[...checks],timings:[],pickups:alternatives};
+  }
 
   const timings:Plans=[];
   const ready = plans.filter(p=>{

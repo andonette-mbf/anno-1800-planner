@@ -44,7 +44,7 @@ export function PickupReview({items,suggested}:{items:ReturnType<typeof pickupRe
       <h2 className="m-0! text-lg!">Low surplus pickups</h2>
       <span>Under {slowPickup} t/min spare · Stock can still build up between trips.</span>
     </div>
-    {items.map(({ship,from,to,good,slot,rate:spare,hubOutput,ready,reason,replacement,task})=>
+    {items.map(({ship,from,to,good,slot,rate:spare,ready,reason,replacement,task})=>
       <div key={JSON.stringify([ship.name,from,good])} className="grid items-center gap-2 border-t border-(--line) p-3 sm:grid-cols-[1fr_1.25fr_1fr]">
         <div className="flex items-center gap-2">
           <GoodIcon name={good} size={34}/>
@@ -55,7 +55,7 @@ export function PickupReview({items,suggested}:{items:ReturnType<typeof pickupRe
           </div>
         </div>
         <div>
-          {hubOutput!=null && hubOutput>0 && <div>{to} makes {rate(hubOutput)}/min locally</div>}
+          <div>For distribution from {to}</div>
           {ready!=null && <div>{ready} t above reserve at {from}</div>}
           <div className="flex flex-wrap"><Stock island={from} good={good}/><Stock island={to} good={good}/></div>
         </div>
@@ -65,7 +65,7 @@ export function PickupReview({items,suggested}:{items:ReturnType<typeof pickupRe
               <div><b>{replacement.good}</b><div>{rate(replacement.rate)} spare per min</div></div></div>
             {task!==suggested ? <Button variant="outline" onClick={()=>queueFleet([task])}>Plan swap</Button> :
               <small>See suggested change below</small>}
-          </> : reason || (spare>1e-9 ? "Occasional pickup" : "Check stock before clearing this slot")}
+          </> : reason || (spare>1e-9 ? "Keep collecting as stock builds up" : "Check stock before clearing this slot")}
         </div>
       </div>)}
   </section>;

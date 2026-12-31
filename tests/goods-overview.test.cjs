@@ -380,3 +380,16 @@ assert.equal(glassReport.local.find(r=>r.island===from).spare,1);
 assert.equal(glassReport.local.find(r=>r.island===hub).spare,0);
 assert.equal(glassReport.balance,1);
 console.log("Before-shipping figures exclude route and Docklands imports and exports");
+
+const warehouse={...lowData,islandSetups:{...lowData.islandSetups,[hub]:{...lowData.islandSetups[hub],responsibilities:["hub"]}}};
+const {distributionPorts}=require("./build/lib/distributionPorts");
+assert.ok(distributionPorts({...warehouse,goodsPlans:{},ships:[]}).has(hub));
+const noGrain={...lowLedger,[from]:lowLedger[from].filter(r=>r.name!=="Grain")};
+const warehousePlan=shippingChecklist(warehouse,noGrain,[],()=>assert.fail());
+assert.equal(warehousePlan.tasks.length,0);
+assert.deepEqual(warehousePlan.optional[0].after.cargo,["Coal"]);
+assert.equal(warehousePlan.pickups[0].task,undefined);
+assert.equal(warehousePlan.pickups[0].hubStock,325);
+assert.equal(warehousePlan.pickups[0].rate,.031);
+assert.equal(shippingChecklist(warehouse,lowLedger,[],()=>assert.fail()).tasks[0].after.cargo[2],"Coal");
+console.log("Distribution stock stays on its ship and optional pickups are separate from the checklist");

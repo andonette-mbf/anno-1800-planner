@@ -431,6 +431,14 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   ok("a goods hub can make its own stock");
 }
 
+{
+  const b=board({isles:{Fishlea:["Fishery","Sheep Farm"],Pantry:["Fishery","Sheep Farm"]},
+    ships:[{name:"Gull",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Fish"],collection:{trader:"Eli Bleakworth",minimums:[10]}},
+      {name:"Finch",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Wool"]}]});
+  if(hasKind(legOf(b,"Fishlea","Pantry"),"covered")) fail("all arrivals at a collection hub are distribution stock");
+  ok("hub stock needs no current onward delivery");
+}
+
 // --- the destination makes its own now --------------------------------------
 //
 // Fishlea sends Fish to Pantry, which has a Fishery of its own (+2, using

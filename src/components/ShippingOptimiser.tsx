@@ -1,3 +1,5 @@
+import { localSurplus } from "@/lib/surplus";
+import { saleRate } from "@/lib/stock";
 import { ShipmentSurplus } from "./ShipmentSurplus";
 import { PickupReview } from "./PickupReview";
 import { Anchor, ListChecks, Sailboat, Store } from "lucide-react";
@@ -60,7 +62,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
   const idle=data.ships.filter(s=>availableCarrier(s) && s.type && shipHolds?.[s.type]);
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
-  const {tasks:proposed,checks,timings:pending,pickups}=batch ? {tasks:[],checks:[],timings:[],pickups:[]} :
+  const {tasks:proposed,checks,timings:pending,pickups,optional=[]}=batch ? {tasks:[],checks:[],timings:[],pickups:[],optional:[]} :
     shippingChecklist(data,ledgers,plans,shipLabels(data.ships));
   // The editable six-stop card owns this change. Recompute other
   // purchases once its two collection goods have been confirmed.
@@ -88,7 +90,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       </div>
     </div>
     {!batch && <CollectionEditor ledgers={ledgers}/>}
-    <ShipmentSurplus ships={data.ships} ledgers={ledgers}/>
+    <ShipmentSurplus ledgers={ledgers}/>
     <PickupReview items={pickups} suggested={tasks[0]}/>
     {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
     {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
@@ -115,7 +117,25 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
       })}
       {batch && <Button variant="outline" onClick={()=>closeFleet(batch,false)}>{left?"Refresh list and keep completed changes":"Check for more changes"}</Button>}
     </>}
-    {!configuring && !rows.length && <p>{checks.length || timings.length ? "No confirmed changes yet." : "No shipping changes suggested."}</p>}
+    {!!optional.length && !configuring && <section aria-label="Optional hub pickups" className="my-4 border border-(--line) bg-card p-3">
+      <h2 className="m-0! text-lg!">Optional hub pickups</h2>
+      <p className="text-sm">Estimated extra stock in 30 minutes, before storage limits. One cargo slot holds 50 t.</p>
+      {optional.map(order=>{
+        const {after}=order;
+        return <div className="flex flex-wrap items-center gap-3 border-t border-(--line) py-2 text-sm" key={after.name}>
+        <span><b>{after.from} → {after.to}</b><br/>{after.name} · {after.type}</span>
+        {after.cargo?.map(g=>{
+          const stock=data.islandSetups[after.to!]?.stocks?.[g]?.stock;
+          const source=ledgers[after.from!]?.find(row=>row.name===g);
+          const sales=data.islandSetups[after.from!]?.stocks?.[g];
+          const tonnes=source ? Math.round(30*Math.max(0,localSurplus(source)-(sales ? saleRate(sales) ?? 0 : 0))) : undefined;
+          return <span key={g} className="flex items-center gap-1"><GoodIcon name={g} size={26}/>
+            <span>{g}{tonnes!=null && <strong className="block text-xs text-[#24615d]">{tonnes || "<1"} t at {after.from}</strong>}{stock!=null && <small className="block">{stock} t at {after.to}</small>}</span></span>;
+        })}
+        <Button className="ml-auto" variant="outline" onClick={()=>queueFleet([order])}>Plan pickup</Button>
+      </div>})}
+    </section>}
+    {!configuring && !rows.length && !optional.length && <p>{checks.length || timings.length ? "No confirmed changes yet." : "No shipping changes suggested."}</p>}
     {!!timings.length && <>
       <h2 className="mt-4 font-semibold">Time a round trip</h2>
       <p>Include loading, unloading and any trader stop.</p>
