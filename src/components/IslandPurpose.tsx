@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useMemo, useState } from "react";
 import { siloLabel } from "./trackerShared";
 import { fmt, POP } from "@/lib/data";
@@ -41,7 +43,7 @@ export function PurposeFields({ island, region, draft, change, exclude = [] }: {
     let name = island ?? "New island";
     if (!island) while (data.islands.includes(name)) name += "…";
     return productionPlan({
-      ...data, islands: island ? data.islands : [...data.islands, name],
+      ...data, projectWorkforce:true, islands: island ? data.islands : [...data.islands, name],
       islandRegions: { ...data.islandRegions, [name]: region },
       islandSetups: { ...data.islandSetups, [name]: { ...data.islandSetups[name], purpose: purposeFrom(draft) } },
     }, game, name);
@@ -62,29 +64,29 @@ export function PurposeFields({ island, region, draft, change, exclude = [] }: {
         </div>)}
         {!!ideas.length && <small>Preview checks buildings and jobs. Saving a target updates tasks. Routes stay unchanged.</small>}
       </div>}
-      <details className="mt-3" open={!!selected.length || undefined}>
-        <summary>Production targets (optional){selected.length > 0 && " · " + selected.join(", ")}</summary>
+      <Disclosure className="mt-3" open={!!selected.length || undefined}>
+        <DisclosureTitle>Production targets (optional){selected.length > 0 && " · " + selected.join(", ")}</DisclosureTitle>
         {draft.outputs.map(({ good, amount }, i) => {
           const update = (patch: Partial<OutputDraft>) => change({ ...draft,
             outputs: draft.outputs.map((o, j) => i === j ? { ...o, ...patch } : o) });
           return <div className="portRow" key={i}>
-            <label>Produce for export
+            <Label>Produce for export
               <Dropdown className="w-48! max-w-full" ariaLabel={i ? "Production goal " + (i + 1) : "Production goal"} value={good}
                 options={[{ value: "", label: "No export target" }, ...localOutputs(region)
                   .filter(g => !exclude.includes(g) && (g === good || !selected.includes(g))).map(g => ({ value: g, label: g }))]}
                 onChange={good => update({ good })} />
-            </label>
-            {good && <label>Tonnes per minute
+            </Label>
+            {good && <Label>Tonnes per minute
               <Input className="w-24" type="number" min="0.01" step="any" aria-label={i ? "Export tonnes per minute for " + good : "Export tonnes per minute"}
                 value={amount} onChange={e => update({ amount: e.target.value })} />
-            </label>}
+            </Label>}
             {draft.outputs.length > 1 && <Button variant="ghost" aria-label={"Remove target " + (good || i + 1)}
               onClick={() => change({ ...draft, outputs: draft.outputs.filter((_, j) => j !== i) })}>Remove</Button>}
           </div>;
         })}
         {!!selected.length && selected.length === draft.outputs.length && <Button variant="outline"
           onClick={() => change({ ...draft, outputs: [...draft.outputs, blankOutput] })}>Add another good</Button>}
-      </details>
+      </Disclosure>
       {!validPurpose(draft) && <p role="alert">Enter a positive rate up to 100,000 t/min.</p>}
       {plan && <div className="my-3">
         <div aria-live="polite">
@@ -93,18 +95,18 @@ export function PurposeFields({ island, region, draft, change, exclude = [] }: {
             {POP[w.tier].lbl} · {w.need} needed · {w.have} here · {w.have >= w.need ? "Covered" :
               hold ? "Housing on Hold" : w.target > w.have ? `Add ${w.target - w.have}` : "Growth limited"}
           </div>)}
-          <p>Includes existing jobs, export production and the workforce’s own supplies. {hold ? "Check staffing without expanding housing." : "Growth stops when those jobs are filled."}</p>
+          <p>Includes supplies for future workers. Tasks use only recorded residents and homes. {hold ? "Check staffing without expanding housing." : "Growth stops when those jobs are filled."}</p>
           {plan.warnings.filter(w => !w.includes(" unlocks at ")).map(w => <p key={w} className="surplus-warn">{w}</p>)}
         </div>
-        {plan.steps.length ? <details>
-          <summary>Buildings and imports ({plan.steps.length})</summary>
+        {plan.steps.length ? <Disclosure>
+          <DisclosureTitle>Buildings and imports ({plan.steps.length})</DisclosureTitle>
           {plan.steps.map((s, i) => <div key={i}>{s.building ?
             `${s.count} × ${s.silo ? "Silo on " : ""}${s.building}${siloLabel(s.count, s.newSilos)}` : `Import ${s.good}`}</div>)}
-        </details> : <p>No additional production buildings planned.</p>}
-        {plan.warnings.some(w => w.includes(" unlocks at ")) && <details>
-          <summary>Check building unlocks</summary>
+        </Disclosure> : <p>No additional production buildings planned.</p>}
+        {plan.warnings.some(w => w.includes(" unlocks at ")) && <Disclosure>
+          <DisclosureTitle>Check building unlocks</DisclosureTitle>
           {plan.warnings.filter(w => w.includes(" unlocks at ")).map(w => <p key={w}>{w}</p>)}
-        </details>}
+        </Disclosure>}
       </div>}
       {!island && <GrowthStop region={region} through={draft.through}
         onChange={through => change({ ...draft, through })} />}
@@ -145,18 +147,18 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
         change(d => ({ ...d, through }));
         setIslandSetup(island, { purpose: { ...purpose, through: through || undefined } });
       }} />
-    <details className="purposePlan islandPurpose" onToggle={e => {
+    <Disclosure className="purposePlan islandPurpose" onToggle={e => {
       if (e.target !== e.currentTarget) return;
       setOpen(e.currentTarget.open);
       if (e.currentTarget.open) change({ roles, through: purpose?.through || "",
         outputs: outputs.length ? outputs.map(o => ({ good: o.good, amount: String(o.tpm) })) : [blankOutput] });
     }}>
-      <summary>
+      <DisclosureTitle>
         <strong>Advanced planning</strong>
         <span>{[...roles.map(r => responsibilities[r]), ...outputs.map(o => `${o.good} · ${fmt(o.tpm)} t/min`), first,
           excluded.length > 0 && `Import only · ${excluded.join(", ")}`,
           plan?.warnings.length && "Check requirements"].filter(Boolean).join(" · ") || ""}</span>
-      </summary>
+      </DisclosureTitle>
       {open && <section>
         <PurposeFields island={island} region={region} draft={draft} change={change} exclude={excluded} />
         <Button variant="outline" disabled={!validPurpose(draft)} onClick={() => setIslandSetup(island, { purpose: purposeFrom(draft), responsibilities: draft.roles })}>Save purpose</Button>
@@ -175,7 +177,7 @@ export function IslandPurposePanel({ island, region }: { island: string; region:
           Allow local production of {good}
         </Button>)}
       </section>}
-    </details>
+    </Disclosure>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { requiredImports } from "./localSupply";
+import { constructionImports, growthLines } from "./localSupply";
 import { centralHub } from "./distribution";
 import { allocateProduction, reserveOutput, type Orders, type ProductionOrders } from "./productionOrders";
 import { plannedSeeds } from "./seeds";
@@ -19,11 +19,7 @@ export function localOutputs(region: string) {
   return [...new Set(Object.values(GOODS).filter(g => g.region === id && g.rate > 0).map(g => g.name))].sort();
 }
 
-const home = ["farmers", "workers", "artisans", "engineers", "investors"];
-export const growthLines: Record<string, string[]> = {
-  ow: home, ct: home, nw: ["jornaleros", "obreros", "artista"],
-  ar: ["explorers", "technicians"], en: ["shepherds", "elders"],
-};
+export { growthLines };
 
 export function needOptions(region: string) {
   return (growthLines[region] || []).flatMap(tier => {
@@ -65,7 +61,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
   const products = new Set(outputs.map(o => o.good));
   const num = GAME_CONTENT[game].regionNum[region];
   const limit = needLimit(setup.purpose?.through);
-  const cap = growthTier(setup, growthLines[region] || []) ?? (setup.role === "workforce" && growthLines[region] === home ? "workers" : undefined);
+  const cap = growthTier(setup, growthLines[region] || []) ?? (setup.role === "workforce" && growthLines[region] === growthLines.ow ? "workers" : undefined);
   const tiers = growthLines[region] || [];
   const items = d.islandChecks[name] || [];
   const current = d.islandPop[name] || {};
@@ -76,19 +72,19 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
   const empire = empirePop(d.islandPop);
   const warnings = new Set<string>();
   let rows: LedgerRow[] = [], steps: BuildStep[] = [], staff: Plan["staff"] = [];
-  // Each pass prices the workforce's own goods, including the people needed
-  // to make them. Only ever increase projected counts, never edit the save.
+  // Only the explicit staffing preview feeds future workers back into demand.
+  // Live tasks and trade allocation use recorded residents and house counts.
   for (let pass = 0; pass < 24; pass++) {
     // A recorded house count prices consumption at full occupancy. A larger
     // projected workforce must not be fed by the original few houses forever.
     const houses = { ...setup.houses };
-    for (const [tier, count] of Object.entries(pop)) {
+    if (d.projectWorkforce) for (const [tier, count] of Object.entries(pop)) {
       const capacity = POP[tier]?.fh;
       if (!capacity || !houses[tier]) continue;
       const quarters = (setup.quarters?.[tier] || 0) * (QUARTERS[game]?.[tier]?.cap || 0);
       houses[tier] = Math.max(houses[tier], Math.ceil((count - quarters) / capacity));
     }
-    const projected = {
+    const projected = !d.projectWorkforce ? d : {
       ...d, islandPop: { ...d.islandPop, [name]: { ...pop } },
       islandSetups: { ...d.islandSetups, [name]: { ...setup, houses } },
     };
@@ -103,7 +99,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
     steps = constructionSteps(demand, game, num,
       [...(d.islandTrade?.[name] || []), ...madeFor(d, name), ...skipped(d, name)],
       siloRoom(items, game, region, empire), placedSwaps(game, d.islandItems?.[name]), undefined,
-      depositRoom(game, d.islandItems?.[name], items), requiredImports(d,name,game), plannedSeeds(d,name), orders, inputs);
+      depositRoom(game, d.islandItems?.[name], items), constructionImports(projected,name,game,demand.filter(r=>!products.has(r.name))), plannedSeeds(d,name), orders, inputs);
     const added = steps.flatMap(s => s.building && !s.silo ? [{ t: s.building, n: s.count, done: true }] : []);
     warnings.clear();
     for (const output of outputs) if (rows.some(r => r.name === output.good && r.traded) ||
@@ -125,7 +121,7 @@ function priceProduction(d: Slice, game: Game, name: string, orders?: Rates, inp
       const target = Math.min(local, growthCeiling(setup, tier), blocked ? 0 : limit?.tier === tier ? limit.next - 1 : Infinity);
       if (local > Math.max(target, have))
         warnings.add(`Short ${local - Math.max(target, have)} ${POP[tier].lbl} at your limit. Import goods or share workforce.`);
-      if (target > (pop[tier] || 0)) {
+      if (d.projectWorkforce && target > (pop[tier] || 0)) {
         pop[tier] = target;
         changed = true;
       }
@@ -191,7 +187,7 @@ function forecast(d: Slice, game: Game): Forecast {
         constructionSteps(reserveOutput(live[n],orders.exports.get(n)),game,GAME_CONTENT[game].regionNum[region] || 0,
           [...(d.islandTrade?.[n] ?? []), ...skipped(d,n), ...madeFor(d,n)],
           siloRoom(items,game,region,empire),placedSwaps(game,d.islandItems?.[n]),undefined,
-          depositRoom(game,d.islandItems?.[n],items),requiredImports(d,n,game),plannedSeeds(d,n),
+          depositRoom(game,d.islandItems?.[n],items),constructionImports(d,n,game,live[n]),plannedSeeds(d,n),
           orders.imports.get(n),used);
       }
       // Rebuild holds from scratch. A fully protected input may now have

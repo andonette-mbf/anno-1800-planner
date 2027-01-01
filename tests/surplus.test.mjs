@@ -155,7 +155,7 @@ const savedStock = (name) => api.data.islandSetups[name]?.stocks?.Bricks;
 const snapshot = () => JSON.stringify([api.data.quests,api.data.islandChecks,api.data.islandPop,
   api.data.islandTrade,api.data.islandLinks,api.data.ships]);
 const initial = snapshot();
-const panel = [...document.querySelectorAll("details")].find(el => el.querySelector("summary")?.textContent.includes("Surplus management"));
+const panel = [...document.querySelectorAll("details")].find(el => el.querySelector("summary")?.textContent.includes("Spare goods"));
 assert(panel);
 await act(async () => {
   panel.open = true;

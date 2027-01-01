@@ -1,3 +1,5 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
+import { Label } from "./ui/label";
 import { useEffect, useRef, useState } from "react";
 import { fmt, GOODS } from "@/lib/data";
 import type { LedgerRow } from "@/lib/ledger";
@@ -37,7 +39,7 @@ function Editor({ island, good, row, original, hasPlan, close }: {
     (!Number.isFinite(v) || v < 0 || v > 1e9 || (k !== "lap" && k !== "harbour" && !Number.isInteger(v)) ||
      ((k === "priority" || k === "lap") && !v)));
   const over = draft.capacity != null && (draft.stock ?? 0) > draft.capacity;
-  const field = (k: Field, label: string) => <label className="flex min-w-0 flex-col gap-1 text-xs">
+  const field = (k: Field, label: string) => <Label className="flex min-w-0 flex-col gap-1 text-xs">
     {label}
     <Input type="number" step={k === "lap" || k === "harbour" ? "any" : 1} min={k === "priority" ? 1 : 0}
       placeholder="Unknown" className="w-full min-w-0" aria-label={label + " on " + island}
@@ -45,7 +47,7 @@ function Editor({ island, good, row, original, hasPlan, close }: {
         if (k === "stock") measure(true);
         set({ ...draft, [k]: e.target.value === "" ? undefined : e.target.valueAsNumber });
       }} />
-  </label>;
+  </Label>;
   function save(remove = false) {
     const stocks = { ...data.islandSetups[island]?.stocks };
     if (remove) delete stocks[good];
@@ -126,10 +128,10 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
   const plan = island && maker && !taskBuildSteps(data,"anno1800")[island]?.[maker]
     ? buildingChoices(data,"anno1800",island).find(c => c.name === maker) : undefined;
   const pick = (value: string) => { select(value); edit(""); };
-  return <details ref={panel} className="stockPanel w-full min-w-0 text-sm" open={open} onToggle={e => {
+  return <Disclosure ref={panel} className="stockPanel w-full min-w-0 text-sm" open={open} onToggle={e => {
     if (e.target === e.currentTarget) toggle(e.currentTarget.open);
   }}>
-    <summary className="cursor-pointer py-2"><strong>Surplus management</strong> · {new Set(spare).size} goods with spare output · {tracked.length} stock plans</summary>
+    <DisclosureTitle className="cursor-pointer py-2"><strong>Spare goods</strong> · {new Set(spare).size} goods with spare output · {tracked.length} stock plans</DisclosureTitle>
     {open && <div className="flex min-w-0 flex-col gap-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <strong>Good</strong>
@@ -189,10 +191,10 @@ export function SurplusPanel({ ledgers, initial, island, firstIsland }: { firstI
           A construction site can receive materials without steady demand.</p>}
         {!!offers.length && <p>This estimate excludes ship capacity. Record the shipment in Distribution.</p>}
       </div>
-      {!island && <details>
-        <summary className="cursor-pointer py-2"><b>Compare routes and hubs · {good}</b></summary>
+      {!island && <Disclosure>
+        <DisclosureTitle className="cursor-pointer py-2"><b>Compare routes and hubs · {good}</b></DisclosureTitle>
         <CircuitPlanner key={good} ledgers={ledgers} initial={good} />
-      </details>}
+      </Disclosure>}
     </div>}
-  </details>;
+  </Disclosure>;
 }

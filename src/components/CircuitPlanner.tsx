@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { Panel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { saleStop } from "@/lib/traderStops";
 import { TraderPicker } from "./TraderStops";
 import { centralHub, destination } from "@/lib/distribution";
@@ -29,7 +31,7 @@ export function CircuitPlanner({ledgers, initial}: {ledgers: Ledgers; initial?: 
   if (data.islands.length < 2) return <p>Add a second island to compare distribution routes.</p>;
   const spare = new Set(data.islands.flatMap(n => ledgers[n]?.filter(r => r.net > 0).map(r => r.name) ?? []));
   const good = initial || choice || materials.find(g => spare.has(g)) || [...spare][0] || "Timber";
-  return <section className="shipPlanner grid gap-3 min-w-0">
+  return <Panel className="shipPlanner grid gap-3 min-w-0">
     <div className="flex flex-wrap items-center gap-2">
       <strong>Distribution circuits</strong>
       {!initial && <Dropdown ariaLabel="Circuit good" value={good} onChange={choose}
@@ -39,7 +41,7 @@ export function CircuitPlanner({ledgers, initial}: {ledgers: Ledgers; initial?: 
       This preview has its own hub choice on this device. Changing goods resets trip inputs.</p>
     {!initial && !centralHub(data) && <HubIntake ledgers={ledgers} choose={choose} />}
     <Scenario key={JSON.stringify([saveId,good,data.islands])} good={good} ledgers={ledgers} />
-  </section>;
+  </Panel>;
 }
 
 // Group by good across producers. These are candidates from the existing
@@ -60,8 +62,8 @@ function HubIntake({ledgers,choose}:{ledgers:Ledgers; choose:(good:string)=>void
     return [{good, producers, destinations}];
   });
   const shared = matches.filter(m=>m.destinations.length > 1);
-  return <details>
-    <summary>What should go to the hub? · {shared.length} goods for multiple islands</summary>
+  return <Disclosure>
+    <DisclosureTitle>What should go to the hub? · {shared.length} goods for multiple islands</DisclosureTitle>
     <p>{planned ? "After settlement, review" : "Review"} goods with several destinations for distribution through {hub}.
       Keep single deliveries direct. Leave anything without a destination where it is made.</p>
     {!shared.length && <p>No shared deliveries identified. Keep spare stock at its source.</p>}
@@ -69,7 +71,7 @@ function HubIntake({ledgers,choose}:{ledgers:Ledgers; choose:(good:string)=>void
       <Button variant="outline" onClick={()=>choose(m.good)}>{m.good}</Button>
       <span>{m.destinations.length > 1 ? "Compare hub" : "Direct"} · {m.producers.join(", ")} → {m.destinations.join(", ")}</span>
     </div>)}
-  </details>;
+  </Disclosure>;
 }
 
 function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
@@ -88,7 +90,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
   const [hull, setHull] = useState("Schooner");
   const [values, update] = useState<Fields>({});
   const field = (key:string, label:string, max = 1e9, min = 0, decimal = false) =>
-    <label className="grid gap-1 text-xs">{label}
+    <Label className="grid gap-1 text-xs">{label}
       <Input className="w-full min-w-0" aria-label={label} type="number" min={min} max={max}
         step={decimal ? "any" : 1} value={values[key] ?? ""} placeholder="Unknown"
         onChange={e => {
@@ -96,7 +98,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
           if (!e.target.value || (Number.isFinite(n) && n <= max && n >= min && (decimal || Number.isInteger(n))))
             update({...values,[key]: e.target.value ? n : undefined});
         }} />
-    </label>;
+    </Label>;
   const ships = values.ships || 1;
   const slots = values.slots || 1;
   const capacity = slots * tons;
@@ -165,14 +167,14 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
         {c.limit != null && result.gap && c.limit < c.demand * result.gap && " · Manual limit falls short of ongoing use."}
         {c.delivered === 0 && c.free !== 0 && " · Recheck after earlier stores fill."}
       </div>)}
-      <details><summary className="cursor-pointer">Ship and slot orders</summary>
+      <Disclosure><DisclosureTitle className="cursor-pointer">Ship and slot orders</DisclosureTitle>
         {result.trips.map((trip,i) => trip.map((slot,j) => <p key={i+"-"+j}>
           <strong>Ship {i+1} · Slot {j+1}</strong> · Aboard {weight(slot.aboard)} · Load {weight(slot.load)}
           {slot.drops.map((n,k) => <span key={k}> → {route[k].name} {weight(n)}</span>)}
           {trader ? " · Sell remaining "+weight(slot.left)+" · Next pickup space "+weight(tons) :
             " · Return "+weight(slot.left)+" · Next pickup space "+weight(slot.topUp)}
         </p>))}
-      </details>
+      </Disclosure>
     </section>;
   };
   function changeStops(next:string[]) {
@@ -195,7 +197,7 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
       After settlement, choose the settled island above. Until then, use direct deliveries for urgent needs.</p>}
     {hub === source && <p>Load available stock at your hub without a separate trip.</p>}
     <p>{source} · {good} · After trade {rate(local.net)} · After sales {rate(local.remaining)} ·
-      Above reserve {weight(local.available)}. Record stock, commitments and sales in Surplus management.</p>
+      Above reserve {weight(local.available)}. Record stock, commitments and sales in Spare goods.</p>
     {(existing.length > 0 || !!row(source)?.exp?.length) &&
       <p>Existing exports are already in the ledger. Check those routes before adding another shipment.</p>}
     {feeder.blocked ? <strong>Keep this good local or on its existing sales plan. No new loads suggested.</strong> : <>
@@ -239,11 +241,11 @@ function Scenario({good, ledgers}: {good:string; ledgers:Ledgers}) {
           {field("slots","Slots per ship (default 1)",holds[hull],1)}
           {field("interval","Desired visit gap (min)",1e5,0,true)}
         </div>
-        <details><summary className="cursor-pointer">Cargo already aboard · defaults to empty</summary>
+        <Disclosure><DisclosureTitle className="cursor-pointer">Cargo already aboard · defaults to empty</DisclosureTitle>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {carry.map((_,i)=><div key={i}>{field("carry:"+slots+":"+i,"Ship "+(Math.floor(i/slots)+1)+" slot "+(i%slots+1)+" (t)",tons)}</div>)}
           </div>
-        </details>
+        </Disclosure>
         <p>Time full laps including queues. Use the same ports and slots on every ship. Load up to {tons} t per slot.
           At each stop request up to {tons} t from that slot. Keep Wait to unload OFF and Discard cargo OFF.
           Without a trader, return with leftovers and top up only empty space. Keep occupied slots off return loads.</p>

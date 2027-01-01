@@ -1,3 +1,4 @@
+import { PageStack } from "./ui/PageLayout";
 import { residentRate } from "@/lib/journey";
 import { destination } from "@/lib/distribution";
 import { useState } from "react";
@@ -17,7 +18,7 @@ import { Label } from "./ui/label";
 
 const {shipTypes, shipHolds} = GAME_CONTENT.anno1800;
 
-export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(name:string)=>void; from:string; hub?:string; ledgers:Ledgers}) {
+export function QuickShipment({from, hub, ledgers, selectFrom, review}: {review?:(route:{from:string;to:string})=>void; selectFrom:(name:string)=>void; from:string; hub?:string; ledgers:Ledgers}) {
   const {data, addShip, setShip} = useCompanion();
   const [choice, choose] = useState("");
   const [name, rename] = useState("");
@@ -25,7 +26,7 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
   const [cargo, select] = useState<string[]>([]);
   const [query, search] = useState("");
   const [target, setTarget] = useState("");
-  const [saved, report] = useState("");
+  const [saved, report] = useState<{text:string;to:string}>();
   const destinations = data.islands.filter(n => n !== from);
   const assigned = [...new Set(cargo.map(g=>destination(data,g)).filter(n=>n && n!==from))];
   const suggested = assigned.length===1 ? assigned[0] : hub;
@@ -54,25 +55,26 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
     const route = {doing:TRADE_JOB, from, to, cargo};
     if (ship) setShip(data.ships.indexOf(ship),route);
     else if (creating) addShip(name,type,route);
-    report(`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}.` +
-      (cargo.some(g=>residentRate(ledgers,from,to,g)>1e-9) ? ` After two drops at ${to}, open Record round trips above.` : ""));
+    report({to,text:`Recorded ${vessel} · ${from} → ${to} · ${cargo.join(", ")}.` +
+      (cargo.some(g=>residentRate(ledgers,from,to,g)>1e-9) ? ` After two drops at ${to}, check Journey times in Trade.` : "")});
     reset();
   }
-  return <section className="my-3 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted p-3 text-sm" aria-label="Quick shipment">
+  return <PageStack className="text-sm" aria-label="Quick shipment">
     <div className="flex flex-wrap items-center gap-2">
-      <strong>1. From</strong>
+      <Label className="flex min-w-0 items-center gap-2"><strong>1. From</strong>
       <Dropdown className="w-auto! max-w-full" ariaLabel="Island goods" value={from} onChange={selectFrom}
         options={data.islands.map(value=>({value,label:value}))} />
-      <strong>to</strong>
+      </Label>
+      <Label className="flex min-w-0 items-center gap-2"><strong>To</strong>
       <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment destination" value={to} onChange={setTarget}
-        options={destinations.map(value=>({value,label:value}))} />
+        options={destinations.map(value=>({value,label:value}))} /></Label>
     </div>
     <div className="flex flex-wrap items-center gap-2">
       <strong>2. Ship</strong>
       <Dropdown className="w-auto! max-w-full" ariaLabel="Choose ship" placeholder="Choose ship…" value={ship || creating ? choice : ""}
         options={[...free.map(s => ({value:"ship:"+s.name,label:s.name})),{value:"new",label:"+ New ship"}]}
-        onChange={v => {choose(v); report("");}} />
-      {!creating && <Button variant={free.length ? "outline" : "primary"} onClick={()=>{choose("new");report("");}}>+ Add ship</Button>}
+        onChange={v => {choose(v); report(undefined);}} />
+      {!creating && <Button variant={free.length ? "outline" : "primary"} onClick={()=>{choose("new");report(undefined);}}>+ Add ship</Button>}
       {!creating && !free.length && <small>No idle ships. Add one here or edit a recorded ship.</small>}
       {creating && <>
         <Dropdown className="w-auto! max-w-full" ariaLabel="Shipment ship type" value={type} onChange={setType}
@@ -101,11 +103,12 @@ export function QuickShipment({from, hub, ledgers, selectFrom}: {selectFrom:(nam
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" className="disabled:opacity-50" disabled={!ready} onClick={send}>Send to {to}</Button>
         {(choice || cargo.length > 0 || query) && <Button variant="ghost" onClick={reset}>Cancel</Button>}
-        <span role="status">{saved && !choice && !cargo.length ? saved :
+        <span role="status">{saved && !choice && !cargo.length ? <>{saved.text} {review &&
+          <Button variant="outline" onClick={()=>review({from,to:saved.to})}>View route</Button>}</> :
           !creating && !ship ? "Choose a ship or add one." : !vessel ? "Choose a ship type." :
           duplicate ? "" : !cargo.length ? "Tick the goods this ship carries." :
           slots && cargo.length > slots ? "Untick goods to fit the ship." :
           vessel+" · "+from+" → "+to+" · "+cargo.join(", ")}</span>
       </div>
-  </section>;
+  </PageStack>;
 }

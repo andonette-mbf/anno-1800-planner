@@ -17,7 +17,7 @@ const toggleVariants = cva(
         chip: "rounded-(--rs) border border-(color:--dim) bg-background px-2.5 py-[5px] text-[13px] font-semibold whitespace-nowrap text-foreground hover:bg-accent data-[state=on]:border-transparent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=active]:border-transparent data-[state=active]:bg-primary data-[state=active]:text-primary-foreground",
         segment:
           "bg-background px-2.5 py-1.5 text-[13px] font-semibold text-foreground hover:bg-accent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
-        bar: "border-[#4a4a4a] px-3 py-[7px] text-[13px] leading-none whitespace-nowrap text-[#cfcfcf] not-first:border-l hover:bg-[#242424] hover:text-white data-[state=on]:bg-white data-[state=on]:text-(--bar)",
+        bar: "border-[var(--brass)] px-3 py-[7px] text-[13px] leading-none whitespace-nowrap text-[var(--ivory)] not-first:border-l hover:bg-[var(--gold2)] hover:text-white data-[state=on]:bg-[var(--ivory)] data-[state=on]:text-(--bar)",
       },
     },
     defaultVariants: {

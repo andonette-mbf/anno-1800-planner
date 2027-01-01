@@ -1,4 +1,5 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
 // M11b: who is socketed where. One panel per item building an island has
 // ticked — Trade Union, Town Hall, Harbourmaster's Office, Arctic Lodge —
 // listing the specialists you've put in it, because that is the thing you
@@ -54,6 +55,7 @@ function SocketPanel({
   dl: string;
 }) {
   const { data, setIslandItem, clearIslandItems } = useCompanion();
+  const {ask, dialog} = useActionDialog();
   const [draft, setDraft] = useState("");
   const placed = useMemo(
     () => (data.islandItems || {})[island]?.[s.id] || [],
@@ -74,6 +76,7 @@ function SocketPanel({
   return (
     <div className="itsock">
       <div className="ithd">
+      {dialog}
         <span className="itnm">
           {SOCKET_EMOJI[s.id] || "🎖"} {s.label}
         </span>
@@ -86,10 +89,7 @@ function SocketPanel({
           <Button variant="outline"
             className="linkbtn"
             title={`Take everything out of ${island}'s ${s.label}`}
-            onClick={() => {
-              if (window.confirm(`Empty ${island}'s ${s.label}?`))
-                clearIslandItems(island, s.id);
-            }}
+            onClick={() => ask({title:`Empty ${island}'s ${s.label}?`, action:"Empty", submit:()=>clearIslandItems(island, s.id)})}
           >
             Empty
           </Button>

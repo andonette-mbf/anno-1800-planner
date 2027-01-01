@@ -666,13 +666,14 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const purpose = { output: { good: "Lobsters", tpm: 2 } };
   await act(async () => api.addIsland("Reef", [], "en", purpose));
   const reef = () => productionPlan(api.data, "anno1800", "Reef");
-  check("two fisheries and milk for their workforce", reef()?.staff[0]?.need === 100 &&
-    openFor("Reef").some(t => t.includes("reach 100 Shepherds")), openFor("Reef").join(", "));
+  check("two fisheries need workers, future workers do not yet need milk", reef()?.staff[0]?.need === 70 && !openFor("Reef").some(t=>t.includes("Goat Farm")) &&
+    openFor("Reef").some(t => t.includes("reach 70 Shepherds")), openFor("Reef").join(", "));
   await act(async () => api.setIslandSetup("Reef", { importOnly: ["Goat Milk"] }));
-  check("importing milk reduces staffing without losing the need", reef().staff[0].need === 70 &&
-    openFor("Reef").some(t => t.includes("reach 70 Shepherds")) && openFor("Reef").some(t => t.includes("Goat Milk")) &&
+  check("import preferences do not commission goods before settlement", reef().staff[0].need === 70 &&
+    openFor("Reef").some(t => t.includes("reach 70 Shepherds")) && !openFor("Reef").some(t => t.includes("Goat Milk")) &&
     !openFor("Reef").some(t => t.includes("Goat Farm")), openFor("Reef").join(", "));
   await set("Reef", "shepherds", 70);
+  check("recorded Shepherds request milk",openFor("Reef").some(t=>t.includes("Goat Milk")));
   check("staffed islands stop growing", !P.growthStep(api.data, "anno1800", "Reef"));
   await act(async () => api.addIsland("Tins", [], "ow", { through: "artisans/canned_food" }));
   await set("Tins", "artisans", 1000);
@@ -711,6 +712,8 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   await act(async () => api.toggleQuest(index(1),true));
   check("soap releases growth", !task(2).w);
   await act(async () => api.addIsland("Lye", [], "ow", { output: { good: "Soap", tpm: 1 } }));
+  await set("Lye", "farmers", 285);
+  await set("Lye", "workers", 300);
   const build = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Lye:") && q.t.endsWith(name));
   await act(async () => api.moveQuestAfter(build("Pig Farm"), build("Framework Knitters")));
   check("pigs carry sausages and the whole soap chain behind unrelated knitters",

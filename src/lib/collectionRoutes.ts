@@ -5,7 +5,7 @@ import { chartTimes } from "./seedChart";
 import { GAME_CONTENT } from "./games";
 import type { goodsOverview } from "./goodsOverview";
 import { availableCarrier } from "./shipping";
-import { materials, protectedStock } from "./stock";
+import { balance, materials, protectedStock } from "./stock";
 import type { CompanionData } from "./store";
 import { localSurplus } from "./surplus";
 import { salePorts, saleStop } from "./traderStops";
@@ -69,6 +69,8 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
       }
       if (sales==null || total.sales==null) { reason("check sales"); continue; }
       if (total.short>1e-9 || total.external>1e-9) { reason("cover shortages before selling"); continue; }
+      const atHub=balance(name,undefined,data.islandSetups[hub]?.stocks?.[name]);
+      if (atHub.room===0) { reason("wait for hub space"); continue; }
       const rate = localSurplus(row!) - sales;
       if (rate<=1e-9 || total.entries.some(e=>e.net-(e.sales ?? 0)< -1e-9)) {
         reason("check existing sales"); continue;
@@ -82,6 +84,7 @@ export function collectionRoutes(data:CompanionData, goods:ReturnType<typeof goo
       // The overview also labels non-building goods like sails as Construction.
       const buildingMaterial = materials.includes(name) || name==="Reinforced Concrete";
       const keep = protectedStock(stock ?? {}, buildingMaterial ? 100 : 10);
+      if (stock?.stock!=null && stock.stock<=keep) { reason("wait for stock above "+keep+" t"); continue; }
       if (stock?.capacity!=null && keep>=stock.capacity) { reason("reserve fills warehouse"); continue; }
       const key = JSON.stringify([from,hub]);
       const group = groups.get(key) ?? {from,hub,cargo:[] as Pickup[]};

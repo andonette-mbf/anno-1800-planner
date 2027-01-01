@@ -1,5 +1,7 @@
 "use client";
 
+import { Panel } from "./ui/PageLayout";
+import { Label } from "./ui/label";
 import { useRef, useState } from "react";
 import { GAME_CONTENT, GAMES, type Game } from "@/lib/games";
 import {
@@ -42,7 +44,8 @@ export function SyncButton({ open }: { open: () => void }) {
   </Button>;
 }
 
-export function SaveManager({ page, change }: {
+export function SaveManager({ page, change, openSave, openImport }: {
+  openSave?:(empty:boolean)=>void; openImport?:()=>void;
   page: SavePage | null; change: (page: SavePage | null) => void;
 }) {
   const { status } = useAuth();
@@ -70,10 +73,10 @@ export function SaveManager({ page, change }: {
           {cloud && <TabsTrigger value="sync">Sync</TabsTrigger>}
         </TabsList>
         <TabsContent value="saves">
-          <Saves key={JSON.stringify([game, saveId])} close={() => change(null)} />
+          <Saves openSave={openSave} key={JSON.stringify([game, saveId])} close={() => change(null)} />
         </TabsContent>
         <TabsContent value="backups">
-          <Backups key={JSON.stringify([game, saveId])} done={() => change("saves")} />
+          <Backups openImport={openImport} key={JSON.stringify([game, saveId])} done={() => openSave ? openSave(false) : change("saves")} />
         </TabsContent>
         {cloud && <TabsContent value="sync"><Sync /></TabsContent>}
       </Tabs>
@@ -88,7 +91,7 @@ function Contents({ data }: { data: CompanionData }) {
 
 type Action = "new" | "copy" | "rename" | "remove";
 
-function Saves({ close }: { close: () => void }) {
+function Saves({ close, openSave }: { openSave?:(empty:boolean)=>void; close: () => void }) {
   const { saves, saveId, data, setSave, addSave, duplicateSave, renameSave, deleteSave, sync } = useCompanion();
   const { status } = useAuth();
   const name = useSaveName();
@@ -106,11 +109,12 @@ function Saves({ close }: { close: () => void }) {
     if (action === "copy") duplicateSave(draft.trim());
     if (action === "rename") renameSave(saveId, draft.trim());
     if (action === "remove") deleteSave(saveId);
+    if (action === "new" || action === "copy") openSave?.(action === "new");
     setAction(null);
     if (action !== "rename") window.scrollTo(0, 0);
   };
   return <>
-    <div className="savePanel">
+    <Panel className="savePanel">
       <div className="saveLine">
         <h3>{name}</h3>
         <small>{status === "authed" ? states[sync] : "This browser"}</small>
@@ -130,8 +134,8 @@ function Saves({ close }: { close: () => void }) {
             <Button variant="primary" onClick={finish}>{clear}</Button>
           </div>
         </> : <form onSubmit={e => { e.preventDefault(); finish(); }}>
-          <label htmlFor="saveDraft">{action === "new" ? "Name your new playthrough" :
-            action === "copy" ? "Name the copy" : "New name"}</label>
+          <Label htmlFor="saveDraft">{action === "new" ? "Name your new playthrough" :
+            action === "copy" ? "Name the copy" : "New name"}</Label>
           <Input autoFocus id="saveDraft" value={draft} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
           <div className="saveActions">
             <Button type="submit" variant="primary" disabled={!draft.trim()}>
@@ -141,7 +145,7 @@ function Saves({ close }: { close: () => void }) {
           </div>
         </form>}
       </div>}
-    </div>
+    </Panel>
     {!action && <>
       <div className="saveLine">
         <h3>Playthroughs · {saves.length}</h3>
@@ -151,7 +155,7 @@ function Saves({ close }: { close: () => void }) {
         <span>{s.name}</span>
         {s.id === saveId ? <strong>Active</strong> :
           <Button variant="outline" aria-label={`Switch to ${s.name}`} onClick={() => {
-            setSave(s.id); close(); window.scrollTo(0, 0);
+            setSave(s.id); if (openSave) openSave(false); else close(); window.scrollTo(0, 0);
           }}>Switch</Button>}
       </div>)}
       <p>Each playthrough has its own tracker. Calculator plans are shared within this game.</p>
@@ -159,7 +163,7 @@ function Saves({ close }: { close: () => void }) {
   </>;
 }
 
-function Backups({ done }: { done: () => void }) {
+function Backups({ done, openImport }: { openImport?:()=>void; done: () => void }) {
   const { game, data, importSave } = useCompanion();
   const name = useSaveName();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -197,12 +201,12 @@ function Backups({ done }: { done: () => void }) {
     }
   }
   return <>
-    <div className="savePanel">
+    <Panel className="savePanel">
       <h3>Download “{name}”</h3>
       <Contents data={data} />
       <p>The JSON file contains this playthrough only. Keep it somewhere outside this browser.</p>
       <Button variant="primary" onClick={doExport}>Download backup</Button>
-    </div>
+    </Panel>
     <h3>Import a planner backup</h3>
     <p>Review a JSON file and open it as a new save. Existing saves stay intact.</p>
     <input hidden ref={fileRef} type="file" accept=".json,application/json" aria-label="Planner backup file"
@@ -215,7 +219,7 @@ function Backups({ done }: { done: () => void }) {
       {busy ? "Checking file…" : "Choose JSON file"}
     </Button>
     {msg && <p role="alert">{msg}</p>}
-    {pending && <div className="savePanel backupPreview" role="status">
+    {pending && <Panel className="savePanel backupPreview" role="status">
       <h3>{gameName(pending.game)} · {pending.name}</h3>
       <Contents data={pending.data} />
       {pending.game !== game && <p>Importing switches the planner to {gameName(pending.game)}.</p>}
@@ -225,8 +229,8 @@ function Backups({ done }: { done: () => void }) {
         </Button>
         <Button variant="outline" onClick={() => setPending(null)}>Cancel</Button>
       </div>
-    </div>}
-    {game === "anno1800" && <p>For a game save (.a7s), use the import tool in Islands.</p>}
+    </Panel>}
+    {game === "anno1800" && (openImport ? <Button variant="outline" onClick={openImport}>Import game save (.a7s)</Button> : <p>For a game save (.a7s), use the import tool in Islands.</p>)}
   </>;
 }
 
@@ -237,7 +241,7 @@ function Sync() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (status === "anon") return (
-    <form className="savePanel" onSubmit={async e => {
+    <Panel className="savePanel"><form onSubmit={async e => {
       e.preventDefault();
       if (!password || busy) return;
       setError("");
@@ -249,15 +253,15 @@ function Sync() {
     }}>
       <h3>Sync across devices</h3>
       <p>Your playthroughs are stored in this browser. Sign in to sync all games and access save history.</p>
-      <label htmlFor="savePassword">Passphrase</label>
+      <Label htmlFor="savePassword">Passphrase</Label>
       <Input id="savePassword" type="password" autoComplete="current-password" value={password}
         onChange={e => setPassword(e.target.value)} />
       {error && <p role="alert">{error}</p>}
       <Button variant="primary" type="submit" disabled={busy || !password}>{busy ? "Signing in…" : "Sign in"}</Button>
-    </form>
+    </form></Panel>
   );
   return <>
-    <div className="savePanel">
+    <Panel className="savePanel">
       <div className="saveLine">
         <h3 role="status">{states[sync]}</h3>
         <Button variant="outline" disabled={busy || sync === "syncing" || sync === "local"} onClick={async () => {
@@ -272,7 +276,7 @@ function Sync() {
         <p>Sync didn’t finish. Keep this browser’s data until you reconnect. You can download a backup first.</p>
         <Button variant="primary" onClick={retrySync}>Retry sync</Button>
       </> : <p>Sync covers playthroughs across all games. Signing out leaves the local copies in this browser.</p>}
-    </div>
+    </Panel>
     <SaveHistory />
   </>;
 }

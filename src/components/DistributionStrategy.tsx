@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { ScreenPanel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { activeHubs } from "@/lib/distribution";
 import { useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
@@ -11,20 +13,22 @@ import { Dropdown } from "./ui/Dropdown";
 import { Input } from "./ui/input";
 
 const rate=(n:number)=>(n<0.0005 ? "<0.001" : fmt(n,3))+" t/min";
-type Props={board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]};
+type Props={page?:boolean;board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]};
 
-export function DistributionStrategy({board,ledgers,suggestions}:Props) {
+export function DistributionStrategy({page=false,board,ledgers,suggestions}:Props) {
   const {data}=useCompanion();
   const [open,setOpen]=useState(false);
   const strategy=useMemo(()=>distributionStrategy(data,ledgers,board,suggestions),[data,board,ledgers,suggestions]);
   const {plans,spareOnly}=strategy;
   const first=plans[0];
   const lead=first?.legs[0];
-  return <details id="goto-strategy" className="card p-3 text-sm" onToggle={e=>{if(e.currentTarget===e.target)setOpen(e.currentTarget.open);}}>
-    <summary className="cursor-pointer"><strong>Distribution strategy</strong> · {lead ?
+  const status = lead ?
       lead.good+" from "+lead.from+" to "+lead.to+" · "+rate(lead.tpm) :
-      "No new deliveries to suggest"}</summary>
-    {open && <div className="flex flex-col gap-3 pt-3">
+      "No new deliveries to suggest";
+  return <ScreenPanel page={page} id="goto-strategy" onToggle={e=>{if(e.currentTarget===e.target)setOpen(e.currentTarget.open);}}
+        summary={<><strong>Distribution strategy</strong> · {status}</>}>
+    {page && <p>{status}</p>}
+    {(page || open) && <div className="flex flex-col gap-3 pt-3">
       {!!plans.length && <p>Check stock before loading. The rates below show how much to send each minute.</p>}
       {plans.map(p=><div className="border-t border-border pt-2" key={p.good}>
         <div className="flex flex-wrap items-center gap-2"><GoodIcon name={p.good} game="anno1800" size={20}/>
@@ -33,11 +37,11 @@ export function DistributionStrategy({board,ledgers,suggestions}:Props) {
           {l.from} → {l.to} · {rate(l.tpm)}</div>)}
         {p.kind==="Hub" && <small>Wait for the feeder to unload before sending goods on.</small>}
       </div>)}
-      {!!spareOnly.length && <details><summary className="cursor-pointer">Leave at source · {spareOnly.length} goods</summary>
-        <p>No new delivery matched these goods. {spareOnly.join(", ")}.</p></details>}
+      {!!spareOnly.length && <Disclosure><DisclosureTitle className="cursor-pointer">Leave at source · {spareOnly.length} goods</DisclosureTitle>
+        <p>No new delivery matched these goods. {spareOnly.join(", ")}.</p></Disclosure>}
       <Fleet board={board} ledgers={ledgers} strategy={strategy}/>
     </div>}
-  </details>;
+  </ScreenPanel>;
 }
 
 function Fleet({board,ledgers,strategy}:Pick<Props,"board"|"ledgers"> & {strategy:ReturnType<typeof distributionStrategy>}) {
@@ -54,16 +58,16 @@ function Fleet({board,ledgers,strategy}:Pick<Props,"board"|"ledgers"> & {strateg
   const valid=!raw || (trial && trial<=10000);
   const summary=(n:number)=>n===1 ? "1 extra ship" : n+" extra ships";
   return <>
-    {!!fleet.missing.length && <details><summary className="cursor-pointer">Still short · {fleet.missing.length}</summary>
-      {fleet.missing.map((m,i)=><div key={i}>{m.island} · {m.good} · {rate(m.rate)}</div>)}</details>}
-    {!!fleet.runs.length && <details>
-      <summary className="cursor-pointer"><strong>Fleet, return cargo and reserves</strong></summary>
+    {!!fleet.missing.length && <Disclosure><DisclosureTitle className="cursor-pointer">Still short · {fleet.missing.length}</DisclosureTitle>
+      {fleet.missing.map((m,i)=><div key={i}>{m.island} · {m.good} · {rate(m.rate)}</div>)}</Disclosure>}
+    {!!fleet.runs.length && <Disclosure>
+      <DisclosureTitle className="cursor-pointer"><strong>Fleet, return cargo and reserves</strong></DisclosureTitle>
       <div className="flex flex-col gap-2 pt-2">
         {compare && <Dropdown ariaLabel="Strategy routes" value={mode} onChange={select} options={[
           {value:"recommended",label:"Suggested runs"},{value:"pooled",label:activeHubs(data).length>1 ? "Via assigned hubs" : "Via "+strategy.hub}]}/>}
         <div className="flex flex-wrap items-center gap-2">
-          <label>Trial round trip <Input className="w-28!" aria-label="Strategy round trip" value={raw}
-            onChange={e=>set(e.target.value)} placeholder="min or m:ss"/></label>
+          <Label>Trial round trip <Input className="w-28!" aria-label="Strategy round trip" value={raw}
+            onChange={e=>set(e.target.value)} placeholder="min or m:ss"/></Label>
           <Dropdown ariaLabel="Strategy extra ship" value={type} onChange={choose}
             options={["Schooner","Clipper","Cargo Ship"].map(value=>({value,label:value}))}/>
         </div>
@@ -83,15 +87,15 @@ function Fleet({board,ledgers,strategy}:Pick<Props,"board"|"ledgers"> & {strateg
             {l.count>1 && l.count+" × "}{l.name} ({l.kind}) · {l.used}/{l.holds} slots out · {l.returnUsed}/{l.holds} back
           </div>)}
         </div>)}
-        {valid && !!fleet.reserves.length && <details>
-          <summary className="cursor-pointer">Minimum stock by island</summary>
+        {valid && !!fleet.reserves.length && <Disclosure>
+          <DisclosureTitle className="cursor-pointer">Minimum stock by island</DisclosureTitle>
           <p>Allow for local use until the longest round trip ends, plus commitments and trader loads. Check unrecorded sales and keep onward cargo separate.</p>
           {fleet.reserves.map(r=><div key={JSON.stringify([r.name,r.good])}>{r.name} · {r.good} · keep {r.keep} t
             {r.incomplete && " or more · check sales"}
             {r.stage>0 && " · stage another "+r.stage+" t for onward deliveries"}
             {r.stock!=null && r.stock<r.keep+r.stage && " · insufficient stock"}</div>)}
-        </details>}
+        </Disclosure>}
       </div>
-    </details>}
+    </Disclosure>}
   </>;
 }

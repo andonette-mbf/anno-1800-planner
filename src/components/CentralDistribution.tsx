@@ -1,3 +1,4 @@
+import { Panel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { Chip } from "./ui/Chip";
 import { centralHub, configuredHub, destination, optionalGoods, residentGoods, usePoolFor } from "@/lib/distribution";
@@ -77,16 +78,16 @@ export function CentralDistribution({ ledgers, suggestions, manual = true }: {
     return { good, hub, outgoing, incoming, demand, spare, available, gap: Math.max(0,demand - spare - available) };
   }).sort((a,b) => b.gap - a.gap || b.demand - a.demand || a.good.localeCompare(b.good));
   const links = data.islandLinks.filter(l => !l.make && included(l.good) && (l.from === destination(data,l.good) || l.to === destination(data,l.good)));
-  return <section className="shipPlanner grid gap-3 text-sm">
+  return <Panel className="shipPlanner grid gap-3 text-sm">
     <p>Open a good to see which islands can send it and which need it. Record the shipments you run in the game.
       If you already entered the cargo in Trade &amp; Ships, it counts here too.</p>
-    <details>
-      <summary className="cursor-pointer font-medium">{residentGoods.size} resident goods · all regions and tiers, including locked needs</summary>
+    <Disclosure>
+      <DisclosureTitle className="cursor-pointer font-medium">{residentGoods.size} resident goods · all regions and tiers, including locked needs</DisclosureTitle>
       <div className="mt-2 flex flex-wrap gap-2">
         {[...residentGoods].map(g => <span key={g} className="inline-flex items-center gap-1">
           <GoodIcon name={g} game="anno1800" />{g}</span>)}
       </div>
-    </details>
+    </Disclosure>
     {hub && <>
       <div className="flex flex-wrap items-center gap-2">
         <Chip on={!selective} onClick={() => setDistribution(hub,extras,true,!selective)}>All surplus</Chip>
@@ -110,13 +111,13 @@ export function CentralDistribution({ ledgers, suggestions, manual = true }: {
       <strong>{needs.length} shortages · {feeders.length} suggested feeder shipments</strong>
       {!groups.length && <p>No shortages or spare goods to ship.</p>}
       {groups.map(({good,hub,outgoing,incoming,demand,spare,available,gap}) =>
-        <details key={good} className="border-t border-neutral-300 pt-2">
-          <summary className="cursor-pointer">
+        <Disclosure key={good} className="border-t border-neutral-300 pt-2">
+          <DisclosureTitle className="cursor-pointer">
             <GoodIcon name={good} game="anno1800" /> <strong>{good} · {hub}</strong>{demand > 0 && ` · ${rate(demand)} t/min needed`}
             {available > 0 && ` · ${rate(available)} t/min available at ${hub}`}
             {spare > 0 && ` · ${rate(spare)} t/min other islands can send to ${hub}`}
             {gap > 1e-9 && <b> · {rate(gap)} t/min still needed</b>}
-          </summary>
+          </DisclosureTitle>
           {!outgoing.length && !incoming.length && <p>No outstanding demand. Spare output stays at {hub}.</p>}
           {outgoing.map(s => <div className="flex flex-wrap items-center justify-between gap-2 py-1" key={s.to}>
             <span>{s.to === hub ? hub + " · local demand" : hub + " → " + s.to} · short {rate(s.gap)} t/min</span>
@@ -129,14 +130,14 @@ export function CentralDistribution({ ledgers, suggestions, manual = true }: {
             <Button variant="outline" aria-label={`Record shipment of ${good} from ${s.from} to ${hub}`}
               onClick={() => addIslandLink(good,s.from,hub,data.islandSetups[s.from]?.stocks?.[good] ? s.tpm : undefined)}>Record shipment to {hub}</Button>
           </div>)}
-        </details>)}
-      {!!links.length && <details>
-        <summary className="cursor-pointer font-medium">Recorded shipments · {links.length}</summary>
+        </Disclosure>)}
+      {!!links.length && <Disclosure>
+        <DisclosureTitle className="cursor-pointer font-medium">Recorded shipments · {links.length}</DisclosureTitle>
         {links.map(l => <div key={JSON.stringify([l.good,l.from,l.to])} className="flex flex-wrap items-center gap-2 py-1">
           {l.good} · {l.from} → {l.to} · {rate(ledgers[l.to]?.find(r => r.name === l.good)?.imp?.find(i => i.from === l.from)?.tpm ?? 0)} t/min
           <Button variant="outline" onClick={() => removeIslandLink(l.good,l.from,l.to)}>Remove shipment</Button>
         </div>)}
-      </details>}
+      </Disclosure>}
     </>}
-  </section>;
+  </Panel>;
 }

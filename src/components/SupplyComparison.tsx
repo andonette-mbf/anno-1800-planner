@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { productionBudget, trialCost } from "@/lib/investment";
 import { CostComparison, MoneyInput } from "./ProductionCost";
@@ -33,9 +35,9 @@ export function SupplyComparison({ledgers,full,review}:{
   const {good,island} = need;
   const raw = prices[key(need)] ?? "";
   const price = trialCost(raw);
-  return <details className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm"
+  return <Disclosure className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm"
     onToggle={e=>{if(e.target===e.currentTarget) toggle(e.currentTarget.open);}}>
-    <summary className="cursor-pointer"><strong>Compare supply options</strong> · {good} for {island}</summary>
+    <DisclosureTitle className="cursor-pointer"><strong>Compare supply options</strong> · {good} for {island}</DisclosureTitle>
     {open && <div className="grid gap-3 pt-3 min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         <GoodIcon game="anno1800" name={good} size={24}/>
@@ -90,7 +92,7 @@ export function SupplyComparison({ledgers,full,review}:{
       {options.length===1 && <p>No other active island can supply this good under your current sharing rules.</p>}
       <p>Each option is a separate estimate. Changing the trip times here leaves your routes and tasks alone.</p>
     </div>}
-  </details>;
+  </Disclosure>;
 }
 
 function Trip({name,demand,spare,available}:{name:string;demand:number;spare?:number;available?:number}) {
@@ -100,8 +102,8 @@ function Trip({name,demand,spare,available}:{name:string;demand:number;spare?:nu
   const slots = minutes ? Math.max(1,cargoSlots(demand,minutes,GAME_CONTENT.anno1800.slotTons!)) : 0;
   const replenished = minutes && spare != null ? Math.floor(spare*minutes+1e-9) : undefined;
   return <div className="flex flex-wrap items-center gap-2">
-    <label>Round trip <Input className="w-24!" aria-label={name+" round trip"} placeholder="min or m:ss"
-      value={raw} onChange={e=>set(e.target.value)}/></label>
+    <Label>Round trip <Input className="w-24!" aria-label={name+" round trip"} placeholder="min or m:ss"
+      value={raw} onChange={e=>set(e.target.value)}/></Label>
     {minutes && Number.isSafeInteger(load) ? <span>Allow {load} t per trip in {slots === 1 ? "one cargo slot" : slots+" cargo slots"}.
       {spare != null && spare < demand && replenished != null &&
         " Spare output would replenish "+fmt(spare*minutes,2)+" t. Allow another "+(load-replenished)+" t from elsewhere for a full load."}

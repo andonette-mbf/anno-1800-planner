@@ -24,6 +24,8 @@ export type Slice = Pick<
   | "islandSetups"
   | "islandTrade"
 > & Partial<Pick<CompanionData, "islandItems" | "quests">> & {
+  /** Opt in only for the staffing preview. Jobs do not create residents in live plans. */
+  projectWorkforce?: boolean;
   /** A read-only scenario can change one capital's band without changing its suppliers. */
   deferFirstHouseLifestyle?: Record<string, string[]>;
   prepareBands?: Record<string,number>;

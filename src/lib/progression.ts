@@ -201,6 +201,9 @@ function steps(d: CompanionData, island: string, tier: string) {
     if (action) step.actions.push(action);
     map.set(at, step);
   }
+  if (tier==="obreros" && !g?.off?.includes("Airship Hangar")) {
+    add(250,"Empire of the Skies · Airship Hangar");
+  }
   // Each row pins the building page's revision on the Anno 1800 Wiki.
   // Only single-condition population gates are included. The production
   // ledger owns quantities, so never issue a second construction order.

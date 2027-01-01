@@ -40,8 +40,6 @@ global.fetch = dom.window.fetch;
 // Two islands, so a trade route has both ends to pick from.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 // Removing a ship asks first.
-let confirmAnswer = true;
-dom.window.confirm = () => confirmAnswer;
 
 const React = (await import("react")).default;
 const { act } = await import("react");
@@ -658,11 +656,11 @@ await done(0);
 check("ships with no status get their own chip", !!showChip("Not saying"), "no Not saying chip");
 
 // --- losing one -----------------------------------------------------------
-confirmAnswer = false;
 await fire([...rows()[0].querySelectorAll("button")].find((b) => b.textContent.trim() === "✕"));
+await fire(document.querySelector('[role="dialog"] form button[type="button"]'));
 check("saying no keeps it", rows().length === 2, String(rows().length));
-confirmAnswer = true;
 await fire([...rows()[0].querySelectorAll("button")].find((b) => b.textContent.trim() === "✕"));
+await fire(document.querySelector('[role="dialog"] form button[type="submit"]'));
 check(
   "saying yes sinks it",
   rows().length === 1 && stored()[0]?.name === "The Seagull",

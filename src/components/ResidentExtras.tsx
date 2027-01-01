@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 // Build 164 — the rest of what decides whether residents are fed, on the
 // Tasks page's 👥 Residents card, right under the headcount boxes:
 //   · houses per tier — Anno 1800 charges consumption per residence at full
@@ -124,7 +125,7 @@ export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: st
         ]}
       />
     )}
-    {cap && line.includes(cap) && <label className="inline-flex items-center gap-1 text-xs">
+    {cap && line.includes(cap) && <Label className="inline-flex items-center gap-1 text-xs">
       Max {label}
       <Input className="w-24!" type="number" min={1} max={10000000} step={1}
         aria-label={`Population cap for ${label} on ${name}`}
@@ -140,7 +141,7 @@ export function GrowthControls({ name, tiers }: { name: string; tiers: { tid: st
           const capCount = input.value ? input.valueAsNumber : undefined;
           if (capCount !== growth?.capCount) setIslandSetup(name, { growth: { ...growth, capCount } });
         }} />
-    </label>}
+    </Label>}
     {policiesFor(game, data.islandRegions?.[name] || "").map((p) => {
       const on = (data.islandItems?.[name]?.[POLICY_SOCKET] || []).includes(p.name);
       return (
@@ -258,7 +259,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
         setTotals(null);
       };
       return <div className="houseStrip" role="group" aria-label={`Correct totals on ${island}`}>
-        {tiers.map(({ tid, lbl }) => <label className="flex items-center gap-1" key={tid}>
+        {tiers.map(({ tid, lbl }) => <Label className="flex items-center gap-1" key={tid}>
           {lbl}
           <Input className="w-16! px-1! py-1!" type="number" min={0} step={1} inputMode="numeric"
             aria-label={`Correct ${lbl} houses on ${island}`} value={totals[tid] ?? houses[tid] ?? 0}
@@ -268,7 +269,7 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
               if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) save(); }
               if (e.key === "Escape") setTotals(null);
             }} />
-        </label>)}
+        </Label>)}
         <Button variant="outline" disabled={!valid} onClick={save}>Save totals</Button>
         <Button variant="ghost" onClick={() => setTotals(null)}>Cancel</Button>
         {!valid && <span role="alert">Enter a whole number of houses, or 0 to clear.</span>}
@@ -292,11 +293,11 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
             const preview = source && valid && n <= source.available ? `After upgrade · ${source.label} ${source.available} → ${source.available - n} · ${lbl} ${houses[tid] || 0} → ${(houses[tid] || 0) + n}` : "";
             const hintId = preview ? inputId + "-preview" : undefined;
             return <div className="houseTier" key={tid}>
-                <label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>
+                <Label className="houseLabel" title={lbl + " · Select quantity"} htmlFor={inputId}>
                   <TierPortrait game={game} tier={tid} />
                   <span className="houseName">{lbl}</span>
                   <span className="houseCount" aria-live="polite">{houses[tid] ?? (pop[tid] && !quarters[tid] ? "—" : 0)}<span className="sr-only"> built</span></span>
-                </label>
+                </Label>
                 <Input id={inputId} title={action + " · Type a quantity and press Enter"} className="w-10! shrink-0 px-1! py-1! text-center" type="number" min={1} max={1000000} step={1} inputMode="numeric"
                   aria-label={`Quantity for ${lbl} on ${island}`} aria-describedby={hintId} value={amount}
                   onFocus={e => e.currentTarget.select()}
@@ -567,8 +568,8 @@ export function ResidentExtras({ game, island, tiers, pop, houses, setHouses, qu
 }
 
 function HousingDetails({ compact, children }: { compact?: boolean; children: ReactNode }) {
-  return compact ? <details className="text-sm mt-2">
-    <summary>Add multiple houses and check occupancy</summary>
+  return compact ? <Disclosure className="text-sm mt-2">
+    <DisclosureTitle>Add multiple houses and check occupancy</DisclosureTitle>
     {children}
-  </details> : <>{children}</>;
+  </Disclosure> : <>{children}</>;
 }

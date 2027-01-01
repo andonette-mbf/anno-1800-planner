@@ -1,3 +1,4 @@
+import { AirServices } from "./AirServices";
 import { portNames, salePorts } from "@/lib/traderStops";
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -161,6 +162,7 @@ export function GoodsTab({ledgers,destination}:{ledgers: Record<string,LedgerRow
     {!!reviews.length && <Button variant="primary" onClick={()=>{showRoutes(true); window.scrollTo(0,0);}}>
       Review shipping changes ({reviews.length}) · {reviews.flatMap(r=>r.changes.map(c=>c.good)).join(", ")} →
     </Button>}
+    <AirServices/>
     <div className="goods-tools">
       <Input type="search" aria-label="Search goods" placeholder="Search goods" value={search} onChange={e=>find(e.target.value)}/>
       <Dropdown ariaLabel="Surplus before shipping by island" value={island} onChange={setSource}

@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { ProductionCost } from "./ProductionCost";
 import { useMemo, useState } from "react";
 import { fmt, POP } from "@/lib/data";
@@ -27,13 +29,13 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
   const options = useMemo(()=>open && tier && valid ? compareGrowth(data,tier.value,extra) : [],
     [open,tier,data,extra,valid]);
   if (!tier) return null;
-  return <details className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm"
+  return <Disclosure className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm"
     onToggle={e=>{if(e.target===e.currentTarget) toggle(e.currentTarget.open);}}>
-    <summary className="cursor-pointer"><strong>Compare population growth</strong></summary>
+    <DisclosureTitle className="cursor-pointer"><strong>Compare population growth</strong></DisclosureTitle>
     {open && <div className="grid gap-3 pt-3 min-w-0">
       <div className="flex flex-wrap items-center gap-2">
-        <label>Add <Input aria-label="Additional residents" className="w-28!" type="number"
-          min={1} max={10000000} step={1} value={raw} onChange={e=>set(e.target.value)}/></label>
+        <Label>Add <Input aria-label="Additional residents" className="w-28!" type="number"
+          min={1} max={10000000} step={1} value={raw} onChange={e=>set(e.target.value)}/></Label>
         <Dropdown ariaLabel="Resident tier to compare" value={tier.value} options={tiers} onChange={select}/>
       </div>
       {!valid ? <p role="alert">Enter a whole number from 1 to 10 million.</p> :
@@ -44,8 +46,8 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
           const imports=o.changes.flatMap(c=>c.additions).filter(a=>a.imported).length;
           const budgets=o.construction.map(p=>p.budget);
           const checks=o.construction.reduce((sum,c)=>sum+c.warnings.length,0);
-          return <details key={JSON.stringify([o.name,tier.value,extra])} className="rounded-md bg-muted p-3">
-            <summary className="cursor-pointer">
+          return <Disclosure key={JSON.stringify([o.name,tier.value,extra])} className="rounded-md bg-muted p-3">
+            <DisclosureTitle className="cursor-pointer">
               <strong>{o.name}</strong> · {fmt(h.now,0)} → {fmt(h.target,0)} {tier.label}
               {setup?.hold && " · Housing on hold"}{islandPaused(setup) && " · Tasks paused"}
               <span className="block mt-1">
@@ -60,7 +62,7 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
                 Production {budgets.some(b=>b.missing.length>0) && "(partial) "}· {fmt(budgets.reduce((n,b)=>n+b.credits,0),0)} coins to build
                 {" · "}{fmt(budgets.reduce((n,b)=>n+b.upkeep,0),0)} coins/min
               </span>}
-            </summary>
+            </DisclosureTitle>
             <div className="grid gap-2 pt-3">
               {h.per>0 && <p>Allow {h.per} per regular house with basic needs met. Existing quarters count separately.
                 {h.recorded!=null && " You have "+count(h.recorded,"house")+" recorded."}
@@ -88,11 +90,11 @@ export function ExpansionComparison({review}:{review:(name:string,panel:"ledger"
               {!!o.runs.length && <Freight option={o}/>}
               <div><Button variant="outline" onClick={()=>review(o.name,"ledger")}>Review {o.name} ledger</Button></div>
             </div>
-          </details>;
+          </Disclosure>;
         })}
       </>}
     </div>}
-  </details>;
+  </Disclosure>;
 }
 
 function Freight({option:o}:{option:GrowthOption}) {
@@ -108,8 +110,8 @@ function Freight({option:o}:{option:GrowthOption}) {
     {o.runs.map(r=><div key={JSON.stringify([r.from,r.to])}>{r.from} → {r.to} · {r.goods.map(g=>
       g.good+" "+cargo(g.was)+" → "+cargo(g.now)).join(", ")}</div>)}
     <div className="flex flex-wrap items-center gap-2 my-2">
-      <label>Trial round trip <Input aria-label={"Trial round trip for "+o.name} className="w-24!"
-        placeholder="min or m:ss" value={raw} onChange={e=>set(e.target.value)}/></label>
+      <Label>Trial round trip <Input aria-label={"Trial round trip for "+o.name} className="w-24!"
+        placeholder="min or m:ss" value={raw} onChange={e=>set(e.target.value)}/></Label>
       <Dropdown ariaLabel={"Extra ship for "+o.name} value={type} onChange={select}
         options={["Schooner","Clipper","Cargo Ship"].map(value=>({value,label:value}))}/>
     </div>
@@ -144,18 +146,18 @@ function Construction({option,review}:{option:GrowthOption;review:(name:string)=
     </div>)}
     {plans.some(p=>p.materials.length>0) &&
       <p>Allow for new homes and upgrades. If stock is unknown, enter what’s free after reserves, commitments and trader loads. Trial amounts stay here.</p>}
-    {tasks.length>0 && <details>
-      <summary className="cursor-pointer">Choose tasks for this expansion</summary>
+    {tasks.length>0 && <Disclosure>
+      <DisclosureTitle className="cursor-pointer">Choose tasks for this expansion</DisclosureTitle>
       <div className="grid gap-2 pt-2">
         {tasks.map(t=>t.existing ? <div key={t.text}>Already open · {t.existing}</div> :
-          <label className="flex items-center gap-2" key={t.text}>
+          <Label className="flex items-center gap-2" key={t.text}>
             <Checkbox aria-label={t.text} checked={selected.includes(t.text)}
               onCheckedChange={on=>{
                 setAdded(0);
                 setSelected(prev=>on ? [...prev,t.text] : prev.filter(x=>x!==t.text));
               }}/>
             {t.text}
-          </label>)}
+          </Label>)}
         <div><Button disabled={!chosen.length} variant="primary" onClick={()=>{
           for (const t of chosen) addQuest(t.text,t.note);
           setAdded(chosen.length);
@@ -163,7 +165,7 @@ function Construction({option,review}:{option:GrowthOption;review:(name:string)=
         }}>Add selected tasks ({chosen.length})</Button></div>
         {added>0 && <p role="status">Added {count(added,"task")}. Population and buildings are unchanged.</p>}
       </div>
-    </details>}
+    </Disclosure>}
   </section>;
 }
 
@@ -172,8 +174,8 @@ function Material({island,good,required,available}:{island:string;good:string;re
   const free=available ?? (trial && Number.isSafeInteger(+trial) && +trial>=0 ? +trial : undefined);
   return <div className="flex flex-wrap items-center gap-2">
     <span>{good} · {fmt(required,0)} t needed</span>
-    {available==null ? <label>Free stock <Input type="number" min={0} step={1} value={trial}
-      placeholder="Unknown" aria-label={island+" free "+good} className="w-24!" onChange={e=>set(e.target.value)}/> t</label> :
+    {available==null ? <Label>Free stock <Input type="number" min={0} step={1} value={trial}
+      placeholder="Unknown" aria-label={island+" free "+good} className="w-24!" onChange={e=>set(e.target.value)}/> t</Label> :
       <span>{fmt(available,0)} t free</span>}
     {free==null ? trial && <span role="alert">Enter whole tonnes from zero up.</span> :
       free>=required ? <span>Covered by stock</span> : <strong>Make or ship {fmt(required-free,0)} t more</strong>}

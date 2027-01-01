@@ -1,18 +1,15 @@
 import { POP } from "./data";
-import { empirePop } from "./lifestyle";
 import { firstSettlement, growthStep } from "./progression";
-import unlocks from "./unlocks-1800.json";
 import { depositRoom } from "./fertility";
 import { islandPaused } from "./islandSetup";
 import { lineInputs, type LedgerRow } from "./ledger";
-import { localBuilding, requiredImports } from "./localSupply";
+import { canStartLine, localBuilding, producerGate, requiredImports } from "./localSupply";
 import { protectedStock } from "./stock";
 import type { CompanionData } from "./store";
 import { buildStaffing, poolWorkforce } from "./workforce";
 
 type Ledgers = Record<string, LedgerRow[]>;
 
-const gates = unlocks as [string,number,string,number][];
 function prerequisite(d: CompanionData, island: string, building: string) {
   const setup = d.islandSetups[island];
   const staff = buildStaffing(d,island,building,1,"anno1800");
@@ -24,11 +21,9 @@ function prerequisite(d: CompanionData, island: string, building: string) {
   }
   if (!populated && !shared && !(staff && staff.have && !staff.extra))
     return `Settle ${island}`;
-  const empire = empirePop(d.islandPop);
-  const required = gates.filter(([, , b])=>b===building);
-  if (building.startsWith("Hacienda")) required.push(["obreros",1,building,0]);
-  if (required.length && !required.some(([tier,n])=>(empire[tier]??0)>=Math.max(1,n))) {
-    const [tier,n] = required[0];
+  const required = producerGate(d,island,building);
+  if (required) {
+    const [tier,n] = required;
     return `Reach ${Math.max(1,n)} ${POP[tier]?.lbl ?? tier} to unlock ${building}`;
   }
   if (staff?.extra) return staff;
@@ -76,6 +71,10 @@ export function startSupply(d: CompanionData, rows: Ledgers, to: string, good: s
     const building = first(factory);
     if (!building) return [];
     const gate = prerequisite(d,name,building);
+    // A settlement/unlock reminder is safe. A build action needs an
+    // eligible destination for the entire branch leading to this input.
+    if (typeof gate !== "string" && (!canStartLine(d,name,factory) ||
+        [...seen].some(b=>!canStartLine(d,name,b,true)))) return [];
     const staffing = typeof gate === "object" ? gate : undefined;
     const wait = staffing ? `${name} needs ${staffing.extra} more ${staffing.label}` :
       typeof gate === "string" ? gate : undefined;
@@ -91,7 +90,7 @@ export function startSupply(d: CompanionData, rows: Ledgers, to: string, good: s
   // A first production line serves every destination requesting this good.
   const preferred = d.islandSetups[to]?.buildOn?.[good] ??
     d.islands.map(n=>d.islandSetups[n]?.buildOn?.[good]).find(Boolean);
-  const selected = sites.find(s=>s.name===preferred) ?? sites[0];
+  const selected = sites.find(s=>s.name===preferred && (!s.wait || s.staffing)) ?? sites[0];
   // A shortage affects staffing, but an unlocked building can still be built.
   if (selected?.wait && !selected.staffing) return {wait:selected.wait, title:selected.wait, site:undefined};
   if (!selected) return {title:`Find a source of ${good}`, site:undefined};

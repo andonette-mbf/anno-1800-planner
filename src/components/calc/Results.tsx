@@ -1,4 +1,8 @@
 "use client";
+import { Empty } from "../ui/empty";
+import { TableRow, TableCell, Table, TableHeader, TableHead, TableBody } from "../ui/table";
+import { Disclosure, DisclosureTitle } from "../ui/PageLayout";
+import { Card } from "../ui/card";
 import React from "react";
 import { fmt } from "@/lib/data";
 import { datasetFor } from "@/lib/dataset";
@@ -63,7 +67,7 @@ export function Results({ st, patch, bumpGen }: Props) {
   return (
     <section id="calc-results" className="calcResults" tabIndex={-1} aria-label="Calculation results">
       {!ids.length ? (
-        <div className="card calcStart">
+        <Card className="card calcStart">
           <h2>{hasInputs ? "No production needed yet" : "Start a production plan"}</h2>
           {hasInputs ? <p>{st.mode === "pop"
             ? st.rome ? "These houses have no active demand at the current settings." : "These residents have no active demand at the current settings."
@@ -81,9 +85,9 @@ export function Results({ st, patch, bumpGen }: Props) {
                 results?.scrollIntoView({ block: "start" });
             });
           }} />
-        </div>
+        </Card>
       ) : (
-        <div className="card">
+        <Card className="card">
           <div className="summary" id="summary">
             {summary.map(([label, value, extra]) => (
               <div className="stat" key={label}>
@@ -107,7 +111,7 @@ export function Results({ st, patch, bumpGen }: Props) {
                 st.tab === "ratio" ? <RatioPane st={st} p={ratio} /> : <TreePane st={st} />}
             </TabsContent>
           </Tabs>
-        </div>
+        </Card>
       )}
       <Footer st={st} />
     </section>
@@ -117,13 +121,13 @@ export function Results({ st, patch, bumpGen }: Props) {
 function Footer({ st }: { st: CalcState }) {
   return (
     <div className="footer">
-      <details>
-        <summary>Calculation notes and sources</summary>
+      <Disclosure>
+        <DisclosureTitle>Calculation notes and sources</DisclosureTitle>
         Rates use tons per minute at the selected productivity. Building counts depend on production times and recipe inputs.
         <br />
         {GAME_CONTENT[datasetFor(st).game].credits}
-      </details>
-      <span style={{ opacity: 0.55 }}>build 399 · Separate pickups</span>
+      </Disclosure>
+      <span style={{ opacity: 0.55 }}>build 401 · Editable shipping plans</span>
     </div>
   );
 }
@@ -155,9 +159,9 @@ function GroupRows({
     const grp = groupLabel(st, id);
     if (grp !== lastGroup) {
       out.push(
-        <tr className="grp" key={`grp:${grp}`}>
-          <td colSpan={colSpan}>{grp}</td>
-        </tr>
+        <TableRow className="grp" key={`grp:${grp}`}>
+          <TableCell colSpan={colSpan}>{grp}</TableCell>
+        </TableRow>
       );
       lastGroup = grp;
     }
@@ -200,17 +204,17 @@ function BuildingsPane({ st, R }: { st: CalcState; R: ReturnType<typeof building
     const grp = groupLabel(st, r.id, " need");
     if (grp !== lastGroup) {
       trs.push(
-        <tr className="grp" key={`g:${grp}`}>
-          <td colSpan={6}>{grp}</td>
-        </tr>
+        <TableRow className="grp" key={`g:${grp}`}>
+          <TableCell colSpan={6}>{grp}</TableCell>
+        </TableRow>
       );
       lastGroup = grp;
     }
     const surCls = r.sur < 1e-6 ? "" : r.sur / (r.cap || 1) < 0.001 ? "surplus-ok" : "surplus-warn";
     const sharedBy = Object.keys(R.contrib[r.id] || {}).length;
     trs.push(
-      <tr key={r.id}>
-        <td>
+      <TableRow key={r.id}>
+        <TableCell>
           <Bld
             st={st}
             id={r.id}
@@ -221,27 +225,27 @@ function BuildingsPane({ st, R }: { st: CalcState; R: ReturnType<typeof building
               </>
             }
           />
-        </td>
+        </TableCell>
         {r.gathered ? (
           <>
-            <td className="num muted" title="Gathered from an island deposit — nothing to build">
+            <TableCell className="num muted" title="Gathered from an island deposit — nothing to build">
               gather
-            </td>
-            <td className="num muted">—</td>
-            <td className="num">{fmt(r.dem)}</td>
-            <td className="num muted">—</td>
-            <td className="num">—</td>
+            </TableCell>
+            <TableCell className="num muted">—</TableCell>
+            <TableCell className="num">{fmt(r.dem)}</TableCell>
+            <TableCell className="num muted">—</TableCell>
+            <TableCell className="num">—</TableCell>
           </>
         ) : (
           <>
-            <td className="num round big">×{st.round ? r.cnt : fmt(r.exact)}</td>
-            <td className="num muted">{fmt(r.er)}</td>
-            <td className="num">{fmt(r.dem)}</td>
-            <td className="num muted">{fmt(r.exact)}</td>
-            <td className={`num ${surCls}`}>{r.sur > 1e-6 ? `+${fmt(r.sur)}` : "—"}</td>
+            <TableCell className="num round big">×{st.round ? r.cnt : fmt(r.exact)}</TableCell>
+            <TableCell className="num muted">{fmt(r.er)}</TableCell>
+            <TableCell className="num">{fmt(r.dem)}</TableCell>
+            <TableCell className="num muted">{fmt(r.exact)}</TableCell>
+            <TableCell className={`num ${surCls}`}>{r.sur > 1e-6 ? `+${fmt(r.sur)}` : "—"}</TableCell>
           </>
         )}
-      </tr>
+      </TableRow>
     );
   }
   const anyGathered = rows.some((r) => r.gathered);
@@ -256,19 +260,19 @@ function BuildingsPane({ st, R }: { st: CalcState; R: ReturnType<typeof building
         }}>Clear filters</Button>}
       </div>
       {(surplus || term) && <p className="note" role="status">Showing {rows.length} of {R.rows.length} rows. Totals cover the full plan.</p>}
-      <table className="buildTable">
-        <thead>
-          <tr>
-            <th>Building → good</th>
-            <th>Build</th>
-            <th>Rate t/min</th>
-            <th>Need t/min</th>
-            <th>Exact</th>
-            <th>Spare t/min</th>
-          </tr>
-        </thead>
-        <tbody>{trs}</tbody>
-      </table>
+      <Table className="buildTable">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Building → good</TableHead>
+            <TableHead>Build</TableHead>
+            <TableHead>Rate t/min</TableHead>
+            <TableHead>Need t/min</TableHead>
+            <TableHead>Exact</TableHead>
+            <TableHead>Spare t/min</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{trs}</TableBody>
+      </Table>
       <div className="legend">
         {Object.entries(D.regions).map(([k, label]) => (
           <span key={k}>
@@ -302,11 +306,11 @@ function SharedPane({ st, R }: { st: CalcState; R: ReturnType<typeof buildingRow
     );
   if (!shared.length)
     return (
-      <div className="empty" style={{ padding: 26 }}>
+      <Empty className="empty">
         No shared resources yet.
         <br />
         <span className="muted">{GAME_CONTENT[D.game].sharedExample}</span>
-      </div>
+      </Empty>
     );
   return (
     <>
@@ -406,15 +410,15 @@ function OptimalPane({ st, p }: { st: CalcState; p: ReturnType<typeof optimPlan>
             The table includes these optional buildings.</span>
         </>}
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Building → good</th>
-            <th>Build</th>
-            <th>Used</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Building → good</TableHead>
+            <TableHead>Build</TableHead>
+            <TableHead>Used</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <GroupRows
             st={st}
             ids={ids}
@@ -424,21 +428,21 @@ function OptimalPane({ st, p }: { st: CalcState; p: ReturnType<typeof optimPlan>
               const uc = u > 0.999 ? "surplus-ok" : u > 0.85 ? "" : "surplus-warn";
               const ad = p.added[id] || 0;
               return (
-                <tr key={id}>
-                  <td>
+                <TableRow key={id}>
+                  <TableCell>
                     <Bld st={st} id={id} extra={<CatPill st={st} id={id} />} />
-                  </td>
-                  <td className="num round big">
+                  </TableCell>
+                  <TableCell className="num round big">
                     ×{p.counts[id]}
                     {ad ? <small className="optionalCount">{p.baseCounts[id]} required + {ad} optional</small> : null}
-                  </td>
-                  <td className={`num ${uc}`}>{Math.round(100 * u)}%</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className={`num ${uc}`}>{Math.round(100 * u)}%</TableCell>
+                </TableRow>
               );
             }}
           />
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -447,14 +451,14 @@ function RatioPane({ st, p }: { st: CalcState; p: ReturnType<typeof perfectRatio
   const D = datasetFor(st);
   if (!p)
     return (
-      <div className="empty" style={{ padding: 26 }}>
+      <Empty className="empty">
         No compact zero-waste ratio exists for this selection at these settings.
         <br />
         <span className="muted">
           Chains with awkward rates (silo feed, odd productivity %) may never divide evenly — the
           Optimal build tab still gives the cheapest plan.
         </span>
-      </div>
+      </Empty>
     );
   const rows = [...p.rows].sort((a, b) => displaySort(st, a.id, b.id));
   const T = targets(st);
@@ -471,15 +475,15 @@ function RatioPane({ st, p }: { st: CalcState; p: ReturnType<typeof perfectRatio
         <span>The smallest full-capacity ratio is independent of your target quantities.
           {mult > 0 && <> Your targets need about <b>{fmt(mult, 2)}×</b> this blueprint.</>}</span>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Building → good</th>
-            <th>Ratio</th>
-            <th>Makes t/min</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Building → good</TableHead>
+            <TableHead>Ratio</TableHead>
+            <TableHead>Makes t/min</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <GroupRows
             st={st}
             ids={rows.map((r) => r.id)}
@@ -487,18 +491,18 @@ function RatioPane({ st, p }: { st: CalcState; p: ReturnType<typeof perfectRatio
             row={(id) => {
               const r = rows.find((x) => x.id === id)!;
               return (
-                <tr key={id}>
-                  <td>
+                <TableRow key={id}>
+                  <TableCell>
                     <Bld st={st} id={id} extra={<CatPill st={st} id={id} />} />
-                  </td>
-                  <td className="num round big">×{r.c}</td>
-                  <td className="num muted">{fmt(r.c * effRate(st, id))}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="num round big">×{r.c}</TableCell>
+                  <TableCell className="num muted">{fmt(r.c * effRate(st, id))}</TableCell>
+                </TableRow>
               );
             }}
           />
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </>
   );
 }

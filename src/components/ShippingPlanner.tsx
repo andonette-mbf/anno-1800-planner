@@ -1,3 +1,6 @@
+import { Empty } from "./ui/empty";
+import { PageHeader, Panel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
+import { Label } from "./ui/label";
 import { TraderPicker } from "./TraderStops";
 import { activeHubs, centralHub, destination } from "@/lib/distribution";
 import { projectedCargo } from "@/lib/surplus";
@@ -10,6 +13,7 @@ import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
 import type { RouteBoard } from "@/lib/routes";
 import { Button } from "./ui/button";
 import { routeInstructions, shippingPlan } from "@/lib/shipping";
+import { priorityFreight } from "@/lib/shippingChecklist";
 import { shipLabels, useCompanion } from "@/lib/store";
 import { fleetBatch, fleetTasks, recordOrder, undoFleet } from "@/lib/fleetOrders";
 import { Checkbox } from "./ui/checkbox";
@@ -72,9 +76,10 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
   const newShips = optimiser ? unlockedShips(data) : undefined;
   const central = game === "anno1800" ? centralHub(data) : undefined;
   const via = !central && data.islands.includes(hub) ? hub : "";
+  const freight = central ? projectedCargo(data,ledgers,suggestions) : suggestions;
   const { plans, missing, limited, priced } = shippingPlan({
     central, hubFor:central ? good=>destination(data,good) : undefined, setups: game === "anno1800" ? data.islandSetups : undefined,
-    board, suggestions: central ? projectedCargo(data,ledgers,suggestions) : suggestions, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
+    board, suggestions: optimiser ? priorityFreight(data,ledgers,freight) : freight, ledgers, fleet: data.ships, holds, tons, upkeep: shipUpkeep,
     hub: via, extraType: newShips?.[0] ?? type, newShips, estimates,
   });
   if (optimiser) return <ShippingOptimiser plans={plans} ledgers={ledgers}
@@ -100,8 +105,8 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
     ? plans.reduce((sum, p) => sum + p.upkeepPerMinute!, 0) : undefined;
   const ready = plans.filter(p => p.loads.length && !p.needsEstimate).length;
   return (
-    <section className="shipPlanner">
-      <header><strong>{setup ? "Route setup" : "Cargo planner"}</strong> <span>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</span></header>
+    <Panel className="shipPlanner">
+      <PageHeader title={setup ? "Route setup" : "Cargo planner"} description={<>{plans.length} {plans.length === 1 ? "run" : "runs"} · {ready} sized</>}/>
       {setup ? <p>Follow these orders in the game. Times include sailing, loading and unloading. Saved ship times take priority.</p> :
       <p>Preview existing shipments plus new matches between island surpluses and shortages.
         Changes here leave your routes and ships untouched.</p>}
@@ -133,12 +138,12 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
         Use Distribution circuits to compare one good at a time.</p>}
       {central && <p>These suggestions assume other islands send spare goods to the assigned hub first. Check stock before loading. Only recorded shipments count towards supply.</p>}
       {plans.length > 0 ? <>
-        {setup ? <label className="routeReserve">Keep back
+        {setup ? <Label className="routeReserve">Keep back
           <Input type="number" aria-label="Reserve minutes" min={0} step="any" placeholder="Auto"
             value={preview.reserve ?? ""} onChange={e => change({ reserve: e.target.valueAsNumber < 0 ? "0" : e.target.value })} />
           minutes of local use across all routes
           <span className="muted">{minutes === undefined ? "Auto uses the longest planned round trip for each good." : "Clear for automatic reserves."}</span>
-        </label> : <>
+        </Label> : <>
         <p className="muted">Each slot holds {tons} t of one good. Enter round trips including loading
           (minutes or m:ss). Saved ship times take precedence. Estimates apply to untimed and additional ships on that run.</p>
         <div className="shipTotals">
@@ -158,11 +163,11 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
             <header>
               <strong>{routeName(p)}</strong>
               {!setup && onSetup && <Button variant="outline" onClick={() => { select(p.id); onSetup(); }}>Set up route</Button>}
-              <label>{setup ? "Round trip (m:ss)" : "Est. lap"}
+              <Label>{setup ? "Round trip (m:ss)" : "Est. lap"}
                 <Input aria-label={`Estimated lap from ${p.from} to ${p.to}`}
                   placeholder="m:ss" value={p.estimateText}
                   onChange={e => change({ estimates: { ...estimates, [p.id]: e.target.value, [p.reverseId]: e.target.value } })} />
-              </label>
+              </Label>
             </header>
             {p.upkeepPerMinute !== undefined && <p>
               Route upkeep <b>{fmt(p.upkeepPerMinute)} gold/min</b> · {fmt(p.volume, 2)} t/min both ways combined
@@ -224,14 +229,14 @@ export function ShippingPlanner({ active, game, board, suggestions, ledgers, set
         ))}
         <p className="muted">{setup ? "Final trader choices are saved with this playthrough. Tick fleet tasks after making the changes in game." :
           "Loads are per ship. The preview leaves assignments unchanged. Ships sitting out still cost upkeep."} {failed ? "Preview settings could not be saved." : "Preview settings stay on this browser for this save."}</p>
-      </> : pickups.length ? null : <p>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</p>}
-      {setup && empty.length > 0 && <details><summary>No cargo available ({empty.length})</summary>
+      </> : pickups.length ? null : <Empty>No shipments to size yet. On Islands, record a surplus on one island and demand for the same good on another. You can also assign a ship in Fleet.</Empty>}
+      {setup && empty.length > 0 && <Disclosure><DisclosureTitle>No cargo available ({empty.length})</DisclosureTitle>
         {empty.map(text => <div key={text}>{text} · check production and export limits</div>)}
-      </details>}
-      {missing.length > 0 && <details open={setup || undefined}><summary>Without a matched supply · {missing.length}</summary>
+      </Disclosure>}
+      {missing.length > 0 && <Disclosure open={setup || undefined}><DisclosureTitle>Without a matched supply · {missing.length}</DisclosureTitle>
         {missing.map(m => <div key={JSON.stringify([m.island, m.good])}>{m.island} · {m.good} · {fmt(m.rate)} t/min short</div>)}
-      </details>}
-    </section>
+      </Disclosure>}
+    </Panel>
   );
 }
 

@@ -1,4 +1,6 @@
 import { deliveryChange, deliveryGaps } from "./deliveryTasks";
+import { GAME_CONTENT } from "./games";
+import { cargoSlots } from "./shipping";
 import { pickupReview } from "./pickupReview";
 import { unlockedShips } from "./unlockedShips";
 import { permanentPlan } from "./permanentCargo";
@@ -6,7 +8,7 @@ import { collectionReview } from "./collectionReview";
 import { collectionLoop, collectionRoutes, slotSize } from "./collectionRoutes";
 import { fleetTasks, type FleetTask } from "./fleetOrders";
 import { goodsOverview } from "./goodsOverview";
-import type { LedgerRow } from "./ledger";
+import type { LedgerRow, TradeSuggestion } from "./ledger";
 import type { shippingPlan } from "./shipping";
 import type { CompanionData, ShipItem } from "./store";
 
@@ -16,10 +18,39 @@ const cargo = (list?:string[]) => [...(list ?? [])].sort().join("|");
 const sameRun = (a:ShipItem,b:ShipItem) => a.doing===b.doing && ports(a)===ports(b) &&
   cargo(a.cargo)===cargo(b.cargo) && cargo(a.returnCargo)===cargo(b.returnCargo);
 
+// The collection planner owns surplus runs to Old World storage hubs.
+// Reserve the general allocator for demand, including a hub forwarding
+// the same goods to another island. Do this before competing for idle ships.
+export function priorityFreight(data:CompanionData, ledgers:Record<string,LedgerRow[]>, offers:TradeSuggestion[]) {
+  return offers.filter(({from,to,good})=>{
+    const plan=data.goodsPlans?.[good];
+    if (!plan?.hubId || (plan.action!=="Store" && plan.action!=="Sell") ||
+        data.islandSetups[to]?.id!==plan.hubId ||
+        data.islandRegions[from]!=="ow" || data.islandRegions[to]!=="ow") return true;
+    return (ledgers[to]?.find(r=>r.name===good)?.net ?? 0)<-1e-9 ||
+      offers.some(o=>o.from===to && o.good===good && o.tpm>0);
+  });
+}
+
 export function shippingChecklist(data:CompanionData, ledgers:Record<string,LedgerRow[]>, plans:Plans,
   label:(type:string)=>string) {
   const tasks:FleetTask[]=[];
   const checks = new Set<string>();
+  const {shipUpkeep,slotTons}=GAME_CONTENT.anno1800;
+  // Individual delivery ceilings can each fit while competing for the
+  // same slots. Report the combined requirement without guessing which
+  // good the player will sacrifice or how shared loads are split.
+  for (const p of plans) {
+    if (p.ships.length!==1 || p.unknown.length || p.via?.length) continue;
+    const [s]=p.ships;
+    if (!s.rt || !s.holds || data.ships[s.idx]?.collection) continue;
+    const slots=(goods:typeof p.goods)=>goods.reduce((sum,g)=>
+      sum+cargoSlots(g.rate-(g.proposed ?? 0),s.rt!,slotTons!),0);
+    const out=slots(p.goods), back=slots(p.returns);
+    const required=p.trader ? out+back : Math.max(out,back);
+    if (required>s.holds) checks.add(s.name+" · "+p.from+" → "+p.to+" needs "+required+
+      " slots per lap for the recorded shipments. This ship has "+s.holds+".");
+  }
   const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),unlockedShips(data));
   const pickups=pickupReview(data,ledgers,routes);
   const pendingReview=pickups.map(item=>({...item,replacement:undefined,task:undefined}));
@@ -70,8 +101,11 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     const available = p.ships.filter(ref=>{
       const s=data.ships[ref.idx];
       return s?.collection && s.from===p.from && s.to===p.to && !s.collection.pickups &&
-        !s.via?.length && !s.returnCargo?.length && !s.a7sRoute && !s.observed &&
+        !s.via?.length && !s.returnCargo?.length && !s.a7sRoute && !s.observed && !s.collection.permanent?.length &&
         !reviews.some(r=>r.ship===s);
+    }).sort((a,b)=>{
+      const cost=(s:typeof a)=>shipUpkeep?.[data.ships[s.idx].type ?? ""] ?? Infinity;
+      return cost(a)-cost(b) || (a.rt ?? Infinity)-(b.rt ?? Infinity) || a.name.localeCompare(b.name);
     });
     for (const ref of available) {
       if (paired.has(ref.name) || !ref.rt || !ref.holds) continue;
@@ -139,7 +173,7 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     (required ? tasks : optional).push({before,after,title:(before?"Assign ":"Build or buy and assign ")+name+" · "+ports(after),
       note:(r.comparison ? r.comparison+" " : "")+r.cargo.map(c=>c.good+" · keep "+c.keep+" t at "+r.from).join(" • ")+". Sell overflow at "+r.trader+"."});
   }
-  if (tasks.length || optional.length) {
+  if (tasks.length) {
     const alternatives=pickups.map(p=>p.replacement && [...tasks,...optional].some(t=>
       t.after.from===p.from && t.after.to===p.to && t.after.cargo?.includes(p.replacement!.good))
       ? {...p,replacement:undefined,task:undefined} : p);
@@ -152,6 +186,10 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     if (p.unknown.length) checks.add(route+" · Record production for "+p.unknown.join(", ")+".");
     if (p.unsized.length) checks.add(route+" · Choose a ship type for "+p.unsized.join(", ")+".");
     if (p.unknown.length || p.unsized.length) return false;
+    if (p.ships.some(s=>data.ships[s.idx]?.via?.length)) {
+      checks.add(route+" · Keep the intermediate stops. Review this route in Distribution circuits.");
+      return false;
+    }
     if (p.needsEstimate || (p.needsTime && !p.generic)) { timings.push(p); return false; }
     if (p.ships.some(s=>data.ships[s.idx]?.a7sRoute || data.ships[s.idx]?.observed || data.ships[s.idx]?.collection?.pickups)) {
       checks.add(route+" · Check imported or multi-stop cargo in game.");
@@ -181,5 +219,10 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
     }
   }
   tasks.sort((a,b)=>Number(a.after.doing==="Idle")-Number(b.after.doing==="Idle"));
-  return {tasks,checks:[...checks],timings,pickups};
+  // Optional pickups must never hide a supply run or claim its idle hull.
+  const extras=optional.filter(o=>!tasks.some(t=>t.after.name===o.after.name));
+  const alternatives=pickups.map(p=>p.replacement && extras.some(t=>
+    t.after.from===p.from && t.after.to===p.to && t.after.cargo?.includes(p.replacement!.good))
+    ? {...p,replacement:undefined,task:undefined} : p);
+  return {tasks,optional:extras,checks:[...checks],timings,pickups:alternatives};
 }

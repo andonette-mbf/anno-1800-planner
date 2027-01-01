@@ -1,4 +1,6 @@
 "use client";
+import { Disclosure, DisclosureTitle } from "../ui/PageLayout";
+import { Card } from "../ui/card";
 import React, { useState } from "react";
 import { fmt } from "@/lib/data";
 import { bandLabels, datasetFor } from "@/lib/dataset";
@@ -43,7 +45,7 @@ export function LeftPanel({ st, patch, gen, bumpGen, loadState }: Props) {
   const residents = Object.values(st.pop).reduce((a, b) => a + (+b || 0), 0);
   const hasInputs = st.mode === "goods" ? selCount > 0 : residents > 0;
   return (
-    <section className="card stack calcInputs" id="calc-inputs" tabIndex={-1}>
+    <Card className="card stack calcInputs" id="calc-inputs" tabIndex={-1}>
       <div className="hd">
         <h2>Plan inputs</h2>
         <span className="muted" id="selCount">
@@ -79,18 +81,18 @@ export function LeftPanel({ st, patch, gen, bumpGen, loadState }: Props) {
         <div id="popPanel" className={st.mode === "pop" ? "" : "hidden"}>
           <PopPanel st={st} patch={patch} gen={gen} />
         </div>
-        <details className="calcSettings">
-          <summary>Production settings
+        <Disclosure className="calcSettings">
+          <DisclosureTitle>Production settings
             <span>{[st.prod + "% productivity", st.round ? "Rounded up" : "Exact",
               D.hasCoalChoice && (st.coalTime === 15 ? "Coal Mine" : "Charcoal Kiln"),
               D.hasElectricity && st.electricity && "Electricity", st.silo && "Silos"
             ].filter(Boolean).join(" · ")}</span>
-          </summary>
+          </DisclosureTitle>
           <Settings st={st} patch={patch} />
-        </details>
+        </Disclosure>
         <SavedPlans st={st} loadState={loadState} />
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -274,9 +276,9 @@ function SelRow({
 
 function PopulationRegion({ initial, children }: { initial: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(initial);
-  return <details className="popRegion" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+  return <Disclosure className="popRegion" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     {children}
-  </details>;
+  </Disclosure>;
 }
 
 function PopPanel({
@@ -342,9 +344,9 @@ function PopPanel({
         groups[r] ? (
           <PopulationRegion key={`${r}:${gen}`}
             initial={r === regionIds[0] || groups[r].some(t => !!st.pop[t])}>
-            <summary>{D.regions[r]}
+            <DisclosureTitle>{D.regions[r]}
               <span>{fmt(groups[r].reduce((sum, id) => sum + (st.pop[id] || 0), 0), 0)} {st.rome ? "houses" : "residents"}</span>
-            </summary>
+            </DisclosureTitle>
             {groups[r].map((tid) => {
               const t = D.pop[tid];
               const v = st.pop[tid] || 0;

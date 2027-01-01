@@ -1,5 +1,6 @@
 "use client";
 
+import { screenTitles } from "./screenTitles";
 import { useRef } from "react";
 import { faHouse } from "@/lib/fa";
 import { useCompanion } from "@/lib/store";
@@ -14,18 +15,19 @@ import { Menubar, MenubarContent, MenubarGroup, MenubarItem, MenubarLabel,
 
 const screens = {
   goods:["usage"],
+  overview:["advisor","import","coverage","supply"], calc:["calc-inputs","calc-results"],
   distribution:["send","recorded","hubs","deliveries","orders","strategy","traders"],
   tasks:["taskpop","taskNotes"], ships:["journeys"],
 } as const;
 export type Screen = typeof screens[keyof typeof screens][number];
 export function screenFor(view:string, anchor?:string):Screen | undefined {
-  if (view==="goods" || view==="distribution" || view==="tasks" || view==="ships")
+  if (view==="goods" || view==="overview" || view==="calc" || view==="distribution" || view==="tasks" || view==="ships")
     return screens[view].find(id=>id===anchor);
 }
 
 export type Jump = { view: TrackerSection | "calc"; panel?: ShipView; anchor?: string;
-  island?: IslandVisit; route?: {from:string; to:string}; collection?: string;
-  taskTool?: "task" | "building"; addIsland?: boolean };
+  island?: IslandVisit; route?: import("@/lib/supplyAlerts").RouteVisit; ship?: {idx:number; name:string}; taskIsland?:string; collection?: string;
+  allTasks?: boolean; taskTool?: "task" | "building"; addIsland?: boolean };
 export type Target = Jump | "saves" | "backups";
 type Entry = { name:string; target:Target; hint?:string };
 type Group = { label?:string; items:Entry[] };
@@ -45,9 +47,9 @@ export function islandTools(name:string,anno:boolean):Entry[] {
   return [
     tool("Inventory","inventory","buildings farms"),
     tool("Resident details","residents","population workforce houses"),
-    tool("Production ledger","ledger","goods supply"),
-    ...(anno ? [tool("Surplus management","stock","warehouse stock")] : []),
-    tool("Resources","resources","fertilities deposits"),
+    tool("Production","ledger","goods supply ledger"),
+    ...(anno ? [tool("Spare goods","stock","warehouse stock surplus management")] : []),
+    tool("Fertilities and deposits","resources","resources"),
     ...(anno ? [tool("Island purpose","purpose","export goals")] : []),
   ];
 }
@@ -82,12 +84,12 @@ export function usePlannerMenus() {
   const overview=group("overview");
   overview("Playthrough overview");
   if (islands.length) {
-    if (anno) overview("Empire advisor",{anchor:"advisor"},"capitals regions");
-    overview("Island supply",{anchor:"supply"},"shortages");
-    overview("Goods without a recorded source",{anchor:"coverage"});
+    if (anno) overview(screenTitles["advisor"],{anchor:"advisor"},"capitals regions");
+    overview(screenTitles["supply"],{anchor:"supply"},"shortages");
+    overview(screenTitles["coverage"],{anchor:"coverage"});
   }
   const saves:Group={label:"Playthrough",items:[]};
-  if (anno) saves.items.push({name:"Import game save",target:{view:"overview",anchor:"import"},hint:"a7s"});
+  if (anno) saves.items.push({name:screenTitles.import,target:{view:"overview",anchor:"import"},hint:"a7s"});
   saves.items.push({name:"Manage saves",target:"saves"},{name:"Backups",target:"backups",hint:"restore export"});
   menus.overview.push(saves);
 
@@ -104,29 +106,29 @@ export function usePlannerMenus() {
     goods("Collection routes",{anchor:"goods-collections"},"hub pickups overflow neutral trader");
   }
   const tasks=group("tasks");
-  tasks("All tasks");
+  tasks("All tasks",{allTasks:true});
   tasks("Add a task",{taskTool:"task"});
   if (islands.length) tasks("Record a building",{taskTool:"building"});
   const planning=group("tasks","Planning");
-  if (islands.length) planning("Residents",{anchor:"taskpop"},"population houses workforce");
-  planning("Notes",{anchor:"taskNotes"});
+  if (islands.length) planning(screenTitles["taskpop"],{anchor:"taskpop"},"population houses workforce");
+  planning(screenTitles["taskNotes"],{anchor:"taskNotes"});
 
   const dist=group("distribution");
   dist("Distribution overview");
   if (islands.length>1) {
-    dist("Record a shipment",{anchor:"send"},"send ship");
-    dist("Recorded shipments",{anchor:"recorded"},"loads reserves");
+    dist(screenTitles["send"],{anchor:"send"},"send ship");
+    dist(screenTitles["recorded"],{anchor:"recorded"},"loads reserves");
     const supply=group("distribution","Supply planning");
-    supply("Hubs by region and goods",{anchor:"hubs"},"central distro");
-    supply("Suggested deliveries and goods settings",{anchor:"deliveries"},"surplus imports");
-    if (centralHub(data)) supply("Production for other islands",{anchor:"orders"},"factories shortages");
-    supply("Distribution strategy",{anchor:"strategy"},"stock fleet");
-    supply("Final trader stops",{anchor:"traders"},"sell excess");
+    supply(screenTitles["hubs"],{anchor:"hubs"},"central distro");
+    supply(screenTitles["deliveries"],{anchor:"deliveries"},"surplus imports Suggested deliveries and goods settings");
+    if (centralHub(data)) supply(screenTitles["orders"],{anchor:"orders"},"factories shortages Production for other islands");
+    supply(screenTitles["strategy"],{anchor:"strategy"},"stock fleet");
+    supply(screenTitles["traders"],{anchor:"traders"},"sell excess Final trader stops");
   }
   const ships=group("ships");
   ships("Fleet",{panel:"fleet"},"ship names equipment");
   ships("Trade routes",{panel:"routes"});
-  if (anno) ships("Journey times and route checks",{panel:"routes",anchor:"journeys"},"timings speed delivery drop offs round trips production capacity");
+  if (anno) ships(screenTitles["journeys"],{panel:"routes",anchor:"journeys"},"timings speed delivery drop offs round trips production capacity");
   if (GAME_CONTENT[game].slotTons) {
     const plan=group("ships","Planning");
     if (anno) plan("Shipping Optimiser",{panel:"optimiser"},"checklist optimise optimize fleet cargo");
@@ -141,8 +143,8 @@ export function usePlannerMenus() {
   const collection=group("culture","Collections by island");
   for (const name of islands) if (cultureOn(data.islandChecks[name]??[],game).length) collection(name,{collection:name});
   const calc=group("calc");
-  calc("Calculator inputs",{anchor:"calc-inputs"},"goods population");
-  calc("Calculation results",{anchor:"calc-results"},"production chains ratios");
+  calc(screenTitles["calc-inputs"],{anchor:"calc-inputs"},"goods population");
+  calc(screenTitles["calc-results"],{anchor:"calc-results"},"production chains ratios");
   return {menus,islands,anno};
 }
 

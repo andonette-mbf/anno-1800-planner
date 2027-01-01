@@ -1,5 +1,7 @@
 "use client";
 
+import { Panel } from "./ui/PageLayout";
+import { CardTitle } from "./ui/card";
 import { useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
 import { useCompanion, type CompanionData } from "@/lib/store";
@@ -60,7 +62,7 @@ export function PortMap() {
     return port && port.region === data.islandRegions[name] ? [{ ...port, name }] : [];
   }) : []);
   return <>
-    <section className="card p-4 mb-3">
+    <Panel>
       <b>{preview ? "File preview" : game === "anno1800" ? saves.find(s => s.id === saveId)?.name : "Anno 1800"}</b>
       <p>Preview a local .a7s file without changing your tracker. Import it in the planner to keep the map and add timing tasks.</p>
       <Input aria-label="Preview Anno 1800 save" type="file" accept=".a7s" disabled={busy}
@@ -71,17 +73,17 @@ export function PortMap() {
         }} />
       {preview && <Button variant="outline" onClick={() => { setPreview(undefined); setStatus(""); }}>Close preview</Button>}
       <div role="status">{busy ? "Reading trading posts…" : status}</div>
-    </section>
+    </Panel>
     {ports.length > 0 && <PortChart key={JSON.stringify([saveId, status, ports.map(p=>p.name)])}
       ports={ports} preview={!!preview} />}
-    {!!trips.length && <section className="card p-4 mt-3">
-      <h2>Measured round trips · {trips.length}</h2>
+    {!!trips.length && <Panel>
+      <CardTitle role="heading" aria-level={3}>Measured round trips · {trips.length}</CardTitle>
       <p>Average time between calls at the same port, using up to five recent intervals per ship.</p>
       {trips.map((trip,i)=><div key={i} className="border-t border-border py-2">
         <b>{trip.name} · {clock(trip.mean)}</b> · {trip.count} {trip.count===1?"interval":"intervals"} at {trip.port}
         <div className="muted">{trip.route}</div>
       </div>)}
-    </section>}
+    </Panel>}
   </>;
 }
 
@@ -122,7 +124,7 @@ function PortChart({ ports, preview }: { ports: NamedPort[]; preview: boolean })
     return dest ? [{ from:p.name, ...t, destination:dest.name }] : [];
   }));
   return <>
-    <section className="card p-4 mb-3">
+    <Panel>
       <div className="flex flex-wrap items-center gap-3">
         <strong>Collection destination</strong>
         <Dropdown ariaLabel="Collection destination" value={home.name} onChange={v => {
@@ -171,9 +173,9 @@ function PortChart({ ports, preview }: { ports: NamedPort[]; preview: boolean })
           {queued ? "Timing task added" : "Add timing task"}</Button>}
       </>}
       <p className="muted">This compares distances within one region. Lines ignore coastlines and wind. Estimated times scale a two-way trip by the same ship type in this region. Check capacity before combining loads.</p>
-    </section>
-    <section className="card p-4 mb-3">
-      <h2>Island matches · {ports.filter(p=>p.island).length} of {ports.length}</h2>
+    </Panel>
+    <Panel>
+      <CardTitle role="heading" aria-level={3}>Island matches · {ports.filter(p=>p.island).length} of {ports.length}</CardTitle>
       <p>Each island is identified by region, template and map position. A custom name can replace the original town name in the save.</p>
       {ports.map(p => {
         const file = p.island?.file;
@@ -186,14 +188,14 @@ function PortChart({ ports, preview }: { ports: NamedPort[]; preview: boolean })
           </div> : <div>Trading post only · no unique template</div>}
         </div>;
       })}
-    </section>
-    <section className="card p-4">
-      <h2>Observed journeys · {readings.length}</h2>
+    </Panel>
+    <Panel>
+      <CardTitle role="heading" aria-level={3}>Observed journeys · {readings.length}</CardTitle>
       <p>Minutes and seconds between completed trades, including delays. Only calls in order on a complete circuit count.</p>
       {readings.map((r,i)=><div className="border-t border-border py-2" key={i}>
         <b>{r.from} → {r.destination}</b> · {r.hull} · {clock(r.minutes)} · {r.count} {r.count===1?"trip":"trips"}
       </div>)}
       {!readings.length && <p>There are too few matching port calls. An existing route may still have a measured round trip.</p>}
-    </section>
+    </Panel>
   </>;
 }

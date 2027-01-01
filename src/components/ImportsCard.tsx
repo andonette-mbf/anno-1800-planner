@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "./ui/card";
 import { arrangedImports } from "../lib/arrangedImports";
 import { spareRate } from "../lib/stock";
 
@@ -92,7 +93,7 @@ export function ImportsCard({
     .filter((g) => g.rows.length);
 
   return (
-    <div className="card" id="imports">
+    <Card className="card" id="imports">
       <div className="hd">
         <h2>
           <Button
@@ -194,7 +195,7 @@ export function ImportsCard({
           )}
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 

@@ -1,3 +1,6 @@
+import { Empty } from "./ui/empty";
+import { Label } from "./ui/label";
+import { Panel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { fmt } from "@/lib/data";
 import { useState } from "react";
 import { shipmentCheck } from "@/lib/shipmentCheck";
@@ -10,15 +13,16 @@ import type { RouteVisit } from "@/lib/supplyAlerts";
 import { GoodIcon } from "./GoodIcon";
 import { Button } from "./ui/button";
 
-export function RecordedShipments({board, review, ledgers}: {ledgers:Ledgers; board:RouteBoard; review?:(leg:RouteVisit)=>void}) {
-  return <section id="goto-recorded" aria-label="Recorded shipments" className="card p-4 text-sm">
-    <h3>Recorded shipments</h3>
-    {!board.legs.length ? <p>No routes recorded yet. Add your first shipment below.</p> : <>
+export function RecordedShipments({page=false,board, review, ledgers}: {page?:boolean;ledgers:Ledgers; board:RouteBoard; review?:(leg:RouteVisit)=>void}) {
+  return <Panel id="goto-recorded" aria-label="Recorded shipments" className="text-sm">
+    {!page && <h3>Recorded shipments</h3>}
+    {!board.legs.length ? <Empty>No shipments recorded yet.</Empty> : <>
       {routeCards(board).map(leg => {
         const {from,to,goods,ships}=leg;
         return (
         <div key={JSON.stringify([from,to])} className="mt-3">
-          <strong className="text-base">{from} → {to}</strong>
+          {review ? <Button className="text-base font-semibold underline underline-offset-4" onClick={()=>review({from,to})}>{from} → {to}</Button>
+            : <strong className="text-base">{from} → {to}</strong>}
           {ships.map(ship => <div key={ship.idx} className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <div className="min-w-40"><b>{ship.name}</b> <small>{ship.type}{ship.via?.length ? " via "+ship.via.join(" → ") : ""}</small></div>
             {!ship.goods.length && <span>No cargo selected</span>}
@@ -39,13 +43,13 @@ export function RecordedShipments({board, review, ledgers}: {ledgers:Ledgers; bo
             {!leg.directSale && goods.map(({good,tpm})=><span key={good}>{good} · {tpm == null ? "Rate unknown" :
               tpm <= 1e-9 ? <b>None moving</b> : (tpm < 0.001 ? "<0.001" : fmt(tpm,3))+" t"}</span>)}
           </div>}
-          {ships.some(s=>s.via?.length) && <p>See Route checks above for the shared load across stops.</p>}
+          {ships.some(s=>s.via?.length) && <p>Open the route to check the shared load across stops.</p>}
           {!leg.directSale && ships.some(s=>s.goods.length && !s.via?.length) && <CheckLoads leg={leg} ledgers={ledgers}/>}
         </div>);
       })}
       <p>Rates use the spare supply in your planner. Check your ships in game for actual deliveries.</p>
     </>}
-  </section>;
+  </Panel>;
 }
 
 function CheckLoads({leg,ledgers}:{leg:RouteLeg;ledgers:Ledgers}) {
@@ -58,13 +62,13 @@ function CheckLoads({leg,ledgers}:{leg:RouteLeg;ledgers:Ledgers}) {
   const checks=ships.map(ship=>({ship,...shipmentCheck(data,ledgers,leg,ship,invalid ? undefined : trial)}));
   const clock=(s:number)=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
   const missing=checks.some(c=>c.cargo.some(g=>g.rate && (g.available==null || g.room==null)));
-  return <details className="my-2">
-    <summary className="cursor-pointer font-semibold">Check loads and reserves</summary>
-    {untimed && <label className="my-2 flex flex-wrap items-center gap-2">Trial round trip
+  return <Disclosure className="my-2">
+    <DisclosureTitle className="cursor-pointer font-semibold">Check loads and reserves</DisclosureTitle>
+    {untimed && <Label className="my-2 flex flex-wrap items-center gap-2">Trial round trip
       <Input className="w-32!" placeholder="min or m:ss" value={raw}
         aria-label={"Trial time "+leg.from+" to "+leg.to} onChange={e=>setRaw(e.target.value)}/>
       <small>Include loading and unloading. Only untimed ships use this estimate.</small>
-    </label>}
+    </Label>}
     {invalid && untimed && <p role="alert">Enter a time above zero and up to 10,000 minutes.</p>}
     {checks.map(({ship,cargo,seconds,required,minutes,from,to})=>
       <div key={ship.idx} className="my-2 border-t border-border pt-2 tabular-nums">
@@ -88,5 +92,5 @@ function CheckLoads({leg,ledgers}:{leg:RouteLeg;ledgers:Ledgers}) {
         </div>)}
       </div>)}
     {missing && <small>Check stock, sales and space in game. Reserves cover recorded use and commitments only.</small>}
-  </details>;
+  </Disclosure>;
 }

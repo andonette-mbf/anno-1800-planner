@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { hubGroups, distributes } from "@/lib/distribution";
 import { useCompanion } from "@/lib/store";
@@ -34,25 +35,25 @@ export function HubAssignments({hub}:{hub:string}) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>{label}</strong>{picker(region,label,hub)}
         </div>
-        <details>
-          <summary className="cursor-pointer py-1">Split by goods type{overrides>0 && " · "+overrides+(overrides===1 ? " override" : " overrides")}</summary>
+        <Disclosure>
+          <DisclosureTitle className="cursor-pointer py-1">Split by goods type{overrides>0 && " · "+overrides+(overrides===1 ? " override" : " overrides")}</DisclosureTitle>
           {types.map(({key,title,goods})=><div className="ml-3 my-2 border-l border-border pl-3" key={key}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <b>{title}</b>{picker(key,label+" · "+title,inherited)}
             </div>
-            <details onToggle={e=>{
+            <Disclosure onToggle={e=>{
               if (e.currentTarget!==e.target) return;
               const open=e.currentTarget.open;
               show(prev=>({...prev,[key]:open}));
             }}>
-              <summary className="cursor-pointer py-1">{goods.length} goods · choose exceptions</summary>
+              <DisclosureTitle className="cursor-pointer py-1">{goods.length} goods · choose exceptions</DisclosureTitle>
               {expanded[key] && goods.map(g=><div className="flex flex-wrap items-center justify-between gap-2 py-1" key={g}>
                 <span><GoodIcon game="anno1800" name={g} size={20}/> {g}</span>
                 {distributes(data,hub,g) ? picker(g,g,assigned(key) || inherited) : <small>Outside selected goods</small>}
               </div>)}
-            </details>
+            </Disclosure>
           </div>)}
-        </details>
+        </Disclosure>
       </div>;
     })}
   </div>;

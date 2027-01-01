@@ -1,3 +1,4 @@
+export const airshipClasses = ["Boreas","Harpy","Manticore","Hermes","Pegasus","Zephyr"];
 // M10: which game the Tracker is showing, and the per-game content that goes
 // with it — region tags, starter kits, and the one-tap building chips.
 // Everything 1800-side is verbatim what TrackerView held before the switcher
@@ -163,7 +164,11 @@ const ANNO1800: GameContent = {
     { t: "Museum", regions: ["ow"] },
     { t: "Botanical Garden", regions: ["ow"] },
     { t: "Palace", regions: ["ow"] },
-    { t: "Airship platform" },
+    { t: "Airship platform", regions: ["ow","nw","ar"] },
+    { t: "Airmail Module", regions: ["ow","nw","ar"] },
+    { t: "Post Box", regions: ["ow","nw"] },
+    { t: "Item Transfer", regions: ["ow","nw"] },
+    { t: "Airship Hangar", regions: ["ow","nw","ar"] },
     { t: "Research Institute", regions: ["en"] },
     { t: "Hacienda", regions: ["nw"] },
     { t: "Town Hall", regions: ["ow", "nw", "en"] },
@@ -215,7 +220,7 @@ const ANNO1800: GameContent = {
     "Ship-of-the-Line",
     "Monitor",
     "Battle Cruiser",
-    "Airship",
+    "Airship", ...airshipClasses,
   ],
   shipHolds: {
     // Trade hulls

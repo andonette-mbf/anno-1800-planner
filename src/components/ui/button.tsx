@@ -18,9 +18,9 @@ const buttonVariants = cva(
       variant: {
         bare: "",
         nav: "inline-flex items-center justify-center gap-1.5 border-b-[3px] border-transparent px-1 py-2 text-[13px] font-semibold text-muted-foreground hover:border-neutral-400 aria-[current=page]:border-foreground aria-[current=page]:text-foreground",
-        primary: "rounded-(--rs) bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-85",
+        primary: "rounded-(--rs) shadow-[inset_0_0_0_1px_var(--gold2),inset_0_0_0_2px_var(--brass)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-85",
         outline:
-          "inline-flex items-center justify-center rounded-(--rs) border border-(color:--dim) bg-background px-3 py-[7px] text-[13px] font-medium text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-background",
+          "inline-flex items-center justify-center rounded-(--rs) border border-(color:--edge) bg-background px-3 py-[7px] text-[13px] font-medium text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-background",
         ghost:
           "inline-flex items-center rounded-(--rs) px-1.5 py-1 text-[14px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent",
         dashed:
@@ -28,7 +28,7 @@ const buttonVariants = cva(
         // Build 190: the − and ＋ of a counter. A square you can see and hit,
         // with a Font Awesome glyph — the bare "−" character was a hairline.
         step:
-          "inline-flex size-6 shrink-0 items-center justify-center rounded-(--rs) border border-(color:--dim) bg-background text-[11px] text-foreground hover:bg-accent disabled:opacity-30 disabled:hover:bg-background",
+          "inline-flex size-6 shrink-0 items-center justify-center rounded-(--rs) border border-(color:--edge) bg-background text-[11px] text-foreground hover:bg-accent disabled:opacity-30 disabled:hover:bg-background",
       },
     },
     defaultVariants: {

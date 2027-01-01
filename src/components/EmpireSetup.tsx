@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useMemo, useState } from "react";
 import { centralHub } from "@/lib/distribution";
 import { planningRegion, regionTitle } from "@/lib/empire";
@@ -87,9 +88,9 @@ function Setup({initial}:{initial:Location[]}) {
         <p>Open an island to choose one or more roles. The central hub is the default. Assign regions and goods separately in Distribution.</p>
         {draft.map(s=>{
           const actual=draft.filter(x=>x.settled && x.region===s.region);
-          return <details key={s.key} className="border-t border-neutral-300 pt-2" open={!s.settled || undefined}>
-            <summary className="cursor-pointer"><b>{title(s)}</b> · {labels[s.region] ?? "Region unassigned"}
-              {!s.settled && " · planned"}{s.roles.map(r=>" · "+responsibilities[r]).join("")}</summary>
+          return <Disclosure key={s.key} className="border-t border-neutral-300 pt-2" open={!s.settled || undefined}>
+            <DisclosureTitle className="cursor-pointer"><b>{title(s)}</b> · {labels[s.region] ?? "Region unassigned"}
+              {!s.settled && " · planned"}{s.roles.map(r=>" · "+responsibilities[r]).join("")}</DisclosureTitle>
             <div className="grid gap-2 pt-2">
               <IslandRoles island={title(s)} selected={s.roles} change={roles=>patch(s,{roles})}/>
               {s.settled ? null : <>
@@ -107,7 +108,7 @@ function Setup({initial}:{initial:Location[]}) {
                 </div>
               </>}
             </div>
-          </details>;
+          </Disclosure>;
         })}
 
       </>}

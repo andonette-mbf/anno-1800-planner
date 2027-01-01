@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useRef, useState } from "react";
 import { makeSaveExport, useCompanion } from "@/lib/store";
 import { GAME_CONTENT } from "@/lib/games";
@@ -153,8 +154,8 @@ export function SaveDrop() {
             file stays on this device. Imported tracker data follows your sync settings.
           </p>
           {snapshot && (
-            <details className="my-3 [overflow-wrap:anywhere]">
-              <summary className="cursor-pointer font-semibold">{summary}</summary>
+            <Disclosure className="my-3 [overflow-wrap:anywhere]">
+              <DisclosureTitle className="cursor-pointer font-semibold">{summary}</DisclosureTitle>
               <h4>Fleet and equipment</h4>
               {snapshot.ships.map(s => (
                 <div key={s.id}>{s.name} · {s.type}{s.items.length ? " · " + s.items.join(" · ") : ""}</div>
@@ -177,7 +178,7 @@ export function SaveDrop() {
               {matches.map(({ target, source }) => Object.entries(source.items).map(([socket, items]) => (
                 <div key={source.areaId + socket}>{target} · {socket.toUpperCase()} · {items.join(" · ")}</div>
               )))}
-            </details>
+            </Disclosure>
           )}
           {!!removed?.length && <p>Previously imported ships leaving the fleet · {removed.map(s => s.name).join(", ")}</p>}
           {matches.map(({ source, target }, i) => {
@@ -199,11 +200,11 @@ export function SaveDrop() {
                 className="flex flex-wrap items-start justify-between gap-2 border-b border-border py-2"
                 key={i}
               >
-                <details className="min-w-0 flex-1 basis-52">
-                  <summary className="cursor-pointer">
+                <Disclosure className="min-w-0 flex-1 basis-52">
+                  <DisclosureTitle className="cursor-pointer">
                     <b>{source.name}</b> · {region} · {sum(source.pop)} residents · {sum(source.counts)}{" "}
                     buildings
-                  </summary>
+                  </DisclosureTitle>
                   {Object.keys({ ...data.islandPop[target], ...source.pop }).map((tier) => (
                     <div key={tier}>
                       {tier} · {data.islandPop[target]?.[tier] || 0} → {source.pop[tier] || 0}
@@ -221,7 +222,7 @@ export function SaveDrop() {
                       {v.name} · {v.count} → 0
                     </div>
                   ))}
-                </details>
+                </Disclosure>
                 <Dropdown
                   ariaLabel={"Tracker island for " + source.name}
                   options={options}

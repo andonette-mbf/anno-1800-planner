@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "../ui/PageLayout";
 import { useState } from "react";
 import type { CalcState } from "@/lib/engine";
 import { datasetFor } from "@/lib/dataset";
@@ -73,8 +74,8 @@ export function RomeControls({ st, patch }: { st: CalcState; patch: (p: Partial<
               </Chip>
             ))}
           </div>
-          <details>
-            <summary>Conditional needs · {gates.length} enabled</summary>
+          <Disclosure>
+            <DisclosureTitle>Conditional needs · {gates.length} enabled</DisclosureTitle>
             <p className="muted">Select effects active on these houses. The supply filter still applies.</p>
             <div className="chips">
               {Array.from(gatesFor(packs), ([id, label]) => (
@@ -89,7 +90,7 @@ export function RomeControls({ st, patch }: { st: CalcState; patch: (p: Partial<
                 </Chip>
               ))}
             </div>
-          </details>
+          </Disclosure>
         </>
       )}
       <div className="chips">
@@ -179,8 +180,8 @@ export function RomeControls({ st, patch }: { st: CalcState; patch: (p: Partial<
             </div>
           )}
           {runs.length > 0 && (
-            <details>
-              <summary>Production at 100% · {runs.length} recipes</summary>
+            <Disclosure>
+              <DisclosureTitle>Production at 100% · {runs.length} recipes</DisclosureTitle>
               {runs.map(([, , id, rate, , , bonus]) => {
                 const f = rome.factories[id];
                 return (
@@ -195,7 +196,7 @@ export function RomeControls({ st, patch }: { st: CalcState; patch: (p: Partial<
                   </div>
                 );
               })}
-            </details>
+            </Disclosure>
           )}
           <small role="status">
             {runs.length

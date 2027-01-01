@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PageStack, DisclosurePanel, DisclosureTitle } from "./ui/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { GAME_CONTENT } from "@/lib/games";
 import type { LedgerRow, TradeSuggestion } from "@/lib/ledger";
@@ -37,8 +38,8 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
   }
   if (!runs.size) return null;
   return (
-    <details className="card mb-3 p-4 text-sm [overflow-wrap:anywhere]">
-      <summary className="cursor-pointer font-semibold">Routes from the last save ({runs.size})</summary>
+    <DisclosurePanel className="[overflow-wrap:anywhere]">
+      <DisclosureTitle className="cursor-pointer font-semibold">Routes from the last save ({runs.size})</DisclosureTitle>
       <p>Recent averages use up to five intervals between completed trades at the same port.
         Empty stops can go unrecorded. Timings include delays, and the longer average keeps up to 20 intervals.
         Delivery rates show what arrived at your islands. The ledger still plans from supply and demand.</p>
@@ -62,11 +63,14 @@ function ImportedRoutes({ open }: { open: (index: number) => void }) {
           {!row.ships.length && <TradeReadings sample={data.islandLinks.find(l => l.a7sVia?.title === title)?.a7sVia?.observed} />}
         </div>
       ))}
-    </details>
+    </DisclosurePanel>
   );
 }
 
-export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
+export function ShipsView({ renamedShip, destination, selectDestination, jump, board, suggestions, ledgers, savedLabel, reviewIsland, visit, onVisited }: {
+  renamedShip?: (idx:number,name:string)=>void;
+  destination?: Partial<import("./PlannerMenu").Jump>;
+  selectDestination?: (target:import("./PlannerMenu").Jump)=>void;
   jump?: import("./PlannerMenu").Jump;
   visit?: RouteVisit;
   onVisited?: () => void;
@@ -81,19 +85,30 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
   // A saved Ships page can mount before local storage is read. Pick the
   // opening view once data arrives, then stay put as edits resolve issues.
   const [chosen, setView] = useState<ShipView | null>(null);
-  const view = visit ? "routes" : chosen ?? (board.issues ? "routes" : "fleet");
+  const route = destination?.route;
+  const ship = destination?.ship;
+  // Never apply a stale history entry to a different ship after a deletion or import.
+  const editor = ship && data.ships.findIndex(s=>s.name===ship.name);
+  const editing = editor != null && editor >= 0 ? editor : null;
+  const port = (name:string)=>name.trim().toLowerCase();
+  const leg = route && board.legs.find(l=>port(l.from)===port(route.from) && port(l.to)===port(route.to));
+  const view = selectDestination
+    ? editing != null ? "fleet" : route ? "routes" : destination?.panel ?? "fleet"
+    : visit ? "routes" : chosen ?? (board.issues ? "routes" : "fleet");
   useEffect(() => {
     // An incoming ship visit selects its own editor, including on first mount.
-    if (!visit && !chosen && (data.ships.length || board.legs.length)) setView(view);
+    if (!selectDestination && !visit && !chosen && (data.ships.length || board.legs.length)) setView(view);
   }, [visit, chosen, view, data.ships.length, board.legs.length]);
   const [focus, setFocus] = useState<number | null>(null);
   const top = useRef<HTMLElement>(null);
   const origin = useRef<HTMLElement | null>(null);
   const navigate = (next: ShipView) => {
+    if (selectDestination) return selectDestination({view:"ships",panel:next});
     setView(next);
     requestAnimationFrame(() => top.current?.scrollIntoView({ block: "nearest" }));
   };
   const openShip = (i: number) => {
+    if (selectDestination) return selectDestination({view:"ships",panel:view,route,ship:{idx:i,name:data.ships[i].name}});
     origin.current = document.activeElement as HTMLElement;
     setView("fleet");
     setFocus(i);
@@ -127,8 +142,8 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
   if (shipHolds && slotTons) sections.push(["setup", "Route setup"], ["planner", "Cargo planner"]);
   if (game === "anno1800") sections.push(["circuits", "Distribution circuits"]);
   return (
-    <section className="shipsView">
-      {game === "anno1800" && <DistributionSwitch />}
+    <PageStack className="shipsView">
+      {game === "anno1800" && !selectDestination && view!=="circuits" && <DistributionSwitch />}
       <nav aria-label="Ships" ref={top} tabIndex={-1}>
         {sections.map(([id, label]) => (
           <Button key={id} variant="nav" aria-current={view === id ? "location" : undefined}
@@ -136,24 +151,29 @@ export function ShipsView({ jump, board, suggestions, ledgers, savedLabel, revie
         ))}
       </nav>
       {game === "anno1800" && view === "circuits" && <>
+        <PageHeader title="Distribution circuits"/>
+        <DistributionSwitch/>
         <CentralDistribution ledgers={ledgers} suggestions={suggestions} />
         <CircuitPlanner ledgers={ledgers} />
       </>}
       {/* Keep filters, drafts and the route that opened an editor mounted. */}
       <div hidden={view !== "routes"}>
-        <ImportedRoutes open={openShip} />
-        <RouteBoardCard ledgers={ledgers} visit={visit} onVisited={finishVisit} board={board} game={game} onShip={openShip}
+        {!leg && <ImportedRoutes open={openShip} />}
+        <RouteBoardCard detail={leg} openRoute={selectDestination && (route=>selectDestination({view:"ships",route}))}
+          onAll={()=>navigate("routes")} ledgers={ledgers} visit={visit} onVisited={finishVisit} board={board} game={game} onShip={openShip}
           onTime={(i, rt) => setShip(i, { rt })} reviewIsland={reviewIsland}
           onFleet={() => navigate("fleet")} />
       </div>
       <div hidden={view !== "fleet"}>
-        <FleetCard game={game} savedLabel={savedLabel} focus={focus}
+        <FleetCard renamedShip={renamedShip} selected={selectDestination ? editing : undefined} onEdit={selectDestination && openShip}
+          closeEditor={selectDestination && (()=>history.back())}
+          game={game} savedLabel={savedLabel} focus={focus}
           onFocused={() => setFocus(null)} onReturn={back} />
       </div>
       {shipHolds && slotTons && (
         <ShippingPlanner optimiser={view==="optimiser"} active={view === "optimiser" || view === "planner" || view === "setup"} setup={view === "setup"}
           onSetup={() => navigate("setup")} board={board} game={game} suggestions={suggestions} ledgers={ledgers} />
       )}
-    </section>
+    </PageStack>
   );
 }

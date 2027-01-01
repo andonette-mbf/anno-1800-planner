@@ -1,5 +1,6 @@
 // Shadcnblocks Admin Kit 2.5.0 — list components used by Overview.
 import * as React from 'react';
+import { Button } from './button';
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 
@@ -58,6 +59,15 @@ function Item({
   );
 }
 
+// Keep list semantics on the wrapper and the entire row keyboard accessible.
+function ItemButton({size, className, ...props}: React.ComponentProps<typeof Button> &
+  Pick<VariantProps<typeof itemVariants>, 'size'>) {
+  return <div role="listitem" className="border-b border-(--line)">
+    <Button {...props} className={cn(itemVariants({size}),
+      'w-full min-w-0 flex-nowrap justify-between px-0 text-left hover:bg-accent [&>svg]:text-muted-foreground', className)}/>
+  </div>;
+}
+
 function ItemContent({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
@@ -81,4 +91,4 @@ function ItemActions({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-export { ItemGroup, Item, ItemContent, ItemActions };
+export { ItemButton, ItemGroup, Item, ItemContent, ItemActions };

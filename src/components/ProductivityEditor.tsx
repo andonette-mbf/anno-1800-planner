@@ -1,3 +1,4 @@
+import { Label } from "./ui/label";
 import { withWoodAsh, farmSeed, seeds, seedItem } from "@/lib/seeds";
 import { useMemo } from "react";
 import { normalRun, specialists,rome } from "@/lib/rome";
@@ -48,11 +49,11 @@ export function ProductivityEditor({ ashCount, line, game, region, placed, packs
   const made = Number(lineOut(withWoodAsh(line, ashCount), game,packs,GAME_CONTENT[game].regionNum[region]).toFixed(3));
   const seed = game === "anno1800" && farmSeed(line);
   const typed = !!mod && !mod.specialist;
-  return <div className="productionEdit">
+  return <div className="flex min-w-0 flex-wrap items-center gap-3 border-t border-(color:--line) pt-3 [&_label]:flex [&_label]:flex-wrap [&_label]:items-center [&_label]:gap-2 [&_input]:w-20 [&_small]:basis-full">
     {/* Build 210: the number the game shows, typed straight in. It is stored
         as the line's total % over every building, so it replaces power, silos
         and a worker shortage for them. */}
-    {base > 0 && <label className="basis-full font-semibold">Makes <Input type="number" min={0} step="any"
+    {base > 0 && <Label className="basis-full font-semibold">Output <Input type="number" min={0} step="any"
       className="w-20!"
       aria-label={`Tonnes per minute for ${line.t}`}
       key={`${typed ? "typed" : "auto"}:${made}`}
@@ -65,17 +66,17 @@ export function ProductivityEditor({ ashCount, line, game, region, placed, packs
           if (!typed || Math.abs(value - made) > 1e-9) onChange({ percent: (value / (n * base)) * 100, covered: n });
         } else if (typed) onChange();
       }}
-    /> t/min <span className="font-normal">{typed ? "— typed by you" : "— worked out; type over it"}</span></label>}
-    <strong>Productivity</strong>
+    /> t/min <span className="font-normal">{typed ? "Manual" : "Calculated"}</span></Label>}
+
     {choices.size > 0 && <Dropdown
-      ariaLabel={`Specialist for ${line.t}`}
+      className="max-w-full" ariaLabel={`Specialist for ${line.t}`}
       value={mod?.specialist || ""}
       placeholder="Choose specialist"
       options={[...choices].sort(([a], [b]) => Number(here.has(b)) - Number(here.has(a)))
         .map(([value, bonus]) => ({ value, label: seedItem(value) ? `${value} · ${100 + bonus}%` : `${value} ${bonus>=0?"+":""}${bonus}%${here.has(value) ? " · placed" : ""}` }))}
       onChange={specialist => onChange({ specialist, covered: seedItem(specialist) ? n : covered, percent: 100 + choices.get(specialist)! })}
     />}
-    <label>In-game total <Input type="number" min={1} step="any"
+    <Label>Productivity <Input type="number" min={1} step="any"
       aria-label={`Total productivity for ${line.t}`}
       key={mod?.specialist || (mod ? `manual:${mod.percent}` : "default")}
       defaultValue={mod && !mod.specialist ? Number(mod.percent.toFixed(2)) : ""}
@@ -86,9 +87,9 @@ export function ProductivityEditor({ ashCount, line, game, region, placed, packs
         if (value > 0) onChange({ percent: value, covered });
         else if (!mod?.specialist) onChange();
       }}
-    />%</label>
+    />%</Label>
     {mod && <>
-      <label>Applies to <Input type="number" min={1} max={n}
+      <Label>Applies to <Input type="number" min={1} max={n}
         aria-label={`Buildings covered for ${line.t}`}
         key={covered} defaultValue={covered}
         onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
@@ -97,11 +98,11 @@ export function ProductivityEditor({ ashCount, line, game, region, placed, packs
           e.currentTarget.value = String(count);
           if (count !== covered) onChange({ ...mod, covered: count });
         }}
-      /> of {n}</label>
+      /> of {n}</Label>
       <Button variant="outline" onClick={() => onChange()}>Reset</Button>
     </>}
     {seed && mod && ashCount !== undefined && <>
-      <label>Wood Ash +30% <Input type="number" min={0} max={covered}
+      <Label>Wood Ash +30% <Input type="number" min={0} max={covered}
         aria-label={`Wood Ash coverage for ${line.t}`}
         key={`ash:${ashCount}`} defaultValue={ashCount}
         onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
@@ -110,14 +111,13 @@ export function ProductivityEditor({ ashCount, line, game, region, placed, packs
           e.currentTarget.value = String(count);
           if (count !== ashCount) onChange({ ...mod, ashCovered: count });
         }}
-      /> of {covered} seeded farms</label>
+      /> of {covered} seeded farms</Label>
       <small className="muted">Trade Union items are pooled. {mod.ashCovered == null
         ? ashCount ? "Assuming all seeded farms are in range." : "Set how many are in range."
         : "Using your coverage."} Count only farms with the extra 15% fields. Set 0 for none.</small>
     </>}
     {seed ? <small className="muted">{seed.crop} via Trade Union · {covered === n
       ? `New farms planned at ${seed.percent + (ashCount === n ? 30 : 0)}%` : "Only the selected farms use this seed"}</small> :
-    <small className="muted">Type what the game shows, as t/min or as a %. It replaces power, silos and
-      worker shortages for those buildings; inputs follow the output.</small>}
+    <small className="muted">Enter output or productivity to override power, silo and staffing estimates. Inputs adjust to match.</small>}
   </div>;
 }

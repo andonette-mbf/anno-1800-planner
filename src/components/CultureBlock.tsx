@@ -1,4 +1,5 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
 
 import { useState } from "react";
 import {
@@ -92,18 +93,20 @@ function SetRow({ progress, items, displayed, toggle, expanded, total, have }: {
   );
 }
 
-export default function CultureBlock({ island, progress: p, results, stage, searching, onChange }: {
+export default function CultureBlock({ initiallyOpen, island, progress: p, results, stage, searching, onChange }: {
   island: string;
+  initiallyOpen?: boolean;
   progress: BuildingProgress;
   results: ReturnType<typeof collections>;
   stage: Stage;
   searching: boolean;
   onChange: (name: string, value: boolean) => void;
 }) {
+  const {ask, dialog} = useActionDialog();
   const { data, clearIslandCulture } = useCompanion();
   const { b } = p;
   const { rows, loose, displayed } = results;
-  const [browsing, setBrowsing] = useState(stage !== "All");
+  const [browsing, setBrowsing] = useState(!!initiallyOpen || stage !== "All");
   const [searchOpen, setSearchOpen] = useState(true);
   const open = searching ? searchOpen : browsing;
   const setOpen = searching ? setSearchOpen : setBrowsing;
@@ -116,6 +119,7 @@ export default function CultureBlock({ island, progress: p, results, stage, sear
   };
   return (
     <section className="cublk" aria-label={island + " · " + b.label}>
+      {dialog}
       <Button className="cuhd" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="cuarrow">{open ? "▾" : "▸"}</span>
         <span className="cunm">{CULTURE_EMOJI[b.id]} {b.label}</span>
@@ -126,10 +130,7 @@ export default function CultureBlock({ island, progress: p, results, stage, sear
         <div className="cubd">
           <div className="curow">
             <span>Tap an item to display or remove it here.</span>
-            {count > 0 && <Button variant="ghost" className="linkbtn" onClick={() => {
-              if (window.confirm(`Empty ${island}'s ${b.label}? Remove all ${count} displayed ${count === 1 ? "item" : "items"}, including those hidden by filters?`))
-                clearIslandCulture(island, b.id);
-            }}>Empty {b.label}</Button>}
+            {count > 0 && <Button variant="ghost" className="linkbtn" onClick={() => ask({title:`Empty ${island}'s ${b.label}? Remove all ${count} displayed ${count === 1 ? "item" : "items"}, including those hidden by filters?`, action:"Empty", submit:()=>clearIslandCulture(island, b.id)})}>Empty {b.label}</Button>}
           </div>
           {rows.map(({ progress, items }) => (
             <SetRow key={progress.set.id + searching} progress={progress} items={items}

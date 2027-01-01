@@ -6,7 +6,8 @@ import type { FleetTask } from "./fleetOrders";
 import { GAME_CONTENT } from "./games";
 import { arrangedImports, deliveryCeiling } from "./arrangedImports";
 import { fleetTimes } from "./routeTiming";
-import { availableCarrier } from "./shipping";
+import { availableCarrier, cargoSlots } from "./shipping";
+import { saleStop } from "./traderStops";
 import { unlockedShips } from "./unlockedShips";
 
 const EPS = 1e-9;
@@ -77,17 +78,25 @@ export function deliveryChange(data:CompanionData, ledgers:Record<string,LedgerR
     // Do not steal a second slot required by an existing high-volume good.
     const after={...ship,cargo:[...ship.cargo,good]};
     const trial={...data,ships:data.ships.map(s=>s===ship ? after : s)};
-    const ceiling=deliveryCeiling(trial,arrangedImports(trial).routes);
+    const routes=arrangedImports(trial).routes;
+    const ceiling=deliveryCeiling(trial,routes);
     const arrivals=ledgers[to] ?? [];
-    if (ship.cargo.some(c=>{
+    let occupied=saleStop(data.islandSetups,from,to) ? (ship.returnCargo?.length ?? 0) : 0;
+    for (const c of ship.cargo) {
       const incoming=arrivals.find(r=>norm(r.name)===norm(c))?.imp?.find(i=>norm(i.from)===norm(from));
-      return incoming && incoming.tpm>ceiling(from,to,c)+EPS;
-    })) return [];
-    return [{ship,after,minutes}];
+      if (incoming && incoming.tpm>ceiling(from,to,c)+EPS) return [];
+      // A ceiling in isolation cannot tell whether two goods need the
+      // same spare slot. Don't move a shared load without knowing its split.
+      const required=cargoSlots(incoming?.tpm ?? 0,minutes,tons);
+      if (required>1 && routes.some(r=>norm(r.from)===norm(from) && norm(r.to)===norm(to) &&
+          norm(r.good)===norm(c) && r.ships.length>1)) return [];
+      occupied+=Math.max(1,required);
+    }
+    if (occupied>=holds) return [];
+    return [{ship,after,minutes,slot:occupied+1}];
   }).sort((a,b)=>Number(!a.ship.rt)-Number(!b.ship.rt) || a.minutes-b.minutes);
   if (candidates.length) {
-    const {ship,after,minutes}=candidates[0];
-    const slot=after.cargo.length;
+    const {ship,after,minutes,slot}=candidates[0];
     const order:FleetTask={before:ship,after,
       title:ship.name+" · Add "+good+" in slot "+slot+" · "+route,
       note:prefix+". Keep "+ship.cargo!.join(" + ")+". Load up to "+tons+" t of "+good+" at "+from+

@@ -1,3 +1,6 @@
+import { Empty } from "./ui/empty";
+import { Label } from "./ui/label";
+import { DisclosurePanel, DisclosureTitle } from "./ui/PageLayout";
 import { fmt } from "@/lib/data";
 import { GAME_CONTENT } from "@/lib/games";
 import { journeyCheck } from "@/lib/journey";
@@ -11,9 +14,9 @@ import type { Ledgers } from "./trackerShared";
 export function JourneyChecks({board,ledgers}:{board:RouteBoard;ledgers:Ledgers}) {
   const {data,setShip}=useCompanion();
   const runs=board.legs.flatMap(({from,to,ships})=>ships.filter(s=>s.goods.length).map(ship=>({from,to,ship})));
-  if (!runs.length) return <p id="goto-journeys" className="muted text-sm">Record a shipment to check journey times.</p>;
-  return <details id="goto-journeys" className="card p-3 text-sm" aria-label="Route checks">
-    <summary className="cursor-pointer font-semibold">Route checks · Ship speed, cargo slots and production</summary>
+  if (!runs.length) return <Empty id="goto-journeys" className="muted text-sm">Record a shipment to check journey times.</Empty>;
+  return <DisclosurePanel id="goto-journeys" aria-label="Route checks">
+    <DisclosureTitle className="cursor-pointer font-semibold">Route checks · Ship speed, cargo slots and production</DisclosureTitle>
     <p>Only resident needs count here, including onward deliveries. Loads cover the longest recorded interval before any sales.
       Check actual deliveries and warehouse space in game.</p>
     {!runs.some(r=>journeyCheck(data,ledgers,board,r.ship,r.from,r.to,GAME_CONTENT.anno1800.slotTons!).cargo.length) && <p>No recorded ships currently supply residents.</p>}
@@ -30,11 +33,11 @@ export function JourneyChecks({board,ledgers}:{board:RouteBoard;ledgers:Ledgers}
       return <div key={ship.idx} className="mt-2 border-t border-border pt-2">
         <b>{ship.name} · {ship.type}</b> · {[from,...via,to,trader?.id==="isabel" ? "El Puerto" : trader?.name].filter(Boolean).join(" → ")}
         {!!options.length && <div className="my-2 flex flex-wrap items-center gap-2">
-          {options.map(l=><label key={l.to} className="inline-flex items-center gap-1">
+          {options.map(l=><Label key={l.to} className="inline-flex items-center gap-1">
             <Checkbox checked={via.includes(l.to)} onCheckedChange={on=>setShip(ship.idx,{
               via:on ? [...via,l.to] : via.filter(n=>n!==l.to),rt:0,
             })}/> Also deliver {ship.goods[0]} to {l.to} before {to}
-          </label>)}
+          </Label>)}
           <small>Changing stops resets timing.</small>
           {!!via.length && <TraderPicker from={from} to={to} via={via} title={"Final sale for "+ship.name}/>}
         </div>}
@@ -61,5 +64,5 @@ export function JourneyChecks({board,ledgers}:{board:RouteBoard;ledgers:Ledgers}
         </>}
       </div>;
     })}
-  </details>;
+  </DisclosurePanel>;
 }

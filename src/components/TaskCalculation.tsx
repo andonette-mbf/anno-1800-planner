@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { itemGood, type LedgerRow } from "@/lib/ledger";
 import { fmt, SILO_FEED } from "@/lib/data";
@@ -302,7 +303,12 @@ export function taskPurpose(data: CompanionData, game: Game, island: string, ste
   const list = new Intl.ListFormat("en");
   const tier = (id: string) => DATASETS[game].pop[id]?.lbl;
   if (step.shared) return `${step.good} for ${tier(step.shared.tier)} and ${step.root}`;
-  if (step.root !== step.good) return `${step.good} for ${step.root}`;
+  if (step.root !== step.good) {
+    const destinations = productionOrders(taskScenario(data,game),game)?.deliveries
+      .filter(o=>o.from===island && o.good===step.root && o.extra>0).map(o=>o.to);
+    return destinations?.length ? `${step.good} for ${step.root} → ${list.format(destinations)}`
+      : `${step.good} for ${step.root}`;
+  }
   const row = taskBalance(data, game, island, step.good);
   const orders = productionOrders(taskScenario(data,game),game)?.deliveries.filter(o =>
     o.from===island && o.good===step.good && o.extra>0);
@@ -373,13 +379,13 @@ export function TaskCalculation({ island, step, review }: {
     ? <div>Silo feed · {rate(step.newSilos * SILO_FEED)} t/min of {step.feed}</div> : null;
   if (step.shared) {
     const { tier, residentUse, plannedUse, rate: output } = step.shared;
-    return <details className="my-2 text-sm">
-      <summary className="cursor-pointer font-medium">Why {step.count}?</summary>
+    return <Disclosure className="my-2 text-sm">
+      <DisclosureTitle className="cursor-pointer font-medium">Why {step.count}?</DisclosureTitle>
       <div>{DATASETS[game].pop[tier].lbl} · {rate(residentUse)} t/min of {step.good}</div>
       <div>{step.root} production · {rate(plannedUse)} t/min of {step.good}</div>
       <strong>{rate(residentUse + plannedUse)} t/min needed ÷ {rate(output)} per building → {step.count} buildings</strong>
       {feedLine}
-    </details>;
+    </Disclosure>;
   }
   const purpose = data.islandSetups[island]?.purpose;
   const goal = exportGoals(purpose).find(o => o.good === row.name);
@@ -392,8 +398,8 @@ export function TaskCalculation({ island, step, review }: {
   const industry = row.used - (row.res || 0) - exports - reserved;
   const live = settledLedgers(data, game)[island]?.find(r => r.name === row.name);
   return (
-    <details className="my-2 text-sm">
-      <summary className="cursor-pointer font-medium">Why {row.name}?</summary>
+    <Disclosure className="my-2 text-sm">
+      <DisclosureTitle className="cursor-pointer font-medium">Why {row.name}?</DisclosureTitle>
       <div className="mt-2 space-y-1 tabular-nums">
         {feedLine}
         {purpose?.output && <div>Includes staffing for {describeGoals(purpose)}.</div>}
@@ -419,7 +425,7 @@ export function TaskCalculation({ island, step, review }: {
           <div>Current shortage · {live && live.net < -1e-9 ? shortRate(live) : 0} t/min</div>}
         {review && <Button variant="outline" onClick={() => review(island)}>Check {island}’s counts and supply</Button>}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

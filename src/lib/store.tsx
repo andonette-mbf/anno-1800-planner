@@ -4,7 +4,7 @@ import { salePorts } from "./traderStops";
 import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
 import { parsePickups, syncPickupLinks, type PickupStop } from "./mapPickups";
 import { detachSite, renameMappedIsland } from "./seedChart";
-import { logPurchase, recordOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
+import { logPurchase, recordOrder, reviseOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
 import { configuredHub, destination } from "./distribution";
 import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
@@ -1771,7 +1771,8 @@ interface CompanionCtx {
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
   setFleetPurchase: (id: string, bought: boolean) => void;
-  queueFleet: (tasks: FleetTask[], completed?: number) => void;
+  queueFleet: (tasks: FleetTask[], completed?: number, appendTo?: string) => void;
+  reviseFleet: (original: QuestItem, task: FleetTask) => void;
   closeFleet: (batch: string, undo: boolean) => void;
   addQuest: (t: string, note?: string) => void;
   /** `built` (build 198): how many buildings ticking this records, when the
@@ -2580,14 +2581,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
       setFleetPurchase: (id, bought) => update(d => logPurchase(d, id, bought)),
-      queueFleet: (tasks, completed) => {
-        const batch = newTaskId(), added = Date.now();
+      reviseFleet: (original, task) => update(d => reviseOrder(d, original, task)),
+      queueFleet: (tasks, completed, appendTo) => {
+        const batch = appendTo ?? newTaskId(), added = Date.now();
         const orders = tasks.map(({ title, note, before, after }) => ({
           id: newTaskId(), t: title, note, done: false, added,
           fleet: { batch, ...(before && { before }), after },
         }));
         update(d => {
-          if (!orders.length || d.quests.some(q => q.fleet)) return d;
+          if (!orders.length || d.quests.some(q => q.fleet && q.fleet.batch!==appendTo)) return d;
+          if (appendTo && !d.quests.some(q=>q.fleet?.batch===appendTo)) return d;
+          const taken=new Set(d.quests.flatMap(q=>q.fleet ? [q.fleet.after.name.toLowerCase()] : []));
+          for (const {fleet} of orders) {
+            const name=fleet.after.name.toLowerCase();
+            if (taken.has(name) || (appendTo && !recordOrder(d,fleet,true))) return d;
+            taken.add(name);
+          }
           // The first tick saves the remaining list and records this hull atomically.
           const first = completed == null ? undefined : orders[completed];
           const next = first ? recordOrder(d, first.fleet, true) : d;
@@ -2672,6 +2681,19 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q);
           if (q.fleet) {
+            // Tasks and the cargo planner can tick the same instructions.
+            // Enforce the replacement order there as well as in the optimiser.
+            const group=d.quests.filter(item=>item.fleet?.batch===q.fleet!.batch);
+            if (done && q.fleet.after.doing==="Idle" && q.t.startsWith("Release ") &&
+                group.some(item=>!item.done && item.fleet!.after.doing!=="Idle")) {
+              queueMicrotask(()=>warn("Assign the replacement ships before releasing any ships."));
+              return d;
+            }
+            if (!done && q.fleet.after.doing!=="Idle" && group.some(item=>item.done &&
+                item.fleet!.after.doing==="Idle" && item.t.startsWith("Release "))) {
+              queueMicrotask(()=>warn("Undo the releases before undoing the replacement."));
+              return d;
+            }
             const recorded = recordOrder(d, q.fleet, done);
             return recorded ? { ...recorded, quests } : d;
           }

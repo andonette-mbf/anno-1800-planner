@@ -1,8 +1,12 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
+import { Empty } from "./ui/empty";
+import { Card } from "./ui/card";
 import React, { useEffect, useRef, useState } from "react";
 import { fmt } from "@/lib/data";
 import { deliveryCheck } from "@/lib/twoWay";
 import { DATASETS } from "@/lib/dataset";
+import { airshipType, mailFlight } from "@/lib/airServices";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { ITEM_RARITY_ORDER, RARITY_COLOR, itemIn, itemTitle, eligibleSocket, shipSocket } from "@/lib/items";
 import type { RouteVisit } from "@/lib/supplyAlerts";
@@ -16,6 +20,7 @@ import { Chip } from "./ui/Chip";
 import { Dropdown } from "./ui/Dropdown";
 import { routeCards, availableCarrier } from "@/lib/routes";
 import { Suggest } from "./ui/Suggest";
+import { PageTitle } from "./ui/PageLayout";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -259,8 +264,11 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
 }
 
 export function RouteBoardCard({
-  board, game, ledgers, onShip, onTime, reviewIsland, onFleet, visit, onVisited,
+  detail, openRoute, onAll, board, game, ledgers, onShip, onTime, reviewIsland, onFleet, visit, onVisited,
 }: {
+  detail?: RouteBoard["legs"][number];
+  openRoute?: (route:RouteVisit)=>void;
+  onAll?: ()=>void;
   visit?: RouteVisit;
   onVisited?: () => void;
   board: RouteBoard;
@@ -302,7 +310,7 @@ export function RouteBoardCard({
   }
   const term = query.trim().toLowerCase();
   const [filter, setFilter] = useState<keyof typeof groups>("All");
-  const shown = groups[filter].filter(l =>
+  const shown = detail ? [detail] : groups[filter].filter(l =>
     [l.from, l.to, ...l.goods.flatMap(g => [g.good,...g.ships]), ...l.ships.flatMap(s => [s.name, s.type,...s.returnGoods ?? []])]
       .some(v => v?.toLowerCase().includes(term)));
   const destination = useRef<HTMLDivElement>(null);
@@ -334,18 +342,19 @@ export function RouteBoardCard({
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="card routeBoard">
+    <Card className="card routeBoard">
       <div className="hd">
-        <h2>Trade routes</h2>
-        <span className="muted text-[12px]!">{tally || "No routes yet"}</span>
+        {detail ? <><Button variant="ghost" onClick={onAll}>← All trade routes</Button><PageTitle>{detail.from} → {detail.to}</PageTitle></> : <>
+        <PageTitle>Trade routes</PageTitle>
+        <span className="muted text-[12px]!">{tally || "No routes yet"}</span></>}
         <Button variant="outline" aria-pressed={rates} onClick={()=>setRates(!rates)}>{rates ? "Hide rates" : "Show rates"}</Button>
-        <Button variant="primary" aria-expanded={setup} onClick={() => setSetup(!setup)}>
+        {!detail && <Button variant="primary" aria-expanded={setup} onClick={() => setSetup(!setup)}>
           {setup ? "Close" : cards.some(l=>l.goods.some(g=>!g.ships.length)) ? "Assign a ship" : "Manage ships"}
-        </Button>
+        </Button>}
       </div>
       <div className="bd doc">
         {!!board.legs.length && <small className="muted">Supply estimates from island production and demand</small>}
-        {setup && <div className="routeSetup">
+        {!detail && setup && <div className="routeSetup">
           <p>Pick a ship to edit its job, ports and cargo. Each ship can run one route.</p>
           <div className="carrierTools">
             {data.ships.some(s => !isGone(s)) && <Dropdown ariaLabel="Ship to edit" placeholder="Choose ship"
@@ -355,7 +364,7 @@ export function RouteBoardCard({
             <Button variant="outline" onClick={onFleet}>Add a ship in Fleet</Button>
           </div>
         </div>}
-        {board.loose.map((n, i) => (
+        {!detail && board.loose.map((n, i) => (
           <p className="routenote routeloosenote" key={i}>⚠ {n.text}</p>
         ))}
         {!board.legs.length ? (
@@ -363,7 +372,7 @@ export function RouteBoardCard({
             Goods linked from island ledgers appear here too.</p>
         ) : (
           <>
-            <div className="routeTools">
+            {!detail && <div className="routeTools">
               <div className="chips">
                 {(Object.keys(groups) as (keyof typeof groups)[]).map(key => (
                   <Chip key={key} on={filter === key} onClick={() => setFilter(key)}>{key} {groups[key].length}</Chip>
@@ -371,7 +380,7 @@ export function RouteBoardCard({
               </div>
               <Input type="search" placeholder="Island, ship or cargo" aria-label="Search routes"
                 value={query} onChange={e => setQuery(e.target.value)} />
-            </div>
+            </div>}
             {!shown.length && <p>No matching routes. <Button variant="outline" onClick={() => {
               setFilter("All");
               setQuery("");
@@ -391,6 +400,8 @@ export function RouteBoardCard({
                 <p className="routehd">
                   {endpoint(l.from)} <span className="routearrow">{l.ships.some(s=>s.returnGoods?.length)?"⇄":"→"}</span> {endpoint(l.to)}
                 </p>
+                {openRoute && !detail && <Button variant="outline" aria-label={`View route from ${l.from} to ${l.to}`}
+                  onClick={()=>openRoute({from:l.from,to:l.to})}>View route</Button>}
                 {!!l.notes.length && <span className="routeState">{l.notes.some(n => !n.idea) ? "Needs attention" : "Suggestion"}</span>}
                 </div>
                 <RouteManifest leg={l} multiStop={multiStop} game={game} ledgers={ledgers} rates={rates} onShip={onShip} onTime={onTime}/>
@@ -416,7 +427,7 @@ export function RouteBoardCard({
         )}
         {!board.legs.length && !setup && <Button variant="outline" onClick={onFleet}>Open fleet</Button>}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -493,6 +504,7 @@ function cmpShips(
 // suggested from the game's common ships and a free-text "doing" for the rest
 // ("Rum: Manola → Crown Falls", "idle at Ditchwater", "expedition").
 export function FleetCard({
+  renamedShip, selected, onEdit, closeEditor,
   game,
   savedLabel,
   focus,
@@ -501,11 +513,16 @@ export function FleetCard({
 }: {
   game: Game;
   savedLabel: string;
+  renamedShip?: (idx:number,name:string)=>void;
+  selected?: number | null;
+  onEdit?: (i:number)=>void;
+  closeEditor?: ()=>void;
   /** A stored ship position the route board above asked us to open. */
   focus?: number | null;
   onFocused?: () => void;
   onReturn?: () => void;
 }) {
+  const {ask, dialog} = useActionDialog();
   const { data, addShip, setShip, removeShip } = useCompanion();
   const ships = data.ships || [];
   const islands = data.islands || [];
@@ -514,7 +531,8 @@ export function FleetCard({
   // Which row is open for editing, by position. One at a time: the point of
   // build 81 is that the list reads as a list. Adding a ship does NOT open it —
   // the add row already took the two things worth typing.
-  const [editing, setEditing] = useState<number | null>(null);
+  const [localEdit, setEditing] = useState<number | null>(null);
+  const editing = selected === undefined ? localEdit : selected;
   // Rows by STORED position, so the route board can point at a hull whatever
   // the list is sorted or filtered by (build 82's rule: the display order is
   // never the stored one).
@@ -542,6 +560,8 @@ export function FleetCard({
   const [query, setQuery] = useState("");
   const [fromRoute, setFromRoute] = useState(false);
   const edit = (i: number | null) => {
+    if (i !== null && onEdit) return onEdit(i);
+    if (i === null && closeEditor) return closeEditor();
     setEditing(i);
     setFromRoute(false);
   };
@@ -584,7 +604,7 @@ export function FleetCard({
   const term = query.trim().toLowerCase();
   const shown = ships
     .map((s, i) => ({ s, i }))
-    .filter(({ s, i }) => i === editing || ((!job || shipJob(s) === job) &&
+    .filter(({ s, i }) => selected != null ? i === selected : i === editing || ((!job || shipJob(s) === job) &&
       [s.name, s.type, s.doing, s.at, s.from, s.to, s.a7sRoute, ...(s.cargo || []), ...(s.returnCargo || []), ...(s.items || [])]
         .some(v => v?.toLowerCase().includes(term))))
     .sort((a, b) => cmpShips(sort, a, b));
@@ -622,16 +642,21 @@ export function FleetCard({
     );
   })();
   return (
-    <div className="card fleetBoard">
+    <Card className="card fleetBoard">
+      {dialog}
       <div className="hd">
-        <h2>Ship Manifest</h2>
+        {selected != null ? <>
+          <Button variant="ghost" onClick={closeEditor}>← Back</Button>
+          <PageTitle>{ships[selected]?.name}</PageTitle>
+        </> : <><PageTitle>Ship Manifest</PageTitle>
         <span className="muted text-[12px]!">
           {ships.length
             ? `${afloat.length} ship${afloat.length === 1 ? "" : "s"}${gone ? ` · ${gone}` : ""}`
             : savedLabel}
-        </span>
+        </span></>}
       </div>
       <div className="bd doc">
+        {selected == null && <>
         <div className="plrow">
           <Suggest
             options={types}
@@ -732,6 +757,7 @@ export function FleetCard({
             </Button>
           </p>
         )}
+        </>}
         {shown.map(({ s, i }) =>
           editing !== i ? (
             // Read view (build 81): a fleet is for scanning, so a ship is one
@@ -838,12 +864,10 @@ export function FleetCard({
               <Button variant="ghost"
                 className="plx"
                 title={`Remove ${s.name} from the fleet`}
-                onClick={() => {
-                  if (window.confirm(`Remove ${s.name} from the fleet?`)) {
+                onClick={() => ask({title:`Remove ${s.name} from the fleet?`, action:"Remove", submit:()=>{
                     removeShip(i);
                     edit(null);
-                  }
-                }}
+                  }})}
               >
                 ✕
               </Button>
@@ -851,7 +875,7 @@ export function FleetCard({
           ) : (
           <div
             className="plitem shiprow shipEditor"
-            key={`${i}:${s.name}`}
+            key={selected != null ? i : `${i}:${s.name}`}
             ref={(el) => {
               rowRefs.current[i] = el;
             }}
@@ -872,7 +896,10 @@ export function FleetCard({
                   e.currentTarget.value=s.name;
                   return;
                 }
-                if (name!==s.name) setShip(i,{name});
+                if (name!==s.name) {
+                  setShip(i,{name});
+                  renamedShip?.(i,name);
+                }
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
@@ -943,6 +970,7 @@ export function FleetCard({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                 />
+                {game==="anno1800" && s.cargo?.includes("Local Mail") && <p>{mailFlight(data,s)}</p>}
                 {!!s.returnCargo?.length && <p>Return to {s.from} · {s.returnCargo.join(" + ")}</p>}
                 {/* One run usually hauls several goods, so cargo is a list of
                     chips with the good's picture on each — tap one to take it
@@ -962,7 +990,8 @@ export function FleetCard({
                 ))}
                 {(() => {
                   const carried = new Set((s.cargo || []).map((c) => c.toLowerCase()));
-                  const opts = GOOD_NAMES_BY_GAME[game]
+                  const opts = (game==="anno1800" && airshipType(s.type)
+                    ? ["Local Mail",...GOOD_NAMES_BY_GAME[game]] : GOOD_NAMES_BY_GAME[game])
                     .filter((g) => !carried.has(g.toLowerCase()))
                     .map((g) => ({ value: g, label: g }));
                   return opts.length ? (
@@ -1057,12 +1086,10 @@ export function FleetCard({
             <Button variant="ghost"
               className="plx"
               title={`Remove ${s.name} from the fleet`}
-              onClick={() => {
-                if (window.confirm(`Remove ${s.name} from the fleet?`)) {
+              onClick={() => ask({title:`Remove ${s.name} from the fleet?`, action:"Remove", submit:()=>{
                   removeShip(i);
                   edit(null);
-                }
-              }}
+                }})}
             >
               ✕
             </Button>
@@ -1070,12 +1097,12 @@ export function FleetCard({
           )
         )}
         {!ships.length && (
-          <div className="empty">
+          <Empty className="empty">
             No ships yet. Add the ones you keep losing track of — traders on routes, the salvager,
             whatever is off on an expedition.
-          </div>
+          </Empty>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

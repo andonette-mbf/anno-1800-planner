@@ -1,3 +1,5 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
+import { Label } from "./ui/label";
 import { destination, usePoolFor } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
 import { protectedStock, spareRate } from "@/lib/stock";
@@ -114,7 +116,7 @@ function Pickup({island,good,rate,onBuy,close,links,saved}: Props & {close:()=>v
   const resetTime = {actual:"", sailing:"", handling:"", delay:""};
   const choose = (name:string) => change({...resetTime,source:name});
   const timeInput = (field:"actual"|"sailing"|"handling"|"delay",label:string) =>
-    <label>{label} <Input placeholder="m:ss" value={draft[field]} onChange={e=>change({[field]:e.target.value})} /></label>;
+    <Label>{label} <Input placeholder="m:ss" value={draft[field]} onChange={e=>change({[field]:e.target.value})} /></Label>;
   return <>
     <strong>{rate>0 ? `${island} still needs ${fmt(rate,3)} t/min of ${good}` : `${island} has no recorded shortage of ${good}`}</strong>
     <div className="flex flex-wrap gap-2">
@@ -142,23 +144,23 @@ function Pickup({island,good,rate,onBuy,close,links,saved}: Props & {close:()=>v
     {ship && !assigned.includes(ship) && (ship.from || ship.to) && (ship.from!==from || ship.to!==island) &&
       <small>Already assigned elsewhere. This preview will leave the ship there.</small>}
     {ship ? <small>{gear.join(" · ") || "No equipment recorded in Fleet"}</small> :
-      <details open={gear.length>0 || undefined}>
-        <summary>Ship equipment</summary>
+      <Disclosure open={gear.length>0 || undefined}>
+        <DisclosureTitle>Ship equipment</DisclosureTitle>
         {gear.map(n=><Button key={n} variant="ghost" onClick={()=>change({gear:gear.filter(x=>x!==n)})}>{n} ×</Button>)}
         <Dropdown ariaLabel="Add ship equipment" value="" placeholder="Add speed or cargo item" hints
           onChange={n=>change({gear:[...gear,n]})}
           options={[...sailingGear].filter(([n])=>!gear.includes(n)).map(([value,item])=>({value,label:value,title:item.fx}))}/>
-      </details>}
+      </Disclosure>}
     {!!gear.length && <small>Movement {bonuses.speed}% bonus · Loading {bonuses.loading}% bonus · Cargo slowdown {bonuses.slowdown}% change</small>}
     {timed ? <span>Recorded round trip {clock(timed)}</span> : <>
       {timeInput("actual","Round trip including both stops")}
-      {!draft.actual && !!gear.length && <details>
-        <summary>Estimate from times without this equipment</summary>
+      {!draft.actual && !!gear.length && <Disclosure>
+        <DisclosureTitle>Estimate from times without this equipment</DisclosureTitle>
         {timeInput("sailing","Sailing both ways")}
         {timeInput("handling","Loading and unloading")}
         {timeInput("delay","Extra time from cargo weight")}
         <small>Approximate. Enter all applicable times. Omitted delays count as zero.</small>
-      </details>}
+      </Disclosure>}
     </>}
     {invalid && <span>Enter minutes or m:ss for a valid time.</span>}
     {order && <div className="pickupOrders">
@@ -192,11 +194,11 @@ function WarehouseStock({island,good,gap}:{island:string;good:string;gap:number}
   const free = existing?.stock == null ? undefined : Math.max(0,existing.stock-keep);
   return <div className="rounded-md bg-muted p-2">
     <div className="flex flex-wrap items-center gap-2">
-      <label>{good} at {island} (t)
+      <Label>{good} at {island} (t)
         <Input type="number" min={0} step={1} max={existing?.capacity ?? 1e9}
           aria-label={good+" stock at "+island} placeholder={existing?.stock?.toString() ?? "Unknown"}
           value={raw} onChange={e=>setRaw(e.target.value)} />
-      </label>
+      </Label>
       <Button variant="outline" disabled={!valid} onClick={()=>{
         setIslandSetup(island,{stocks:{...stocks,[good]:{
           ...(existing ?? {sales:"none" as const}),stock:Number(raw),observed:Date.now(),

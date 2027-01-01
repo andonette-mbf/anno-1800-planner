@@ -928,8 +928,8 @@ for(let i=0;i<60;i++){
 }
 const pop = JSON.parse(localStorage.getItem("anno_island_pop")).Mill;
 const jobs = JSON.parse(localStorage.getItem("anno_island_checks")).Mill;
-check("finishing the 6 t/min steel checklist fills all jobs at full production",
-  !openRows().length && pop.farmers === 660 && pop.workers === 830 &&
+check("the 6 t/min steel checklist staffs recorded demand without pre-building for projected homes",
+  !openRows().length && pop.farmers === 640 && pop.workers === 830 &&
   jobs.find(c => c.t === "Framework Knitters")?.n === 3 &&
   document.querySelector("#questList")?.textContent.includes("All recorded jobs are staffed"), JSON.stringify(pop));
 await act(async () => mill.unmount());
@@ -1176,9 +1176,9 @@ await act(async () => legacyRoot.unmount());
       await fire(btn(document,"Record a building"),"click");
     }
     const titles = openRows().map(r=>r.querySelector(".taskText").textContent);
-    check(view+" has compact basic and happiness badges",
-      openRows()[0].querySelector('[aria-label="Need"]')?.textContent==="N" &&
-      openRows()[1].querySelector('[aria-label="Want"]')?.textContent==="W" &&
+    check(view+" spells out basic and happiness badges",
+      openRows()[0].querySelector('[aria-label="Need"]')?.textContent==="Need" &&
+      openRows()[1].querySelector('[aria-label="Want"]')?.textContent==="Want" &&
       !rowText(openRows()[0]).includes("among the houses"));
     check(view + " keeps School, Schnapps and Beer in order with real production",
       titles.slice(0,6).join("|") === "Build 1 School|Build 1 Potato Farm|Build 1 Schnapps Distillery|Build 2 Hop Farms|Build 1 Malthouse|Build 1 Brewery",titles.join("|"));
@@ -1202,7 +1202,7 @@ await act(async () => legacyRoot.unmount());
   check("existing Schnapps precedes the first Artisan's beef",actions()[0]==="Build 1 Potato Farm" && actions()[1]==="Build 1 Schnapps Distillery",actions().join("|"));
   await more("Build 1 Cannery");
   check("Cannery details offer to plan windows",!!btn(document,"Plan Window Makers"));
-  const stockPanel = [...document.querySelectorAll("summary")].find(el=>el.textContent.includes("Surplus management")).parentElement;
+  const stockPanel = [...document.querySelectorAll("summary")].find(el=>el.textContent.includes("Spare goods")).parentElement;
   await act(async()=>{stockPanel.open=true;stockPanel.dispatchEvent(new dom.window.Event("toggle"));});
   await fire(btn(stockPanel,"Windows"),"click");
   check("Windows offers stock and planning separately",!!btn(stockPanel,"Record stock") && !!btn(stockPanel,"Plan Windows production") &&

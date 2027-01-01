@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { fmt, POP } from "@/lib/data";
 import { startSupply } from "@/lib/supplyStart";
@@ -65,12 +66,12 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
         <span>{risk ? "Population at risk" : ["Basic need","Happiness","Lifestyle"][row.cat ?? -1] ?? "Resident supply"}</span>
       </div>
       <p>{repair.text}</p>
-      <details>
-        <summary className="cursor-pointer">How much do they need?</summary>
+      <Disclosure>
+        <DisclosureTitle className="cursor-pointer">How much do they need?</DisclosureTitle>
         <p>{consumers?.join(", ") || "Residents"} need {fmt(row.res!,3)} t/min.
           {Math.abs(row.res! - row.used) > 1e-9 && " The whole island uses "+fmt(row.used,3)+" t/min."}
           {" "}Local production and deliveries provide {fmt(row.produced,3)} t/min.</p>
-      </details>
+      </Disclosure>
       <div className="flex flex-wrap items-center gap-2">
         {repair.leg && <Button variant="outline" onClick={()=>reviewRoute(repair.leg!)}>Review delivery</Button>}
         {repair.stock && <Button variant="outline" onClick={()=>reviewStock(row.name,repair.stock)}>Check stock on {repair.stock}</Button>}
@@ -87,7 +88,7 @@ export function SupplyAlerts({alerts,tasks,ledgers,fullLedgers,review,reviewRout
   return <section aria-label="Supply priorities" className="w-full min-w-0 text-sm">
     <h4>Supply priorities · {alerts.length}</h4>
     {alerts.slice(0,2).map(item)}
-    {alerts.length > 2 && <details><summary className="cursor-pointer">More supply priorities ({alerts.length-2})</summary>
-      {alerts.slice(2).map(item)}</details>}
+    {alerts.length > 2 && <Disclosure><DisclosureTitle className="cursor-pointer">More supply priorities ({alerts.length-2})</DisclosureTitle>
+      {alerts.slice(2).map(item)}</Disclosure>}
   </section>;
 }

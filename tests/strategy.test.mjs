@@ -143,7 +143,7 @@ assert.equal(JSON.stringify(api.data),before);
 if (!process.argv.includes("--stdin")) {
   await act(async()=>api.addIslandLink("Fish","West","Hub"));
   await act(async()=>api.setIslandPop("South","farmers",4000));
-  const forecast = [...document.querySelectorAll("summary")].find(el=>el.textContent.startsWith("Production for other islands"));
+  const forecast = [...document.querySelectorAll("summary")].find(el=>el.textContent.startsWith("Goods for other islands"));
   assert(forecast);
   const details = forecast.parentElement;
   const unchanged = JSON.stringify(api.data);

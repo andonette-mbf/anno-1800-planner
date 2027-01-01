@@ -1,11 +1,13 @@
 "use client";
 
+import { Empty } from "./ui/empty";
 import { IslandName } from "./IslandName";
 import { useMemo, useState } from "react";
 import { buildingProgress, cultureFor, cultureOn, type CultureBuilding } from "@/lib/culture";
 import { useCompanion } from "@/lib/store";
 import CultureBlock, { collections, stages, type Stage } from "./CultureBlock";
 import { savedLabelOf } from "./trackerShared";
+import { PageHeader, PageStack } from "./ui/PageLayout";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/Chip";
 import { Dropdown } from "./ui/Dropdown";
@@ -41,7 +43,8 @@ function RecordBuilding({ pack, initial, onAdded }: {
   );
 }
 
-export function CultureTab({ active, initialIsland = "", reviewIsland, openIslands }: {
+export function CultureTab({ selectIsland, active, initialIsland = "", reviewIsland, openIslands }: {
+  selectIsland?: (name:string)=>void;
   active: boolean;
   initialIsland?: string;
   reviewIsland?: (island: string) => void;
@@ -68,9 +71,10 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
     g.buildings.some(p => p.b === change.building)) &&
     (data.islandCulture[change.island]?.[change.building.id] || [])
       .some(n => n.toLowerCase() === change.item.toLowerCase()) === change.on;
-  const island = groups.some(g => g.island === selected) ? selected : "";
+  const requested = selectIsland ? initialIsland : selected;
+  const island = groups.some(g => g.island === requested) ? requested : "";
   const term = query.trim().toLowerCase();
-  const available = pack.filter(b => groups.some(g => g.buildings.some(p => p.b === b)));
+  const available = pack.filter(b => groups.some(g => (!island || g.island === island) && g.buildings.some(p => p.b === b)));
   const scope = groups.filter(g => !island || g.island === island).map(g => ({
     ...g, buildings: g.buildings.filter(p => !building || p.b.id === building),
   }));
@@ -86,7 +90,7 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
     return matches.length ? [{ island: g.island, matches }] : [];
   });
   const reset = (name = "", id = "") => {
-    setSelected(name);
+    if (selectIsland) selectIsland(name); else setSelected(name);
     setBuilding(id);
     setStage("All");
     setQuery("");
@@ -94,18 +98,15 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
     setChange(null);
   };
   return (
-    <div className="card cultureBoard">
-      <div className="hd">
-        <h2>Culture</h2>
-        <span className="muted text-[12px]!">{savedLabelOf(sync)}</span>
-        {!!groups.length && <Button variant="primary" aria-expanded={adding}
-          onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Building"}</Button>}
-      </div>
-      <div className="bd doc">
-        {!data.islands.length && <div className="empty">
+    <PageStack className="cultureBoard">
+      <PageHeader title={island ? island+" collections" : "All collections"} description={savedLabelOf(sync)}
+        actions={!!groups.length && <Button variant="primary" aria-expanded={adding}
+          onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Building"}</Button>}/>
+      <div className="doc">
+        {!data.islands.length && <Empty className="empty">
           <p>Add an island to track your Zoo, Museum and Botanical Garden.</p>
           {openIslands && <Button variant="primary" onClick={openIslands}>Open Islands</Button>}
-        </div>}
+        </Empty>}
         {!!data.islands.length && (adding || !groups.length) &&
           <RecordBuilding pack={pack} initial={island} onAdded={reset} />}
         {!!groups.length && <>
@@ -114,7 +115,7 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
               placeholder="Search items, sets, bonuses or rarity" value={query}
               onChange={e => setQuery(e.target.value)} />
             {groups.length > 1 && <Dropdown ariaLabel="Filter by island" value={island}
-              onChange={v => { setSelected(v); setBuilding(""); }}
+              onChange={v => { if (selectIsland) selectIsland(v); else setSelected(v); setBuilding(""); }}
               options={[{ value: "", label: "All islands" }, ...groups.map(g => ({ value: g.island, label: g.island }))]} />}
             {available.length > 1 && <Dropdown ariaLabel="Filter by building" value={building} onChange={setBuilding}
               options={[{ value: "", label: "All buildings" }, ...available.map(b => ({ value: b.id, label: b.label }))]} />}
@@ -145,7 +146,7 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
               </div>
               <div className="cuwrap">
                 {g.matches.map(({ p, results }) => (
-                  <CultureBlock key={p.b.id + stage}
+                  <CultureBlock initiallyOpen={!!island && !!selectIsland && g.matches.length===1} key={p.b.id + stage}
                     island={g.island} progress={p} results={results} stage={stage} searching={!!term}
                     onChange={(item, on) => {
                       setIslandCulture(g.island, p.b.id, item, on);
@@ -157,6 +158,6 @@ export function CultureTab({ active, initialIsland = "", reviewIsland, openIslan
           ))}
         </>}
       </div>
-    </div>
+    </PageStack>
   );
 }

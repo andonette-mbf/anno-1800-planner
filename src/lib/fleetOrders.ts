@@ -23,7 +23,9 @@ export function fleetTasks(plans: Run[], ships: ShipItem[], label: (type: string
     cargo.map(c => c.good + " " + c.tons + " t (" + c.slots + (c.slots === 1 ? " slot)" : " slots)")).join(", ");
   const route = (s: ShipItem) => [s.from, ...(s.via ?? []), s.to].join(" → ");
   for (const run of plans) {
-    if (run.ships.some(s=>ships[s.idx]?.collection?.pickups)) continue;
+    // A paired two-port manifest cannot encode a multi-stop delivery.
+    // Keep the whole run together, including any proposed releases.
+    if (run.ships.some(s=>ships[s.idx]?.collection?.pickups || ships[s.idx]?.via?.length)) continue;
     if (!run.loads.length || run.needsEstimate || run.unknown.length || run.unsized.length) continue;
     for (const l of run.loads) {
       for (let i = 0; i < l.count; i++) {
@@ -132,4 +134,17 @@ export function fleetBatch(quests: QuestItem[]) {
   const orders = quests.filter(q => q.fleet);
   const current = orders.find(q => !q.done) ?? orders[orders.length - 1];
   return orders.filter(q => q.fleet!.batch === current?.fleet?.batch);
+}
+
+// Change a pending instruction without touching the ship, replacing the
+// other orders, or losing a purchase/undo baseline.
+export function reviseOrder(d:CompanionData, original:QuestItem, task:FleetTask) {
+  const current=d.quests.find(q=>q.id===original.id);
+  if (!current?.fleet || current.done || !original.id ||
+      JSON.stringify(current.fleet)!==JSON.stringify(original.fleet) ||
+      !recordOrder(d,current.fleet,true) || !recordOrder(d,task,true) ||
+      (current.fleet.purchaseTitle && task.after.name!==current.fleet.after.name) ||
+      d.quests.some(q=>q!==current && q.fleet && key(q.fleet.after.name)===key(task.after.name))) return d;
+  const fleet={...current.fleet,before:task.before,after:task.after};
+  return {...d,quests:d.quests.map(q=>q===current ? {...q,fleet,t:task.title,note:task.note} : q)};
 }

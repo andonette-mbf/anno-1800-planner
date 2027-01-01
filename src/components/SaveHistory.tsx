@@ -1,4 +1,5 @@
 "use client";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import React, { useState } from "react";
 import { useCompanion, type SaveVersion } from "@/lib/store";
 import { Fa, faClockRotateLeft } from "@/lib/fa";
@@ -129,8 +130,8 @@ export function SaveHistory() {
               ))}
             </ul>
           )}
-          <details className="savetables" open={tables === null || (!!tables && tables !== "loading" && !tables.ok)}>
-            <summary>Database tables</summary>
+          <Disclosure className="savetables" open={tables === null || (!!tables && tables !== "loading" && !tables.ok)}>
+            <DisclosureTitle>Database tables</DisclosureTitle>
             {tables === "loading" ? (
               <p className="m-0">Checking…</p>
             ) : tables === null ? (
@@ -162,7 +163,7 @@ export function SaveHistory() {
                 )}
               </>
             )}
-          </details>
+          </Disclosure>
         </DialogContent>
       </Dialog>
     </>

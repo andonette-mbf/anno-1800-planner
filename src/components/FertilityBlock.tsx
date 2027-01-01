@@ -1,4 +1,5 @@
 "use client";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 // Build 122: what this island got when you settled it — the region's whole
 // list as chips, lit where the island has it. Lives on the island card next
 // to the patron row. The cross-island answer ("what does the Old World still
@@ -92,11 +93,11 @@ export default function FertilityBlock({
     </Chip>
   );
   return (
-    <details className="itwrap fertblk text-xs">
-      <summary>
+    <Disclosure className="itwrap fertblk text-xs">
+      <DisclosureTitle>
         <strong>Fertilities &amp; deposits</strong>
         <span className="muted">{count} of {total} selected</span>
-      </summary>
+      </DisclosureTitle>
       {crops.length > 0 && <div className="text-sm">Trade Union · {crops.map(s => s.crop + " " + s.percent + "%").join(" · ")}</div>}
       <div className="chips fertchips">
         {list.fert.map((n) => chip(n, "fert"))}
@@ -112,6 +113,6 @@ export default function FertilityBlock({
           </span>
         ))}
       </div>
-    </details>
+    </Disclosure>
   );
 }

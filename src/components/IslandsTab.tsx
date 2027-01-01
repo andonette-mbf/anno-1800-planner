@@ -1,4 +1,6 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
+import { Empty } from "./ui/empty";
 import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { CULTURE_EMOJI } from "@/lib/culture";
@@ -27,6 +29,7 @@ import { SupplyPriorities } from "./SupplyPriorities";
 import type { IslandVisit } from "@/lib/advisor";
 import { SurplusPanel } from "./SurplusPanel";
 import { IslandPurposePanel, PurposeFields, blankPurpose, purposeFrom, validPurpose } from "./IslandPurpose";
+import { AirServices } from "./AirServices";
 import { IslandSetupPanel } from "./IslandSetupPanel";
 import { IslandAudit, auditAvailable } from "./IslandAudit";
 import { BuildList } from "./BuildList";
@@ -44,7 +47,7 @@ import { islandPaused } from "@/lib/islandSetup";
 import { woodAshCoverage, islandSeeds, seedItem } from "@/lib/seeds";
 import { FERT_SOCKET, missingFertilities, regionFertility, shortFertName } from "@/lib/fertility";
 import { GoodIcon, hasGoodIcon } from "./GoodIcon";
-import { Fa, faMinus, faPlus, faEllipsis, faXmark } from "@/lib/fa";
+import { Fa, faMinus, faPlus, faLandmark, faEllipsis, faXmark } from "@/lib/fa";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import { DEFAULT_POP_CFG, useAuth, useCompanion, type PopCfg } from "@/lib/store";
@@ -52,6 +55,7 @@ import { Chip } from "./ui/Chip";
 import { Checkbox } from "./ui/checkbox";
 import { Item, ItemGroup } from "./ui/item";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
+import { Disclosure, DisclosureTitle, SectionDisclosure, PageHeader, PageStack, PageTitle } from "./ui/PageLayout";
 import { Button } from "./ui/button";
 import { BuildingQuantity, validQuantity } from "./BuildingQuantity";
 import { Input } from "./ui/input";
@@ -339,8 +343,8 @@ function ResidentsBlock({
               />
             </Label>
           ))}
-          <details className="col-span-full text-sm">
-          <summary>Supply priorities and consumption</summary>
+          <Disclosure className="col-span-full text-sm">
+          <DisclosureTitle>Supply priorities and consumption</DisclosureTitle>
           {DATASETS[game].needsModel === "thresholds" && (
             <SupplyPriorities game={game} island={island} pop={pop} cfg={cfg} setPopCfg={setPopCfg}
               empire={empire} region={region} quarters={quarters} />
@@ -382,7 +386,7 @@ function ResidentsBlock({
               %
             </Label>
           </span>
-          </details>
+          </Disclosure>
         </div>
       )}
     </div>
@@ -398,7 +402,7 @@ interface SavedPlanRow {
 /** The 🏝 Islands tab: every island's inventory, residents and ledger. Kept
  *  mounted while another tab shows, like TasksTab. */
 export function IslandsTab({
-  addFromMenu,
+  detail, visitIsland, addFromMenu, createIsland, importSave,
   active,
   calcState,
   go,
@@ -414,7 +418,12 @@ export function IslandsTab({
   suggestions,
   routes,
 }: {
+  /** The planner routes islands individually. Standalone embeds retain their accordion. */
+  detail?: string;
+  visitIsland?: (name: string, panel?: IslandVisit["panel"]) => void;
   addFromMenu?: boolean;
+  createIsland?: ()=>void;
+  importSave?: ()=>void;
   active: boolean;
   calcState: CalcState;
   go?: (v: "tasks" | "islands" | "culture" | "ships") => void;
@@ -485,13 +494,12 @@ export function IslandsTab({
     "--island-colour": islandColour(islands.indexOf(name)),
   } as React.CSSProperties);
   useLayoutEffect(() => setPopOpen({}), [game, saveId]);
+  const {ask, dialog} = useActionDialog();
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  useEffect(()=>{
-    if (!addFromMenu || !active) return;
-    setAdding(true);
-    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>("#createIsland input")?.focus());
+  useLayoutEffect(()=>{
+    if (addFromMenu && active) document.querySelector<HTMLInputElement>("#createIsland input")?.focus({preventScroll:true});
   },[addFromMenu,active]);
   const [purpose, setPurpose] = useState(blankPurpose);
   const [isleDraft, setIsleDraft] = useState("");
@@ -512,7 +520,7 @@ export function IslandsTab({
     if (!isleDraft.trim() || !validPurpose(purpose)) return;
     const name = isleDraft.trim();
     const existing = islands.find(n => n.toLowerCase() === name.toLowerCase());
-    openIsle(existing || name);
+    (visitIsland ?? openIsle)(existing || name);
     addIsland(isleDraft, undefined, isleRegion === "none" ? undefined : isleRegion, game === "anno1800" ? purposeFrom(purpose) : undefined, game === "anno1800" ? purpose.roles : undefined);
     setPurpose(blankPurpose);
     setIsleDraft("");
@@ -582,8 +590,9 @@ export function IslandsTab({
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
   // working island selected, only its arrivals/departures show.
+  const tradeIsland = visitIsland ? detail : working;
   const tradeIdeas = suggestions.filter(
-    (s) => !working || s.from === working || s.to === working
+    (s) => !tradeIsland || s.from === tradeIsland || s.to === tradeIsland
   );
   // How many islands are missing something. The per-island block works this out
   // again for its own header; doing it here too keeps the tally at the top of
@@ -605,7 +614,6 @@ export function IslandsTab({
     [game, islands, data.islandRegions, data.islandItems, data.islandChecks]
   );
   // Landmark quick-add chips, collapsed per island until asked for.
-  const [chipsOpen, setChipsOpen] = useState<Record<string, boolean>>({});
   // Which islands' 👥 resident editors are unfolded. Session-local, like the
   // chips row — the counts themselves live in CompanionData and sync.
   const [popOpen, setPopOpen] = useState<Record<string, boolean>>({});
@@ -658,22 +666,23 @@ export function IslandsTab({
     };
     const target = panel && card?.querySelector<HTMLElement>(panels[panel]);
     if (target && "open" in target) target.open = true;
-    const destination=target || card;
+    const destination = target || card?.querySelector<HTMLElement>(".islehd h2") || card;
     if (destination) {
       if (destination.tabIndex<0) destination.tabIndex=-1;
       destination.focus({preventScroll:true});
-      destination.scrollIntoView({block:"start"});
+      if (target || !visitIsland) destination.scrollIntoView({block:"start"});
     }
     setJumpIsland(null);
   }, [active, jumpIsland, working]);
   const openIsle = (name: string, panel?: IslandVisit["panel"]) => {
-    setIsleShut((cur) => {
+    if (!visitIsland) setIsleShut((cur) => {
       const next = { ...(cur ?? defaultFolds) };
       if (!next[name]) return next;
       delete next[name];
       return writeShut(next);
     });
     setManaging(null);
+    setAdding(false);
     setPopOpen({});
     setJumpIsland({ name, panel });
   };
@@ -725,7 +734,7 @@ export function IslandsTab({
       } catch {}
       return next;
     });
-  const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
+  const focusPanel = (name: string, panel?: IslandVisit["panel"]) => {
     openIsle(name, panel);
     if (panel==="residents") setPopOpen({[name]:true});
     if ((!panel || panel==="inventory") && isleTuck[name]) toggleTuck(name);
@@ -733,7 +742,7 @@ export function IslandsTab({
   };
   useLayoutEffect(() => {
     if (!active || !focusIsland) return;
-    reviewIsland(focusIsland.name, focusIsland.panel);
+    focusPanel(focusIsland.name, focusIsland.panel);
     onFocused?.();
   }, [active, focusIsland]);
   // What each island's zoo / museum / botanical garden holds (build 91). The
@@ -741,24 +750,27 @@ export function IslandsTab({
   // so the answer to "what's on what island" needed to live outside both.
   const cultureByIsle = useCultureByIsle();
   if (!active) return null;
+  const reviewIsland = visitIsland ?? focusPanel;
+  const visible = detail ? [detail]
+    : visitIsland || !working ? islands
+    : [working, ...islands.filter(n => n !== working)];
 
   return (
-    <>
-      {(
-      <div className="card islandManager">
-        <h2 className="sr-only">Islands</h2>
-        <div className="bd doc">
-          <div className="islandActions">
-            {islands.length > 0 && (
-              <span className="islandTotals">
+    <PageStack className="islandManager">
+      {dialog}
+      {addFromMenu && <PageHeader title="Add an island" actions={<Button variant="outline" onClick={()=>go?.("islands")}>Cancel</Button>}/>}
+      {!detail && !addFromMenu && <PageHeader title={visitIsland ? "All islands" : "Islands"}
+        description={islands.length > 0 && (
+              <span>
                 {islands.length === 1
                   ? (singleShort ? `${singleShort} shortage${singleShort === 1 ? "" : "s"}` : "No shortages")
                   : `${islands.length} islands · ${islesShort} with shortages`}
               </span>
-            )}
-            {go && (!working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>All tasks</Button>}
+        )}
+        actions={<>
+            {go && (visitIsland || !working || isleShut[working]) && <Button variant="outline" onClick={openMaster}>All tasks</Button>}
             {/* Build 171: every island down to its summary line, or back. */}
-            {islands.length > 1 && (
+            {!visitIsland && islands.length > 1 && (
               <Button variant="ghost"
                 className="linkbtn foldall"
                 title={allFolded ? "Open every island" : "Fold every island down to its summary"}
@@ -773,16 +785,25 @@ export function IslandsTab({
             )}
             {game === "anno1800" && (
               <Button variant="outline" aria-expanded={importing} aria-controls="islandImport"
-                onClick={() => setImporting(!importing)}>Import save</Button>
+                onClick={importSave ?? (() => setImporting(!importing))}>Import save</Button>
             )}
             {islands.length > 0 && (
-              <Button variant="primary" aria-expanded={adding} aria-controls="createIsland" onClick={() => setAdding(!adding)}>
+              <Button variant="primary" aria-expanded={adding} aria-controls="createIsland" onClick={createIsland ?? (() => setAdding(!adding))}>
                 {adding ? "Cancel" : "+ Add island"}
               </Button>
             )}
-          </div>
+        </>}/>}
+      <div className="doc">
+          {detail ? (
+            <nav aria-label="Island navigation" className="flex items-center gap-3 flex-wrap mb-2">
+              <Button variant="ghost" onClick={() => go?.("islands")}>← All islands</Button>
+              {islands.length > 1 && <Dropdown ariaLabel="Switch island" value="" placeholder="Switch island"
+                options={islands.filter(n=>n!==detail).map(n=>({value:n,label:n}))}
+                onChange={name=>reviewIsland(name)} />}
+            </nav>
+          ) : <>
           {game === "anno1800" && <div id="islandImport" hidden={!importing}><SaveDrop key={saveId} /></div>}
-          <div id="createIsland" hidden={!!islands.length && !adding}>
+          <div id="createIsland" hidden={!!islands.length && !adding && !addFromMenu}>
           <div className="plrow islandCreate">
             {ISLAND_STARTERS.length > 1 && <div className="qisle flex flex-wrap items-center gap-1" role="group" aria-label="Region of the new island">
               {ISLAND_STARTERS.map(({ key, label }) => <Chip key={key} on={isleRegion === key}
@@ -799,16 +820,17 @@ export function IslandsTab({
                 }
               }}
             />
-            {game === "anno1800" && REGION_NUM[isleRegion] > 0 && <details className="portPlan">
-              <summary>Island purpose (optional){purpose.roles.length > 0 && " · " + purpose.roles.length + " selected"}</summary>
+            {game === "anno1800" && REGION_NUM[isleRegion] > 0 && <Disclosure className="createPurpose">
+              <DisclosureTitle>Island purpose (optional){purpose.roles.length > 0 && " · " + purpose.roles.length + " selected"}</DisclosureTitle>
               <PurposeFields region={isleRegion} draft={purpose} change={setPurpose} />
-            </details>}
+            </Disclosure>}
             <Button variant="primary" className="linkbtn" disabled={!isleDraft.trim() || !validPurpose(purpose)} onClick={addIslandTagged}>
               Create island
             </Button>
           </div>
           </div>
-          {islands.length > 1 && <nav aria-label="Choose an island" className="islandStrip">
+          </>}
+          {!visitIsland && islands.length > 1 && <nav aria-label="Choose an island" className="islandStrip">
             {islands.map(name => {
               const n = (allLedgers[name] || []).filter(isShort).length;
               return <Chip key={name} style={islandStyle(name)} on={working === name && !isleShut[name]} onClick={() => reviewIsland(name)}>
@@ -816,12 +838,14 @@ export function IslandsTab({
               </Chip>;
             })}
           </nav>}
-          {islands.length ? (
-            <ItemGroup aria-label="Your islands">
-            {(working ? [working, ...islands.filter(n => n !== working)] : islands).map(name => {
+          {addFromMenu ? null : islands.length ? (
+            <ItemGroup aria-label={detail || "Your islands"}>
+            {visible.map(name => {
               const items = (data.islandChecks || {})[name] || [];
               const ash = game === "anno1800" ? woodAshCoverage(items, data.islandItems?.[name]?.tu) : undefined;
-              const have = items.filter((c) => c.done).length;
+              const builtCount = items.reduce((sum,c)=>sum+(c.done ? c.n || 1 : 0),0);
+              const plannedCount = items.reduce((sum,c)=>sum+(c.done ? 0 : c.n || 1),0);
+              const inventorySummary = items.length ? `${builtCount} built${plannedCount ? " · "+plannedCount+" planned" : ""}` : "No buildings recorded";
               const region = (data.islandRegions || {})[name] || "";
               const chipRegion = REGION_ALIAS[region] || region;
               const chips = ISLAND_SUGGESTIONS.filter(
@@ -835,7 +859,7 @@ export function IslandsTab({
               const inventoryLine = (t: string) =>
                 items.find(c => c.t.trim().toLowerCase() === t.toLowerCase());
               const plan = (data.islandPlans || {})[name];
-              const shut = !!isleShut[name];
+              const shut = visitIsland ? !detail : !!isleShut[name];
               const quantity = quantities[name] ?? "1";
               const changeQuantity = (value: string) => setQuantities(s => ({ ...s, [name]: value }));
               const addBuilding = () => {
@@ -861,7 +885,7 @@ export function IslandsTab({
               // 👥 residents (M8): this island's headcounts, and the tiers its
               // 🌍 region can even house — untagged islands get the full list.
               const pops = (data.islandPop || {})[name] || {};
-              const current = !shut && name === working;
+              const current = !shut && name === (detail || working);
               const showPop = !!popOpen[name];
               const pool = !shut && showPop ? poolWorkforce(data, name, game) : undefined;
               const popTiers = REGION_NUM[region]
@@ -875,25 +899,26 @@ export function IslandsTab({
                   style={islandStyle(name)}
                 >
                   <div className="islehd">
-                    <h4>
+                    {detail ? <PageTitle>{name}</PageTitle> : <h4>
                       <Button
                         className="isletog"
-                        aria-expanded={!shut}
+                        aria-expanded={visitIsland ? undefined : !shut}
                         title={shut ? `Open ${name}` : `Fold ${name} away`}
                         onClick={() => {
-                          if (shut) openIsle(name);
+                          if (visitIsland) visitIsland(name);
+                          else if (shut) openIsle(name);
                           else toggleIsle(name);
                         }}
                       >
-                        {shut ? "▸" : "▾"} {name}
+                        {visitIsland ? name : (shut ? "▸ " : "▾ ") + name}
                       </Button>
-                    </h4>
+                    </h4>}
                     <span className="islandRegion">{REGION_LABELS[region] || "Region unset"}</span>
                     {!shut && game === "anno1800" && <span className="islandSummary">
                       {islandSummary(data.islandSetups[name])}
                     </span>}
                     {shut && <span className="islandCount">{items.length
-                      ? <><span className="muted">{have}/{items.length}</span> built</>
+                      ? <span className="muted">{inventorySummary}</span>
                       : "No entries"}</span>}
                     <Collapsible className="manageIsland" open={managing === name}
                       onOpenChange={open => setManaging(open ? name : null)}>
@@ -965,10 +990,7 @@ export function IslandsTab({
                             <Chip
                               lit className="schip"
                               title={`Linked plan “${plan.name}” — built vs planned below. Press to unlink.`}
-                              onClick={() => {
-                                if (window.confirm(`Unlink plan “${plan.name}” from ${name}?`))
-                                  setIslandPlan(name, null);
-                              }}
+                              onClick={() => ask({title:`Unlink plan “${plan.name}” from ${name}?`, action:"Unlink", submit:()=>setIslandPlan(name, null)})}
                             >
                               🎯 {plan.name}
                             </Chip>
@@ -981,15 +1003,8 @@ export function IslandsTab({
                               value=""
                               onChange={(v) => {
                                 if (v === "__cur") {
-                                  const nm = window.prompt(
-                                    "Name this snapshot of the calculator:",
-                                    "Calc snapshot"
-                                  );
-                                  if (nm !== null)
-                                    setIslandPlan(name, {
-                                      name: nm.trim() || "Calc snapshot",
-                                      st: calcState,
-                                    });
+                                  ask({title:"Save calculator snapshot",field:"Snapshot name",initial:"Calc snapshot",
+                                    action:"Link plan",submit:title=>setIslandPlan(name,{name:title,st:calcState})});
                                 } else if (v) {
                                   const p = savedPlans.find((x) => x.id === v);
                                   if (p)
@@ -1020,10 +1035,7 @@ export function IslandsTab({
                           <Button variant="ghost"
                             className="text-xs underline"
                             title="Remove island and its checklist"
-                            onClick={() => {
-                              if (window.confirm(`Remove ${name} and its checklist?`))
-                                removeIsland(name);
-                            }}
+                            onClick={() => ask({title:`Remove ${name} and its checklist?`, action:"Remove", submit:()=>removeIsland(name)})}
                           >
                             Remove island
                           </Button>
@@ -1057,7 +1069,8 @@ export function IslandsTab({
                     open={!shut && showPop}
                     onToggle={() => {
                       // Folded, the headcount opens the island on its editor.
-                      if (shut) {
+                      if (shut && visitIsland) visitIsland(name,"residents");
+                      else if (shut) {
                         openIsle(name);
                         setPopOpen({ [name]: true });
                       } else setPopOpen((s) => ({ ...s, [name]: !showPop }));
@@ -1094,36 +1107,18 @@ export function IslandsTab({
                         const block = e.currentTarget.closest(".isleblk");
                         if (lshut) toggleLedg(name);
                         requestAnimationFrame(() => block?.querySelector(".iledghead")?.scrollIntoView({ block: "start" }));
-                      }}>Ledger ↓</Button>}
+                      }}>Production ↓</Button>}
                     </div>
                   )}
                   {!shut && (
                     <>
-                      <Button
-                        className="isletuck"
-                        aria-expanded={!tuck}
-                        title={
-                          tuck
-                            ? "Show the checklist"
-                            : "Tuck the checklist away — the ledger stays"
-                        }
-                        onClick={() => toggleTuck(name)}
-                      >
-                        {tuck ? "▸" : "▾"} Building inventory {items.length > 0 && `· ${have}/${items.length} entries built`}
-                      </Button>
-                  <div className="inventoryTools">
-                  {!tuck && items.length > 1 && (
-                    <Button variant="outline"
-                      className={"linkbtn" + (sortAZ ? " on" : "")}
-                      aria-pressed={sortAZ} aria-label="Sort building inventory A to Z"
-                      title="Show every island's items A→Z. Display only — the order you added them in is kept underneath."
-                      onClick={toggleSort}
-                    >
-                      A→Z
-                    </Button>
-                  )}
-                  {!tuck && (
-                  <div className="plrow">
+                  <SectionDisclosure className="isletuck" title="Building inventory"
+                    summary={inventorySummary}
+                    open={!tuck} onToggle={e => {
+                      if (e.currentTarget.open === tuck) toggleTuck(name);
+                    }}>
+                  {!tuck && <div className="flex flex-wrap items-center gap-3">
+                  <div className="plrow m-0! min-w-0 flex-1 basis-96 flex-wrap items-center">
                     <Suggest
                       aria-label={`Building or good on ${name}`}
                       // The good rides as the hint, so the list also matches
@@ -1134,7 +1129,7 @@ export function IslandsTab({
                         const g = iconGoodName(b, game);
                         return g && g !== b ? { value: b, hint: g } : b;
                       })}
-                      placeholder="Add building or search by good…"
+                      className="flex-1 basis-48" placeholder="Add building or search by good…"
                       value={itemDrafts[name] || ""}
                       onChange={(e) => setItemDrafts((s) => ({ ...s, [name]: e.target.value }))}
                       onKeyDown={e => { if (e.key === "Enter") addBuilding(); }}
@@ -1143,47 +1138,28 @@ export function IslandsTab({
                     <Button variant="outline" disabled={!itemDrafts[name]?.trim() || !validQuantity(quantity)}
                       onClick={addBuilding}>Add</Button>
                   </div>
-                  )}
-                  {!tuck && chips.length > 0 && (
-                    <div className="ichips">
-                      {chipsOpen[name] ? (
-                        <>
-                          {chips.map((s) => (
-                            <Chip
-                              key={s}
-
-                              title={`One press: ${name} has ${s}`}
-                              onClick={() => addIslandCheck(name, s)}
-                            >
-                              ＋ {s}
-                            </Chip>
-                          ))}
-                          <Chip
-
-                            title="Hide the quick-add chips"
-                            onClick={() => setChipsOpen((s) => ({ ...s, [name]: false }))}
-                          >
-                            ▴ hide
-                          </Chip>
-                        </>
-                      ) : (
-                        <Chip
-
-                          title="Quick-add the usual landmarks & facilities"
-                          onClick={() => setChipsOpen((s) => ({ ...s, [name]: true }))}
-                        >
-                          ＋ Landmarks &amp; facilities…
-                        </Chip>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {chips.length > 0 && <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" className="gap-2"><Fa icon={faLandmark}/> Landmarks &amp; facilities</Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="grid max-h-[60dvh] max-w-[90vw] gap-1 overflow-y-auto">
+                        <strong className="px-2 text-sm">Record a building on {name}</strong>
+                        {chips.map(s => <Button key={s} variant="ghost" className="gap-2 text-left"
+                          onClick={() => addIslandCheck(name,s)}><Fa icon={faPlus}/> {s}</Button>)}
+                      </PopoverContent>
+                    </Popover>}
+                    {items.length > 1 && <Button variant="outline" className="linkbtn aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                      aria-pressed={sortAZ} aria-label="Sort building inventory A to Z"
+                      title={sortAZ ? "Restore entry order" : "Sort buildings by name"} onClick={toggleSort}>A→Z</Button>}
                   </div>
+                  </div>}
                   {/* Building tiles (build 173): a whole row per building was a
                       lot. Each is now a small rectangle — picture and count —
                       and pressing one opens a popover with everything the row
                       used to carry. One open at a time (editItem). */}
                   {!tuck && items.length > 0 && (
-                  <div className="invtiles mt-2 flex flex-wrap gap-1.5">
+                  <div className="invtiles grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {(sortAZ
                     ? items
                         .map((c, i) => ({ c, i }))
@@ -1228,7 +1204,7 @@ export function IslandsTab({
                       c.t + (nb > 1 ? ` ×${nb}` : "") +
                       (mods.length ? ` — ${mods.join(" · ")}` : "") +
                       (state ? ` — ${state}` : "");
-                    const under = [nb > 1 ? `×${nb}` : "", c.done && c.off ? "⏸" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ typed \(.*$/, " ✎").replace(/ · .*$/, ""))]
+                    const under = [!c.done ? "Planned" : c.off ? "Paused" : "", ...mods.map((m) => m.replace(/^.* \+/, "+").replace(/ typed \(.*$/, " ✎").replace(/ · .*$/, ""))]
                       .filter(Boolean).join(" ");
                     return (
                       <Popover
@@ -1242,91 +1218,95 @@ export function IslandsTab({
                           )
                         }
                       >
-                        {/* Build 192: the tile and its ＋ are one joined block —
-                            adding a building is the press made most, so it no
-                            longer waits inside the popover. */}
-                        <span className="inline-flex items-stretch">
+                        <span className="flex min-w-0 items-center gap-2 border-b border-(color:--line) py-1">
                         <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className={
-                              "invtile inline-flex h-auto min-w-11 flex-col items-center justify-center gap-0.5 rounded-r-none px-1.5 py-1 leading-tight text-foreground" +
-                              (c.done ? (c.off ? " off border-dashed opacity-70" : "") : " todo border-dashed") +
-                              (open ? " ring-2 ring-ring/50" : "")
-                            }
+                          <Button variant="ghost"
+                            className={"invtile min-w-0 flex-1 gap-2 py-2 text-left text-foreground " +
+                              (!c.done ? "todo" : c.off ? "off" : "")}
                             aria-label={tileLabel}
                             title={tileLabel + " · press to change"}
                           >
-                            {hasGoodIcon(pic, game) ? (
-                              <GoodIcon name={pic} game={game} size={26} />
-                            ) : (
-                              <span className="max-w-28 text-[11px]">{c.t}</span>
-                            )}
-                            {hasGoodIcon(pic, game) && <span className="inventoryName">{c.t}</span>}
-                            {under && <span className="text-[11px] font-bold whitespace-nowrap">{under}</span>}
+                            <span className="grid size-6 shrink-0 place-items-center text-muted-foreground">
+                              {hasGoodIcon(pic,game) ? <GoodIcon name={pic} game={game} size={24}/> : <Fa icon={faLandmark}/>}
+                            </span>
+                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                              {c.t}
+                              {under && <span className="block text-xs text-muted-foreground">{under}</span>}
+                            </span>
+                            <b className="tabular-nums">×{nb}</b>
                           </Button>
                         </PopoverTrigger>
-                          <Button
-                            variant="step"
-                            className={
-                              "invadd h-auto! w-7! rounded-l-none border-l-0 text-[13px]" +
-                              (c.done && !c.off ? "" : " border-dashed")
-                            }
+                          <Button variant="step" className="invadd size-8"
                             title={c.done ? `Add another ${c.t}` : `${c.t} is built — tick it off`}
                             aria-label={c.done ? `Add another ${c.t}` : `Mark ${c.t} built`}
                             onClick={() =>
                               c.done ? bumpIslandCheck(name, i, 1) : toggleIslandCheck(name, i, true)
                             }
                           >
-                            <Fa icon={faPlus} />
+                            {c.done ? <Fa icon={faPlus} /> : "✓"}
                           </Button>
                         </span>
                         {/* No focus hand-back on close: Radix returns focus to
                             the tile on a timer, and when the close came from
                             pressing ANOTHER tile that late focus move reads as
                             "focus left the new popover" and shuts it. */}
-                        <PopoverContent align="start" className="invpop w-auto max-w-[min(92vw,30rem)] p-1.5"
+                        <PopoverContent align="start" className="invpop w-[min(92vw,30rem)] max-h-[min(80dvh,var(--radix-popover-content-available-height))] overflow-y-auto"
                           onCloseAutoFocus={(e) => e.preventDefault()}>
-                      <div
-                        className={
-                          "plitem questrow invopen" +
-                          (c.done ? (c.off ? " off" : "") : " gap")
-                        }
-                      >
-                        <Label className="qmain" title="Press to toggle">
-                          <Checkbox
-                            checked={c.done}
-                            onCheckedChange={(v) => toggleIslandCheck(name, i, v === true)}
-                          />
-                          <span style={{ flex: 1 }}>
-                            <GoodIcon name={iconGoodName(c.t, game)} game={game} />
-                            {c.t}
-                            {(c.n || 1) > 1 && <b> ×{c.n}</b>}
-                          </span>
-                        </Label>
+                      <div className="questrow invopen grid min-w-0 gap-3 text-sm">
+                        <div className="flex items-center gap-2">
+                          <GoodIcon name={pic} game={game} />
+                          <strong className="min-w-0 flex-1 text-base [overflow-wrap:anywhere]">{c.t}</strong>
+                            <Button variant="outline"
+                              className="linkbtn shipdone"
+                              title="Done — close"
+                              onClick={() => setEditItem(null)}
+                            >
+                              ✓ Done
+                            </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Label className="flex items-center gap-2">
+                            <Checkbox checked={c.done} onCheckedChange={v=>toggleIslandCheck(name,i,v===true)} />
+                            Built
+                          </Label>
+                        {c.done && (
+                          <Button variant="ghost"
+                            className={"plx qoff" + (c.off ? " on" : "")}
+                            title={
+                              c.off
+                                ? `${c.t} is switched off — making and using nothing. Press to start it up.`
+                                : `Running. Press when you switch it off in game — it stays built, but leaves the ledger.`
+                            }
+                            onClick={() => setIslandOff(name, i, !c.off)}
+                          >
+                            {c.off ? "Resume" : "Pause"}
+                          </Button>
+                        )}
+                          <div className="ml-auto flex items-center gap-2">
+                            <Button variant="step"
+                              className="plx qmove size-8! text-[14px]"
+                              title="One fewer"
+                              aria-label="One fewer"
+                              disabled={(c.n || 1) <= 1}
+                              onClick={() => bumpIslandCheck(name, i, -1)}
+                            >
+                              <Fa icon={faMinus} />
+                            </Button>
+                            <b className="tabular-nums">{nb}</b>
+                            <Button variant="step"
+                              className="plx qmove size-8! text-[14px]"
+                              title="One more"
+                              aria-label="One more"
+                              onClick={() => bumpIslandCheck(name, i, 1)}
+                            >
+                              <Fa icon={faPlus} />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 empty:hidden">
                         {/* A typed total is shown by the box below, not repeated here. */}
                         {mods.some((m) => !/ typed \(/.test(m)) && (
                           <span className="invmods">{mods.filter((m) => !/ typed \(/.test(m)).join(" · ")}</span>
-                        )}
-                        {open && itemGood(c.t, game) && (
-                          <ProductivityEditor ashCount={ashCount} packs={data.popCfg?.romePacks} line={c} game={game} region={chipRegion}
-                            placed={data.islandItems?.[name] || {}}
-                            onChange={mod => setProductivity(name, i, mod)} />
-                        )}
-                        {open && c.done && itemGood(c.t, game) && (
-                          <BuildingSpecialists island={name} building={c.t} game={game}
-                            region={chipRegion} goods={GOOD_NAMES}
-                            onFit={(item, fx) => {
-                              if (game==="anno117") {
-                                const r=normalRun(item,c.t,REGION_NUM[region],data.popCfg?.romePacks??0);
-                                if (r && !c.productivity) setProductivity(name,i,{specialist:item,covered:c.n||1,percent:100*r[3]*rome.factories[r[2]].s/60});
-                                return;
-                              }
-                              if (game === "anno1800" && seedItem(item)) return;
-                              const m = fx.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
-                              if (m && !c.productivity)
-                                setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });
-                            }} />
                         )}
                         {open && pasture && <>
                           <ModChip n={nb} count={c.irrigated ?? 0} unit="irrigated farm"
@@ -1370,24 +1350,6 @@ export function IslandsTab({
                             onSet={(v) => setIslandElec(name, i, v)}
                           />
                         )}
-                        {/* ⏸ pause (build 129): built but switched off in-game
-                            — the ledger skips the line, freeing its inputs for
-                            something else. Only a built row can pause, and it
-                            stays on the shut row because you press it the
-                            moment you do it in game. */}
-                        {c.done && (
-                          <Button variant="ghost"
-                            className={"plx qoff" + (c.off ? " on" : "")}
-                            title={
-                              c.off
-                                ? `${c.t} is switched off — making and using nothing. Press to start it up.`
-                                : `Running. Press when you switch it off in game — it stays built, but leaves the ledger.`
-                            }
-                            onClick={() => setIslandOff(name, i, !c.off)}
-                          >
-                            {c.off ? "▶" : "⏸"}
-                          </Button>
-                        )}
                         {/* Teach the ledger this building's numbers (M13) —
                             only in a game with no data pack, where every item
                             would otherwise stay free text forever. It stays on
@@ -1405,42 +1367,39 @@ export function IslandsTab({
                             onRemove={() => removeUserRecipe(c.t)}
                           />
                         )}
-                        <>
-                            <Button variant="step"
-                              className="plx qmove size-8! text-[14px]"
-                              title="One fewer"
-                              aria-label="One fewer"
-                              disabled={(c.n || 1) <= 1}
-                              onClick={() => bumpIslandCheck(name, i, -1)}
-                            >
-                              <Fa icon={faMinus} />
-                            </Button>
-                            <Button variant="step"
-                              className="plx qmove size-8! text-[14px]"
-                              title="One more"
-                              aria-label="One more"
-                              onClick={() => bumpIslandCheck(name, i, 1)}
-                            >
-                              <Fa icon={faPlus} />
-                            </Button>
-                            <Button variant="outline"
-                              className="linkbtn shipdone"
-                              title="Done — close"
-                              onClick={() => setEditItem(null)}
-                            >
-                              ✓ Done
-                            </Button>
+                        </div>
+                        {open && itemGood(c.t, game) && (
+                          <ProductivityEditor ashCount={ashCount} packs={data.popCfg?.romePacks} line={c} game={game} region={chipRegion}
+                            placed={data.islandItems?.[name] || {}}
+                            onChange={mod => setProductivity(name, i, mod)} />
+                        )}
+                        {open && c.done && itemGood(c.t, game) && (
+                          <BuildingSpecialists island={name} building={c.t} game={game}
+                            region={chipRegion} goods={GOOD_NAMES}
+                            onFit={(item, fx) => {
+                              if (game==="anno117") {
+                                const r=normalRun(item,c.t,REGION_NUM[region],data.popCfg?.romePacks??0);
+                                if (r && !c.productivity) setProductivity(name,i,{specialist:item,covered:c.n||1,percent:100*r[3]*rome.factories[r[2]].s/60});
+                                return;
+                              }
+                              if (game === "anno1800" && seedItem(item)) return;
+                              const m = fx.match(/productivity:?\s*\+(\d+)\s*%|\+(\d+)\s*%\s*productivity/i);
+                              if (m && !c.productivity)
+                                setProductivity(name, i, { specialist: item, covered: c.n || 1, percent: 100 + Number(m[1] || m[2]) });
+                            }} />
+                        )}
+                        <div className="border-t border-(color:--line) pt-2">
                             <Button variant="ghost"
-                              className="plx"
+                              className="text-destructive"
                               title="Remove item"
                               onClick={() => {
                                 removeIslandCheck(name, i);
                                 setEditItem(null);
                               }}
                             >
-                              ✕
+                              Remove building
                             </Button>
-                        </>
+                        </div>
                       </div>
                         </PopoverContent>
                       </Popover>
@@ -1448,6 +1407,7 @@ export function IslandsTab({
                   })}
                   </div>
                   )}
+                  </SectionDisclosure>
                     </>
                   )}
                   {/* The ledger stays OUTSIDE the fold — a collapsed island is
@@ -1455,20 +1415,23 @@ export function IslandsTab({
                   {ledger.length > 0 && (
                     <div
                       className={"iledger productionLedger" + (lfold ? " shut" : "")}
-                      title="Running buildings only, including productivity adjustments. Silo'd farms make double and use feed; ⚡/⛽ powered buildings make double. The 👥 resident counts eat at their need rates (rows they touch carry a 👥 chip). Greyed rows are end products (pop goods, construction materials) — the chain balance lives in the dark rows, which should net near 0."
+                      title="Tonnes per minute after production, local use and trade. Paused buildings are excluded."
                     >
                       {!lfold && (
-                        <BuildList key={JSON.stringify([game, saveId, name])} island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
+                        <Disclosure className="productionFold" key={JSON.stringify([game, saveId, name])}>
+                          <DisclosureTitle>Production chains and imports{shortN > 0 ? " · "+shortN+" short" : ""}</DisclosureTitle>
+                          <BuildList island={name} game={game} region={REGION_NUM[region] || 0} rows={fullLedgers[name] || ledger} all={allLedgers} />
+                        </Disclosure>
                       )}
                       <div className="iledgrow iledghead">
                         <span>
                           <Button
                             className="iledgtog"
                             aria-expanded={!lfold}
-                            title={lfold ? "Open the ledger" : "Fold the ledger away — its count stays"}
-                            onClick={() => (shut ? toggleIsle(name) : toggleLedg(name))}
+                            title={lfold ? "Show production" : "Hide production details"}
+                            onClick={() => (shut ? visitIsland ? visitIsland(name,"ledger") : toggleIsle(name) : toggleLedg(name))}
                           >
-                            {lfold ? "▸" : "▾"} Ledger
+                            {lfold ? "▸" : "▾"} Production
                             {lfold
                               ? ` · ${ledger.length} row${ledger.length === 1 ? "" : "s"}`
                               : " · t/min"}
@@ -1491,12 +1454,12 @@ export function IslandsTab({
                           {!lfold && ledger.some((r) => r.final && r.net > -1e-9) && (
                             <Button
                               className="iledgtgl"
-                              title="End products (pop goods, construction materials) — the greyed rows. Shorts always show."
+                              title="Finished goods include resident needs and building materials. Shortages always show."
                               onClick={toggleFin}
                             >
                               {hideFin
-                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finals`
-                                : "hide finals"}
+                                ? `show ${ledger.filter((r) => r.final && r.net > -1e-9).length} finished goods`
+                                : "Hide finished goods"}
                             </Button>
                           )}
                           {!lfold && ledger.some((r) => Math.abs(r.net) <= 1e-9) && (
@@ -1507,7 +1470,7 @@ export function IslandsTab({
                             >
                               {hideZero
                                 ? `show ${ledger.filter((r) => Math.abs(r.net) <= 1e-9).length} balanced`
-                                : "hide 0s"}
+                                : "Hide balanced goods"}
                             </Button>
                           )}
                         </span>
@@ -1524,6 +1487,7 @@ export function IslandsTab({
                       )}
                     </div>
                   )}
+                  {!shut && game==="anno1800" && <AirServices island={name}/>}
                   {!shut && GAME_CONTENT[game].portRegions?.includes(region) && (
                     <IslandSetupPanel island={name} goods={GOOD_NAMES} ledger={ledger} />
                   )}
@@ -1657,15 +1621,15 @@ export function IslandsTab({
             })}
             </ItemGroup>
           ) : (
-            <div className="empty">
+            <Empty className="empty">
               Start with the island you’re playing. You can add the others later.
-            </div>
+            </Empty>
           )}
-          {tradeIdeas.length > 0 && (
-            <details className="mb-2">
-            <summary className="cursor-pointer text-[13px] font-medium">
+          {!addFromMenu && tradeIdeas.length > 0 && (
+            <Disclosure className="mb-2">
+            <DisclosureTitle className="cursor-pointer text-[13px] font-medium">
               {tradeIdeas.length} suggested trade{tradeIdeas.length > 1 ? "s" : ""}
-            </summary>
+            </DisclosureTitle>
             <div className="trsuggest mt-2">
               <span
                 className="muted"
@@ -1685,17 +1649,17 @@ export function IslandsTab({
                 </Button>
               ))}
             </div>
-            </details>
+            </Disclosure>
           )}
-          {fertGaps.length > 0 && (
-          <details className="fertsummary">
-            <summary className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
+          {!detail && !addFromMenu && fertGaps.length > 0 && (
+          <Disclosure className="fertsummary">
+            <DisclosureTitle className="fertsumhd cursor-pointer mb-1.5!" title="Per region, the fertilities and deposits your islands there cover — ✓ when every one the region can have is on some island. Record an island's own under its 🌱 block.">
               🌱 Region fertilities
               {(() => {
                 const n = fertGaps.reduce((t, g) => t + g.missing.fert.length + g.missing.deposits.length, 0);
                 return n > 0 ? ` · ${n} missing` : " · full set ✓";
               })()}
-            </summary>
+            </DisclosureTitle>
             {fertGaps.map((g) => (
             <div
               className={
@@ -1737,11 +1701,9 @@ export function IslandsTab({
               )}
             </div>
             ))}
-          </details>
+          </Disclosure>
           )}
-        </div>
       </div>
-      )}
-    </>
+    </PageStack>
   );
 }

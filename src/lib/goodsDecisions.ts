@@ -1,10 +1,23 @@
 import { fmt } from "./data";
 import { plannedHub } from "./distribution";
 import type { goodsOverview } from "./goodsOverview";
-import { balance } from "./stock";
+import { balance, type Stock } from "./stock";
 import { localSurplus } from "./surplus";
 import { neutralTrader, portNames, salePorts } from "./traderStops";
 import type { CompanionData } from "./store";
+
+// The clock starts at the stock observation, never at page load. Without a
+// reading the surplus is a rate, not a claim that cargo is ready now.
+export function pickupTiming(stock:Stock|undefined, spare:number) {
+  if (stock?.stock==null || spare<=0) return "";
+  const {keep,free}=balance("",undefined,stock);
+  if (stock.reserve!=null && stock.committed!=null && stock.stock<=keep)
+    return " · wait for stock above "+keep+" t";
+  if (free==null) return "";
+  if (!free) return " · warehouse full";
+  const minutes=Math.floor(free/spare);
+  return " · full in "+(minutes ? minutes : "<1")+" min from stock reading";
+}
 
 // Read settled rows only. A Goods decision is an intention, never a shipment
 // or a measured sale. A recorded ship covers setup, not guaranteed throughput.
@@ -48,7 +61,7 @@ export function goodsDecisions(d:CompanionData, goods:ReturnType<typeof goodsOve
         continue;
       }
       if (hub && d.islandLinks.some(l=>same(l.from,island) && same(l.to,hub) && same(l.good,name))) continue;
-      if (setup?.keepLocal?.includes(name) || balance(name,row,stock).low ||
+      if (setup?.keepLocal?.includes(name) ||
           (stock?.policy && stock.policy!=="share" && stock.policy!=="sell")) continue;
       if (sales==null || total.sales==null) { add("Check recorded sales · "+island,name); continue; }
       if (localSurplus(row)-sales<=1e-9) continue;
@@ -58,14 +71,29 @@ export function goodsDecisions(d:CompanionData, goods:ReturnType<typeof goodsOve
         add("Cover demand before selling · "+island,name+" · "+gaps.join(", "));
         continue;
       }
-      if (target) add("Direct sale · "+island+" → "+target,name);
+      const spare=localSurplus(row)-sales;
+      const timing=pickupTiming(stock,spare);
+      const {keep,low}=balance(name,row,stock);
+      if (low || (stock?.stock!=null && stock.stock<=keep && !!hub)) {
+        add("Rebuild reserves · "+island,name+" · keep "+keep+" t");
+        continue;
+      }
+      if (target) add("Direct sale · "+island+" → "+target,name+timing);
       else if (hub) {
         if (stock?.policy==="sell" || d.islandSetups[hub]?.noPool?.includes(name)) continue;
-        // The detailed Old World route builder below handles these pairs.
-        if (d.islandRegions[hub]!=="ow" || d.islandRegions[island]!=="ow")
-          add("Collect · "+island+" → "+hub,name+" "+rate(localSurplus(row)-sales));
-      } else if (!sales) add("Passive sale · "+island,name);
+        const dest=d.islandSetups[hub]?.stocks?.[name];
+        const deficit=total.entries.find(e=>e.island===hub)?.short ?? 0;
+        const route=island+" → "+hub;
+        if (deficit>1e-9) add("Supply first · "+route,name+" · hub short "+rate(deficit));
+        else if (balance(name,undefined,dest).room===0) add("Wait for hub space · "+route,name);
+        else add("Collect · "+route,name+" "+rate(spare)+timing);
+      } else if (!sales && stock?.sales!=="harbour" && stock?.sales!=="both") {
+        const threshold=stock?.reserve!=null && stock.committed!=null ? " · sell above "+keep+" t" : "";
+        add("Passive sale · "+island,name+threshold);
+      }
     }
   }
-  return [...groups].map(([label,items])=>({label,items:items.sort()}));
+  const order=["Supply first","Cover demand","Rebuild reserves","Check recorded sales","Choose","Collect","Passive sale","Direct sale","Wait"];
+  const rank=(label:string)=>{const i=order.findIndex(x=>label.startsWith(x));return i<0 ? order.length : i;};
+  return [...groups].sort(([a],[b])=>rank(a)-rank(b)).map(([label,items])=>({label,items:items.sort()}));
 }

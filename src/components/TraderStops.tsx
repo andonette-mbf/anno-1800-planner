@@ -1,3 +1,4 @@
+import { Panel } from "./ui/PageLayout";
 import { centralHub, destination } from "@/lib/distribution";
 import { Button } from "./ui/button";
 import { GAME_CONTENT } from "@/lib/games";
@@ -26,7 +27,7 @@ export function TraderPicker({from,to,via=[],title}: {from:string;to:string;via?
     }} />;
 }
 
-export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]}) {
+export function TraderStops({page=false,board,ledgers,suggestions}: {page?:boolean;board:RouteBoard;ledgers:Ledgers;suggestions:TradeIdea[]}) {
   const {data,setIslandSetup}=useCompanion();
   const hub = centralHub(data);
   const ports = new Map(data.islands.map(name=>[name.toLowerCase(),name]));
@@ -58,9 +59,9 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
     if (!goods.size || saleStop(data.islandSetups,to,from)) return false;
     return !hub || [...goods].some(g=>destination(data,g)===from);
   });
-  if (!routes.length && !loops.length && !combined.length) return <p id="goto-traders" className="my-3 text-sm">Final trader stops appear here when a delivery is recorded.</p>;
-  return <section id="goto-traders" className="card my-4 p-4 text-sm" aria-label="Final trader stops">
-    <h3>Final trader stops</h3>
+  if (!routes.length && !loops.length && !combined.length) return <p id="goto-traders" className="my-3 text-sm">Record a delivery to choose where to sell any goods left aboard.</p>;
+  return <Panel id="goto-traders" className="text-sm" aria-label="Final trader stops">
+    {!page && <h3>Sell leftover cargo</h3>}
     <p>Choose where to sell undelivered goods after each delivery. Include the stop in the round trip time, even on laps with nothing to sell.</p>
     {combined.map(s=><div key={s.name} className="my-3">
       <b>{s.name} · Trade + collection</b>
@@ -93,5 +94,5 @@ export function TraderStops({board,ledgers,suggestions}: {board:RouteBoard;ledge
         </>}
       </div>;
     })}
-  </section>;
+  </Panel>;
 }

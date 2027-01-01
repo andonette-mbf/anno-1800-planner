@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useMemo, useState } from "react";
 import { fmt } from "@/lib/data";
 import { DATASETS, DEFAULT_BAND } from "@/lib/dataset";
@@ -26,11 +27,11 @@ export function LookAhead({ island }: { island: string }) {
     work.gaps.length ? "Supply " + work.gaps[0].name :
     work.steps.length ? "Prepare " + work.steps[0][1].root :
     work.services.length ? "Check " + work.services[0] : undefined);
-  return <details className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary><strong>Look ahead</strong><span>{paused ? "Paused" : first || next?.title || "Review supply"}</span></summary>
+  return <Disclosure className="purposePlan" onToggle={e => setOpen(e.currentTarget.open)}>
+    <DisclosureTitle><strong>Look ahead</strong><span>{paused ? "Paused" : first || next?.title || "Review supply"}</span></DisclosureTitle>
     {open && !paused && <Roadmap island={island} />}
     {open && paused && <p>Resume the island to see the next steps.</p>}
-  </details>;
+  </Disclosure>;
 }
 
 function Roadmap({ island }: { island: string }) {
@@ -47,13 +48,13 @@ function Roadmap({ island }: { island: string }) {
     <strong>What needs attention now</strong>
     {staff.map(w => <div key={w.tier}>Staff existing buildings · {w.need - w.have} more {w.lbl}</div>)}
     {gaps.length > 0 && <p>Short after trade · {gaps.map(r => r.name + " " + rate(-r.net) + " t/min").join(" · ")}</p>}
-    {steps.length > 0 && <details open={steps.length <= 5}>
-      <summary>Supply plan · {steps.length} steps</summary>
+    {steps.length > 0 && <Disclosure open={steps.length <= 5}>
+      <DisclosureTitle>Supply plan · {steps.length} steps</DisclosureTitle>
       {steps.map(([name,s]) => <div key={name}>{s.tpm ? name + " · " + rate(s.tpm) + " t/min" :
         s.count + " × " + name} · for {s.root}</div>)}
-    </details>}
-    {services.length > 0 && <details open={services.length <= 4}>
-      <summary>Check unlocked buildings and services · {services.length}</summary>
+    </Disclosure>}
+    {services.length > 0 && <Disclosure open={services.length <= 4}>
+      <DisclosureTitle>Check unlocked buildings and services · {services.length}</DisclosureTitle>
       <p>Missing from the running inventory. Record what you’ve already built. Coverage still depends on placement.</p>
       <div className="portRow">{services.map(name => {
         const items = data.islandChecks[island] || [];
@@ -62,7 +63,7 @@ function Roadmap({ island }: { island: string }) {
           <Button key={name} variant="outline" onClick={() => at < 0
             ? addIslandCheck(island,name) : toggleIslandCheck(island,at,true)}>Record {name}</Button>;
       })}</div>
-    </details>}
+    </Disclosure>}
     {!gaps.length && !staff.length && !steps.length && <p>No outstanding production shortages on the ledger.</p>}
     {goal ? <>
       <h4>{goal === options[0] ? "Next" : "Preview"} · {goal.title}</h4>
@@ -80,23 +81,23 @@ function Roadmap({ island }: { island: string }) {
           <Button variant="primary" disabled={!!chain.warnings.length} onClick={() => chainUnlock(island)}>
             Add steps to Tasks
           </Button>
-          <details>
-            <summary>Preview the {chain.nodes.length} tasks</summary>
+          <Disclosure>
+            <DisclosureTitle>Preview the {chain.nodes.length} tasks</DisclosureTitle>
             <p>Existing tasks are reused. Steps on other islands are included when they supply this island.</p>
             {chain.nodes.map(n => <div className="mb-2" key={n.k || n.t}>
               <b>{n.t}</b>
               {!!n.parents.size && <div>After {[...n.parents].map(p => p.t).join(" · ")}</div>}
             </div>)}
-          </details>
+          </Disclosure>
           {chain.warnings.map(w => <p role="alert" key={w}>{w}</p>)}
         </>}
       </div>}
       {forecast && <Report forecast={forecast} band={goal.band} />}
     </> : <p>No further milestones in the current plan.</p>}
-    <details onToggle={e => setCustom(e.currentTarget.open)}>
-      <summary>Optional population scenario{saved ? " · saved" : ""}</summary>
+    <Disclosure onToggle={e => setCustom(e.currentTarget.open)}>
+      <DisclosureTitle>Optional population scenario{saved ? " · saved" : ""}</DisclosureTitle>
       {custom && <Forecast island={island} />}
-    </details>
+    </Disclosure>
   </section>;
 }
 
@@ -182,16 +183,16 @@ function Report({ forecast, band }: { forecast: NonNullable<ReturnType<typeof lo
       <h4>Additional production and imports</h4>
       <p>Beyond today’s build list, after trade. Existing buildings are priced at full staffing.</p>
       {forecast.changes.length === 0 && <p>No additional builds or imports suggested at this stage.</p>}
-      {forecast.changes.map(c => <details key={c.name} open={c.additions.length <= 8} className="mb-2">
-        <summary><b>{c.name}</b> · {fmt(c.additions.reduce((n,a) => n + (a.imported ? 0 : a.extra),0),0)} builds · {c.additions.filter(a => a.imported).length} imports</summary>
+      {forecast.changes.map(c => <Disclosure key={c.name} open={c.additions.length <= 8} className="mb-2">
+        <DisclosureTitle><b>{c.name}</b> · {fmt(c.additions.reduce((n,a) => n + (a.imported ? 0 : a.extra),0),0)} builds · {c.additions.filter(a => a.imported).length} imports</DisclosureTitle>
         {c.additions.map(a => <div key={a.building}>{a.imported
           ? `${a.building} · +${rate(a.extra)} t/min` : `+${fmt(a.extra,0)} × ${a.building}`}</div>)}
-      </details>)}
-      {!!forecast.shipments.length && <details open={forecast.shipments.length <= 5}>
-        <summary>Extra deliveries on existing links · {forecast.shipments.length}</summary>
+      </Disclosure>)}
+      {!!forecast.shipments.length && <Disclosure open={forecast.shipments.length <= 5}>
+        <DisclosureTitle>Extra deliveries on existing links · {forecast.shipments.length}</DisclosureTitle>
         {forecast.shipments.map(r => <div key={JSON.stringify([r.from,r.good])}>{r.good} from {r.from} · +{rate(r.extra)} t/min</div>)}
         <p>Check ship capacity against these planned deliveries.</p>
-      </details>}
+      </Disclosure>}
       {!!forecast.labour.length && <>
         <h4>Workforce for additional buildings</h4>
         {forecast.labour.map(w => <div key={JSON.stringify([w.members,w.tier])}>
@@ -200,11 +201,11 @@ function Report({ forecast, band }: { forecast: NonNullable<ReturnType<typeof lo
         </div>)}
         <p>Uses spare workforce after current jobs. Allow separately for buildings already on your list and any new workers’ own needs.</p>
       </>}
-      {!!forecast.demand.length && <details>
-        <summary>Resident demand · {forecast.demand.length} goods</summary>
+      {!!forecast.demand.length && <Disclosure>
+        <DisclosureTitle>Resident demand · {forecast.demand.length} goods</DisclosureTitle>
         <p>Extra consumption and total shortfall before adding the suggested buildings.</p>
         {forecast.demand.map(r => <div key={r.good}>{r.good} · +{rate(r.extra)} t/min · {r.traded ? "Bought in" :
           r.short > 1e-9 ? rate(r.short) + " t/min short" : "Covered"}</div>)}
-      </details>}
+      </Disclosure>}
   </>;
 }

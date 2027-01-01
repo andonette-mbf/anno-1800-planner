@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { DisclosurePanel, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { timingGroups } from "@/lib/journey";
 import type { Ledgers } from "./trackerShared";
@@ -15,14 +17,16 @@ function age(raw: string) {
   return /^0+(?:\.0+|:00?)?$/.test(value) ? 0 : lapMinutes(value);
 }
 
+export const pendingJourneys = timingGroups;
+
 export function JourneyPrompt({ board,ledgers }: { board: RouteBoard; ledgers:Ledgers }) {
   const { setShip } = useCompanion();
-  const pending = timingGroups(board, ledgers);
+  const pending = pendingJourneys(board,ledgers);
   if (!pending.length) return null;
-  return <details className="card mb-3 p-3 text-sm" aria-label="Journey times">
-    <summary className="cursor-pointer font-semibold">
+  return <DisclosurePanel aria-label="Journey times">
+    <DisclosureTitle className="cursor-pointer font-semibold">
       ⏱ Record round trips after two drop-offs · {pending.length} {pending.length === 1 ? "route" : "routes"} waiting
-    </summary>
+    </DisclosureTitle>
     <p>Open Storage → one cargo good → Trade Routes.
       Use two or three consecutive drop-offs or pickups by the same ship at the same port. Read all ages together in minutes or m:ss.
       If the ship skipped a delivery, wait for another pair.</p>
@@ -31,7 +35,7 @@ export function JourneyPrompt({ board,ledgers }: { board: RouteBoard; ledgers:Le
       <div className="muted">Check {checkGoods.join(" or ")} on {ship.name} at {to}. One time covers matching ships.</div>
       <JourneyTime name={ship.name} save={(rt,laps) => setShip(ship.idx, { rt,laps })} />
     </div>)}
-  </details>;
+  </DisclosurePanel>;
 }
 
 function JourneyTime({ name, save }: { name: string; save: (rt: number,laps:number[]) => void }) {
@@ -44,12 +48,12 @@ function JourneyTime({ name, save }: { name: string; save: (rt: number,laps:numb
   const minutes=laps.reduce((s,t)=>s+t,0)/laps.length;
   const valid=laps.every(t=>t>0 && t<=10000);
   return <div className="mt-2 flex flex-wrap items-center gap-2">
-    <label>Oldest (optional) <Input className="w-24!" aria-label={name+" oldest drop"} placeholder="22:30"
-      value={oldest} onChange={e=>setOldest(e.target.value)} /></label>
-    <label>Previous drop <Input className="w-24!" aria-label={name+" previous drop"} placeholder="12:30"
-      value={older} onChange={e => setOlder(e.target.value)} /></label>
-    <label>Latest drop <Input className="w-24!" aria-label={name+" latest drop"} placeholder="2:00"
-      value={latest} onChange={e => setLatest(e.target.value)} /></label>
+    <Label>Oldest (optional) <Input className="w-24!" aria-label={name+" oldest drop"} placeholder="22:30"
+      value={oldest} onChange={e=>setOldest(e.target.value)} /></Label>
+    <Label>Previous drop <Input className="w-24!" aria-label={name+" previous drop"} placeholder="12:30"
+      value={older} onChange={e => setOlder(e.target.value)} /></Label>
+    <Label>Latest drop <Input className="w-24!" aria-label={name+" latest drop"} placeholder="2:00"
+      value={latest} onChange={e => setLatest(e.target.value)} /></Label>
     <span>ago</span>
     <Button variant="outline" disabled={!valid} onClick={() => save(minutes,laps)}>
       {valid ? "Save "+fmt(minutes, 2)+" min" : "Save round trip"}

@@ -91,7 +91,7 @@ export function CollectionRoutes({goods}:{goods:ReturnType<typeof goodsOverview>
       </section>}
       {!!decisions.length && <section aria-label="Saved Goods decisions">
         <h2 className="my-2 text-lg font-semibold">From your Goods decisions</h2>
-        <p>After local use and recorded shipments. Set passive sales above your reserve at the trading post.</p>
+        <p>Cover shortages first. Collect spare goods on a passing ship before local storage fills. Set passive sales above your reserve at the trading post. Pickup times need stock and capacity readings.</p>
         {decisions.map(({label,items})=><div key={label} className="my-2">
           <strong>{label}</strong><div>{items.join(", ")}</div>
         </div>)}

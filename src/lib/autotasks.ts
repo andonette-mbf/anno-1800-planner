@@ -1,4 +1,4 @@
-import { requiredImports } from "./localSupply";
+import { constructionImports } from "./localSupply";
 import { arrangedImports } from "./arrangedImports";
 import { plannedSeeds } from "./seeds";
 // Build 144: the to-do list writes itself. Enter an island's residents and
@@ -165,7 +165,7 @@ function priceSteps(d: Slice, game: Game, actual: Slice): Record<string, Record<
       ...madeFor(d, n),
     ], siloRoom(d.islandChecks?.[n] || [], game, d.islandRegions?.[n] || "", empire),
       placedSwaps(game, d.islandItems?.[n]), undefined,
-      kilnOnly ? { ...room, "coal mine": 0 } : room, requiredImports(d,n,game), plannedSeeds(d,n), pool?.get(n));
+      kilnOnly ? { ...room, "coal mine": 0 } : room, constructionImports(d,n,game,ledgers[n] ?? []), plannedSeeds(d,n), pool?.get(n));
     // Build 183: buildings standing or asked for here — a specialist that
     // makes one of them eat something else is the other way out of a "ship in".
     const around = [...(d.islandChecks?.[n] || []).map((c) => c.t), ...steps.flatMap((s) => s.building ? [s.building] : [])];
@@ -436,7 +436,11 @@ export function staleBuildTasks(d: Slice & { quests: QuestItem[] }, game: Game, 
     }
     const isle = named ? Object.keys(needs).find((n) => n.toLowerCase() === named.toLowerCase()) : undefined;
     // An island that takes no part (no residents typed) is left alone.
-    if (!isle) continue;
+    if (!isle) {
+      if (!scope && named && d.islands.some(n=>n.toLowerCase()===named.toLowerCase() &&
+          Object.values(d.islandPop?.[n] ?? {}).some(v=>v>0))) plan.drop.push(q);
+      continue;
+    }
     const want = kp ? kp.name : m![3].trim().toLowerCase();
     const b = Object.keys(needs[isle]).find((k) => k.toLowerCase() === want);
     if (!b) plan.drop.push(q);

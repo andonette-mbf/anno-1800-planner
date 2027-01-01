@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { POP, fmt } from "@/lib/data";
 import { empireBalance } from "@/lib/empireBalance";
@@ -25,11 +26,11 @@ export function EmpireBalance({ledgers,review}:{
   const {islands,tiers,population,gap,unchecked,goods} = empireBalance(data,ledgers);
   const active = goods.find(g=>g.name === choice) ?? goods[0];
   const missing = islands.filter(i=>!i.pop.length).length;
-  return <details className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm" open={open}
+  return <Disclosure className="w-full min-w-0 border-t border-neutral-300 py-2 text-sm" open={open}
     onToggle={e=>{if(e.target === e.currentTarget) toggle(e.currentTarget.open);}}>
-    <summary className="cursor-pointer"><strong>Empire balance</strong> · {islands.length} islands · {count(population)} recorded residents · {count(gap)} unfilled jobs
+    <DisclosureTitle className="cursor-pointer"><strong>Empire balance</strong> · {islands.length} islands · {count(population)} recorded residents · {count(gap)} unfilled jobs
       {!!data.workforceBonus && " · Workforce +"+data.workforceBonus}
-      {!!unchecked && " · Check staffing counts"}</summary>
+      {!!unchecked && " · Check staffing counts"}</DisclosureTitle>
     {open && <div className="grid min-w-0 gap-3 pt-3">
       <div>
         <div className="flex flex-wrap items-center gap-2">
@@ -49,13 +50,13 @@ export function EmpireBalance({ledgers,review}:{
           Each commuter network counts once. Missing tier counts are excluded from the gap.</p>
       </div>
       <strong>Compare islands</strong>
-      {islands.map(i=><details key={i.island} className="border-b border-neutral-300 pb-2">
-        <summary className="cursor-pointer">
+      {islands.map(i=><Disclosure key={i.island} className="border-b border-neutral-300 pb-2">
+        <DisclosureTitle className="cursor-pointer">
           <b>{i.island}</b> · {GAME_CONTENT.anno1800.regionLabels[i.region] || "Region unset"}
           {islandPaused(data.islandSetups[i.island]) && " · Paused"} · {i.pop.length ? count(i.residents)+" residents" : "Population unknown"}
           {" · "+i.shortages.length+" goods short"}
           {i.staffing.some(w=>w.missing) && " · Staffing gap"}
-        </summary>
+        </DisclosureTitle>
         <p>{i.pop.map(([id,n])=>count(n)+" "+tierName(id)).join(" · ")}</p>
         {i.members.length > 1 && <p>Shared workforce · {i.members.join(", ")}</p>}
         {i.staffing.map(w=><p key={w.tier}>{w.lbl} · {count(w.need)} jobs · {w.missing == null ?
@@ -67,7 +68,7 @@ export function EmpireBalance({ledgers,review}:{
           {i.region && <Button variant="outline" aria-label={"Record fertilities on "+i.island}
             onClick={()=>review(i.island,"resources")}>Fertilities &amp; deposits</Button>}
         </div>
-      </details>)}
+      </Disclosure>)}
       <strong>Goods balance · tonnes per minute</strong>
       {active ? <>
         <div className="flex flex-wrap items-center gap-2">
@@ -97,5 +98,5 @@ export function EmpireBalance({ledgers,review}:{
         </div>)}
       </> : <p>Record buildings or residents to compare goods.</p>}
     </div>}
-  </details>;
+  </Disclosure>;
 }

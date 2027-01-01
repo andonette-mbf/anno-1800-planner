@@ -1,4 +1,5 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
 
 import React, { useState } from "react";
 import type { Game } from "@/lib/games";
@@ -31,6 +32,7 @@ export const auditAvailable: Partial<Record<Game, boolean>> = { anno1800: true }
 
 export function IslandAudit({ island, region, options }: { island: string; region: string; options: string[] }) {
   const { game, data, bumpIslandCheck, toggleIslandCheck, recordBuilt, verifyBuilding, clearIslandItems } = useCompanion();
+  const {ask, dialog} = useActionDialog();
   const title = React.useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -62,7 +64,8 @@ export function IslandAudit({ island, region, options }: { island: string; regio
         event.preventDefault();
         title.current?.focus();
       }} className="box-border flex max-h-[90dvh] flex-col gap-2 p-4 sm:max-w-xl">
-        <DialogTitle ref={title} tabIndex={-1} className="m-0 pr-8 text-lg outline-none">Island audit · {island}</DialogTitle>
+        {dialog}
+      <DialogTitle ref={title} tabIndex={-1} className="m-0 pr-8 text-lg outline-none">Island audit · {island}</DialogTitle>
         <DialogDescription className="m-0 text-sm">
           {region || "All regions"} · Compare with Statistics → Production. Counts are built inventory,
           including paused buildings. Calculator suggestions are excluded. Changes save immediately.
@@ -75,10 +78,7 @@ export function IslandAudit({ island, region, options }: { island: string; regio
               ? <>Last checked <time dateTime={last}>{new Date(last).toLocaleDateString()}</time></>
               : "No checks yet"}</div>
           </div>
-          <Button variant="ghost" disabled={!last} onClick={() => {
-            if (window.confirm(`Clear verification ticks for ${island}? Building counts will stay as recorded.`))
-              clearIslandItems(island, AUDIT_SOCKET);
-          }}>Start over</Button>
+          <Button variant="ghost" disabled={!last} onClick={() => ask({title:`Clear verification ticks for ${island}? Building counts will stay as recorded.`, action:"Clear ticks", submit:()=>clearIslandItems(island, AUDIT_SOCKET)})}>Start over</Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input className="min-w-0 flex-1" aria-label="Find building or good" placeholder="Find building or good…"

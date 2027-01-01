@@ -1,3 +1,4 @@
+import { screenTitles } from "./screenTitles";
 import { ExpansionComparison } from "./ExpansionComparison";
 import { SupplyComparison } from "./SupplyComparison";
 import { SupplyAlerts } from "./SupplyAlerts";
@@ -28,9 +29,11 @@ import { NextAction, residentFirst } from "./NextAction";
 import { useMilestonePrompt } from "./MilestonePrompt";
 import { TaskFocus, type Focus } from "./TaskFocus";
 import { Item, ItemActions, ItemContent, ItemGroup } from "./ui/item";
+import { ScreenPanel, Disclosure, DisclosureTitle, PageHeader, PageStack } from "./ui/PageLayout";
 import { Button } from "./ui/button";
 
-export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go, review, reviewRoute }: {
+export function Overview({ screen, home, focus, ledgers, fullLedgers, routes, suggestions, go, review, reviewRoute }: {
+  screen?: import("./PlannerMenu").Screen | ""; home?:()=>void;
   suggestions: TradeSuggestion[];
   reviewRoute: (leg: RouteVisit)=>void;
   focus: Focus;
@@ -42,7 +45,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
 }) {
   const { game, data, saveId } = useCompanion();
   const [showCoverage, setShowCoverage] = useState(false);
-  const coverage = showCoverage && supplyCoverage(data, game);
+  const coverage = (screen==="coverage" || showCoverage) && supplyCoverage(data, game);
   const { islands, quests } = data;
   const steps = taskBuildSteps(data, game);
   const paused = (name: string) => islandPaused(data.islandSetups?.[name]);
@@ -112,12 +115,13 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
   const count = (n: number, unit: string) => n + " " + unit + (n === 1 ? "" : "s");
   const fresh = !islands.length && !quests.length && !data.ships.length;
 
+  const page = !islands.length && screen !== "import" || game !== "anno1800" && (screen==="advisor" || screen==="import") ? "" : screen;
   return (
-    <div className="overview">
-      <h2>Playthrough overview</h2>
-      {game === "anno1800" && <div id="goto-import"><SaveDrop key={saveId} /></div>}
-      <ItemGroup className="card divide-y divide-neutral-300">
-        {(!!tasks.length || !!focus.value || !!lead) && (
+    <PageStack className="overview">
+      {page && home ? <><div><Button variant="ghost" onClick={home}>← Playthrough overview</Button></div><PageHeader title={screenTitles[page]}/></> : <PageHeader title="Playthrough overview"/>}
+      {(!page || page==="import") && game === "anno1800" && <ScreenPanel page={page==="import"} id="goto-import" open={fresh} key={saveId} className="importFold" summary="Import game save or compare seeds"><SaveDrop key={saveId} /></ScreenPanel>}
+      {page!=="import" && <ItemGroup className="card divide-y divide-neutral-300">
+        {!page && (!!tasks.length || !!focus.value || !!lead) && (
           <Item className="flex-col items-stretch gap-3" aria-label="Next step">
             <div className="overviewHeading">
               <h3>Next step</h3>
@@ -129,7 +133,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
               note={q => q.note || ""} review={review} /> : <p>No ready tasks for this focus. Choose another focus or clear it to see all suggestions.</p>}
           </Item>
         )}
-        {game === "anno1800" && !!islands.length && <EmpireAdvisor key={saveId}>
+        {(!page || page==="advisor") && game === "anno1800" && !!islands.length && <EmpireAdvisor page={!!page} key={saveId}>
           <SupplyAlerts alerts={alerts} tasks={tasks} ledgers={ledgers} fullLedgers={fullLedgers} review={review}
             routes={routes} suggestions={suggestions} reviewStock={reviewStock}
             reviewRoute={reviewRoute} complete={milestone.complete} />
@@ -148,8 +152,8 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
           {visits.length > 0 && <div className="w-full" aria-label="Island visits">
             <strong>{first?.settling ? "After the first houses" : "Where to go next"}</strong>
             {visits.slice(0, 3).map(a => showAdvice(a))}
-            {visits.length > 3 && <details><summary>More visits ({visits.length - 3})</summary>
-              {visits.slice(3).map(a => showAdvice(a))}</details>}
+            {visits.length > 3 && <Disclosure><DisclosureTitle>More visits ({visits.length - 3})</DisclosureTitle>
+              {visits.slice(3).map(a => showAdvice(a))}</Disclosure>}
           </div>}
           <EmpireBalance ledgers={ledgers} review={review} />
           <SupplyComparison ledgers={ledgers} full={fullLedgers} review={review} />
@@ -180,10 +184,10 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
             </ItemActions>
           </Item>
         )}
-        {!!islands.length && (
+        {(!page || page==="supply") && !!islands.length && (
           <Item id="goto-supply" className="supplySummary flex-col items-stretch gap-3">
             <div className="overviewHeading">
-              <h3>Island supply</h3>
+              {!page && <h3>Island supply</h3>}
               <Button variant="outline" onClick={() => go("islands")}>Review islands</Button>
             </div>
             <p>{shortages.length
@@ -199,16 +203,17 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
             ))}
           </Item>
         )}
-        {!!islands.length && DATASETS[game].hasCalc && <Item className="supplySummary flex-col items-stretch gap-3">
-          <h3>What’s left to explore</h3>
+        {(!page || page==="coverage") && !!islands.length && DATASETS[game].hasCalc && <Item className="supplySummary flex-col items-stretch gap-3">
+          {!page && <><h3>What’s left to explore</h3>
           {islands.map(name => {
             const next = objectives(data, game, name)[0];
             return next && <div key={name}>
               <Button variant="ghost" onClick={() => review(name)}>{name} · {next.title}</Button>
             </div>;
           })}
-          <details id="goto-coverage" onToggle={e => setShowCoverage(e.currentTarget.open)}>
-            <summary className="cursor-pointer">Goods without a recorded source</summary>
+          </>}
+          <ScreenPanel page={page==="coverage"} id="goto-coverage" onToggle={e => setShowCoverage(e.currentTarget.open)}
+        summary={<>Goods without a recorded source</>}>
             {coverage && <>
               <p>{coverage.total - coverage.missing.length} of {coverage.total} producible goods have a source somewhere in your empire.
                 Includes purchases and production at full staffing. Check shortages above for quantities.</p>
@@ -217,9 +222,9 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
                 <b>{name}</b> · {[...sources].join(" or ")}
               </div>)}
             </>}
-          </details>
+          </ScreenPanel>
         </Item>}
-        {!fresh && <>
+        {!page && !fresh && <>
           {!tasks.length && !lead && (
             <Item>
               <ItemContent className="basis-64">
@@ -242,7 +247,7 @@ export function Overview({ focus, ledgers, fullLedgers, routes, suggestions, go,
             </ItemActions>
           </Item>
         </>}
-      </ItemGroup>
-    </div>
+      </ItemGroup>}
+    </PageStack>
   );
 }

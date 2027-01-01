@@ -371,7 +371,7 @@ export function NeedBadge({category, lifestyle, shownGood}:{
   if (!badge) return null;
   const [label,colour] = badge;
   return <span role="img" aria-label={label} title={label}
-    className={"inline-flex size-4 shrink-0 items-center justify-center rounded-sm border text-[10px] font-bold leading-none align-middle "+colour}>{label[0]}</span>;
+    className={"needLabel inline-flex shrink-0 items-center justify-center rounded-sm border px-1.5 py-0.5 text-xs font-medium leading-none align-middle "+colour}>{label}</span>;
 }
 
 const purposes: Record<string, string> = {
@@ -415,7 +415,9 @@ export function NextAction({ queue, ledgers, note, review, complete }: {
   return (
     <>
       <div aria-live="polite" aria-atomic="true" className="focusContent py-7 flex items-center gap-4">
-        <GoodIcon name={shortage?.name ?? step?.good} game={game} size={44} />
+        <GoodIcon name={progress?.site ? iconGoodName(progress.site.building, game)
+          : build ? iconGoodName(build.name, game) ?? step?.good : step?.good ?? shortage?.name}
+          game={game} size={44} />
         <div className="min-w-0 [overflow-wrap:anywhere]">
           {island && !progress?.site && <div className="text-sm font-semibold text-muted-foreground"><IslandName name={island} review={review} />
             {game === "anno1800" && isCapital(data, island) && " · Regional capital"}

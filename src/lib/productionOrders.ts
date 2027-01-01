@@ -1,4 +1,4 @@
-import { localBuilding, prefersLocal, requiredImports } from "./localSupply";
+import { canStartLine, localBuilding, prefersLocal, requiredImports } from "./localSupply";
 import { destination, exportSpare, usePoolFor } from "./distribution";
 import { depositRoom } from "./fertility";
 import { buildStaffing } from "./workforce";
@@ -135,7 +135,8 @@ export function allocateProduction(d: Slice, demand: Ledgers): ProductionOrders 
       // An override may start a new production line. It never creates a
       // route, removes an export cap or spends the same spare output twice.
       const room = building ? i.room?.[norm(building)] : undefined;
-      const manual = possible && building ? Math.max(0, (room == null || good==="Coal" ?
+      // A saved site preference can outlive its residents or a commuter pier.
+      const manual = possible && building && (makers.has(good) || canStartLine(d,name,building)) ? Math.max(0, (room == null || good==="Coal" ?
         Infinity : room * lineBase(building)) + Math.min(0,row.net)) : 0;
       const staff = building && (growth || manual) ? buildStaffing(d,name,building,1,"anno1800") : null;
       const workers = staff ? staff.have - staff.employed - staff.jobs : 0;

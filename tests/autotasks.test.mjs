@@ -41,6 +41,29 @@ const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 
 {
+  const name = "Crown Falls";
+  const d = {
+    islands:[name,"Capital"], islandRegions:{[name]:"ct",Capital:"ow"},
+    islandPop:{[name]:{farmers:1000,workers:2400},Capital:{artisans:200}},
+    islandSetups:{[name]:{purpose:{output:{good:"Windows",tpm:2}}}},
+    islandChecks:{[name]:[{t:"Cattle Farm",done:true}]}, popCfg:{lifestyle:true},
+    ships:[], islandLinks:[], islandTrade:{}, quests:[],
+  };
+  const {productionPlan} = await import(path.join(out,"lib/productionPlan.js"));
+  const steps = A.taskBuildSteps(d,"anno1800")[name];
+  const farm = steps["Cattle Farm"];
+  // 2400 Workers eat 1.5 t/min. The existing 0.5 farm gains 0.5
+  // from a silo. The balance needs one more plain farm.
+  check("future Artisan jobs stay in the export forecast", productionPlan({...d,projectWorkforce:true},"anno1800",name).steps.some(s=>s.good==="Canned Food") &&
+    !steps.Cannery && !steps["Artisanal Kitchen"] && farm?.root==="Beef" && farm.count===1 &&
+    !farm.newSilos && steps["Silo on Cattle Farm"]?.count===1, farm);
+  const quests = ["2× Cattle Farm","1× Cannery"].map(b=>({t:name+": build "+b,note:A.BUILD_TASK_NOTE,done:false}));
+  const stale=A.staleBuildTasks({...d,quests},"anno1800");
+  check("repair existing cattle count and withdraw the projected cannery",stale.retext[0]?.to===name+": build 1× Cattle Farm" && stale.drop.includes(quests[1]));
+  check("local Artisans activate the canned food chain",!!A.taskBuildSteps({...d,islandPop:{...d.islandPop,[name]:{...d.islandPop[name],artisans:100}}},"anno1800")[name].Cannery);
+}
+
+{
   const old = {t:"Tallulaville: build 1× Red Pepper Farm",note:A.BUILD_TASK_NOTE,done:false};
   const town = ash => ({
     islands:["Tallulaville"], islandRegions:{Tallulaville:"ow"}, islandPop:{Tallulaville:{farmers:100}},
@@ -205,6 +228,22 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
   const cans = { ...d,islands:["Mill","Hub","Town"],islandRegions:{Mill:"ow",Hub:"ow",Town:"en"},
     islandChecks:{Mill:[{t:"Cannery",done:true}]},islandPop:{Town:{shepherds:1200},Mill:{artisans:700}},
     islandLinks:[{from:"Mill",to:"Hub",good:"Canned Food"}],popCfg:{lifestyle:true} };
+  // 79 Shepherds need 0.079 t/min. A saved site and the +100 labour
+  // bonus must not start a Cannery chain on a Workers-only island.
+  const remote = {...cans, workforceBonus:100, islandLinks:[],
+    islandRegions:{...cans.islandRegions,Mill:"ct"},
+    islandSetups:{Hub:{distribution:setup},Town:{buildOn:{"Canned Food":"Mill"}}},
+    islandPop:{Town:{shepherds:79},Mill:{farmers:540,workers:360},Hub:{artisans:200}},
+    islandChecks:{Mill:[{t:"Cattle Farm",done:true}]}};
+  const tasks = steps(remote);
+  check("a remote preference cannot commission a new chain before the tier settles",
+    !tasks.Mill.Cannery && !tasks.Mill["Artisanal Kitchen"] && !tasks.Mill["Cattle Farm"] &&
+    tasks.Town["Ship in Canned Food"]?.tpm===0.079,tasks);
+  const {startSupply}=await import(path.join(out,"lib/supplyStart.js"));
+  const source=startSupply({...remote,islandItems:{}},A.settledLedgers(remote,"anno1800"),"Town","Canned Food");
+  check("the first ingredient picker checks the final factory's tier",source.site?.from==="Hub",source);
+  check("the site becomes available with local Artisans",!!steps({...remote,islandPop:{...remote.islandPop,
+    Mill:{...remote.islandPop.Mill,artisans:50}}}).Mill.Cannery);
   const food = steps(cans);
   check("imported lifestyle demand expands a Cannery and its upstream farms",
     food.Mill.Cannery && food.Mill["Artisanal Kitchen"] && food.Mill["Red Pepper Farm"] &&
@@ -213,10 +252,14 @@ const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, deta
     !steps({...cans,popCfg:{lifestyle:false}}).Mill.Cannery);
   const linked = steps({...full,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]}).Town;
   check("recorded inbound and outbound settle once",!linked.Furnace && !linked["Ship in Steel"]);
-  const future = steps({...full,islandChecks:{Mill:d.islandChecks.Mill},
-    islandSetups:{...d.islandSetups,Town:{importOnly:["Steel"],purpose:{output:{good:"Sewing Machines",tpm:4}}}}}).Town;
-  check("pooled steel covers inputs for a planned production target including workforce demand",future["Sewing Machine Factory"]?.count===3 &&
-    !future.Furnace && future["Ship in Steel"]?.tpm===6,future);
+  const goal = {...full,islandChecks:{Mill:d.islandChecks.Mill},
+    islandSetups:{...d.islandSetups,Town:{importOnly:["Steel"],purpose:{output:{good:"Sewing Machines",tpm:4}}}}};
+  const future = P.productionPlan({...goal,projectWorkforce:true},"anno1800","Town").steps;
+  check("the staffing forecast includes future workforce demand",future.find(s=>s.building==="Sewing Machine Factory")?.count===3 &&
+    !future.some(s=>s.building==="Furnace") && future.find(s=>s.good==="Steel")?.importTpm===6,future);
+  const current = steps(goal).Town;
+  check("tasks price only the explicit export and current residents",current["Sewing Machine Factory"]?.count===2 &&
+    !current.Furnace && current["Ship in Steel"]?.tpm===4,current);
 }
 
 // A mill elsewhere is not an assignment. Keep even tiny lifestyle

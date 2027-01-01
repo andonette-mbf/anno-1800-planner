@@ -1,4 +1,7 @@
 "use client";
+import { Panel, Disclosure, DisclosureTitle } from "./ui/PageLayout";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "./ui/table";
+import { Label } from "./ui/label";
 import { useRef, useState } from "react";
 import type { CapitalMap, Deposits } from "@/lib/a7s";
 import { Button } from "./ui/button";
@@ -103,9 +106,9 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
     );
   }
   return (
-    <section
+    <Panel
       aria-label="Capital seed comparison"
-      className="card my-3 p-4 text-base"
+      className="text-base"
     >
       <h2 className="m-0 text-xl">Crown Falls &amp; Manola</h2>
       <p>
@@ -113,7 +116,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
         from saved maps. It can’t search unplayed seeds.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <label>
+        <Label>
           Minimum oil springs per island
           <Input
             type="number"
@@ -123,8 +126,8 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
             onChange={(e) => setOil(e.target.value)}
             onBlur={() => setOil(String(limit(oil)))}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Minimum clay deposits per island
           <Input
             type="number"
@@ -134,7 +137,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
             onChange={(e) => setClay(e.target.value)}
             onBlur={() => setClay(String(limit(clay)))}
           />
-        </label>
+        </Label>
         <input
           hidden
           ref={saves}
@@ -195,33 +198,33 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
             {ranked.filter(match).length} of {ranked.length} meet both minimums
           </strong>
           <div className="tablewrap">
-            <table aria-label="Capital deposits">
-              <thead>
-                <tr>
-                  <th>Seed / save</th>
-                  <th>Crown Falls</th>
-                  <th>Manola</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table aria-label="Capital deposits">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Seed / save</TableHead>
+                  <TableHead>Crown Falls</TableHead>
+                  <TableHead>Manola</TableHead>
+                  <TableHead>Result</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {ranked.map((r, i) => (
-                  <tr key={i}>
-                    <td>
+                  <TableRow key={i}>
+                    <TableCell>
                       <strong>{r.seed ?? "Seed unknown"}</strong>
                       <div className="break-all">{r.file}</div>
-                    </td>
-                    <td>{amounts(r.crown)}</td>
-                    <td>{amounts(r.manola)}</td>
-                    <td>
+                    </TableCell>
+                    <TableCell>{amounts(r.crown)}</TableCell>
+                    <TableCell>{amounts(r.manola)}</TableCell>
+                    <TableCell>
                       <span className={match(r) ? "pill pn" : "pill"}>
                         {verdict(r)}
                       </span>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           {ranked.some((r) => !r.crown || !r.manola) && (
             <p>
@@ -231,10 +234,10 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
           )}
         </>
       )}
-      <details className="mt-4">
-        <summary className="cursor-pointer font-semibold">
+      <Disclosure className="mt-4">
+        <DisclosureTitle className="cursor-pointer font-semibold">
           Extract island files on Shadow PC
-        </summary>
+        </DisclosureTitle>
         <p>
           Optional. Open this page on your Windows PC. In the file picker, paste
           this folder into File name and press Enter.
@@ -282,7 +285,7 @@ export function CapitalSeeds({ preview }: { preview?: Row }) {
             </ul>
           </>
         )}
-      </details>
-    </section>
+      </Disclosure>
+    </Panel>
   );
 }

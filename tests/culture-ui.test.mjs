@@ -43,8 +43,6 @@ global.localStorage = dom.window.localStorage;
 dom.window.fetch = () => Promise.reject(new Error("no server"));
 global.fetch = dom.window.fetch;
 // The panel confirms before emptying a building.
-let confirmAnswer = true;
-dom.window.confirm = () => confirmAnswer;
 
 // A player who has built the zoo on Crown Falls, as the answer to "where do
 // they all sit" was: all three, on Crown Falls.
@@ -225,13 +223,13 @@ check("displayed view only shows placed pieces", $(".cuitem").length === target.
   [...$(".cuitem")].every(c => c.getAttribute("aria-pressed") === "true"));
 await click(button("Reset filters"));
 await click($(".cuhd")[0]);
-confirmAnswer = false;
 await click($(".curow .linkbtn")[0]);
+await click(document.querySelector('[role="dialog"] form button[type="button"]'));
 check("declining the empty confirmation keeps placed pieces", api.data.islandCulture["Crown Falls"].zoo.length === target.items.length - 1);
-confirmAnswer = true;
 
 // --- emptying ------------------------------------------------------------
 await click([...$(".curow .linkbtn")][0]);
+await click(document.querySelector('[role="dialog"] form button[type="submit"]'));
 check(
   "Empty clears the building",
   !api.data.islandCulture?.["Crown Falls"] && text().includes(`0/${zooTotal}`),

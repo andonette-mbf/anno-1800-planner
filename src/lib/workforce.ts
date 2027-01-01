@@ -17,7 +17,11 @@ import { commutes } from "./islandSetup";
 import type { CheckItem, CompanionData } from "./store";
 
 type Row = [string, string, string, number, number];
-const ROWS = (pack as unknown as { rows: Row[] }).rows;
+// Empire of the Skies, NiHoel 61ab6df, factories 1418 and 1353.
+const ROWS: Row[] = [...(pack as unknown as { rows: Row[] }).rows,
+  ["Industrial Oil Press","nw","jornaleros",65,0],
+  ["Helium Extractor","nw","obreros",120,0],
+];
 const BY = new Map<string, Row[]>();
 for (const r of ROWS) {
   const k = r[0].toLowerCase();
@@ -125,6 +129,17 @@ export function poolWorkforce(
     .filter(t => need[t] > 0)
     .map(t => ({ tier: t, lbl: POP[t].lbl, need: need[t], have: have[t] || 0 }));
   return { members, rows, have };
+}
+
+// A workforce bonus is labour, not a settled tier. When choosing a site for
+// another island's first production line, check the final factory before
+// recommending any of its inputs. Existing production remains available.
+export function missingProducerTier(d: WorkData, island: string, building: string) {
+  const job = buildingWorkforce(building, d.islandRegions?.[island] ?? "", "anno1800");
+  if (!job || d.islandPop?.[island]?.[job.tier] > 0) return;
+  const pool = poolWorkforce(d, island, "anno1800");
+  if (pool?.members.some(name => d.islandPop?.[name]?.[job.tier] > 0)) return;
+  return POP[job.tier]?.lbl;
 }
 
 // Price one proposed build against current jobs. Other open tasks haven't

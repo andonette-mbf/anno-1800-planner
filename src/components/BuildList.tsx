@@ -1,4 +1,4 @@
-import { requiredImports } from "@/lib/localSupply";
+import { constructionImports } from "@/lib/localSupply";
 import { destination, usePoolFor } from "@/lib/distribution";
 import { shareableRate } from "@/lib/surplus";
 import { spareRate } from "@/lib/stock";
@@ -33,7 +33,7 @@ export function supplySteps(data: CompanionData, game: Game, island: string, reg
   return productionPlan(data, game, island)?.steps ?? constructionSteps(constructionRows(data,game,island,rows), game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]), undefined,
-    depositRoom(game, data.islandItems?.[island], items), requiredImports(data,island,game), plannedSeeds(data,island), pooledConstruction(data,game)?.get(island));
+    depositRoom(game, data.islandItems?.[island], items), constructionImports(data,island,game,rows), plannedSeeds(data,island), pooledConstruction(data,game)?.get(island));
 }
 
 /** The compact checklist and the grouped view share the same controls. */

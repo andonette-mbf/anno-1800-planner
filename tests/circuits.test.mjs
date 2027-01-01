@@ -487,11 +487,12 @@ if (!process.argv.includes("--stdin")) {
     const [jump,send]=React.useState();
     const pages=[["islands","Islands"],["tasks","Tasks"],["distribution","Distribution"],["ships","Trade & Ships"]];
     const [screen,show]=React.useState("");
-    const pick=t=>{move(t.view);show(screenFor(t.view,t.anchor)??"");send(t)};
+    const [destination,select]=React.useState();
+    const pick=t=>{select(t);move(t.view);show(screenFor(t.view,t.anchor)??"");send(t)};
     return React.createElement(React.Fragment,null,
       React.createElement(PlannerMenu,{pages:pages.map(p=>[...p,faHouse]),shown:section,working:"Manchester",select:pick}),
       React.createElement(GoTo,{pages,pick}),
-      React.createElement(TrackerView,{section,screen,selectDestination:pick,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
+      React.createElement(TrackerView,{section,screen,destination,selectDestination:pick,go:move,jump,onJump:()=>send(),calcState:E.DEFAULT_STATE}));
   }
   r=createRoot(document.getElementById("root"));
   await act(async()=>r.render(React.createElement(S.AppProviders,null,React.createElement(MenuTest))));
@@ -518,26 +519,26 @@ if (!process.argv.includes("--stdin")) {
   const items=await menuPick("Islands","Manchester");
   assert.deepEqual(items.slice(-3),["Manchester","Manola","St Matthew"]);
   await menuPick("Tasks","Notes");
-  assert(document.getElementById("taskNotes").open);
+  assert(document.querySelector('#taskNotes[data-slot="panel"] input'));
   assert(!document.querySelector(".taskBoard, #taskpop"));
   await menuPick("Tasks","Residents");
-  assert(document.getElementById("taskpop").open);
+  assert(document.querySelector('#taskpop[data-slot="panel"] .taskpoprow'));
   assert(!document.querySelector(".taskBoard, #taskNotes"));
-  await menuPick("Distribution","Distribution overview");
+  await menuPick("Trade","Distribution overview");
   assert(!document.querySelector("#goto-send, #goto-hubs"));
   await click("Record a shipment");
   assert(document.getElementById("goto-send"));
-  await menuPick("Distribution","Hubs by region and goods");
-  assert(document.getElementById("goto-hubs").open);
+  await menuPick("Trade","Hubs by region and goods");
+  assert(document.querySelector('#goto-hubs[data-slot="panel"] button'));
   assert(!document.querySelector("#goto-send, #goto-strategy, #goto-recorded"));
-  await menuPick("Trade & Ships","Cargo planner");
+  await menuPick("Trade","Cargo planner");
   assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));
   console.log("Verified ordered dropdowns, keyboard open and section switching");
   await jumpTo("timings","Journey times and route checks");
   assert(label("Route checks").open);
   assert.match(label("Route checks").textContent,/Manola 47 t · St Matthew 20 t/);
   await jumpTo("hub","Hubs by region and goods");
-  assert(document.getElementById("goto-hubs").open);
+  assert(document.querySelector('#goto-hubs[data-slot="panel"] button'));
   assert(!document.querySelector("#goto-send, #goto-strategy, #goto-recorded"));
   await jumpTo("cargo","Cargo planner");
   assert(document.querySelector('.shipsView [aria-current="location"]').textContent.includes("Cargo planner"));

@@ -14,10 +14,10 @@ import { Segmented } from "./ui/Segmented";
 const roles = Object.keys(responsibilities) as Responsibility[];
 const capital = (plan: RegionalPlan) => plan.members.find(m => m.id === plan.capital)?.name ?? "Unassigned";
 
-export function EmpireAdvisor({ children }: { children?: React.ReactNode }) {
+export function EmpireAdvisor({ page, children }: { page?:boolean; children?: React.ReactNode }) {
   const { data } = useCompanion();
   return <Item id="goto-advisor" className="flex-col items-stretch gap-3" aria-label="Empire Advisor">
-    <h3>Empire Advisor</h3>
+    {!page && <h3>Empire Advisor</h3>}
     <EmpireSetup/>
     {children}
     {!!data.islands.length && <p>Choose a development capital for each region. Islands keep their own stock, workforce and shipping times.</p>}

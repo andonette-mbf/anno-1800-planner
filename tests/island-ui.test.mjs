@@ -108,7 +108,7 @@ const ledgTile = (n, good) =>
 const ledgText = (n, good) => ledgTile(n, good)?.getAttribute("aria-label") || "";
 
 // --- Cape Trelawney settles as its own island (build 84) ------------------
-const addIsleRow = () => $(".card")[0].querySelector(".plrow");
+const addIsleRow = () => document.querySelector("#createIsland .plrow");
 const kits = [...addIsleRow().querySelectorAll(".qisle .chip")].map(el => el.textContent.trim());
 check(
   "the new-island menu offers Cape Trelawney on its own",
@@ -139,7 +139,7 @@ check("its ledger survives the fold", !!blockFor("Crown Falls").querySelector(".
 check("so is the add-building row", !blockFor("Crown Falls").querySelector(".plrow input"));
 check(
   "the built count stays",
-  blockFor("Crown Falls").querySelector(".muted")?.textContent === "2/2",
+  blockFor("Crown Falls").querySelector(".muted")?.textContent === "3 built",
   blockFor("Crown Falls").querySelector(".muted")?.textContent
 );
 check(
@@ -462,7 +462,7 @@ check(
 );
 check(
   "…but the head keeps a row count and the short count",
-  /Ledger · \d+ rows/.test(ledgTog("Crown Falls").textContent) &&
+  /Production · \d+ rows/.test(ledgTog("Crown Falls").textContent) &&
     /\d+ short/.test(ledgOf("Crown Falls").textContent),
   ledgOf("Crown Falls").textContent
 );
@@ -493,7 +493,7 @@ check(
 
 // --- switch a building off (build 129) ---------------------------------------
 // The ⏸ on a built row pauses the line: it stays in the inventory (still
-// built, still 2/2) but leaves the ledger — its output AND its inputs. Press
+// built, still 3 built) but leaves the ledger — its output AND its inputs. Press
 // ▶ and it's back. Crown Falls' Sawmill: pausing drops Timber (+4); the Wood
 // row stays — the trade link still lands Ditchwater's surplus as stock.
 const tileOf = (isle, t) =>
@@ -526,7 +526,7 @@ const ledgNames = (isle) =>
   ledgTiles(isle).map((b) => b.getAttribute("aria-label").split(":")[0]);
 if (ledgOf("Crown Falls").classList.contains("shut")) await fire(ledgTog("Crown Falls"));
 await openRow("Crown Falls", "Sawmill");
-check("the built Sawmill carries a ⏸", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "⏸");
+check("the built Sawmill offers Pause", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "Pause");
 await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
   "pausing marks the tile off and stores the flag",
@@ -550,7 +550,7 @@ check(
 }
 check(
   "the island still counts it as built",
-  blockFor("Crown Falls").textContent.includes("2/2")
+  blockFor("Crown Falls").querySelector(".isletuck > summary").textContent.includes("3 built")
 );
 await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
@@ -695,7 +695,7 @@ check("…with the tick", !!bakery().querySelector("[role=checkbox]"));
 check("…the ⏸", !!bakery().querySelector(".qoff"));
 check("…the counter for what it can have fitted", !!bakery().querySelector(".schip"), bakery().textContent);
 check("…the −/＋ count buttons", bakery().querySelectorAll(".qmove").length === 2);
-check("…the remove", !!btnIn(bakery(), "✕"));
+check("…the remove", !!btnIn(bakery(), "Remove building"));
 check("…and a ✓ Done to shut it", !!bakery().querySelector(".shipdone"));
 check(
   "nothing fitted, so it says nothing rather than showing empty words",
@@ -778,7 +778,7 @@ check(
 // pointing at the building you pressed — the lesson build 82 learnt on the
 // fleet.
 await openRow("Crown Falls", "Sheep Farm");
-const azBtn = [...$(".card")[0].querySelectorAll(".linkbtn")].find(
+const azBtn = [...blockFor("Crown Falls").querySelectorAll(".linkbtn")].find(
   (b) => b.textContent.trim() === "A→Z"
 );
 await fire(azBtn);
@@ -802,7 +802,7 @@ await fire(azBtn);
 // Removing from the popover clears it rather than leaving the next building
 // open in its place.
 await openRow("Crown Falls", "Sheep Farm");
-await fire(btnIn(sheep(), "✕"));
+await fire(btnIn(sheep(), "Remove building"));
 check("✕ removes the item", !sheepTile(), blockFor("Crown Falls").textContent);
 check(
   "…and leaves no popover open behind it",
@@ -1102,7 +1102,9 @@ const field = label => port().querySelector(`[aria-label="${label}"]`);
 await tick(field("Commuter pier built on Foundry"));
 await commitNumber(field("Foundry local Workers balance"), -200);
 check("commuter totals only include connected Cape islands", port().textContent.includes("Pool +200"), port().textContent);
+check("planning a harbour leaves the contract form closed", !field("Export good") && port().textContent.includes("Docklands contracts"));
 await tick(field("Docklands built on Foundry"));
+check("building a harbour opens its contract editor", !!field("Export good"));
 for (const [label, value] of [["Minutes per visit at Foundry","20"],["Export good","Wool"],["Tonnes exported","20"],
   ["Import good","Fish"],["Tonnes imported","40"]]) await setValue(field(label), value);
 await fire(btnIn(port(), "Add contract"));
@@ -1128,7 +1130,10 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
 }));
 app = await mount();
 const plusSaved = () => JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"];
+const inventorySummary = () => blockFor("Crown Falls").querySelector(".isletuck > summary").textContent;
+check("inventory counts quantities and separates plans", inventorySummary().includes("2 built · 1 planned"));
 await fire(blockFor("Crown Falls").querySelector('[aria-label="Add another Bakery"]'));
+check("inventory total follows the stepper", inventorySummary().includes("3 built · 1 planned"));
 check("＋ on the tile adds a bakery", plusSaved()[0].n === 3, JSON.stringify(plusSaved()[0]));
 check("…without opening the popover", !document.querySelector(".invpop"));
 check("the ＋ is not counted as a tile", bodyOf("Crown Falls") === 2, String(bodyOf("Crown Falls")));
@@ -1221,8 +1226,8 @@ await fire(auditButton("Unchecked only"));
 check("filter hides verified zero and leaves outstanding entries", !recorded("Fishery") && recorded("Bakery") === "5");
 await fire(auditButton("Unchecked only"));
 const beforeReset = JSON.stringify(capeLines());
-dom.window.confirm = () => true;
 await fire(auditButton("Start over"));
+await fire(document.querySelector('[role="dialog"] form button[type="submit"]'));
 check("reset clears only audit progress", !verified("Fishery") && !document.querySelector('[role="dialog"] time') &&
   JSON.stringify(capeLines()) === beforeReset);
 await auditClick("Verify Fishery");

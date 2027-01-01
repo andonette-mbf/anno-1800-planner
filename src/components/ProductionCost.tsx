@@ -1,3 +1,5 @@
+import { Label } from "./ui/label";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { useState } from "react";
 import { fmt } from "@/lib/data";
 import { compareCosts, trialCost, type Budget } from "@/lib/investment";
@@ -5,23 +7,23 @@ import { Input } from "./ui/input";
 
 export function ProductionCost({budget:b}:{budget:Budget}) {
   if (!b.lines.length) return null;
-  return <details>
-    <summary className="cursor-pointer"><strong>New production</strong> · {b.missing.length>0 && "partial estimate · "}
-      {fmt(b.credits,0)} coins to build · {fmt(b.upkeep,0)} coins/min</summary>
+  return <Disclosure>
+    <DisclosureTitle className="cursor-pointer"><strong>New production</strong> · {b.missing.length>0 && "partial estimate · "}
+      {fmt(b.credits,0)} coins to build · {fmt(b.upkeep,0)} coins/min</DisclosureTitle>
     <ul className="list-disc pl-5">
       {b.lines.map((l,i)=><li key={i}>{l.count} × {l.building} · {l.credits==null ? "build cost unknown" : fmt(l.credits,0)+" coins"}
         {" · "}{l.upkeep==null ? "upkeep unknown" : fmt(l.upkeep,0)+" coins/min"}</li>)}
     </ul>
     <p>Base costs exclude housing, services, ships, purchases and item bonuses.</p>
-  </details>;
+  </Disclosure>;
 }
 
 export function MoneyInput({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}) {
-  return <label className="flex flex-wrap items-center gap-2">{label}
+  return <Label className="flex flex-wrap items-center gap-2">{label}
     <Input type="number" className="w-28!" aria-label={label} min={0} step="any" placeholder="Unknown"
       value={value} onChange={e=>onChange(e.target.value)}/>
     {value && trialCost(value)==null && <span role="alert">Enter zero or a positive amount.</span>}
-  </label>;
+  </Label>;
 }
 
 export function CostComparison({budget,price,missing,local,name,imports,spare}:{

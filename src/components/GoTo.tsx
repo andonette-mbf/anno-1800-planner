@@ -1,3 +1,4 @@
+import { useCompanion } from "@/lib/store";
 import { useEffect, useState } from "react";
 import { islandTools, usePlannerMenus, type Jump } from "./PlannerMenu";
 import { Button } from "./ui/button";
@@ -9,6 +10,7 @@ export function GoTo({pages,pick,manage}:{
   pick:(jump:Jump)=>void;
   manage:(page:"saves"|"backups")=>void;
 }) {
+  const {data}=useCompanion();
   const {menus,islands,anno}=usePlannerMenus();
   const [open,setOpen] = useState(false);
   useEffect(()=>{
@@ -37,7 +39,15 @@ export function GoTo({pages,pick,manage}:{
                 if(typeof target==="string") manage(target); else pick(target);
               }}>{name}</CommandItem>)}
           </CommandGroup>)}
+          {!!data.ships.length && <CommandGroup heading="Ships">
+            {data.ships.map(({name,type},idx)=><CommandItem key={idx} value={"Ship · "+name} keywords={[type??""]}
+              onSelect={()=>{setOpen(false);pick({view:"ships",panel:"fleet",ship:{idx,name}});}}>Edit {name}</CommandItem>)}
+          </CommandGroup>}
           {islands.map(name=><CommandGroup key={"island-"+name} heading={name}>
+            <CommandItem value={name} onSelect={()=>{
+              setOpen(false);
+              pick({view:"islands",island:{name}});
+            }}>View {name}</CommandItem>
             {islandTools(name,anno).map(tool=><CommandItem key={tool.name} value={name+" · "+tool.name}
               keywords={[tool.hint??""]} onSelect={()=>{
                 setOpen(false);

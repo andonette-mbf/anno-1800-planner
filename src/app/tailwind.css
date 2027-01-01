@@ -52,7 +52,7 @@
   --color-foreground: var(--ink);
   --color-popover: var(--bg2);
   --color-popover-foreground: var(--ink);
-  --color-accent: #e6e6e6;
+  --color-accent: var(--hover-paper);
   --color-accent-foreground: var(--ink);
   --color-muted-foreground: var(--muted);
   --color-border: var(--dim);
@@ -62,10 +62,10 @@
   /* Build 142: the pressed/primary fill is the deep gold every lit chip and
      switch already wore; secondary is the resting chip face. */
   --color-primary: var(--gold2);
-  --color-primary-foreground: #fff;
+  --color-primary-foreground: var(--ivory);
   --color-secondary: var(--panel2);
   --color-secondary-foreground: var(--muted);
-  --color-muted: #e2e2e2;
+  --color-muted: var(--panel2);
   --color-card: var(--panel);
   --color-card-foreground: var(--ink);
 }
