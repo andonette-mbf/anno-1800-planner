@@ -17,7 +17,11 @@ import { commutes } from "./islandSetup";
 import type { CheckItem, CompanionData } from "./store";
 
 type Row = [string, string, string, number, number];
-const ROWS = (pack as unknown as { rows: Row[] }).rows;
+// Empire of the Skies, NiHoel 61ab6df, factories 1418 and 1353.
+const ROWS: Row[] = [...(pack as unknown as { rows: Row[] }).rows,
+  ["Industrial Oil Press","nw","jornaleros",65,0],
+  ["Helium Extractor","nw","obreros",120,0],
+];
 const BY = new Map<string, Row[]>();
 for (const r of ROWS) {
   const k = r[0].toLowerCase();
@@ -36,6 +40,24 @@ export function buildingWorkforce(building: string, region: string, game: Game):
   const r = rows.find(x => x[1] === alias(region)) ||
     (region ? null : rows.find(x => x[1] === "ow") || rows[0]);
   return r ? { tier: r[2], n: r[3] } : null;
+}
+
+type WorkData = Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop" | "workforceBonus">;
+
+// Expansion supplies labour on each island, including tiers without homes.
+// Keep this projection out of resident demand, housing and unlock thresholds.
+export function labourPool(d: WorkData, island: string, game: Game) {
+  const residents = d.islandPop?.[island] ?? {};
+  const region = alias(d.islandRegions?.[island] ?? "");
+  if (game !== "anno1800" || !d.workforceBonus || (region !== "ow" && region !== "nw")) return residents;
+  const have = { ...residents };
+  const tiers = region === "ow" ? ["farmers", "workers", "artisans", "engineers"] : ["jornaleros", "obreros", "artista"];
+  for (const tier of tiers) have[tier] = (have[tier] ?? 0) + d.workforceBonus;
+  return have;
+}
+
+export function localWorkforce(d: WorkData, island: string, game: Game) {
+  return islandWorkforce(d.islandChecks?.[island] ?? [], labourPool(d, island, game), d.islandRegions?.[island] ?? "", game);
 }
 
 /** Build 180: how fully each tier's buildings are staffed on this island —
@@ -89,7 +111,7 @@ export interface WorkPool {
  *  Null when the island does not commute or is the only one that does: one
  *  pier shares nothing. Untagged islands are never pooled. */
 export function poolWorkforce(
-  d: Pick<CompanionData, "islands" | "islandChecks" | "islandRegions" | "islandPop">, island: string, game: Game
+  d: WorkData, island: string, game: Game
 ): WorkPool | null {
   const region = d.islandRegions?.[island] || "";
   if (!region || !commutes(d.islandChecks?.[island] || [])) return null;
@@ -101,10 +123,40 @@ export function poolWorkforce(
   for (const n of members) {
     for (const w of islandWorkforce(d.islandChecks?.[n] || [], {}, region, game))
       need[w.tier] = (need[w.tier] || 0) + w.need;
-    for (const [t, c] of Object.entries(d.islandPop?.[n] || {})) if (c > 0) have[t] = (have[t] || 0) + c;
+    for (const [t, c] of Object.entries(labourPool(d, n, game))) if (c > 0) have[t] = (have[t] || 0) + c;
   }
   const rows = Object.keys(POP)
     .filter(t => need[t] > 0)
     .map(t => ({ tier: t, lbl: POP[t].lbl, need: need[t], have: have[t] || 0 }));
   return { members, rows, have };
+}
+
+// A workforce bonus is labour, not a settled tier. When choosing a site for
+// another island's first production line, check the final factory before
+// recommending any of its inputs. Existing production remains available.
+export function missingProducerTier(d: WorkData, island: string, building: string) {
+  const job = buildingWorkforce(building, d.islandRegions?.[island] ?? "", "anno1800");
+  if (!job || d.islandPop?.[island]?.[job.tier] > 0) return;
+  const pool = poolWorkforce(d, island, "anno1800");
+  if (pool?.members.some(name => d.islandPop?.[name]?.[job.tier] > 0)) return;
+  return POP[job.tier]?.lbl;
+}
+
+// Price one proposed build against current jobs. Other open tasks haven't
+// hired anyone yet. An existing deficit is still owed after construction.
+export function buildStaffing(
+  d: WorkData,
+  island: string, building: string, count: number, game: Game
+) {
+  const region = d.islandRegions?.[island] || "";
+  const job = buildingWorkforce(building, region, game);
+  if (!job) return null;
+  const pool = poolWorkforce(d, island, game);
+  const pop = pool?.have ?? labourPool(d, island, game);
+  const rows = pool?.rows ?? islandWorkforce(d.islandChecks?.[island] || [], pop, region, game);
+  const employed = rows.find(r => r.tier === job.tier)?.need ?? 0;
+  const have = pop[job.tier] ?? 0;
+  const jobs = job.n * count;
+  return { tier: job.tier, label: POP[job.tier].lbl, jobs, employed, have, shared: !!pool,
+    extra: Math.max(0, employed + jobs - have) };
 }

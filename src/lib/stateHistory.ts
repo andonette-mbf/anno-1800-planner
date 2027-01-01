@@ -125,10 +125,12 @@ export async function setAside(b: StateBackend, data: unknown, now = Date.now())
 }
 
 /** Make a kept version the live copy — keeping the one it replaces. */
-export async function restoreVersion(b: StateBackend, id: number): Promise<Reply> {
+export async function restoreVersion(b: StateBackend, id: number, base?: number): Promise<Reply> {
   const v = await b.get(id);
   if (!v) return { status: 404, json: { error: "no such version" } };
   const row = await b.row();
+  if (base !== undefined && (row?.updatedAt ?? 0) !== base)
+    return { status: 409, json: { error: "stale", updatedAt: row?.updatedAt ?? 0 } };
   const data = b.prepareRestore ? b.prepareRestore(v.data) : v.data;
   const result = await replace(b, row, data, row ? snapshot("restore", row.data, row.updatedAt) : undefined);
   if (result.status === 200) result.json.data = data;

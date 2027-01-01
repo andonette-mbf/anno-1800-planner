@@ -1,5 +1,9 @@
 "use client";
 
+import { Card } from "./ui/card";
+import { arrangedImports } from "../lib/arrangedImports";
+import { spareRate } from "../lib/stock";
+
 /* Build 206: every good an island needs shipped in, in one place.
  *
  * The same two answers a "ship in X" task row carries — which island it
@@ -10,6 +14,8 @@
  * bought-in marks, and every button is a store call the rows already use.
  */
 
+import { SupplyPickup } from "./SupplyPickup";
+import { IslandName } from "./IslandName";
 import { useState } from "react";
 import { useCompanion } from "../lib/store";
 import { SHIP_IN, type BuildWhy } from "../lib/autotasks";
@@ -26,7 +32,9 @@ export function ImportsCard({
   why,
   all,
   filter,
+  review,
 }: {
+  review?: (island: string) => void;
   why: Record<string, Record<string, BuildWhy>>;
   /** Every island's settled ledger — says which island has the good spare. */
   all: Record<string, LedgerRow[]>;
@@ -44,7 +52,9 @@ export function ImportsCard({
   );
   const made = (data.islandLinks || []).filter((l) => l.make && islands.includes(l.to));
   const bought = islands.flatMap((island) => (data.islandTrade?.[island] || []).map((good) => ({ island, good })));
-  const arranged = made.length + bought.length;
+  const shipments = game === "anno1800" ? arrangedImports(data).routes.filter(r =>
+    islands.includes(r.to) && !r.make) : [];
+  const arranged = made.length + bought.length + shipments.length;
   if (!needed.length && !arranged) return null;
 
   // Best source first: an island with the good spare, then one that makes it.
@@ -53,7 +63,8 @@ export function ImportsCard({
       .filter((n) => n !== island)
       .map((n) => {
         const r = all[n]?.find((x) => x.name === good);
-        const spare = r && r.net > 0.005 ? r.net : 0;
+        const rate = r ? spareRate(r, data.islandSetups[n]?.stocks?.[good]) : 0;
+        const spare = rate > 0.005 ? rate : 0;
         return { n, spare, makes: !!r && r.produced > 1e-9 };
       })
       .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes))
@@ -82,7 +93,7 @@ export function ImportsCard({
     .filter((g) => g.rows.length);
 
   return (
-    <div className="card" id="imports">
+    <Card className="card" id="imports">
       <div className="hd">
         <h2>
           <Button
@@ -104,7 +115,7 @@ export function ImportsCard({
         <div className="bd flex flex-col gap-3">
           {byIsle.map(({ island, rows }) => (
             <div key={island} className="importsisle">
-              <div className="mb-1 text-[13px] font-bold">{island}</div>
+              <div className="mb-1 text-[13px] font-bold"><IslandName name={island} review={review} /></div>
               {rows.map((r) => (
                 <div key={r.good} className="importsrow flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[180px] flex-1 items-center gap-1.5 font-medium">
@@ -112,6 +123,7 @@ export function ImportsCard({
                     {r.good}
                     <span className="font-normal text-[var(--dim)]">{tpm(r.tpm)}</span>
                   </span>
+                  {game === "anno1800" && r.tpm ? <SupplyPickup island={island} good={r.good} rate={r.tpm} /> : <>
                   {data.islands.length > 1 && (
                     <Dropdown
                       className="importsfrom w-auto! flex-none px-2! py-1! text-[13px]! font-medium border-[var(--dim)]! *:data-[slot=select-value]:text-foreground!"
@@ -130,6 +142,7 @@ export function ImportsCard({
                   >
                     <Fa icon={faCoins} /><span className="ml-1">Buy from trader</span>
                   </Button>
+                  </>}
                 </div>
               ))}
             </div>
@@ -141,7 +154,7 @@ export function ImportsCard({
                 <div key={`m|${l.good}|${l.from}|${l.to}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={l.good} game={game} />
-                    <b>{l.good}</b> for {l.to} — made on {l.from}
+                    <b>{l.good}</b> for <IslandName name={l.to} review={review} /> — made on <IslandName name={l.from} review={review} />
                   </span>
                   {change(l.to, l.good, "Change island…", l.from)}
                   <Button variant="outline" className="whitespace-nowrap" aria-label={`Buy ${l.good} for ${l.to} from a trader instead`}
@@ -154,12 +167,23 @@ export function ImportsCard({
                   </Button>
                 </div>
               ))}
+              {shipments.map(r => (
+                <div key={JSON.stringify([r.from,r.to,r.good])} className="importsset flex flex-wrap items-center gap-2 border-b border-border py-1.5 text-[13px]">
+                  <GoodIcon name={r.good} game={game} />
+                  <b>{r.good}</b> for <IslandName name={r.to} review={review} /> from <IslandName name={r.from} review={review} />
+                  {r.ships.length ? <span>· {r.ships.join(", ")}</span> :
+                    r.linked && <Button variant="outline" aria-label={`Stop importing ${r.good} to ${r.to} from ${r.from}`}
+                      onClick={() => removeIslandLink(r.good,r.from,r.to)}>Undo</Button>}
+                </div>
+              ))}
               {bought.map((b) => (
                 <div key={`b|${b.island}|${b.good}`} className="importsset flex flex-wrap items-center gap-2 border-b border-[#e6e6e6] py-1.5 text-[13px]">
                   <span className="flex min-w-[220px] flex-1 items-center gap-1.5">
                     <GoodIcon name={b.good} game={game} />
-                    <b>{b.good}</b> for {b.island} — bought from a trader
+                    <b>{b.good}</b> for <IslandName name={b.island} review={review} /> — bought from a trader
                   </span>
+                  {game === "anno1800" && <SupplyPickup label="Review pickup" island={b.island} good={b.good}
+                    rate={Math.max(0,-(all[b.island]?.find(r=>r.name===b.good)?.net || 0))} />}
                   {change(b.island, b.good, "Import from island instead…")}
                   <Button variant="outline" aria-label={`Stop buying ${b.good} for ${b.island}`}
                     onClick={() => toggleIslandTrade(b.island, b.good)}>
@@ -171,7 +195,7 @@ export function ImportsCard({
           )}
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 

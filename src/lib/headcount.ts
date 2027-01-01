@@ -20,8 +20,7 @@
 //  · a service the inventory has no line for (Market, Electricity, Canteen…):
 //    ASSUMED supplied if it is a basic need, and named as an assumption;
 //    lifestyle ones (the three Mails, the stores) are left out.
-// An estimate, not a count — it is offered beside the headcount box, never
-// written to it unasked.
+// Automatic housing uses the target. Current supply remains a diagnostic.
 import { GAME_CONTENT, type Game } from "./games";
 import type { LedgerRow } from "./ledger";
 import influx1800 from "./influx-1800.json";
@@ -31,9 +30,19 @@ const PACKS: Partial<Record<Game, Row[]>> = {
   anno1800: (influx1800 as { rows: unknown[] }).rows as Row[],
 };
 
+// Only a good that adds residents to a consuming tier can cost a house
+// occupants. Happiness goods never qualify, even when they are short.
+export function influxFor(tier: string, name: string) {
+  return PACKS.anno1800!.find(([t, label, , , good]) => good && t === tier && label === name)?.[3] ?? 0;
+}
+
 export interface PopEstimate {
   /** Residents, rounded. */
   est: number;
+  /** Projected occupancy once partially supplied needs are fully covered.
+   * Kept separate from available workers and actual milestone checks. */
+  target: number;
+  repairs: string[];
   /** Residents per house the estimate rests on, and the tier's full capacity. */
   perHouse: number;
   full: number;
@@ -49,7 +58,7 @@ const EPS = 0.005;
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** How well a ledger row covers what is asked of it, 0–1. */
-function share(r: LedgerRow | undefined): number {
+export function suppliedShare(r: LedgerRow | undefined): number {
   if (!r) return 0;
   if (r.traded) return 1;
   if (r.net >= -EPS) return r.produced > EPS || r.used > EPS ? 1 : 0;
@@ -64,14 +73,20 @@ export function estimatePop(
   tid: string,
   houses: number,
   rows: LedgerRow[],
-  built: string[]
+  built: string[],
+  inheritedTier?: string
 ): PopEstimate | null {
   const pack = PACKS[game]?.filter((r) => r[0] === tid);
   if (!pack?.length || !(houses > 0)) return null;
+  // Upgraded houses start with the inherited basic needs. For Workers
+  // these are Market, Fish and Work Clothes (5 + 3 + 2).
+  const inherited = new Set(PACKS[game]?.filter(r => r[0] === inheritedTier && r[2] === "basic").map(r => r[1]));
   const byName = new Map(rows.map((r) => [norm(r.name), r]));
   const have = new Set(built.map(norm));
   const offered = new Set(GAME_CONTENT[game].services.map((s) => norm(s.t)));
   let per = 0;
+  let recoverable = 0;
+  const repairs: string[] = [];
   let full = 0;
   let extra = 0;
   const short: PopEstimate["short"] = [];
@@ -80,9 +95,19 @@ export function estimatePop(
     const basic = kind === "basic";
     if (basic) full += n;
     let s: number;
-    if (good) {
+    if (basic && inherited.has(name)) {
+      s = 1;
+    } else if (good) {
       const r = byName.get(norm(name));
-      s = basic || (r?.res ?? 0) > 0 ? share(r) : 0;
+      // Other tiers and factories can use the same good even when this
+      // tier has it disabled or locked. Older rows lack a consumer breakdown.
+      const active = r?.consumers ? r.consumers.some(c => c.tier === tid && c.tpm > 0)
+        : basic || (r?.res ?? 0) > 0;
+      s = active ? suppliedShare(r) : 0;
+      if (s > 0 && s < 1 - 1e-9) {
+        recoverable += n * (1 - s);
+        repairs.push(name);
+      }
     } else if (have.has(norm(name))) {
       s = 1;
     } else if (offered.has(norm(name))) {
@@ -97,5 +122,5 @@ export function estimatePop(
     if (!basic) extra += n * s;
     else if (s < 1 - 1e-9) short.push({ name, share: s });
   }
-  return { est: Math.round(houses * per), perHouse: per, full, short, assumed, extra };
+  return { est: Math.round(houses * per), target: Math.round(houses * (per + recoverable)), repairs, perHouse: per, full, short, assumed, extra };
 }

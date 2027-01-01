@@ -319,14 +319,14 @@ const splitInputs = (s) => (s || "").split("|").filter(Boolean);
       if (L.siloCapable(name, "anno117") !== want)
         fail(`siloCapable("${name}") should be ${want}`);
 
-    // 3 Sheep Farms (2 t/min each), 2 of them silo'd: the silo'd pair makes ×2,
-    // so (3 + 2) x 2 = 10 t/min, and eats 2 x 0.2 = 0.4 t/min of Wheat.
+    // 3 Sheep Farms (2 t/min each), 2 of them silo'd: the fitted pair makes ×8/3,
+    // so (1 + 2 × 8/3) × 2 = 38/3 t/min, and eats 2 x 0.2 = 0.4 t/min of Wheat.
     {
       const rows = L.islandLedger([{ t: "Sheep Farm", n: 3, s: 2, done: true }], "anno117");
       const sheep = rows.find((r) => r.name === "Sheep");
       const wheat = rows.find((r) => r.name === "Wheat");
-      if (!sheep || Math.abs(sheep.produced - 10) > 1e-9)
-        fail(`3 Sheep Farms, 2 silo'd should make 10 t/min, got ${JSON.stringify(sheep)}`);
+      if (!sheep || Math.abs(sheep.produced - 38 / 3) > 1e-9)
+        fail(`3 Sheep Farms, 2 silo'd should make 38/3 t/min, got ${JSON.stringify(sheep)}`);
       if (!wheat || Math.abs(wheat.used - 0.4) > 1e-9)
         fail(`2 silos should eat 0.4 t/min Wheat, got ${JSON.stringify(wheat)}`);
       // The red gap has to name a building to fix it, same as 1800's ledger.

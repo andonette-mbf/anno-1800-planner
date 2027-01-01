@@ -1,0 +1,299 @@
+/* Shared paper, ink and brass. Keep these on :root so Radix portals and
+   the standalone seed comparison inherit the same palette as the planner. */
+:root {
+  --bg:#eddcbd; --bg2:#fff6e4; --panel:#f8ecd5; --panel2:#f0dfbf;
+  --ink:#352217; --muted:#59412e; --dim:#705338; --line:#c3a87d; --edge:#a98654;
+  --gold:#75441a; --gold2:#533448; --bar:#31221c; --brass:#d1a462;
+  --ivory:#fff1d0; --hover-paper:#edd6ac; --accent:#65364c;
+  --red:#943a26; --green:#315a36; --teal:#235e58;
+  --display:Georgia,"Iowan Old Style","Times New Roman",serif;
+  --reading:"Gill Sans","Trebuchet MS",system-ui,sans-serif;
+  --workspace:1380px; --mast:58px; --nav:61px; --rs:2px; --r:2px;
+  --rule:1px solid var(--line); --shadow:0 1px 0 #fffaeb95;
+}
+body {
+  font-family:var(--reading); font-size:16px; color:var(--ink);
+  background:radial-gradient(ellipse at 62% 24%,#fff6e3 0%,#f6e9d0 49%,#ead5b1 100%) fixed;
+}
+h1,h2,h3,h4,.hd h2,.doc h3,.doc h4,.stat .v,.islehd,.saveLaunch,.supplyChain .missingGood {
+  font-family:var(--display); text-transform:none; letter-spacing:normal;
+}
+:where(button,summary,a,[role=menuitem],input,textarea):focus-visible {
+  outline:2px solid #126664; outline-offset:2px;
+}
+summary { cursor:pointer }
+.topbar {
+  background:linear-gradient(#3c2b22,#291c18);
+  box-shadow:inset 0 -2px var(--brass),inset 0 -4px #694527;
+  border:none;
+}
+.topbar .topbarin {
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  height:var(--mast); gap:10px;
+}
+.topbar .saveLaunch,.topbar .syncLaunch {
+  background:transparent; color:var(--ivory); border-color:transparent;
+  justify-self:start; max-width:100%; padding-inline:4px; min-width:0;
+}
+.topbar .saveLaunch {font:600 19px/1.25 var(--display)}
+.topbar .saveLaunch:hover,.topbar .syncLaunch:hover {background:#493327;color:#fff6de;border-color:#ac814d}
+.topbar .saveLabel,.topbar .badge,.topbar h1 .edition {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:none;
+}
+.topbar h1 {
+  justify-self:center; margin:0; padding:12px clamp(18px,3vw,44px) 13px;
+  background:linear-gradient(105deg,#30211c,#4a3125 50%,#30211c);
+  border:1px solid var(--brass); border-top:none; border-radius:0 0 9px 9px;
+  box-shadow:0 2px 0 2px #231711,0 5px 7px #2f1b1540,inset 0 0 0 3px #35221b,inset 0 0 0 4px #976f40;
+  font:600 clamp(21px,2vw,28px)/1.18 var(--display); text-shadow:0 1px 2px #130d0a;
+}
+.topbar h1 .plannerTitle {display:inline;color:#ffe3aa;font-weight:inherit}
+.editionTools {justify-self:end}
+.topbar .gameswitch {border-color:#845d39}
+.topbar .syncLaunch {width:auto;font-size:13px}
+.topbar :focus-visible {outline-color:var(--ivory)}
+.plannerBar {
+  position:sticky;top:var(--mast);z-index:34;display:flex;align-items:center;
+  justify-content:space-between;min-height:var(--nav);gap:10px;
+  padding:8px max(var(--page-inset),calc((100% - var(--workspace))/2 + var(--page-inset)));
+  border-bottom:var(--rule);background:linear-gradient(#f8ebd1,#eeddbd);
+  box-shadow:0 3px 10px #4a2e1410;
+}
+.plannerBar #appnav {background:none;border:0;height:auto;position:static;min-width:0}
+.plannerBar #appnav .playNav {width:100%;padding:0;gap:0;flex-wrap:nowrap}
+.plannerBar .playNav button {
+  height:39px; min-height:0; flex:1 1 auto; margin:0 0 0 -1px;
+  padding:6px clamp(10px,1.6vw,24px); gap:9px; border:var(--rule);
+  color:var(--ink);font:600 17px/1.25 var(--display);
+  background:linear-gradient(#fbf0dc,#eddbb7);
+}
+.plannerBar .playNav button:hover {background:var(--hover-paper)}
+.plannerBar .playNav button:is([aria-current=page],[data-state=open]),
+.shipsView nav button[aria-current=location],.taskTypes button[aria-pressed=true] {
+  color:var(--ivory);background:linear-gradient(#614257,#42283b);
+  text-shadow:0 1px #291c18;box-shadow:inset 0 0 0 1px var(--gold2),inset 0 0 0 2px var(--brass);
+  border-color:var(--gold2);
+}
+.plannerBar .workspaceTools {padding:0;gap:8px;flex-wrap:nowrap}
+.plannerBar .workspaceTools>button,.plannerBar .timerSlot button {
+  height:36px;background:transparent;border-color:transparent;font-size:14px;
+}
+.plannerBar .workspaceTools>button:hover,.plannerBar .timerSlot button:hover {background:var(--hover-paper);border-color:var(--edge)}
+/* Admin Kit main content p-4 sm:p-6. Share the gutter with the shell.
+   Unlayered legacy styles otherwise override the kit's spacing utilities. */
+:root {--page-inset:calc(4 * var(--spacing))}
+@media (min-width:40rem) {:root {--page-inset:calc(6 * var(--spacing))}}
+.wrap {padding:var(--page-inset)}
+.topbar .topbarin {padding-inline:var(--page-inset)}
+.wrap main h2[data-slot=page-title] {
+  font:var(--font-weight-bold) var(--text-2xl)/var(--text-2xl--line-height) var(--display);
+  color:var(--ink);margin:0;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere;
+}
+.wrap main,.card,.taskSpread>* {min-width:0}
+.card {background:#fff7e54d;border:var(--rule);box-shadow:var(--shadow)}
+.card .card,.islandManager .isleblk {background:transparent;box-shadow:none}
+.card .hd,.card>summary {
+  background:linear-gradient(90deg,#d9b78036,transparent);border-color:var(--line)
+}
+.card .hd h2,.overview .card h3,.calcStart h2,.saveManager h2 {
+  color:var(--ink);font:600 22px/1.2 var(--display);letter-spacing:0;text-transform:none;
+}
+.hd .muted, .sub, .fleetsum, .muted {color:var(--dim)}
+.wrap [data-slot=checkbox]:not([data-state=checked]) {box-shadow:inset 1px 2px 3px #603e1926,0 1px #fff6dc}
+.wrap .gicon {object-fit:contain;filter:drop-shadow(0 1px 1px #532c202b)}
+.wrap :is(.taskDetail,.recommendations,.shipSection,.managementControls,.slotlegend,.routeTools,.stockPanel,.iledghead,.importsisle,.taskOptions,.isleblk,.supplyRow,.calcResults .tabs) {border-color:var(--line)}
+.wrap :is(.card, .doc) :is(input:not([type=checkbox]),textarea,[role=combobox]) {border-color:var(--edge)}
+.wrap :is(.card,.doc) :is(input,textarea)::placeholder {color:var(--dim)}
+.wrap :is(td,th,hr,.supplyChain,.listrow,.chainActions,.importsrow,.trow) {border-color:var(--line)}
+.wrap th,.wrap .grp td {background:var(--panel2);color:var(--ink)}
+.wrap tbody tr:hover {background:#dfbd7f30}
+.wrap .card .tabs .tab[data-state=active],.wrap .card .tabs .tab.on {background:var(--gold2);color:var(--ivory)}
+.wrap .stat .v {font-size:25px;font-variant-numeric:tabular-nums}
+.wrap .saveLaunch,.wrap .shipname,.wrap .stockPanel summary,.wrap .islandPurpose summary,.wrap .taskExtra>summary {font-family:var(--display)}
+[role=dialog], [role=menu], [role=listbox], [data-slot=select-content], [data-slot=popover-content] {
+  color:var(--ink);border-color:var(--edge);font-family:var(--reading)
+}
+[role=menu],[data-slot=dialog-content],[data-slot=select-content],[data-slot=popover-content] {
+  background:var(--bg2);box-shadow:0 6px 24px #311e1740,inset 0 0 0 2px #f5e4c4;
+}
+[role=menu] [role=menuitem][data-highlighted] {color:var(--ivory);background:var(--gold2)}
+/* One register and one queue. The sidebar narrows the original task list. */
+.taskSpread {
+  display:grid;grid-template-columns:clamp(200px,21%,290px) minmax(0,1fr);
+  gap:10px clamp(18px,2.4vw,36px);align-items:start
+}
+.taskSpread>#imports {grid-column:2}
+.taskRegister {
+  position:sticky;top:calc(var(--pinned) + 14px);max-height:calc(100dvh - var(--pinned) - 32px);
+  overflow:auto;scrollbar-width:thin;padding:4px 0 24px;
+  border-right:var(--rule);background:linear-gradient(90deg,transparent 75%,#c59a5617 96%,#75451e12);
+}
+.taskRegister button.islandPicker {display:none}
+.taskRegister h3 {
+  margin:18px 16px 5px 8px;border-bottom:var(--rule);padding-bottom:3px;
+  font:italic 18px/1.25 var(--display);color:var(--muted);
+}
+.taskRegister button {
+  width:100%;display:flex;align-items:baseline;justify-content:space-between;
+  padding:8px 17px 8px 20px;gap:10px;text-align:left;overflow-wrap:anywhere;min-height:39px;
+  font:17px/1.32 var(--display);font-variant-numeric:tabular-nums;
+}
+.taskRegister>button {font-weight:bold;padding-left:8px;font-size:20px;border-bottom:var(--rule)}
+.taskRegister button>span:last-child {flex-shrink:0;font-size:15px}
+.taskRegister button:hover {background:#d1a3653d}
+.taskRegister button[aria-pressed=true] {
+  background:linear-gradient(105deg,#624352,#432c3b);color:var(--ivory);
+  box-shadow:inset 0 1px var(--brass),inset 0 -1px var(--brass);
+}
+.taskRegister button:focus-visible {outline-offset:-3px}
+.taskRegister button[aria-pressed=true]:focus-visible {outline-color:var(--ivory)}
+.taskSpread>.taskBoard,.singleBoard>.taskBoard {background:transparent;border:0;box-shadow:none}
+.taskSpread .taskBoard>.bd.doc,.singleBoard .taskBoard>.bd.doc {padding:0}
+.taskBoard .taskHeading:has(.taskMast) {padding:0 0 10px;border:0;background:none}
+[data-game=anno1800] .taskHeading:has(.taskMast) {
+  min-height:108px;position:relative;isolation:isolate;
+}
+[data-game=anno1800] .taskHeading:has(.taskMast)::after {
+  content:"";position:absolute;z-index:-1;inset:0 0 2px auto;width:58%;
+  background:url(/planner-harbour.webp) right 53% /cover no-repeat;pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 39%),linear-gradient(transparent,#000 11%,#000 76%,transparent);
+  mask-composite:intersect;mix-blend-mode:multiply;
+}
+.taskMast {max-width:52%;min-width:0}
+.taskMast span,.islandRegion {font:italic 17px/1.4 var(--display);color:var(--muted)}
+.taskBoard .housingFold,.taskBoard .materialFold,.productionFold,.importFold {
+  border-bottom:var(--rule);margin:0 0 10px;padding:0 0 3px;
+}
+:is(.housingFold,.materialFold,.productionFold,.importFold)>summary {
+  font:600 15px/1.4 var(--reading);padding:7px 0;color:var(--muted);
+}
+.taskBoard .taskFilters {margin:9px 0}
+.taskBoard .housingFold .taskHousing {padding-block:6px}
+.taskBoard .taskFilters>button {font-size:14px}
+.taskBoard .taskFilters input {margin-left:auto;margin-right:0;max-width:295px}
+#questList .chainTitle {
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 5px 8px;
+  border-top:var(--rule);color:var(--ink)
+}
+#questList .chainTitle h3 {margin:0;font:600 25px/1.2 var(--display)}
+#questList .chainTitle>span {margin-left:auto;font:16px var(--display);color:var(--red)}
+#questList .checklistRow {padding:12px 2px;border-top:var(--rule);min-height:62px}
+#questList .checklistRow .taskText {font:600 19px/1.32 var(--display);color:var(--ink)}
+#questList .qmain>.gicon {flex:none}
+#questList .checklistRow:hover {background:#d7b6701c}
+#questList .checklistRow .qmain {gap:14px}
+#questList .taskShortcuts .qbuilt {font-size:14px}
+#questList .taskShortcuts .qbuilt button {min-width:32px;min-height:32px}
+#questList .checklistRow .taskIsland {max-width:100%;font-size:14px}
+#questList .taskSummary small {font-size:14px}
+#questList .taskSummary .muted {font:italic 15px/1.3 var(--display)}
+#questList .taskDetail {background:#edddbf9c;border-left:2px solid var(--brass)}
+.needLabel {background:transparent;color:var(--dim);border-color:var(--line);font-size:12px}
+.taskBoard .recommendations {background:transparent;border-top:3px double var(--line);padding:10px 0}
+.taskBoard .recommendations summary {font:600 17px/1.35 var(--display)}
+.islandManager .isleblk:not(.shut) .islehd h4 {font:600 26px/1.22 var(--display)}
+.islandManager .islandStrip {gap:0;margin:8px 0 14px}
+.islandManager .islandStrip .chip {border-radius:0;border-color:var(--line);margin-right:-1px;font-size:14px}
+.islandManager .islandStrip .chip.on {border-color:var(--brass)}
+.islandManager .isleblk:not(.shut) .islehd {padding:10px 0}
+.islandManager .isleblk.shut {padding-block:12px}
+.islandManager .taskHeading {background:transparent}
+.productionFold:has(>summary:only-child) {display:none}
+.islandManager .productionFold {margin-top:10px}
+.islandManager .iledghead {text-transform:none;letter-spacing:0}
+.wrap .shipsView>nav {gap:3px}
+.wrap .shipsView>nav button {padding-inline:12px}
+.wrap .overview .card,.wrap .shipsView .card,.wrap .calcStart {border-color:var(--line)}
+.wrap .card h3,.wrap .overview h3 {letter-spacing:0}
+.wrap .card .taskHeading h3 {font-size:19px}
+.wrap .card .importstog {text-transform:none}
+/* Carry the same materials into the secondary screens and open panels. */
+.plannerBar .timerSlot button.on,.plannerBar .workspaceTools>button[aria-expanded=true] {
+  background:var(--gold2);color:var(--ivory);border-color:var(--brass)
+}
+.wrap .cultureBoard :is(.cuhd,.cusethd):hover,.wrap .byGood :is(.recordStep,.buildmore):hover {background:var(--hover-paper)}
+.wrap .cultureBoard .cublk,.saveManager :is(.saveChoice,.saveEdit,.savetables) {border-color:var(--line)}
+.wrap .cultureBoard .cuitem {background:var(--bg2);font-size:14px}
+.wrap .cultureBoard .cuitem.on,.wrap .cucount.ok,.wrap .qtimer,.wrap .qrang {
+  background:var(--gold2);color:var(--ivory);border-color:var(--brass)
+}
+.wrap .cultureBoard h3,.wrap .overview>details.card>summary,.wrap .shipsView .shipname {
+  font:600 19px/1.25 var(--display)
+}
+.wrap .cultureBoard progress,.wrap input[type=checkbox] {accent-color:var(--gold2)}
+.wrap .routeManifest .cargochip:not([data-tone]),.wrap code.bg-neutral-100 {background:var(--panel2)}
+.wrap .routeBoard .routeState,.wrap .routeManifest .cargochip {border-radius:var(--rs)}
+.wrap .calcInputs,.wrap .calcResults {border-color:var(--line)}
+.wrap .calcJump {background:var(--panel)}
+.wrap .overview .focusContent {padding-block:16px}
+.saveManager .savePanel {border-left:2px solid var(--edge)}
+@media(max-width:960px){
+  .plannerBar .playNav button {padding-inline:10px;font-size:16px}
+  .plannerBar .workspaceTools {gap:3px}
+  .plannerBar .workspaceTools>button {padding-inline:6px}
+  .plannerBar .timerSlot button {width:80px}
+  .topbar .saveLaunch {font-size:16px}
+  .topbar .editionTools {gap:3px}
+  .taskBoard .taskFilters input {max-width:none}
+  #questList .checklistRow .qmain {gap:8px}
+}
+@media(max-width:760px){
+  :root {--mast:52px;--nav:96px}
+  .plannerBar {flex-direction:column;gap:2px;padding:5px var(--page-inset)}
+  .plannerBar #appnav,.plannerBar .workspaceTools {width:100%}
+  .plannerBar #appnav .playNav button {flex:1 1 auto;gap:4px;padding-inline:3px;font-size:clamp(13px,3.7vw,16px);height:42px}
+  .plannerBar .workspaceTools>button,.plannerBar .timerSlot button {font-size:13px;min-height:36px}
+  .topbar .topbarin {grid-template-columns:minmax(0,1fr) auto;gap:6px;padding-inline:var(--page-inset)}
+  .topbar h1 {display:none}
+  .topbar .syncLaunch {width:auto;padding:6px;font-size:12px}
+  .topbar .saveLaunch {width:100%;justify-content:flex-start;gap:4px}
+  .taskSpread {display:block}
+  .taskRegister {position:static;padding:0;max-height:none;border:0;background:none;margin-bottom:9px}
+  .taskRegister>div,.taskRegister>button:not(.islandPicker) {display:none}
+  .taskRegister button.islandPicker {display:flex;width:100%;align-items:center;font-size:16px;padding:8px 12px;
+    border:1px solid var(--edge);background:var(--bg2)}
+  .taskRegister button.islandPicker [data-slot=select-value] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .taskSpread #plannerTasks {scroll-margin-top:calc(var(--pinned) + 65px)}
+  .taskMast {max-width:65%}
+  .taskMast span {font-size:15px}
+  [data-game=anno1800] .taskHeading:has(.taskMast) {min-height:74px}
+  [data-game=anno1800] .taskHeading:has(.taskMast)::after {width:43%}
+  .taskBoard .taskFilters>button {font-size:13px}
+  .taskBoard .taskFilters input {flex:1 1 100%;max-width:none}
+  #questList .checklistRow .qmain {flex:1 1 220px}
+  #questList .checklistRow .taskText {font-size:17px}
+  #questList .checklistRow .taskShortcuts {margin-left:auto;max-width:100%}
+  #questList .chainTitle h3 {font-size:22px}
+  #questList .chainTitle>span {font-size:14px}
+  .islandManager .isleblk:not(.shut) .islehd h4 {font-size:21px}
+  .wrap .shipsView>nav button {min-height:39px;font-size:14px;padding-inline:8px}
+}
+@media(max-height:530px){
+  :root {--pinned:0px}
+  .plannerBar,.topbar {position:static}
+  .taskRegister {position:static;max-height:none}
+}
+@media(pointer:coarse){
+  .taskRegister button,.plannerBar .playNav button,#questList .taskShortcuts .qbuilt button {min-width:40px;min-height:42px}
+}
+
+/* A shared disclosure indicator, including disclosures containing form controls. */
+summary[data-slot=disclosure-title] {
+  list-style:none;
+  position:relative;
+  padding-inline-end:calc(6 * var(--spacing));
+  overflow-wrap:anywhere;
+}
+summary[data-slot=disclosure-title]::-webkit-details-marker {display:none}
+summary[data-slot=disclosure-title]::after {
+  content:"";
+  position:absolute;
+  inset-inline-end:calc(2 * var(--spacing));
+  top:50%;
+  width:calc(2 * var(--spacing));
+  height:calc(2 * var(--spacing));
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:translateY(-75%) rotate(45deg);
+}
+details[open]>summary[data-slot=disclosure-title]::after {transform:translateY(-25%) rotate(225deg)}

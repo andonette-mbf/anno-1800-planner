@@ -1,3 +1,4 @@
+export const airshipClasses = ["Boreas","Harpy","Manticore","Hermes","Pegasus","Zephyr"];
 // M10: which game the Tracker is showing, and the per-game content that goes
 // with it — region tags, starter kits, and the one-tap building chips.
 // Everything 1800-side is verbatim what TrackerView held before the switcher
@@ -85,6 +86,8 @@ export interface GameContent {
   shipTypes: string[];
   /** Region tags supporting commuter and Docklands planning. */
   populationGoals?: boolean;
+  /** Reserve recipe inputs for every running or proposed building at its adjusted rate. */
+  fullProductionInputs?: boolean;
   portRegions?: string[];
   /** Cargo slots per ship type, for the route board's hold check (build 133).
    *  One slot holds up to 50 t of ONE good, so a route carrying N different
@@ -117,6 +120,7 @@ export interface GameContent {
 
 const ANNO1800: GameContent = {
   populationGoals: true,
+  fullProductionInputs: true,
   portRegions: ["ow", "ct"],
   logo: "A",
   lead: "",
@@ -148,6 +152,8 @@ const ANNO1800: GameContent = {
     { t: "Fire Station", regions: ["ow", "nw"] },
     { t: "Police Station", regions: ["ow", "nw"] },
     { t: "Hospital", regions: ["ow", "nw"] },
+    { t: "Sailing Shipyard", regions: ["ow", "nw"] },
+    { t: "Steam Shipyard", regions: ["ow"] },
     { t: "Oil Power Plant", regions: ["ow"] },
     { t: "Fuel Station", regions: ["ow"] },
     { t: "Oil harbour", regions: ["ow", "nw"] },
@@ -158,7 +164,11 @@ const ANNO1800: GameContent = {
     { t: "Museum", regions: ["ow"] },
     { t: "Botanical Garden", regions: ["ow"] },
     { t: "Palace", regions: ["ow"] },
-    { t: "Airship platform" },
+    { t: "Airship platform", regions: ["ow","nw","ar"] },
+    { t: "Airmail Module", regions: ["ow","nw","ar"] },
+    { t: "Post Box", regions: ["ow","nw"] },
+    { t: "Item Transfer", regions: ["ow","nw"] },
+    { t: "Airship Hangar", regions: ["ow","nw","ar"] },
     { t: "Research Institute", regions: ["en"] },
     { t: "Hacienda", regions: ["nw"] },
     { t: "Town Hall", regions: ["ow", "nw", "en"] },
@@ -210,7 +220,7 @@ const ANNO1800: GameContent = {
     "Ship-of-the-Line",
     "Monitor",
     "Battle Cruiser",
-    "Airship",
+    "Airship", ...airshipClasses,
   ],
   shipHolds: {
     // Trade hulls
@@ -274,19 +284,19 @@ const ANNO117: GameContent = {
   lead: "Pick the region you're building in: Rome's recipes differ by province.",
   fileSlug: "117",
   credits:
-    "Base data: Anno 117 production times & chains extracted from the open-source " +
+    "Production and specialist data verified against Anno 117 XML (3.0.2). Original pack from " +
     "anno-mods/anno-117-calculator pack (MIT tooling; game values © Ubisoft). Goods pictures " +
     "from the Anno 117 Wiki (game art © Ubisoft). Rome is still patching — every rate is " +
     "editable in the model. Not affiliated with Ubisoft.",
-  siloHint: "(Sheep/Pig/Horse ×2, eat Wheat)",
+  siloHint: "(×8/3 with silos, ×1.8 with dovecotes · 0.2 Wheat/min)",
   sharedExample:
     "Add two lines that use a common input — e.g. Tiles + Amphorae (both need clay and a coal fire), or a preset.",
   growthHint:
     "A growth goal: which island, which tier, how many more residents. A 117 residence has no " +
     "fixed size — it holds what its supplied needs are worth — so the note quotes both ends of " +
     "the band spread. The tier list follows the island's 🌍 region.",
-  regionLabels: { la: "Latium", al: "Albion" },
-  regionNum: { la: 1, al: 2 },
+  regionLabels: { la: "Latium", al: "Albion", eg: "Aegyptus" },
+  regionNum: { la: 1, al: 2, eg: 4 },
   // Public-service buildings each region's residences actually ask for, from
   // the pack's `services` lists. Not production, so they're chips not chains.
   suggestions: [

@@ -44,8 +44,11 @@ check(
   TABLE.every((r) => typeof r[0] === "string" && r[1] >= 1 && typeof r[2] === "string" && r[3] > 0)
 );
 const row = (tier, name) => TABLE.find((r) => r[0] === tier && r[2] === name);
+check("Quay is absent from every region's building unlocks", !TABLE.some(r=>r[2]==="Quay"));
 check("Pub unlocks at 150 Farmers", row("farmers", "Pub")?.[1] === 150);
 check("Fire Station unlocks at 150 Farmers", row("farmers", "Fire Station")?.[1] === 150);
+check("Sailing Shipyard opens at 150 Workers or 100 Jornaleros",
+  row("workers", "Sailing Shipyard")?.[1] === 150 && row("jornaleros", "Sailing Shipyard")?.[1] === 100);
 check("Church unlocks at 150 Workers", row("workers", "Church")?.[1] === 150);
 check("Police Station unlocks at 500 Workers", row("workers", "Police Station")?.[1] === 500);
 
@@ -76,7 +79,12 @@ check("…with what it brings", goal.upcoming[0].names.includes("Pub") && goal.u
 // 150 Farmers: Fire Station and Pub (table rows above).
 await set("Ditchwater", "farmers", 150);
 check("150 Farmers queues the Pub", has("Ditchwater: Build Pub"), open().join(" / "));
-check("150 Farmers queues the Fire Station", has("Ditchwater: Build Fire Station"), open().join(" / "));
+const options = isle => P.buildingChoices(api.data, "anno1800", isle);
+const accept = async (isle, name) => {
+  const choice = options(isle).find(c => c.name === name);
+  if (choice) await act(async () => api.addQuest(choice.t, choice.note));
+};
+check("150 Farmers offers the Fire Station", !has("Ditchwater: Build Fire Station") && options("Ditchwater").some(c => c.name === "Fire Station"), open().join(" / "));
 check(
   "the task says which milestone it came from",
   api.data.quests.find((q) => q.t === "Ditchwater: Build Pub")?.note?.startsWith("150 Farmers"),
@@ -96,14 +104,18 @@ check("a milestone fires once", count() === c0 - 1 && !has("Ditchwater: Build Pu
 // Workers: Trade Union at 1, Church at 150, Police Station at 500. One jump
 // from 0 to 500 collects every milestone on the way.
 await set("Ditchwater", "workers", 500);
-for (const b of ["Church", "Police Station"])
-  check(`a jump to 500 Workers queues the ${b}`, has(`Ditchwater: Build ${b}`), open().join(" / "));
+check("police and shipyard are choices, not orders", ["Police Station", "Sailing Shipyard"].every(name =>
+  options("Ditchwater").some(c => c.name === name) && !has("Ditchwater: Build " + name)));
+check("a jump to 500 Workers queues the Church", has("Ditchwater: Build Church"), open().join(" / "));
 // Build 175: where a Trade Union goes depends on what you are boosting — it is
 // named in the milestone, never queued as a task.
 check("…but never the Trade Union — where it goes is your call", !has("Ditchwater: Build Trade Union"), open().join(" / "));
 {
   // One an earlier build queued is withdrawn on load; a typed one is left.
   const old = { t: "Ditchwater: Build Town Hall", note: "1 Artisans · Town Hall", done: false, added: 1, sess: 0 };
+  const quay = {...old, t:"Ditchwater: Build Quay",note:"150 Workers · Planned building · Quay"};
+  const retired = P.placedTasks({ quests:[quay,{...quay,done:true},{...quay,note:"My reminder"}] });
+  check("only the unfinished planner-generated Quay is withdrawn", retired.length === 1 && retired[0] === quay);
   check("an old Town Hall unlock task is spotted", P.placedTasks({ quests: [old, { t: "Ditchwater: Build Town Hall", done: false }] }).length === 1);
 }
 check("…but not the School (750)", !has("Ditchwater: Build School"));
@@ -199,6 +211,37 @@ check("a paused island is not offered one", !A.catchUpPlan(api.data, "anno1800",
 // --- build 158: ticking a milestone sets the headcount ----------------------
 // Rows: farmers 50 Fishery · 100 … · 150 Fire Station, Pub.
 const tick = (t) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true));
+{
+  await act(async () => api.addIsland("Foundry", [], "ow"));
+  await set("Foundry", "workers", 400);
+  const steel = "Foundry: Build Steelworks";
+  const supplies = () => open().filter(t => /^Foundry: build .* (Iron Mine|Charcoal Kiln|Coal Mine|Furnace)$/.test(t));
+  const earlier = open();
+  await accept("Foundry", "Steelworks");
+  check("new suppliers come first and earlier tasks keep their order", open().slice(0,3).join() === supplies().join() &&
+    open().slice(3,-1).join() === earlier.join() && open()[2] === "Foundry: build 1× Furnace");
+  check("accepting Steelworks immediately queues iron, charcoal and a furnace before it",
+    ["Iron Mine", "Charcoal Kiln", "Furnace"].every(b =>
+      supplies().includes("Foundry: build 1× " + b) && open().indexOf("Foundry: build 1× " + b) < open().indexOf(steel)),
+    supplies().join(" / "));
+  check("planning leaves the live ledger alone", !A.settledLedgers(api.data, "anno1800").Foundry.some(r => r.name === "Steel Beams"));
+  await act(async () => api.removeQuest(api.data.quests.findIndex(q => q.t === steel)));
+  check("cancelling withdraws unused inputs without marking them built", !supplies().length &&
+    !api.data.quests.some(q => q.done && q.t.startsWith("Foundry: build")));
+  await act(async () => api.addQuest(steel, "300 Workers · Optional building · Steelworks"));
+  check("pre-existing Steelworks choices get their missing suppliers", supplies().length === 3, supplies().join(" / "));
+  await accept("Foundry", "Weapon Factory");
+  check("the weapons and beams share one furnace, kiln and iron mine", supplies().length === 3 &&
+    supplies().every(t => t.includes("1×")), supplies().join(" / "));
+  await tick("Foundry: build 1× Iron Mine");
+  await tick("Foundry: build 1× Charcoal Kiln");
+  await tick("Foundry: build 1× Furnace");
+  check("building suppliers does not build the factory", !supplies().length && has(steel) &&
+    !api.data.islandChecks.Foundry.some(c => c.done && c.t === "Steelworks"));
+  await tick(steel);
+  check("the real factory replaces its forecast without a second chain", !supplies().length &&
+    api.data.islandChecks.Foundry.some(c => c.done && c.t === "Steelworks"));
+}
 await act(async () => api.addIsland("Tickton", [], "ow"));
 await tick("Tickton: reach 50 Farmers");
 check("ticking 'reach 50 Farmers' enters 50 Farmers", api.data.islandPop.Tickton?.farmers === 50, JSON.stringify(api.data.islandPop.Tickton));
@@ -285,7 +328,7 @@ await act(async () => api.setIslandSetup("Backton", { role: "industry" }));
 await act(async () => api.setIslandSetup("Backton", { role: "capital" }));
 check("switching back removes it and growth resumes", !has("Backton: move the residents out") && grow("Backton").map((q) => q.t).join() === "Backton: reach 100 Farmers", open().filter((t) => t.startsWith("Backton")).join(" / "));
 
-// --- build 160: new tasks always join the END of the open list --------------
+// New supply needs lead the list. Growth goals still follow the existing work.
 await act(async () => api.addIsland("Endby", [], "ow"));
 await act(async () => api.addQuest("Endby: lay the harbour road"));
 await set("Endby", "farmers", 60);
@@ -293,13 +336,14 @@ await set("Endby", "farmers", 60);
   const o = open().filter((t) => t.startsWith("Endby"));
   check("a milestone that moves on goes below what was already queued", o.indexOf("Endby: reach 100 Farmers") > o.indexOf("Endby: lay the harbour road"), o.join(" / "));
   const all = open();
+  check("the newly triggered Fishery leads the entire list", all[0] === "Endby: build 1× Fishery", all.slice(0,3).join(" / "));
   check("…at the very end of the open list", all[all.length - 1] === "Endby: reach 100 Farmers", all.slice(-3).join(" / "));
   // Build 174: Fish unlocks at 50 Farmers, so its Fishery is what to do BEFORE
   // pushing on to 100 — the next milestone goes behind what this one opened.
   check("what the milestone opened comes before the next milestone", all.indexOf("Endby: build 1× Fishery") >= 0 && all.indexOf("Endby: build 1× Fishery") < all.indexOf("Endby: reach 100 Farmers"), all.slice(-3).join(" / "));
 }
 
-// --- build 161: finish an island's tasks → a check-in, unless it sleeps ------
+// --- build 161: check-ins are manual reminders ------
 const CI = (isle) => `${isle}: check back in`;
 const openFor = (isle) => open().filter((t) => t.startsWith(isle + ": "));
 const drop = (t) => act(async () => api.removeQuest(api.data.quests.findIndex((q) => q.t === t && !q.done)));
@@ -312,8 +356,9 @@ await act(async () => api.addQuest("Quarry: build the brick factory"));
 await tick("Quarry: build the clay pit");
 check("one task left: no check-in yet", !has(CI("Quarry")), openFor("Quarry").join(" / "));
 await tick("Quarry: build the brick factory");
-check("ticking the last task queues a check-in", openFor("Quarry").join() === CI("Quarry"), openFor("Quarry").join(" / "));
-check("…at the end of the open list", open()[open().length - 1] === CI("Quarry"), open().slice(-2).join(" / "));
+check("ticking the last task finishes the island", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
+await act(async () => api.addQuest(CI("Quarry")));
+check("manual reminders still work", has(CI("Quarry")));
 await tick(CI("Quarry"));
 check("ticking the check-in doesn't ask for another", openFor("Quarry").length === 0, openFor("Quarry").join(" / "));
 // Deleting the last task is not finishing it.
@@ -334,7 +379,7 @@ check("an island that is asleep gets no check-in", !has(CI("Quarry")), openFor("
 await act(async () => api.setIslandSetup("Quarry", { sleep: undefined }));
 await act(async () => api.addQuest("Quarry: c"));
 await tick("Quarry: c");
-check("woken up, it does again", has(CI("Quarry")), openFor("Quarry").join(" / "));
+check("resuming does not create a follow-up either", !has(CI("Quarry")), openFor("Quarry").join(" / "));
 
 // --- build 163: bricks, what a build is for, skip, and a cap ----------------
 // Rows: workers 1 Clay Pit / Brick Factory / Pig Farm / Slaughterhouse.
@@ -342,7 +387,9 @@ check("woken up, it does again", has(CI("Quarry")), openFor("Quarry").join(" / "
 await act(async () => api.addIsland("Brickby", [], "ow"));
 for (const t of ["Brickby: reach 50 Farmers", "Brickby: reach 100 Farmers", "Brickby: reach 150 Farmers", "Brickby: reach 1 Workers"]) await tick(t);
 const forB = () => open().filter((t) => t.startsWith("Brickby: ")).map((t) => t.slice(9));
-check("the first Worker asks for a Brick Factory — nobody eats bricks, so the ledger never would", forB().includes("Build Brick Factory"), forB().join(" / "));
+check("bricks wait for Yes", !forB().includes("Build Brick Factory"));
+await accept("Brickby", "Brick Factory");
+check("the first Worker can request a Brick Factory", forB().includes("Build Brick Factory"), forB().join(" / "));
 {
   const w = A.buildSteps(api.data, "anno1800").Brickby || {};
   check("a Pig Farm task knows it is for Sausages", w["Pig Farm"]?.root === "Sausages" && w["Pig Farm"]?.good === "Pigs", JSON.stringify(w["Pig Farm"]));
@@ -385,6 +432,33 @@ await act(async () => api.setIslandSetup("Capton", { growth: { ...api.data.islan
 check("a Workers cap asks for Worker milestones, and stops there", grow("Capton").some((q) => / Workers$/.test(q.t)), grow("Capton").map((q) => q.t).join(" / "));
 for (let k = 0; k < 8 && grow("Capton")[0]; k++) await tick(grow("Capton")[0].t);
 check("…never an Artisan one", !api.data.quests.some((q) => /^Capton: reach \d+ Artisans$/.test(q.t)), api.data.quests.filter((q) => q.t.startsWith("Capton: reach")).map((q) => q.t).join(" / "));
+
+// A numeric stop can fall between unlocks. It limits recommendations,
+// while the ledger and ordinary tasks still see everyone living here.
+{
+  const island = "Tallulaville";
+  await act(async () => api.addIsland(island, [], "ow"));
+  await set(island, "artisans", 699);
+  const limit = capCount => act(async () => api.setIslandSetup(island, {
+    growth: { ...api.data.islandSetups[island].growth, cap: "artisans", capCount }
+  }));
+  await limit(700);
+  check("custom cap becomes the last Artisan goal", grow(island)[0]?.t === island + ": reach 700 Artisans" &&
+    P.populationGoal(api.data,island).upcoming.length === 1);
+  await set(island, "artisans", 700);
+  check("at cap supply tasks remain, growth stops", !grow(island).length &&
+    open().some(t => t.startsWith(island + ": build ")));
+  await limit(701);
+  check("changing only the number updates the standing task", grow(island)[0]?.t === island + ": reach 701 Artisans");
+  await limit(700);
+  await set(island, "artisans", 702);
+  check("a cap never truncates recorded residents", !grow(island).length &&
+    api.data.islandPop[island].artisans === 702);
+  const {forecastTiers} = await import(path.join(out,"lib/projection.js"));
+  check("forecast honours the numeric cap", forecastTiers(api.data,"anno1800",island).find(t=>t.id==="artisans").max===700);
+  await limit(undefined);
+  check("clearing only the count resumes later Artisan milestones",grow(island).some(q=>q.t.endsWith(" Artisans")));
+}
 
 // --- build 165: lifestyle needs unlock one at a time; local only; pause ------
 const Ld = await import(path.join(out, "lib/ledger.js"));
@@ -457,10 +531,8 @@ await act(async () => api.addQuest("Hush: paint the pier"));
 await tick("Hush: paint the pier");
 check("an old ⏸-only island gets no check-in either", !has(CI("Hush")), openFor("Hush").join(" / "));
 
-// --- build 170: an unlock task says why and where; paused islands owe nothing --
-check("a Trade Union task says what it is for and where it goes",
-  /specialists.*beside your farms.*Unlocked at 150 Workers\./.test(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" }) || ""),
-  String(P.unlockWhy({ t: "Isla: Build Trade Union", note: "150 Workers · Sailmakers, Trade Union" })));
+check("the unlock detail keeps the threshold without placement copy",
+  P.unlockWhy({t:"Isla: Build Trade Union",note:"150 Workers · Sailmakers, Trade Union"})==="Unlocked at 150 Workers.");
 check("a service with no line of its own still says when it unlocked",
   P.unlockWhy({ t: "Isla: Build World's Fair", note: "5000 Investors · World's Fair" }) === "Unlocked at 5000 Investors.");
 check("a typed task gets no reason line", P.unlockWhy({ t: "Isla: Build Trade Union" }) === null);
@@ -514,10 +586,16 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   const forK = () => open().filter((t) => t.startsWith("Kilnby: ")).map((t) => t.slice(8));
   const built = (name) => (api.data.islandChecks.Kilnby || []).filter((c) => c.done && c.t === name).reduce((n, c) => n + (c.n || 1), 0);
   const tickN = (t, n) => act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === t && !q.done), true, n));
+  await accept("Kilnby", "Trade Union");
+  await act(async () => api.recordBuilt("Kilnby", "Trade Union", 1));
+  check("quick recording completes an accepted choice", api.data.quests.some(q => q.t === "Kilnby: Build Trade Union" && q.done));
+  await accept("Kilnby", "Clay Pit");
+  await accept("Kilnby", "Brick Factory");
   await tickN("Kilnby: Build Brick Factory", 2);
   check("an unlock task ticked with a count of 2 records two", built("Brick Factory") === 2, String(built("Brick Factory")));
   check("…and the task is done", !forK().includes("Build Brick Factory"));
   check("…so the ledger asks for the clay they need", forK().some((t) => /^build \d+× Clay Pit$/.test(t)), forK().join(" / "));
+  check("the previously chosen Clay Pit is only listed once", forK().filter(t => t.endsWith("Clay Pit")).length === 1);
   // A plain tick records one — and nothing if the building already stands.
   const svc = forK().find((t) => /^Build /.test(t));
   await tick("Kilnby: " + svc);
@@ -578,6 +656,204 @@ for (const t of ["Kilnby: reach 50 Farmers", "Kilnby: reach 100 Farmers", "Kilnb
   // Order keys: every task has one and they sort the way the list does.
   const ps = api.data.quests.map((q) => q.p);
   check("every task has an order key, rising down the list", ps.every((x, i) => /^[0-9a-z]{1,12}$/.test(x || "") && (i === 0 || ps[i - 1] < x)), ps.join(" "));
+}
+
+{
+  const { productionPlan } = await import(path.join(out, "lib/productionPlan.js"));
+  const { settledLedgers } = await import(path.join(out, "lib/settlement.js"));
+  const { docklandsPlan } = await import(path.join(out, "lib/islandSetup.js"));
+  const { deferChain, chainTasks } = await import(path.join(out, "lib/taskChains.js"));
+  const purpose = { output: { good: "Lobsters", tpm: 2 } };
+  await act(async () => api.addIsland("Reef", [], "en", purpose));
+  const reef = () => productionPlan(api.data, "anno1800", "Reef");
+  check("two fisheries need workers, future workers do not yet need milk", reef()?.staff[0]?.need === 70 && !openFor("Reef").some(t=>t.includes("Goat Farm")) &&
+    openFor("Reef").some(t => t.includes("reach 70 Shepherds")), openFor("Reef").join(", "));
+  await act(async () => api.setIslandSetup("Reef", { importOnly: ["Goat Milk"] }));
+  check("import preferences do not commission goods before settlement", reef().staff[0].need === 70 &&
+    openFor("Reef").some(t => t.includes("reach 70 Shepherds")) && !openFor("Reef").some(t => t.includes("Goat Milk")) &&
+    !openFor("Reef").some(t => t.includes("Goat Farm")), openFor("Reef").join(", "));
+  await set("Reef", "shepherds", 70);
+  check("recorded Shepherds request milk",openFor("Reef").some(t=>t.includes("Goat Milk")));
+  check("staffed islands stop growing", !P.growthStep(api.data, "anno1800", "Reef"));
+  await act(async () => api.addIsland("Tins", [], "ow", { through: "artisans/canned_food" }));
+  await set("Tins", "artisans", 1000);
+  const food = settledLedgers(api.data, "anno1800").Tins.filter(r => r.res).map(r => r.name);
+  check("a canned food limit retains cans and stops before sewing machines",
+    food.includes("Canned Food") && !food.includes("Sewing Machines") && !P.growthStep(api.data,"anno1800","Tins"), food.join(", "));
+  await act(async () => api.addIsland("Tailors", [], "ow", { through: "artisans/sewing_machines" }));
+  await act(async () => api.addQuest("Tailors: check the port"));
+  await set("Tailors", "artisans", 249);
+  const localTasks = () => api.data.quests.filter(q => !q.done && q.t.startsWith("Tailors: "));
+  const existing = localTasks().find(q=>q.t.endsWith("Artisanal Kitchen"));
+  check("Sewing Machines is the final growth step", localTasks().some(q => q.t.includes("reach 250 Artisans")));
+  await set("Tailors", "artisans", 250);
+  check("reaching the target keeps unfinished builds and personal tasks",
+    !!existing && localTasks().some(q=>q.t===existing.t) && localTasks().some(q=>q.t==="Tailors: check the port") &&
+    !localTasks().some(q=>q.t.includes("reach 250 Artisans")),localTasks().map(q=>q.t).join(", "));
+  check("no catch-up or building suggestions at the stop",!A.catchUpPlan(api.data,"anno1800","Tailors").add.length &&
+    !options("Tailors").length && !P.growthStep(api.data,"anno1800","Tailors"));
+  await set("Tailors", "artisans", 240);
+  check("a population dip does not restart suggestions",P.reachedNeedLimit(api.data,"Tailors"));
+  await act(async () => api.setIslandSetup("Tailors",{purpose:undefined}));
+  check("clearing the stop restores automatic suggestions", !!P.growthStep(api.data,"anno1800","Tailors"));
+  const names = ["Steel first", "Soap second", "Grow to 500", "Separate job"];
+  for (const name of names) await act(async () => api.addQuest(name));
+  const index = i => api.data.quests.findIndex(q => q.t === names[i]);
+  const task = i => api.data.quests[index(i)];
+  const ids = [0,1,2].map(i => task(i).id);
+  const qs = api.data.quests;
+  check("repeated steps refused", chainTasks(qs, [...ids,ids[0]]) === qs);
+  await act(async () => api.chainQuests(ids));
+  check("chain keeps steel and holds both successors", task(0) && !task(0).w && task(1)?.w && task(2)?.w);
+  await act(async () => api.moveQuestAfter(index(0), index(3)));
+  check("deferring moves all three behind unrelated work", index(3)<index(0) && index(0)<index(1) && index(1)<index(2));
+  await act(async () => api.toggleQuest(index(0),true));
+  check("steel releases only soap", !task(1).w && task(2).w);
+  await act(async () => api.toggleQuest(index(1),true));
+  check("soap releases growth", !task(2).w);
+  await act(async () => api.addIsland("Lye", [], "ow", { output: { good: "Soap", tpm: 1 } }));
+  await set("Lye", "farmers", 285);
+  await set("Lye", "workers", 300);
+  const build = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Lye:") && q.t.endsWith(name));
+  await act(async () => api.moveQuestAfter(build("Pig Farm"), build("Framework Knitters")));
+  check("pigs carry sausages and the whole soap chain behind unrelated knitters",
+    build("Framework Knitters") < build("Pig Farm") && build("Pig Farm") < build("Slaughterhouse") &&
+    build("Pig Farm") < build("Rendering Works") && build("Rendering Works") < build("Soap Factory"), openFor("Lye").join(", "));
+  await act(async () => api.addIsland("Priority", [], "ow"));
+  await set("Priority", "farmers", 50);
+  await set("Priority", "farmers", 100);
+  const priority = openFor("Priority");
+  const place = name => priority.findIndex(t => t.endsWith(name));
+  check("new Schnapps waits behind the earlier Fishery and new clothing chain",
+    place("Fishery") >= 0 && place("Fishery") < place("Potato Farm") &&
+    place("Framework Knitters") < place("Potato Farm"), priority.join(", "));
+  await act(async () => api.addIsland("Schoolby", [], "ow"));
+  await set("Schoolby", "workers", 550);
+  await set("Schoolby", "workers", 750);
+  const schoolPlace = suffix => openFor("Schoolby").findIndex(t => t.endsWith(suffix));
+  check("the newly unlocked School leads even the first Beer supplier",
+    schoolPlace("Build School") >= 0 && schoolPlace("Build School") < schoolPlace("Hop Farm"),
+    openFor("Schoolby").join(", "));
+  check("a missing School keeps the Artisan upgrade back", schoolPlace("reach 1 Artisans") > schoolPlace("Brewery"));
+  for (const name of ["Fishery","Framework Knitters","Slaughterhouse","Bakery","Soap Factory"])
+    await act(async () => api.recordBuilt("Schoolby", name, 10));
+  await tick("Schoolby: Build School");
+  check("meeting Worker needs brings the first Artisan ahead of Beer",
+    schoolPlace("reach 1 Artisans") >= 0 && schoolPlace("reach 1 Artisans") < schoolPlace("Hop Farm"),
+    openFor("Schoolby").join(", "));
+  await act(async () => api.addIsland("Brew", [], "ow"));
+  // Keep Grain exclusive to Malt by covering pork without new feed.
+  for (const [name,n] of [["Grain Farm",2],["Flour Mill",1],["Bakery",2],["Pig Farm",3]])
+    await act(async () => api.recordBuilt("Brew", name, n));
+  await set("Brew", "workers", 550);
+  const brew = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Brew:") && q.t.endsWith(name));
+  const beer = ["Hop Farm","Grain Farm","Malthouse","Brewery"];
+  const held = () => beer.every(name => api.data.quests[brew(name)]?.wb?.includes(task(3).id));
+  await act(async () => api.addQuestBlocker(brew("Hop Farm"), names[3]));
+  check("parking hops behind steel parks both beer branches", held(), openFor("Brew").join(", "));
+  await act(async () => api.setQuestWaiting(brew("Malthouse"), false));
+  check("resuming brings the batch back", beer.every(name => !api.data.quests[brew(name)]?.w));
+  await act(async () => api.chainQuests([task(3).id,api.data.quests[brew("Brewery")].id]));
+  check("chaining the brewery includes its farms", held());
+  await act(async () => api.toggleQuest(index(3),true));
+  check("the blocker releases suppliers first", beer.every(name => !api.data.quests[brew(name)].w) &&
+    brew("Grain Farm") < brew("Malthouse") && brew("Malthouse") < brew("Brewery") && brew("Hop Farm") < brew("Brewery"));
+  const nextJob = api.data.quests[4];
+  await act(async () => api.swapQuests(brew("Hop Farm"), brew("Grain Farm")));
+  check("one down arrow moves the complete recipe past one job",
+    api.data.quests[0].id === nextJob.id && beer.every(name => brew(name) > 0 && brew(name) <= 4));
+  await act(async () => api.addIsland("Shared", [], "ow"));
+  await set("Shared", "workers", 550);
+  const shared = name => api.data.quests.findIndex(q => !q.done && q.t.startsWith("Shared:") && q.t.endsWith(name));
+  await act(async () => api.addQuestBlocker(shared("Brewery"), names[2]));
+  check("grain for bread stays available", api.data.quests[shared("Malthouse")]?.w &&
+    api.data.quests[shared("Grain Farm")]?.w !== true && shared("Grain Farm") >= 0);
+  const cycle = [{t:"a",id:"a",wb:["b"]},{t:"b",id:"b",wb:["a"]},{t:"c",id:"c"}];
+  check("cyclic legacy links move once", deferChain({...api.data,quests:cycle},"anno1800",0,2).map(q=>q.id).join("")==="cab");
+  const strategy = docklandsPlan([
+    {name:"Fish",net:-0.21,res:0.21,cat:0}, {name:"Ore",net:-3},
+    {name:"Soap",net:6.25,imp:[{tpm:2}],dockIn:1,exp:[{tpm:1}]},
+    {name:"Furs",net:1,dockIn:1}
+  ], { minutes:10, purpose:{output:{good:"Soap",tpm:3}} }, [{good:"Fish",tpm:0.21}]);
+  check("whole tons per visit, basics first and promised exports protected",
+    strategy.imports.length===2 && strategy.imports[0].tons===3 && strategy.exports.length===1 &&
+    strategy.exports[0].tons===12);
+}
+
+{
+  const { unlockChain, queueUnlock } = await import(path.join(out,"lib/unlockChain.js"));
+  const chain = name => act(async () => api.chainUnlock(name));
+  for (const name of ["Harbour","Miller","Fields"]) await act(async () => api.addIsland(name,[],"ow"));
+  const preview = () => unlockChain(api.data,"anno1800","Harbour");
+  check("Fishery is not a prerequisite of unlocking Fish", !preview().nodes.some(n=>n.t.includes("Fishery")));
+  await set("Harbour","workers",160);
+  await act(async () => api.makeOn("Bread","Miller","Harbour"));
+  await act(async () => api.makeOn("Grain","Fields","Miller"));
+  const lookup = text => api.data.quests.find(q=>!q.done && q.t===text);
+  const tick = text => act(async () => api.toggleQuest(api.data.quests.indexOf(lookup(text)),true));
+  const blocked = (name,parent) => !!lookup(name)?.wb?.includes(lookup(parent)?.id);
+  const grain = "Fields: build 2× Grain Farm", ship = "Fields: verify Grain delivery to Miller";
+  const mill = "Miller: build 1× Flour Mill", bakery = "Miller: build 1× Bakery";
+  const send = "Miller: verify Bread delivery to Harbour", end = "Harbour: reach 300 Workers";
+  const running = unlockChain({...api.data,islandChecks:{...api.data.islandChecks,Miller:[{t:"Bakery",done:true}]}}, "anno1800","Harbour");
+  check("a standing bakery links flour directly to growth", running.finish.parents.has(running.nodes.find(n=>n.t===mill)) &&
+    !running.nodes.some(n=>n.t===bakery));
+  const oldId = lookup(grain)?.id;
+  const paused = {...api.data,islandSetups:{...api.data.islandSetups,Fields:{sleep:true}}};
+  check("a paused supplier prevents partial queueing", queueUnlock(paused,"anno1800","Harbour",()=>"t123456") === paused);
+  const before = JSON.stringify(api.data.islandPop);
+  await chain("Harbour");
+  check("three islands link production to growth without delivery checks",
+    blocked(end,bakery) && blocked(bakery,mill) && blocked(mill,grain) && !lookup(ship) && !lookup(send),
+    JSON.stringify([end,send,bakery,mill,ship,grain].map(lookup)));
+  check("reuses the supplier build and leaves live residents alone", oldId && lookup(grain)?.id===oldId && JSON.stringify(api.data.islandPop)===before);
+  check("nothing requires Soap to unlock Soap", !openFor("Harbour").some(t=>t.includes("Soap Factory")));
+  const count = api.data.quests.length;
+  await chain("Harbour");
+  check("queueing twice is idempotent",api.data.quests.length===count);
+  check("only builds and the actual milestone are queued", !api.data.quests.some(q=>q.note?.startsWith("Unlock preparation · ")));
+  check("the flour mill waits for grain", lookup(mill)?.w);
+  await tick(grain);
+  check("the grain farm releases the mill directly", !lookup(mill)?.w && lookup(bakery)?.w && lookup(end)?.w &&
+    api.data.islandChecks.Fields.some(c=>c.t==="Grain Farm" && c.done));
+  const roman = {...api.data,islands:["Roma"], islandChecks:{},islandSetups:{},islandPop:{},quests:[],islandRegions:{Roma:"la"},islandLinks:[]};
+  const route = unlockChain(roman,"anno117","Roma");
+  check("117 only queues real supply steps", route.nodes.length > 0 && route.nodes.every(n=>n.note===A.BUILD_TASK_NOTE));
+}
+
+{
+  await act(async () => api.addIsland("Lather", [], "ow"));
+  await act(async () => api.setPopCfg({ cons:100, supply:{ Lather:{basic:true,wants:[],lifestyle:["Soap"]} } }));
+  for (const name of ["Fishery","Framework Knitters"])
+    await act(async () => api.recordBuilt("Lather", name, 2));
+  await act(async () => api.setIslandSetup("Lather", { houses:{farmers:10, workers:30} }));
+  const pop = () => api.data.islandPop.Lather;
+  const soap = () => A.settledLedgers(api.data,"anno1800",true).Lather.find(r => r.name === "Soap");
+  const before = pop();
+  const demand = soap()?.res;
+  await tick("Lather: build 1× Soap Factory");
+  check("Soap adds one Farmer and two Workers per house", pop().farmers === before.farmers + 10 &&
+    pop().workers === before.workers + 60 && api.data.islandSetups.Lather.houses.farmers === 10,
+    JSON.stringify({before,after:pop(),tasks:openFor("Lather")}));
+  check("both tiers consume Soap at full house rates before and after it arrives",
+    Math.abs(demand - (100 * 0.00035 + 600 * 0.0004167)) < 1e-8 && Math.abs(soap()?.res - demand) < 1e-8,
+    JSON.stringify(soap()));
+}
+
+{
+  const island = "Watch";
+  await act(async () => api.addIsland(island, [], "ow"));
+  await act(async () => api.setIslandSetup(island, { houses:{farmers:8, workers:120} }));
+  await set(island, "workers", 500);
+  const snapshot = () => JSON.stringify([api.data.islandPop[island],
+    openFor(island).filter(t => !t.includes("Police Station"))]);
+  const before = snapshot();
+  await accept(island, "Police Station");
+  check("planning Police Station leaves existing tasks alone", snapshot() === before && has("Watch: Build Police Station"));
+  await tick("Watch: Build Police Station");
+  check("recording Police Station preserves corrected totals and unrelated jobs",
+    snapshot() === before && api.data.islandChecks[island].some(c => c.done && c.t === "Police Station"),
+    before + " -> " + snapshot());
 }
 
 let bad = 0;

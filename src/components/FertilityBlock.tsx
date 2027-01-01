@@ -1,4 +1,5 @@
 "use client";
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 // Build 122: what this island got when you settled it — the region's whole
 // list as chips, lit where the island has it. Lives on the island card next
 // to the patron row. The cross-island answer ("what does the Old World still
@@ -7,6 +8,7 @@
 //
 // Storage is the islandItems pseudo-socket FERT_SOCKET (see fertility.ts), so
 // sync, saves and island rename/delete are already handled.
+import { islandSeeds } from "@/lib/seeds";
 import React from "react";
 import { DEPOSIT_SOCKET, FERT_SOCKET, depositUse, fertilitiesFor, regionFertility, shortFertName } from "@/lib/fertility";
 import type { Game } from "@/lib/games";
@@ -27,10 +29,11 @@ export default function FertilityBlock({
   if (!fertilitiesFor(game)) return null;
   const list = regionFertility(game, region);
   const have = (data.islandItems || {})[island]?.[FERT_SOCKET] || [];
+  const crops = game === "anno1800" ? [...new Set(islandSeeds(data,island).values())] : [];
   const has = (n: string) => have.includes(n);
   if (!list) {
     return (
-      <div className="iledger itwrap fertblk">
+      <div className="itwrap fertblk text-xs">
         <div className="ithd">
           <span className="itnm">🌱 Fertilities</span>
           <span className="muted">Tag a 🌍 region above to record what this island has.</span>
@@ -90,11 +93,12 @@ export default function FertilityBlock({
     </Chip>
   );
   return (
-    <details className="iledger itwrap fertblk">
-      <summary>
+    <Disclosure className="itwrap fertblk text-xs">
+      <DisclosureTitle>
         <strong>Fertilities &amp; deposits</strong>
         <span className="muted">{count} of {total} selected</span>
-      </summary>
+      </DisclosureTitle>
+      {crops.length > 0 && <div className="text-sm">Trade Union · {crops.map(s => s.crop + " " + s.percent + "%").join(" · ")}</div>}
       <div className="chips fertchips">
         {list.fert.map((n) => chip(n, "fert"))}
         {list.deposits.length > 0 && (
@@ -109,6 +113,6 @@ export default function FertilityBlock({
           </span>
         ))}
       </div>
-    </details>
+    </Disclosure>
   );
 }

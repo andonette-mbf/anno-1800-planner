@@ -1,7 +1,9 @@
 import type { CompanionData, QuestItem } from "./store";
 import { GAME_CONTENT, type Game } from "./games";
+import { needLimit } from "./needLimit";
+import { growthLines as lines, productionPlan } from "./productionPlan";
 import { GOODS, POP } from "./data";
-import { harbour, islandPaused, commutes, pier, running } from "./islandSetup";
+import { growthCeiling, growthTier, describeGoals, exportGoals, harbour, islandPaused, commutes, pier, running } from "./islandSetup";
 import buildings from "./unlocks-1800.json";
 import { keyParts, taskKey, withKey } from "./taskKey";
 
@@ -13,11 +15,7 @@ function isleOf(d: CompanionData, q: QuestItem, named: (n: string) => boolean): 
   return (d.islands || []).find(n => (kp ? idOf(d, n) === kp.islandId : named(n)));
 }
 
-const home = ["farmers", "workers", "artisans", "engineers", "investors"];
-const lines: Record<string, string[]> = {
-  ow: home, ct: home, nw: ["jornaleros", "obreros", "artista"],
-  ar: ["explorers", "technicians"], en: ["shepherds", "elders"],
-};
+const home = lines.ow;
 export const extras = ["Docklands", "Enbesa", "Cape Trelawney", "Arctic"];
 // Anno 1800 Wiki, destination pages and The Passage DLC. Story gates
 // can still apply. A destination only needs one expedition across the save.
@@ -30,30 +28,6 @@ const services = new Set(["Pub", "Fire Station", "Trade Union", "Church", "Polic
   "Oil Power Plant", "Steam Shipyard", "Bank", "Members Club", "World's Fair", "Chapel",
   "Boxing Arena", "Ranger Station", "Arctic Lodge", "Musicians' Court", "Monastery",
   "Mezcal Bar", "Beach", "Samba School", "Cinema", "Grand Stadium", "Sailing Shipyard"]);
-// Build 170: "build a trade union? where? why?" — an unlock task used to
-// carry only the threshold and everything else that step opened. One plain
-// line per KIND of building: what it is for, and where on the island it goes.
-// Deliberately by kind, not per building — nothing here is a number, and a
-// building in no kind says only when it unlocked rather than a guess.
-// Build 203: each line cut to a few words — what it is, where it goes.
-const NEED = "A need — place it among the houses.";
-const WHY: [string[], string][] = [
-  [["Trade Union"], "Holds specialists — place it beside your farms and factories."],
-  [["Town Hall"], "Holds items for houses — place it in a housing block."],
-  [["Arctic Lodge"], "Holds items for the buildings around it."],
-  [["Fire Station"], "Place it among houses and factories."],
-  [["Police Station"], "Place it among the houses."],
-  [["Hospital"], "Place it among the houses."],
-  [["Zoo", "Museum"], "Culture building — needs a lot of room."],
-  [["Oil Power Plant"], "Doubles nearby factories — needs oil by rail."],
-  [["Sailing Shipyard", "Steam Shipyard"], "Builds ships — on the coast."],
-  [["Brick Factory"], "Makes Bricks."],
-  [["Steelworks"], "Makes Steel Beams."],
-  [["Window Makers"], "Makes Windows."],
-  [["Concrete Factory"], "Makes Reinforced Concrete."],
-  [["Pub", "Church", "School", "Variety Theatre", "University", "Bank", "Members Club", "Chapel",
-    "Boxing Arena", "Musicians' Court", "Monastery", "Mezcal Bar", "Samba School", "Cinema"], NEED],
-];
 /** Build 172: is this automatic task for a tier ABOVE the island's cap?
  *  "Davidsfarm will never go above Workers — and not Workers yet." A cap
  *  already stopped new milestones; the tasks it had queued for higher tiers,
@@ -65,14 +39,20 @@ const WHY: [string[], string][] = [
  *     nobody eats (bricks) is construction, and never hidden.
  *  No cap = never. Pure, a view rule like pause: nothing is deleted. */
 export function aboveCap(d: CompanionData, island: string, q: { t: string; note?: string }, root?: string): boolean {
-  const cap = d.islandSetups?.[island]?.growth?.cap;
+  if (voyages.some(([, , , name]) => q.t.endsWith(": Prepare " + name + " expedition"))) return false;
   const line = tierLine(d, island);
+  const cap = growthTier(d.islandSetups?.[island], line);
+  const purpose = d.islandSetups?.[island]?.purpose;
+  if (root && exportGoals(purpose).some(o => o.good === root)) return false;
+  const limit = needLimit(purpose?.through);
+  const gate = /^(\d+) ([^·]+?) · /.exec(q.note || "");
+  if (limit && gate && gate[2] === POP[limit.tier].lbl && Number(gate[1]) > limit.at) return true;
   if (!cap || !line.includes(cap)) return false;
   const allowed = line.slice(0, line.indexOf(cap) + 1);
-  const lbl = /^\d+ ([^·]+?) · /.exec(q.note || "")?.[1];
+  const lbl = gate?.[2];
   if (lbl && /: (Build|Plan|Prepare) /.test(q.t)) {
     const tier = Object.keys(POP).find(k => POP[k].lbl.toLowerCase() === lbl.trim().toLowerCase());
-    return !!tier && !allowed.includes(tier);
+    return !!tier && (!allowed.includes(tier) || Number(gate![1]) > growthCeiling(d.islandSetups?.[island], tier));
   }
   if (!root) return false;
   const eaters = Object.keys(POP).filter(t =>
@@ -84,9 +64,10 @@ export function aboveCap(d: CompanionData, island: string, q: { t: string; note?
 export function unlockWhy(q: { t: string; note?: string }): string | null {
   const at = /^(\d+ [^·]+?) · /.exec(q.note || "")?.[1];
   const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-  if (!at || !name || !(services.has(name) || materials.has(name))) return null;
-  const why = WHY.find(([names]) => names.includes(name))?.[1];
-  return `${why ? why + " " : ""}Unlocked at ${at}.`;
+  // Keep previously accepted Depot tasks usable. New depots are recorded
+  // directly in inventory as storage needs grow.
+  if (!at || !name || !(services.has(name) || optional.has(name) || name === "Depot")) return null;
+  return `Unlocked at ${at}.`;
 }
 /** Where a NEW task goes: the end of the open list, always (build 160). That
  *  is just after the last open task — NOT "before the first parked or done
@@ -98,17 +79,44 @@ export function openEnd(quests: QuestItem[]): number {
   const f = quests.findIndex(q => q.w || q.done);
   return f < 0 ? quests.length : f;
 }
-// Build 163: the four building materials. Nobody EATS bricks, so the ledger
-// never finds them short and never asks — yet they are what the next tier of
-// houses is made of. Their final building is queued at its unlock like a
-// service; once it is recorded, the ledger asks for its inputs (Clay Pit)
-// by itself. Not every construction good — sails and weapons are a choice.
-const materials = new Set(["Brick Factory", "Steelworks", "Window Makers", "Concrete Factory"]);
-// Build 175: item buildings are not a one-off "build it" job — where a Trade
-// Union or Town Hall goes, and how many, depends on what you are boosting and
-// which specialists you hold. Asked for: they stay named in the milestone's
-// note ("what this opens") but never become a task.
+// Resident services stay automatic. Production for resident needs comes
+// from the ledger. Offer infrastructure and industry separately, once per island.
 const placed = new Set(["Trade Union", "Town Hall", "Arctic Lodge"]);
+// Keep accepted quests readable, but retire these choices even in old saves.
+const retiredSuggestions = new Set(["Quay", "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty"]);
+const optional = new Set([
+  ...placed, "Fire Station", "Police Station", "Hospital", "Ranger Station",
+  "Fire Department", "Police Headquarters", "City Hospital", "Zoo", "Museum",
+  "Grand Stadium", "World's Fair", "Public Mooring", "Harbourmaster's Office",
+  "Sailing Shipyard", "Steam Shipyard", "Pier", "Repair Crane", "Sailmakers",
+  "Mounted Guns", "Cannon Tower", "Flame Tower", "Big Betty", "Weapon Factory",
+  "Heavy Weapons Factory", "Saltpetre Works", "Dynamite Factory", "Motor Assembly Line",
+  "Clay Pit", "Clay Harvester", "Brick Factory", "Brick Dry-House", "Steelworks",
+  "Charcoal Kiln", "Coal Mine", "Furnace", "Sand Mine", "Glassmakers", "Window Makers",
+  "Limestone Quarry", "Concrete Factory", "Oil Refinery", "Oil Harbour", "Oil Store",
+  "Oil Power Plant", "Power Station", "Arctic Gas Mine", "Radio Tower",
+]);
+// The unlock catalogue also supports old planned tasks. Only offer projects
+// and construction materials automatically, in either task view.
+export const construction = new Set(["Clay Pit", "Clay Harvester", "Brick Factory", "Brick Dry-House",
+  "Steelworks", "Window Makers", "Concrete Factory"]);
+export function showSuggestion(name: string) {
+  return !retiredSuggestions.has(name) && (!optional.has(name) || construction.has(name) ||
+    name === "World's Fair" || name === "Grand Stadium");
+}
+const oldChoice = " · Optional building · ";
+const choiceMark = " · Planned building · ";
+// Pre-chain choices get one planning edit. Once converted, deleted supplier
+// tasks stay deleted across reloads like any other automatic task.
+export function upgradeChoice(q: QuestItem): QuestItem {
+  if (q.done || !q.note?.includes(oldChoice)) return q;
+  const next = { ...q, note: q.note.replace(oldChoice, choiceMark) };
+  return chosenBuilding(next) ? next : q;
+}
+export function chosenBuilding(q: QuestItem) {
+  const name = q.note?.split(choiceMark)[1];
+  return name && q.t.endsWith(": Build " + name) ? name : undefined;
+}
 type Step = { at: number; names: string[]; actions: string[] };
 /** The tiers this island's region can house, lowest first — what the cap
  *  picker offers. */
@@ -121,7 +129,7 @@ function track(d: CompanionData, island: string) {
   if (role === "industry") return [];
   // Build 163: a cap ends the line at that tier — its own milestones still
   // come, the next tier's never do.
-  const cap = d.islandSetups?.[island]?.growth?.cap;
+  const cap = growthTier(d.islandSetups?.[island], line);
   if (cap && line.includes(cap)) return line.slice(0, line.indexOf(cap) + 1);
   if (role === "workforce" && line === home) return home.slice(0, 2);
   return line;
@@ -130,24 +138,80 @@ function peak(d: CompanionData, island: string, tier: string) {
   return Math.max(d.islandPop?.[island]?.[tier] || 0, d.islandSetups?.[island]?.growth?.peak?.[tier] || 0);
 }
 
+// Growth milestones use the island's own high-water mark. A temporary
+// population dip must not restart suggestions after the chosen unlock.
+export function reachedNeedLimit(d: CompanionData, island: string) {
+  const limit = needLimit(d.islandSetups?.[island]?.purpose?.through);
+  if (!limit) return false;
+  const line = tierLine(d, island);
+  const index = line.indexOf(limit.tier);
+  return index >= 0 && (peak(d, island, limit.tier) >= limit.at ||
+    line.slice(index + 1).some(t => peak(d, island, t) > 0));
+}
+
+// A peak keeps growth paused, but only today's residents can be over target.
+export function growthWarnings(d: CompanionData, only?: string | null) {
+  return d.islands.flatMap(island => {
+    const setup = d.islandSetups?.[island];
+    const limit = needLimit(setup?.purpose?.through);
+    if ((only && only !== island) || islandPaused(setup) || !limit) return [];
+    const line = tierLine(d, island);
+    const index = line.indexOf(limit.tier);
+    if (index < 0) return [];
+    const pop = d.islandPop?.[island] ?? {};
+    const tier = line.slice(index).reverse().find(t => (pop[t] || 0) > (t === limit.tier ? limit.at : 0));
+    if (!tier) return [];
+    return [{ island, current: pop[tier] + " " + POP[tier].lbl,
+      target: limit.good + " at " + limit.at + " " + POP[limit.tier].lbl }];
+  });
+}
+
+// Expeditions apply to the whole save even when local growth has stopped.
+export function missedExpeditions(d: CompanionData, only?: string | null) {
+  return voyages.flatMap(([tier, at, region, name]) => {
+    const action = "Prepare " + name + " expedition";
+    if (Object.values(d.islandRegions || {}).includes(region) ||
+        d.quests.some(q => q.t.endsWith(": " + action))) return [];
+    const island = d.islands.find(n => {
+      const setup = d.islandSetups?.[n];
+      return (!only || only === n) && !islandPaused(setup) && reachedNeedLimit(d,n) &&
+        tierLine(d,n).includes(tier) && peak(d,n,tier) >= at &&
+        !setup?.growth?.off?.includes(name) && !setup?.growth?.skip?.includes(tier + "-" + at);
+    });
+    if (!island) return [];
+    const label = region === "ct" ? name + " · Crown Falls" : name;
+    const threshold = at + " " + POP[tier].lbl;
+    return [{ island, tier, at, action, label, threshold, t: island + ": " + action,
+      note: threshold + " · " + label }];
+  });
+}
+
 function steps(d: CompanionData, island: string, tier: string) {
   const setup = d.islandSetups?.[island];
   const g = setup?.growth;
   const done = (name: string) => d.islandChecks?.[island]?.some(c => c.done && c.t.toLowerCase() === name.toLowerCase());
+  const limit = needLimit(setup?.purpose?.through);
+  const ceiling = growthCeiling(setup, tier);
   const map = new Map<number, Step>();
   function add(at: number, name: string, action?: string) {
+    if (at > ceiling || (limit?.tier === tier && at > limit.at)) return;
+    if (setup?.purpose?.output && action && !services.has(name) && !action.endsWith(" expedition")) action = undefined;
     const step = map.get(at) || { at, names: [], actions: [] };
     if (!step.names.includes(name)) step.names.push(name);
     if (action) step.actions.push(action);
     map.set(at, step);
   }
+  if (tier==="obreros" && !g?.off?.includes("Airship Hangar")) {
+    add(250,"Empire of the Skies · Airship Hangar");
+  }
   // Each row pins the building page's revision on the Anno 1800 Wiki.
   // Only single-condition population gates are included. The production
   // ledger owns quantities, so never issue a second construction order.
-  for (const [id, at, name] of buildings as [string, number, string, number][]) {
-    if (id !== tier || g?.off?.includes(name)) continue;
+  for (const [id, at, original] of buildings as [string, number, string, number][]) {
+    const name = original === "Clay Collector" ? "Clay Harvester" : original;
+    if (id !== tier || g?.off?.includes(original) || g?.off?.includes(name)) continue;
     // Not built here yet, so the to-do is to build it (build 153 wording).
-    let action = (services.has(name) || materials.has(name)) && !placed.has(name) && !done(name) ? "Build " + name : undefined;
+    let action = services.has(name) && !optional.has(name) && !done(name) ? "Build " + name : undefined;
     if (name === "Docklands" && !setup?.full && !done(harbour)) action = "Plan Docklands harbour";
     if (name === "Commuter Pier" && !done(pier)) action = "Plan Commuter Pier connections";
     add(at, name, action);
@@ -159,13 +223,60 @@ function steps(d: CompanionData, island: string, tier: string) {
     if (tier !== id || g?.off?.includes(name) || Object.values(d.islandRegions || {}).includes(region)) continue;
     add(at, name + " expedition", "Prepare " + name + " expedition");
   }
+  if (limit?.tier === tier) add(limit.at, limit.good);
+  if (Number.isFinite(ceiling)) add(ceiling, "Population cap");
   if (g?.target?.[tier]) add(g.target[tier], "Personal target");
   return [...map.values()].filter(s => !g?.skip?.includes(tier + "-" + s.at)).sort((a,b) => a.at - b.at);
 }
 
-export function populationGoal(d: CompanionData, island: string) {
+/** Derive unanswered questions from peaks so existing saves catch up too. */
+export function buildingChoices(d: CompanionData, game: Game, island: string) {
+  const setup = d.islandSetups?.[island];
+  if (!GAME_CONTENT[game].populationGoals || islandPaused(setup) || reachedNeedLimit(d, island)) return [];
+  const taken = new Set(d.quests.map(q => q.t.trim().toLowerCase()));
+  const built = new Set(d.islandChecks?.[island]?.filter(c => c.done).map(c => c.t.trim().toLowerCase()));
+  if (built.has("clay collector") || taken.has(island.toLowerCase()+": build clay collector"))
+    built.add("clay harvester");
+  const line = track(d, island);
+  const tiers = line === home ? [...line, "tourists", "scholars"] : [...line];
+  const choices = [];
+  for (const tier of tiers.reverse()) {
+    const reached = peak(d, island, tier);
+    if (!reached || !POP[tier]) continue;
+    for (const s of steps(d, island, tier).reverse()) {
+      if (s.at > reached) continue;
+      for (const name of s.names) {
+        if (retiredSuggestions.has(name) || !optional.has(name) || built.has(name.toLowerCase()) || (setup?.purpose && !services.has(name))) continue;
+        const t = island + ": Build " + name;
+        if (taken.has(t.toLowerCase())) continue;
+        taken.add(t.toLowerCase());
+        const at = s.at + " " + POP[tier].lbl;
+        choices.push({ island, name, at, t, note: at + choiceMark + name });
+      }
+    }
+  }
+  return choices;
+}
+
+/** Services already unlocked, including milestones passed before a save import. */
+export function unlockedServices(d: CompanionData, island: string) {
+  return track(d, island).flatMap(tier => steps(d, island, tier)
+    .filter(s => s.at <= peak(d, island, tier))
+    .flatMap(s => s.names.filter(name => services.has(name))));
+}
+
+export function populationGoal(d: CompanionData, island: string, includeHeld = false) {
+  if (reachedNeedLimit(d, island) || (!includeHeld && d.islandSetups?.[island]?.hold)) return null;
   const line = track(d, island);
   if (!line.length) return null;
+  const purpose = d.islandSetups?.[island]?.purpose;
+  if (purpose?.output) {
+    const plan = productionPlan(d, "anno1800", island);
+    const upcoming = (plan?.staff || []).filter(w => w.target > w.have && line.includes(w.tier))
+      .map(w => ({ tier: w.tier, at: w.target, names: [`Staff ${describeGoals(purpose)} and supply the workforce`], actions: [] as string[] }));
+    const tier = upcoming[0]?.tier || line[0];
+    return { upcoming, tier, count: d.islandPop?.[island]?.[tier] || 0 };
+  }
   const current = [...line].reverse().find(t => peak(d, island, t)) || line[0];
   const upcoming = line.slice(line.indexOf(current)).flatMap(tier =>
     steps(d, island, tier).filter(s => s.at > peak(d, island, tier)).map(s => ({ ...s, tier })));
@@ -183,6 +294,16 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
   const line = track(prev, island);
   if (islandPaused(setup) || n <= before || !(line.includes(tier) ||
       (tierLine(prev, island) === home && !setup?.growth?.cap && ["tourists", "scholars"].includes(tier)))) return result;
+  if (reachedNeedLimit(result, island)) {
+    const quests = [...syncGrowth(next.quests, result, game, island, false)];
+    for (const trip of missedExpeditions(result, island)) {
+      if (trip.tier !== tier || trip.at <= before || trip.at > n) continue;
+      const k = taskKey("unlock", idOf(result, island), trip.action);
+      quests.splice(openEnd(quests), 0, { t: trip.t, note: trip.note, done: false,
+        added: Date.now(), sess: next.sessions || 0, ...(k ? { k } : {}) });
+    }
+    return { ...result, quests };
+  }
   const quests = [...next.quests];
   for (const s of steps(prev, island, tier)) {
     if (s.at <= before || s.at > n) continue;
@@ -216,6 +337,17 @@ export function advancePopulation(prev: CompanionData, next: CompanionData, game
 export const GROW_NOTE = "Next unlock — ";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** The first local unlock still needs houses. Later targets can wait for move-ins. */
+export function firstSettlement(d: CompanionData, island: string, q: Pick<QuestItem, "t" | "note" | "done" | "w" | "deferredAt">) {
+  if (!q.note?.startsWith(GROW_NOTE) || q.done || q.w || q.deferredAt != null) return false;
+  const setup = d.islandSetups?.[island];
+  if (setup?.hold || setup?.purpose?.output || islandPaused(setup)) return false;
+  const [tier, ...later] = track(d, island);
+  if (!tier || !POP[tier] || later.some(t => peak(d, island, t))) return false;
+  const first = steps(d, island, tier)[0];
+  return !!first && peak(d, island, tier) < first.at && q.t === `${island}: reach ${first.at} ${POP[tier].lbl}`;
+}
+
 /** The island's next milestone as a task, or null: not this game, growth
  *  paused, an industry island, or nothing left to unlock. */
 export function growthStep(d: CompanionData, game: Game, island: string): { t: string; note: string } | null {
@@ -224,10 +356,13 @@ export function growthStep(d: CompanionData, game: Game, island: string): { t: s
   const s = populationGoal(d, island)?.upcoming[0];
   if (!s || !POP[s.tier]) return null;
   const lbl = POP[s.tier].lbl;
+  if (d.islandSetups?.[island]?.purpose?.output) return {
+    t: `${island}: reach ${s.at} ${lbl}`, note: GROW_NOTE + s.names[0] + ".",
+  };
   const empty = !Object.values(d.islandPop?.[island] || {}).some(n => n > 0);
   return {
     t: `${island}: reach ${s.at} ${lbl}`,
-    note: `${GROW_NOTE}${s.names.join(", ")}. ${empty ? "Nobody lives here yet — build" : "Build"} ${lbl} houses, then type the headcount under 👥 Residents — this moves on by itself.`,
+    note: `${GROW_NOTE}${s.names.join(", ")}. ${empty ? "Nobody lives here yet. " : ""}Use Add houses under Residents to estimate move-ins, or enter the headcount.`,
   };
 }
 
@@ -254,6 +389,13 @@ export function seedGrowth(d: CompanionData, game: Game): CompanionData {
   return out;
 }
 
+// Keep the standing task and its blockers intact while housing is held.
+export function heldGrowth(d: CompanionData, q: QuestItem) {
+  if (q.done || (q.k ? keyParts(q.k)?.kind !== "grow" : !q.note?.startsWith(GROW_NOTE))) return false;
+  const island = isleOf(d, q, n => new RegExp(`^${esc(n)}:\\s*reach \\d+ .+$`, "i").test(q.t.trim()));
+  return !!island && !!d.islandSetups?.[island]?.hold;
+}
+
 /** Where the island's open growth task sits in the list, or -1. */
 function growthAt(quests: QuestItem[], d: CompanionData, island: string): number {
   const re = new RegExp(`^${esc(island)}:\\s*reach \\d+ .+$`, "i");
@@ -264,6 +406,7 @@ function growthAt(quests: QuestItem[], d: CompanionData, island: string): number
 /** Bring the island's growth task in line with where the island is now.
  *  `add` = write one if there is none. Pure — returns the list to store. */
 export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, island: string, add: boolean): QuestItem[] {
+  if (d.islandSetups?.[island]?.hold) return quests;
   const want = growthStep(d, game, island);
   const key = (t: string) => t.trim().toLowerCase();
   const i = growthAt(quests, d, island);
@@ -290,7 +433,7 @@ export function syncGrowth(quests: QuestItem[], d: CompanionData, game: Game, is
   if (key(old.t) === key(want.t) || old.w) return out;
   const [moved] = out.splice(i, 1);
   const pos = openEnd(out);
-  out.splice(pos, 0, moved);
+  out.splice(pos, 0, { ...moved, added: Date.now(), deferredAt: undefined, passed: undefined });
   return out;
 }
 
@@ -319,7 +462,9 @@ export function growthLast(prev: CompanionData, next: CompanionData): CompanionD
 export function placedTasks(d: CompanionData): QuestItem[] {
   return (d.quests || []).filter(q => {
     const name = /: Build (.+)$/.exec(q.t.trim())?.[1];
-    return !q.done && !!name && placed.has(name) && /^\d+ [^·]+ · /.test(q.note || "");
+    if (q.done || !name || !/^\d+ [^·]+ · /.test(q.note || "")) return false;
+    if (name === "Quay") return /^\d+ [^·]+ · (?:(?:Optional|Planned) building · )?Quay$/.test(q.note!);
+    return placed.has(name) && !q.note?.includes(choiceMark) && !q.note?.includes(oldChoice);
   });
 }
 
@@ -420,39 +565,10 @@ export function leftIsland(d: CompanionData, game: Game, task: QuestItem): Compa
   return { ...d, islandPop };
 }
 
-// Build 161 — finish an island's tasks and it asks to be looked at again.
-// Ticking the LAST open task tagged with an island writes "Island: check
-// back in" at the end of the list, so an island never silently drops off it.
-// Unless the island is 💤 asleep (`IslandSetup.sleep`, the toggle on its
-// card) — that is how you say "this one is done, leave it". Only a TICK
-// counts: deleting the last task, or clearing completed ones, queues nothing;
-// and ticking the check-in itself doesn't ask for another. Every game.
+// Check-ins are player-created reminders. Keep the old marker for migration.
 export const CHECK_IN = "check back in";
 export const checkInText = (island: string) => `${island}: ${CHECK_IN}`;
 export const CHECK_IN_NOTE = "Everything queued for this island is done — look it over, or mark it 💤 asleep on its card.";
-const tagOf = (t: string, islands: string[]) => {
-  const m = /^([^:]+):/.exec(t);
-  const p = m ? lower(m[1]) : "";
-  return (p && islands.find(n => lower(n) === p)) || null;
-};
-
-export function checkInAfter(prev: CompanionData, next: CompanionData): CompanionData {
-  if (prev.quests === next.quests) return next;
-  const islands = next.islands || [];
-  const open = (d: CompanionData, isle: string) => (d.quests || []).filter(q => !q.done && tagOf(q.t, islands) === isle);
-  let quests = next.quests;
-  for (const isle of islands) {
-    if (islandPaused(next.islandSetups?.[isle])) continue;
-    const was = open(prev, isle);
-    if (!was.length || open(next, isle).length) continue;
-    const isCheck = (t: string) => lower(t).startsWith(lower(checkInText(isle)));
-    const ticked = was.filter(q => next.quests.some(x => x.done && (q.id && x.id ? x.id === q.id : lower(x.t) === lower(q.t))));
-    if (!ticked.some(q => !isCheck(q.t))) continue;
-    quests = quests === next.quests ? [...quests] : quests;
-    quests.splice(openEnd(quests), 0, { t: checkInText(isle), note: CHECK_IN_NOTE, done: false, added: Date.now(), sess: next.sessions || 0 });
-  }
-  return quests === next.quests ? next : { ...next, quests };
-}
 
 /** Catch-up's share: the growth task an island should have and doesn't.
  *  Islands left off the 👥 Residents card are ones you aren't growing. */
@@ -471,7 +587,7 @@ export function missingGrowth(d: CompanionData, game: Game, island: string): { t
  *  counts as "there", and a paused island is left alone. */
 export function passedUnlocks(d: CompanionData, game: Game, island: string): { t: string; note: string; k?: string }[] {
   if (!GAME_CONTENT[game].populationGoals) return [];
-  if (islandPaused(d.islandSetups?.[island])) return [];
+  if (islandPaused(d.islandSetups?.[island]) || reachedNeedLimit(d, island)) return [];
   const line = track(d, island);
   const tiers = line === home ? [...line, "tourists", "scholars"] : line;
   // (A capped line is a slice, so never `home` itself: no tourists/scholars.)

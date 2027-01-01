@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rome • Original economy audit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#222e2a;background:#f9f7f1;font:15px/1.45 system-ui}
+header{background:#163d37;color:#fff;padding:26px 4vw 22px;border-top:5px solid #c79242}small{color:#e9c58a;letter-spacing:.12em;font-size:12px;font-weight:650}
+h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.15;margin:.3em 0}h1{font-size:clamp(28px,4vw,44px)}h2{font-size:25px}
+main{padding:20px 4vw}nav{display:flex;gap:10px;flex-wrap:wrap}input,select,button{font:inherit;min-height:42px;color:inherit;border:1px solid #b8bcb3;background:white;border-radius:5px;padding:8px 12px}input{flex:1;min-width:210px}
+p{margin:10px 0 16px}section{display:grid;grid-template-columns:minmax(280px,38%) minmax(0,1fr);gap:20px}section.wide{display:block}
+article,aside{overflow:auto;max-height:65vh;background:white;border:1px solid #deded5;border-radius:6px}aside{padding:18px 22px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}td,th{padding:10px 12px;border-bottom:1px solid #edf0ec;vertical-align:top;white-space:nowrap;text-align:left}
+th{background:#e7ede8;color:#34544c;font-weight:600;position:sticky;top:0}td{font-variant-numeric:tabular-nums;white-space:pre-wrap;min-width:84px;overflow-wrap:anywhere}
+.wide td{white-space:nowrap;min-width:0;max-width:460px;overflow:auto}button{cursor:pointer;color:#145949;font-weight:600;background:none;border:0;text-align:left;min-height:0;padding:0}
+tr.pick:hover,tr.active{background:#f8ecd5;cursor:pointer}summary{cursor:pointer;font-weight:600;color:#235b50}
+details{margin:12px 0}pre{font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f5f1;padding:12px}
+h3{font-size:16px;margin:18px 0 5px;border-top:1px solid #dddfd9;padding-top:12px}footer{padding:0 4vw 16px;color:#526360;font-size:13px}
+@media(max-width:760px){section{display:block}article{max-height:34vh}aside{margin-top:12px;max-height:none}.wide article{max-height:65vh}select{max-width:100%}}
+</style>
+<header><small>ANNO 117 &nbsp; / &nbsp; PAX ROMANA &nbsp; / &nbsp; STEAM 3.0.2</small><h1>Rome economy audit</h1>545 item records &nbsp; · &nbsp; 233 production buildings &nbsp; · &nbsp; 307 residence links</header>
+<main>
+<nav><select id="view" aria-label="Data table"></select><select id="pack" aria-label="Record group"></select><input type="search" id="q" placeholder="Find an item, effect, building or ID" aria-label="Search"></nav>
+<p id="status"></p><section id="grid"><article id="scroll"><table><thead id="titles"></thead><tbody id="rows"></tbody></table></article><aside id="detail"></aside></section>
+</main>
+<footer>Source groups show where records live. Unlocks can add requirements. Each effect is shown separately. Live stacking, rounding and acquisition still need play checks. See README.md for assumptions.</footer>
+<script>
+const [tables,details,names]=/*DATA*/;
+const el=id=>document.getElementById(id), view=el('view'), pack=el('pack'), q=el('q'), detail=el('detail');
+const labels={base:'Base',ash:'Prophecies of Ash',hippodrome:'The Hippodrome',delta:'Dawn of the Delta',review:'Review'};
+const title=s=>s.split('+').map(x=>labels[x]||x.replace(/([a-z])([A-Z])/g,'$1 $2').replaceAll('-',' ').replace(/^./,c=>c.toUpperCase())).join(' + ');
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function option(e,v,t){add(e,'option',t).value=v}
+Object.keys(tables).forEach(k=>option(view,k,title(k)));
+const items=tables.specialists.slice(1);
+const targets=id=>[...new Set(details[id].flatMap(d=>d[5]))];
+const search=new Map(items.map(r=>[r[0],(r.join(' ')+' '+title(r[1])+' '+JSON.stringify(details[r[0]])+' '+targets(r[0]).map(t=>names[t][0]).join(' ')).toLowerCase()]));
+function show(r,tr){
+ document.querySelector('tr.active')?.classList.remove('active');tr.classList.add('active');detail.replaceChildren();
+ add(detail,'h2',r[8]);add(detail,'div',[title(r[1]),r[5],r[7],'#'+r[0]].join(' · '));
+ if(r[1]=='review'||r[1]!=r[2])add(detail,'p','Evidence • '+r[4]);
+ if(r[15])add(detail,'p','Prestige requirement • '+r[15]);
+ if(r[16])add(detail,'p','Boost hint • '+r[16]);
+ for(const [branch,scope,b,summary,mods,ids] of details[r[0]]){
+  add(detail,'h3',branch.split('/').map(title).join(' › ')+' · '+scope+' · #'+b);
+  if(summary)add(detail,'p',summary);
+  const values=add(detail,'details','');values.open=!summary;add(values,'summary','All modifier fields');
+  add(values,'pre',Object.entries(mods).map(([k,v])=>k+' = '+v).join('\n')||'No explicit modifier');
+  if(ids.length){const list=add(detail,'details','');list.open=ids.length<=6;
+  add(list,'summary',ids.length+' target records');add(list,'pre',ids.map(t=>[names[t][0],names[t][2],title(names[t][1]),'#'+t].filter(Boolean).join(' · ')).join('\n'))}
+ }
+ detail.scrollTop=0
+}
+let group;
+function change(){
+ const [head,...all]=tables[view.value];group=head.findIndex(k=>['group','requires','enabled','package'].includes(k));
+ pack.replaceChildren();pack.hidden=group<0;option(pack,'','All groups');
+ if(group>=0)[...new Set(all.map(r=>r[group]))].sort().forEach(k=>option(pack,k,title(k)));
+ q.value='';render()
+}
+function render(){
+ const [head,...all]=tables[view.value],spec=view.value=='specialists',query=q.value.trim().toLowerCase();
+ const filtered=all.filter(r=>(!pack.value||r[group]==pack.value)&&(spec?search.get(r[0]):r.join(' ').toLowerCase()).includes(query));
+ const cols=spec?[8,5,1]:head.map((_,i)=>i);
+ el('grid').className=spec?'':'wide';detail.hidden=!spec;detail.replaceChildren();
+ el('status').textContent=filtered.length+' of '+all.length+' records'+(spec?' · Select a row to inspect effects and targets.':' · Scroll across for more columns.');
+ el('titles').replaceChildren();let h=add(el('titles'),'tr','');cols.forEach(i=>add(h,'th',title(head[i])));
+ el('rows').replaceChildren();el('scroll').scrollTop=0;
+ for(const r of filtered){
+  const tr=add(el('rows'),'tr','');
+  for(const i of cols){const td=add(tr,'td','');let s=r[i];
+   if(i==group)s=title(s);else if(/^-?\d+\.\d+$/.test(s))s=String(+Number(s).toFixed(7));
+   if(spec&&i==8)add(td,'button',s);else td.textContent=s}
+  if(spec){tr.className='pick';tr.onclick=()=>show(r,tr);if(r===filtered[0])show(r,tr)}
+ }
+ if(!filtered.length)add(detail,'p','No matches. Try a shorter term or another group.')
+}
+view.onchange=change;pack.onchange=render;q.oninput=render;change();
+</script></html>

@@ -1,4 +1,12 @@
 "use client";
+import { updateTimedShip } from "./routeTiming";
+import { salePorts } from "./traderStops";
+import { parseGoodsPlans, type GoodsPlan } from "./goodsOverview";
+import { parsePickups, syncPickupLinks, type PickupStop } from "./mapPickups";
+import { detachSite, renameMappedIsland } from "./seedChart";
+import { logPurchase, recordOrder, reviseOrder, undoFleet, type FleetOrder, type FleetTask } from "./fleetOrders";
+import { configuredHub, destination } from "./distribution";
+import { farmSeed, fitSeed, resizedProductivity, seedItem } from "./seeds";
 // Auth + companion (Tracker) state. Only quests/islands/islandChecks have UI
 // now — the retired Playbook/Session fields (openq, focus, shutdown,
 // parkinglot, sessions) are still loaded/saved so old localStorage and sync
@@ -6,6 +14,16 @@
 // Original localStorage values carry over. Synced tracker storage separates
 // from the legacy app on first connection. Signed-in state syncs to the
 // server: merge independent task edits and keep conflicting copies in History.
+import { autoPopulation } from "./autoPopulation";
+import { houseAddition } from "./houseAddition";
+import { queueUnlock } from "./unlockChain";
+import { recordPasses, rememberSupply, promotionOrder, readyPromotion, promotionStep } from "./taskPriority";
+import { chainTasks, deferChain, moveRecipe, recipeGroup, recipeWaits } from "./taskChains";
+import { parseTradeSample, type TradeSample } from "./tradeHistory";
+import { mergeFleet } from "./a7sFleet";
+import type { Snapshot } from "./a7s";
+import { importedTasks, mergeIslands, type IslandMatch } from "./a7sMerge";
+import { refreshAudit, verifyCount } from "./islandAudit";
 import React, {
   createContext,
   useCallback,
@@ -15,15 +33,19 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { advancePopulation, checkInAfter, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
-import { islandPaused, parseSetups, type IslandSetup } from "./islandSetup";
+import { advancePopulation, chosenBuilding, upgradeChoice, CHECK_IN_NOTE, growthStep, growthLast, leftIsland, openEnd, pierChanged, unlockWhy, placedTasks, reachedGrowth, seedGrowth, syncGrowth, syncLeave } from "./progression";
+import { applyEmpire, empireLocations, parseSites, type Location, type Site } from "./empireSetup";
+import { planningRegion, regionalPlans, type RegionalPlan } from "./empire";
+import { islandPaused, pausePatch, parseSetups, type IslandSetup } from "./islandSetup";
 import { DEFAULT_BAND } from "./dataset";
 import type { CalcState } from "./engine";
 import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
-import { SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
-import { BUILD_TASK_NOTE, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
+import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
+import { deliveryTaskPlan } from "./deliveryTasks";
+import { maintenanceNeeds, raisedTargetTasks, supplyOrders } from "./maintenanceNeeds";
+import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
 import { ORDER_KEY, TASK_KEY, byName, keyParts, orderKeys, taskKey } from "./taskKey";
 
@@ -124,6 +146,7 @@ function stripIds(d: CompanionData): CompanionData {
 }
 
 export interface Productivity {
+  ashCovered?: number; // seeded farms also in Wood Ash range, zero opts out
   percent: number; // total % for manual entries, base + bonus for specialists
   covered: number;
   specialist?: string;
@@ -137,6 +160,7 @@ export interface CheckItem {
   // How many of the line's n farms have a silo module fitted (bolt-on, animal
   // farms only) — a line can be part-silo'd, e.g. 3 of 5. Absent = none.
   s?: number;
+  irrigated?: number; // Number of Enbesa livestock farms with irrigated pastures.
   // How many of the line's n buildings are inside a power plant's radius
   // (Old World only) — same part-line idea as silos. Absent = none.
   e?: number;
@@ -155,8 +179,11 @@ export interface IslandPlan {
 }
 
 export interface QuestItem {
+  fleet?: FleetOrder & { batch: string };
   t: string;
   done: boolean;
+  passed?: number; // newer tasks completed while this one was ready
+  deferredAt?: number; // manual move within equally urgent supply chains
   added: number; // epoch ms when tracked; 0 = unknown (pre-build-28 items)
   sess: number; // play-session counter value when tracked
   note?: string; // context line (storyline picker entries)
@@ -214,6 +241,13 @@ export interface QuestItem {
  *  than dropping. A trade route is the exception, and gets its own three: the
  *  two islands it runs between and what it carries. */
 export interface ShipItem {
+  // The overflow stop belongs to this hull, since other runs on the same leg
+  // may carry goods for a different trader. Reserves follow cargo slot order.
+  collection?: { trader: string; minimums: number[]; returnTrader?: string; permanent?: string[]; pickups?: PickupStop[] };
+  bought?: true;
+  a7sId?: string;
+  a7sRoute?: string;
+  observed?: TradeSample;
   name: string;
   type?: string;
   doing?: string;
@@ -224,19 +258,16 @@ export interface ShipItem {
   // goods (build 80). Free text typed before that is split on commas so a
   // "Rum, Coffee" turns into two goods rather than one odd one.
   cargo?: string[];
+  returnCargo?: string[];
   // What's socketed aboard (M11b) — item names from the ship-items pack.
   // Distinct from cargo: cargo is the hold, these are the crew slots. NOT
   // comma-split like cargo, because item names legitimately contain commas.
   items?: string[];
-  // How long one lap of its route takes, in MINUTES (build 135) — load, sail,
-  // unload, sail back. The one number in the whole app that no data source
-  // has: it depends on the distance between two islands on your map and on
-  // this hull's speed, so it can only be watched once in game and typed in.
-  // Kept on the SHIP rather than on the leg for both those reasons — a Clipper
-  // and a Cargo Ship do not lap the same run in the same time — and because
-  // riding the fleet's own storage buys sync, saves, backup and island renames
-  // with no store changes at all. Absent = never timed.
+  // A hand-timed lap in minutes overrides the latest observed average.
   rt?: number;
+  // Earlier deliveries on existing links share the same hold and lap.
+  via?: string[];
+  laps?: number[];
 }
 
 /** One good flowing between two islands (build 96): ticked on a surplus row
@@ -244,6 +275,8 @@ export interface ShipItem {
  *  the good as exported, the destination stops alarming on its deficit.
  *  `good` is the ledger row's display name; islands are their given names. */
 export interface TradeLink {
+  mapPickup?: true;
+  a7sVia?: { carrier: string; title: string; observed?: TradeSample };
   good: string;
   from: string;
   to: string;
@@ -260,7 +293,7 @@ function parseLinks(raw: unknown): TradeLink[] {
   const seen = new Set<string>();
   const out: TradeLink[] = [];
   for (const x of raw) {
-    const o = x as { good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown };
+    const o = x as { mapPickup?:unknown; good?: unknown; from?: unknown; to?: unknown; tpm?: unknown; make?: unknown; a7sVia?: { carrier?: unknown; title?: unknown; observed?: unknown } };
     const good = String(o?.good ?? "").trim();
     const from = String(o?.from ?? "").trim();
     const to = String(o?.to ?? "").trim();
@@ -269,12 +302,16 @@ function parseLinks(raw: unknown): TradeLink[] {
     if (seen.has(key)) continue;
     seen.add(key);
     const cap = Number(o?.tpm);
+    const observed = parseTradeSample(o?.a7sVia?.observed);
     out.push({
       good,
       from,
       to,
       // A junk cap (negative, NaN, from an old blob) parses as uncapped.
       ...(o?.tpm != null && Number.isFinite(cap) && cap >= 0 ? { tpm: cap } : {}),
+      ...(typeof o?.a7sVia?.carrier === "string" && typeof o.a7sVia.title === "string"
+        ? { a7sVia: { carrier: o.a7sVia.carrier, title: o.a7sVia.title, ...(observed ? { observed } : {}) } } : {}),
+      ...(o?.mapPickup===true ? {mapPickup:true as const}:{}),
       ...(o?.make === true ? { make: true } : {}),
     });
   }
@@ -328,6 +365,25 @@ function parseRecipes(raw: unknown): UserRecipe[] {
   return out;
 }
 
+// The manifest, route editor and older saves identify a vessel by name.
+// Give an unnamed hull a unique, editable label in the same field.
+export function shipLabels(ships: ShipItem[]) {
+  const used = new Set(ships.map(s => s.name.trim().toLowerCase()));
+  const next = new Map<string, number>();
+  return (type: string) => {
+    const hull = type.trim(), key = hull.toLowerCase();
+    if (!hull) return "";
+    let i = next.get(key) ?? 1;
+    while (used.has(key + " #" + i)) i++;
+    next.set(key, i + 1);
+    return hull + " #" + i;
+  };
+}
+
+export function nextShipLabel(ships: ShipItem[], type: string) {
+  return shipLabels(ships)(type);
+}
+
 function parseShips(raw: unknown): ShipItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -340,8 +396,16 @@ function parseShips(raw: unknown): ShipItem[] {
         from?: unknown;
         to?: unknown;
         cargo?: unknown;
+        collection?: ShipItem["collection"];
+        returnCargo?: unknown;
+        bought?: unknown;
         items?: unknown;
         rt?: unknown;
+        via?: unknown;
+        laps?: unknown;
+        a7sId?: unknown;
+        a7sRoute?: unknown;
+        observed?: unknown;
       };
       const name = String(o?.name ?? "").trim();
       const type = String(o?.type ?? "").trim();
@@ -350,23 +414,45 @@ function parseShips(raw: unknown): ShipItem[] {
       const from = String(o?.from ?? "").trim();
       const to = String(o?.to ?? "").trim();
       const cargo = parseCargo(o?.cargo);
+      const returnCargo = parseCargo(o?.returnCargo);
+      const c = o?.collection;
+      const pickups=parsePickups(c?.pickups,from,to,cargo);
+      const permanent=parseCargo(c?.permanent);
+      const collection = c && from && to && cargo.length && doing==="Trade route" &&
+        ((pickups && (c.trader==="" || salePorts.some(p=>p.name===c.trader))) || salePorts.some(p=>p.name===c.trader && p.region==="ow")) &&
+        Array.isArray(c.minimums) && c.minimums.length===cargo.length &&
+        c.minimums.every(n=>Number.isSafeInteger(n) && n>=0)
+        ? {trader:c.trader,minimums:c.minimums,...(pickups && {pickups}),...(returnCargo.length && !pickups && salePorts.some(p=>p.region==="ow" && p.name===c.returnTrader) && {returnTrader:c.returnTrader,
+          ...(permanent.length && permanent.filter(g=>!returnCargo.includes(g)).length<=2 && {permanent})})} : undefined;
       // Socketed items (M11b): trim + dedupe only — no comma splitting, since
       // item names contain commas ("Dario, the Vintner" would shear in two).
       const items = parseBlockers(o?.items);
       // A lap time is minutes and must be a real positive number — anything
       // else (a blank box, a stray string, an infinity) is "never timed".
+      const observed = parseTradeSample(o?.observed);
+      const via = Array.isArray(o?.via) && cargo.length===1 ? [...new Set(o.via.filter((v):v is string=>
+        typeof v==="string" && !!v.trim() && v!==from && v!==to))] : [];
+      const laps = Array.isArray(o?.laps) ? o.laps.filter(v=>Number.isFinite(v) && v>0).slice(-5) : [];
       const rtRaw = Number(o?.rt);
       const rt = Number.isFinite(rtRaw) && rtRaw > 0 ? rtRaw : 0;
       return {
         name,
         ...(type ? { type } : {}),
+        ...(o?.bought === true && { bought: true as const }),
         ...(doing ? { doing } : {}),
         ...(at ? { at } : {}),
         ...(from ? { from } : {}),
         ...(to ? { to } : {}),
         ...(cargo.length ? { cargo } : {}),
+        ...(collection && {collection}),
+        ...(returnCargo.length && from && to && cargo.length ? { returnCargo } : {}),
         ...(items.length ? { items } : {}),
         ...(rt ? { rt } : {}),
+        ...(rt && laps.length ? { laps } : {}),
+        ...(via.length ? { via } : {}),
+        ...(observed ? { observed } : {}),
+        ...(typeof o?.a7sId === "string" && /^\d{1,20}$/.test(o.a7sId) ? { a7sId: o.a7sId } : {}),
+        ...(typeof o?.a7sRoute === "string" && o.a7sRoute ? { a7sRoute: o.a7sRoute } : {}),
       };
     })
     .filter((s) => s.name);
@@ -374,7 +460,7 @@ function parseShips(raw: unknown): ShipItem[] {
 
 /** ledger.ts's PopSettings with every knob concrete, so the UI always has a
  *  definite value to show. */
-export type PopCfg = Required<PopSettings> & { supply?: Record<string, IslandSupply> };
+export type PopCfg = Required<Omit<PopSettings,"romePacks">> & { romePacks?: number; supply?: Record<string, IslandSupply> };
 
 export const DEFAULT_POP_CFG: PopCfg = { cons: 100, lifestyle: false, band: DEFAULT_BAND };
 
@@ -416,6 +502,11 @@ export interface CompanionData {
   // pricing a fix for it, so a good on contract stops reading as short.
   islandTrade: Record<string, string[]>;
   islandSetups: Record<string, IslandSetup>;
+  // Survey targets must not trigger a recalculation of housing occupancy.
+  plannedSites?: Site[];
+  resourceTargets?: Record<string, number>;
+  goodsPlans?: Record<string, GoodsPlan>;
+  workforceBonus?: number;
   // The consumption knobs residents are fed at (M8) — ONE setting per save,
   // like the calculator's: 1800's lifestyle toggle + consumption %, 117's
   // needs band. Fields the game doesn't use just sit unread.
@@ -444,13 +535,41 @@ function firstIndexOf(quests: QuestItem[], pred: (q: QuestItem) => boolean): num
   return f < 0 ? quests.length : f;
 }
 
+// A snapshot can jump many milestones. Price the current gaps once across
+// the whole trade network, without replaying historical unlocks. Keep IDs,
+// waiting tasks and blockers when the same work is still needed.
+function guideImport(d: CompanionData, game: Game, matches: IslandMatch[]) {
+  const all = buildNeeds(d, game);
+  const names = matches.map(m => m.target);
+  // An emptied island also needs its obsolete build tasks withdrawn.
+  const scope = Object.fromEntries(names.map(n => [n, all[n] ?? {}]));
+  const plan = staleBuildTasks(d, game, scope);
+  plan.add = planBuildTasks(d.quests, {}, scope, true, islandIdOf(d)).add;
+  let next = applyTaskPlan(d, plan);
+  for (const name of names) {
+    if (next.islandSetups[name]?.role === "industry") {
+      next = syncLeave(next, game, name, true);
+    } else if (!next.islandSetups[name]?.hidePop) {
+      next = { ...next, quests: syncGrowth(next.quests, next, game, name, true) };
+    }
+  }
+  return next;
+}
+
+
 const qkey = (t: string) => t.trim().toLowerCase();
 
-/** Carry out autotasks.ts's plan on the edit that caused it. Uses the same
- *  moves a hand edit would: a new task joins the end of the open list, a
- *  reworded one takes its blocker references with it, a finished one sinks to
- *  the completed block and frees whatever was queued behind it. */
-function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
+/** Keep new shortages in supplier-first order. Imports and manual catch-up
+ *  still append to the open list. Existing rows retain their positions. */
+function applyTaskPlan(d: CompanionData, plan: TaskPlan, frontGame?: Game): CompanionData {
+  const steps = frontGame === "anno1800" && plan.add.length ? buildSteps(d, frontGame) : undefined;
+  const priority = (q: Pick<QuestItem, "t" | "k" | "note">) => {
+    if (!steps || q.note !== BUILD_TASK_NOTE) return undefined;
+    const island = taskIsle(d, q);
+    const building = taskBuilding(q.t);
+    return island && building ? steps[island]?.[building]?.priority : undefined;
+  };
+  let front = 0;
   let quests = d.quests.slice();
   // The plan names tasks by the task itself. One that an earlier step of this
   // same plan replaced (a waiter that was just freed) is found by its id.
@@ -486,10 +605,33 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
   }
   for (const a of plan.add) {
     if (quests.some((x) => !x.done && ((!!a.k && x.k === a.k) || qkey(x.t) === qkey(a.t)))) continue;
-    // End of the open list, above the waiting block — where addQuest's own
-    // entries end up once the list is partitioned.
-    const at = openEnd(quests);
-    quests.splice(at, 0, {
+    // A building chosen before its inputs were needed now has a quantity.
+    // Keep the original position, task id and any waiting relationships.
+    const building = a.note === BUILD_TASK_NOTE && taskBuilding(a.t);
+    if (building) {
+      const island = taskIsle(d, a);
+      const i = quests.findIndex(q => !q.done && chosenBuilding(q) === building && taskIsle(d, q) === island);
+      if (i >= 0) {
+        quests[i] = { ...quests[i], t: a.t, note: a.note, k: a.k };
+        continue;
+      }
+    }
+    // Insert only new work. Preserve player order, including the order of
+    // existing chains, and keep new suppliers ahead of their factories.
+    const rank = priority(a);
+    if (rank === 1 || rank === 2) {
+      for (let j = front; j < quests.length; j++) {
+        const q = quests[j];
+        if (q.done || q.w) continue;
+        if ((priority(q) ?? Infinity) < rank) front = j + 1;
+        if (promotionStep(q)) {
+          const island = taskIsle(d, q);
+          if (island && island === taskIsle(d, a) && readyPromotion(d, q, island, settledLedgers(d, "anno1800")[island] || []))
+            front = j + 1;
+        }
+      }
+    }
+    quests.splice(frontGame ? front++ : openEnd(quests), 0, {
       t: a.t,
       done: false,
       added: Date.now(),
@@ -502,15 +644,16 @@ function applyTaskPlan(d: CompanionData, plan: TaskPlan): CompanionData {
 }
 
 /** Shared by the construction checklist and completed build tasks. */
-function recordConstruction(d: CompanionData, island: string, building: string, count: number): CompanionData {
+function recordConstruction(d: CompanionData, island: string, building: string, count: number, newSilos = 0): CompanionData {
   const lines = [...(d.islandChecks[island] || [])];
   const i = lines.findIndex(c => c.t.trim().toLowerCase() === building.toLowerCase());
   const line = lines[i] ?? { t: building, done: false };
   const n = Math.max(1, count);
   lines[i < 0 ? lines.length : i] = {
     ...line, done: count > 0, n,
-    s: Math.min(n, line.s || 0), e: Math.min(n, line.e || 0),
-    productivity: line.productivity && { ...line.productivity, covered: Math.min(n, line.productivity.covered) },
+    ...(line.irrigated ? { irrigated: Math.min(n,line.irrigated) } : {}),
+    s: Math.min(n, (line.done ? line.s || 0 : 0) + newSilos), e: Math.min(n, line.e || 0),
+    productivity: resizedProductivity(line, n, d.islandItems?.[island]?.tu),
   };
   return { ...d, islandChecks: { ...d.islandChecks, [island]: lines } };
 }
@@ -538,6 +681,24 @@ function unbuy(d: CompanionData, q: QuestItem): CompanionData {
   return { ...d, islandTrade };
 }
 
+// Only generated construction tasks promise an inventory change. Unlock
+// reminders may refer to a building already recorded by another action.
+function recordedBuild(before: CompanionData, after: CompanionData, task: QuestItem, built?: number) {
+  const supply = task.note === BUILD_TASK_NOTE;
+  const name = supply ? taskBuilding(task.t) : unlockWhy(task) ? /: Build (.+)$/.exec(task.t.trim())?.[1] : null;
+  if (!name || name.startsWith(SHIP_IN)) return true;
+  const island = taskIsle(before, task);
+  if (!island) return false;
+  const silo = name.startsWith(SILO_ON);
+  const building = qkey(silo ? name.slice(SILO_ON.length) : name);
+  const count = (d: CompanionData) => (d.islandChecks[island] ?? []).reduce((sum,c) =>
+    sum + (c.done && qkey(c.t) === building ? (silo ? c.s || 0 : c.n || 1) : 0), 0);
+  const prior = count(before);
+  if (!supply && prior && built === undefined) return true;
+  const asked = Number(/build (\d+)× /i.exec(task.t)?.[1] ?? 1);
+  return count(after) - prior === (built ?? asked);
+}
+
 function completeConstruction(d: CompanionData, task: QuestItem, game: Game, built?: number): CompanionData {
   if (task.done) return d;
   if (task.note !== BUILD_TASK_NOTE) {
@@ -548,7 +709,7 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
     if (line?.done && built === undefined) return d;
     return recordConstruction(d, island, name, (line?.done ? line.n || 1 : 0) + Math.max(1, built ?? 1));
   }
-  for (const [island, needs] of Object.entries(buildNeeds(d, game))) {
+  for (const [island, needs] of Object.entries(buildNeeds(d, game, true))) {
     for (const [building, asked] of Object.entries(needs)) {
       // The app's own task for this island + building: by its key, or — one
       // from before keys — by saying exactly what is still asked for.
@@ -579,12 +740,13 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
       }
       const line = lines.find(c => qkey(c.t) === qkey(building));
       const count = Math.max(1, built ?? asked);
+      const newSilos = Math.min(count, buildSteps(d, game)[island]?.[building]?.newSilos || 0);
       // A paused group stays paused. New running buildings get their own line.
       if (line?.done && line.off) {
-        const added = { t: building, n: count, done: true };
+        const added = { t: building, n: count, done: true, s: newSilos };
         return { ...d, islandChecks: { ...d.islandChecks, [island]: [added, ...lines] } };
       }
-      return recordConstruction(d, island, building, (line?.done ? line.n || 1 : 0) + count);
+      return recordConstruction(d, island, building, (line?.done ? line.n || 1 : 0) + count, newSilos);
     }
   }
   return d;
@@ -597,14 +759,14 @@ function completeConstruction(d: CompanionData, task: QuestItem, game: Game, bui
 function tidyTasks(d: CompanionData, was?: CompanionData): CompanionData {
   const keyed = keyTasks(d);
   if (!keyed.quests) return keyed;
-  const quests = fieldOrder(orderKeys(linkBlockers(keyed.quests), was?.quests));
+  const quests = fieldOrder(orderKeys(retireGeneratedChecks(linkBlockers(keyed.quests)), was?.quests));
   return quests === keyed.quests ? keyed : { ...keyed, quests };
 }
 
 /** A task's fields in the one order a loaded task has them (`parseQuests`),
  *  whichever edits added them — so the same list is the same bytes on every
  *  device, and a save that comes back from a file compares equal. */
-const QUEST_FIELDS = ["t", "done", "added", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
+const QUEST_FIELDS = ["t", "fleet", "done", "added", "passed", "deferredAt", "sess", "note", "w", "wn", "wb", "wq", "wt", "wr", "k", "p", "id"];
 function fieldOrder(quests: QuestItem[]): QuestItem[] {
   let hit = false;
   const out = quests.map((q) => {
@@ -628,10 +790,52 @@ function fieldOrder(quests: QuestItem[]): QuestItem[] {
   return hit ? out : quests;
 }
 
+// Old saves wrote lifestyle:false even if no player preference was ever set.
+// Island choices (including an empty list) are explicit. Give only inhabited
+// islands without a choice the unlocked lifestyle needs, before pricing tasks.
+function residentDefaults(d: CompanionData, game: Game): CompanionData {
+  if (game !== "anno1800" || d.popCfg.lifestyle) return d;
+  let supply: Record<string, IslandSupply> | undefined;
+  for (const [name, tiers] of Object.entries(d.islandPop)) {
+    if (d.popCfg.supply?.[name] || !Object.values(tiers).some(n=>n>0)) continue;
+    supply ??= { ...d.popCfg.supply };
+    supply[name] = { basic:true, wants:"all", lifestyle:"all" };
+  }
+  return supply ? { ...d, popCfg:{ ...d.popCfg, supply } } : d;
+}
+
 function withBuildTasks(prev: CompanionData, next: CompanionData, game: Game): CompanionData {
   if (prev === next) return next;
-  const plan = buildTaskPlan(prev, next, game);
-  return plan ? applyTaskPlan(next, plan) : next;
+  next = residentDefaults(next, game);
+  let plan = buildTaskPlan(prev, next, game);
+  if (next.islandChecks !== prev.islandChecks) {
+    for (const q of next.quests) {
+      const name = !q.done && chosenBuilding(q);
+      if (!name) continue;
+      const island = taskIsle(next, q);
+      if (!island || next.islandChecks[island] === prev.islandChecks[island]) continue;
+      const built = (c: { t: string; done: boolean }) => c.done && qkey(c.t) === qkey(name);
+      if (next.islandChecks[island]?.some(built) && !prev.islandChecks[island]?.some(built)) {
+        plan ??= { add: [], retext: [], done: [], drop: [] };
+        plan.done.push(q);
+      }
+    }
+  }
+  let result = plan ? applyTaskPlan(next, plan, game) : next;
+  for (const island of next.islands) {
+    const setup = next.islandSetups?.[island];
+    const was = prev.islandSetups?.[island]?.purpose;
+    if (!setup?.purpose && !was) continue;
+    const changed = JSON.stringify(setup?.purpose) !== JSON.stringify(was);
+    if (!changed && (!setup?.purpose?.output ||
+        growthStep(prev, game, island)?.t === growthStep(next, game, island)?.t)) continue;
+    if (game === "anno1800" && was?.through !== setup?.purpose?.through) {
+      const add = raisedTargetTasks(prev, result, island);
+      if (add.length) result = applyTaskPlan(result, { add, retext: [], done: [], drop: [] }, game);
+    }
+    result = { ...result, quests: syncGrowth(result.quests, result, game, island, !setup?.hidePop) };
+  }
+  return result;
 }
 
 /** Blocker texts out of stored data: an array, or the pre-build-70 single
@@ -734,12 +938,46 @@ export function availableBlockers(quests: QuestItem[], i: number): string[] {
 // the waiting block now, and these fields only mean anything in there.
 function clearWait(q: QuestItem, why: "timer" | "deps"): QuestItem {
   const n = { ...q, wr: why };
+  delete n.deferredAt;
   delete n.w;
   delete n.wt;
   delete n.wb;
   delete n.wq;
   delete n.wn;
   return n;
+}
+
+// Remove only recognizable, unfinished auto-checks from older saves.
+// Bypass each removed row so dependent tasks still wait on actual work.
+function retireGeneratedChecks(quests: QuestItem[]): QuestItem[] {
+  const retired = quests.filter(q => {
+    if (q.done || !q.id) return false;
+    if (q.note === CHECK_IN_NOTE) return q.t.endsWith(": check back in");
+    if (!q.note?.startsWith("Unlock preparation · ")) return false;
+    return /: (verify .+ delivery to .+|check staffing for .+|check access to .+|confirm .+|provide \d+ houses in total for .+)$/.test(q.t);
+  });
+  if (!retired.length || quests.some(q => !q.id)) return quests;
+  const byId = new Map(retired.map(q => [q.id!, q]));
+  const freed: QuestItem[] = [], rest: QuestItem[] = [];
+  for (const q of quests) {
+    if (byId.has(q.id!)) continue;
+    if (!q.w || !q.wb?.some(id => byId.has(id))) {
+      rest.push(q);
+      continue;
+    }
+    const seen = new Set(q.wb);
+    const texts = new Set(pendingBlockers(q));
+    for (const id of seen) {
+      const check = byId.get(id);
+      if (!check) continue;
+      for (const parent of blockersOf(check)) seen.add(parent);
+      for (const text of pendingBlockers(check)) texts.add(text);
+    }
+    const ids = [...seen].filter(id => !byId.has(id) && id !== q.id);
+    if (ids.length || texts.size || q.wt || q.wn) rest.push(withBlockers(q, ids, [...texts]));
+    else freed.push(clearWait(q, "deps"));
+  }
+  return [...freed, ...rest];
 }
 
 // Drop `gone` from every waiting quest (build 66) — called when that task is
@@ -827,12 +1065,13 @@ function parseChecks(raw: unknown): CheckItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((x) => {
-      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; off?: unknown; productivity?: Productivity };
+      const o = x as { t?: unknown; done?: unknown; n?: unknown; s?: unknown; e?: unknown; irrigated?: unknown; off?: unknown; productivity?: Productivity };
       const n = Math.max(1, Math.floor(Number(o?.n)) || 1);
       const mod = o?.productivity;
       const productivity = mod && Number.isFinite(mod.percent) && mod.percent > 0 &&
         Number.isInteger(mod.covered) && mod.covered > 0 ? {
           percent: mod.percent, covered: Math.min(n, mod.covered),
+          ...(Number.isInteger(mod.ashCovered) && mod.ashCovered! >= 0 ? { ashCovered: mod.ashCovered } : {}),
           ...(typeof mod.specialist === "string" && mod.specialist ? { specialist: mod.specialist } : {}),
         } : undefined;
       // Electrified count (build 52) — no older form to migrate.
@@ -850,11 +1089,14 @@ function parseChecks(raw: unknown): CheckItem[] {
         s = n;
       }
       s = Math.min(s, n);
+      const irrigated = irrigationCapable(t) && typeof o.irrigated === "number" && Number.isInteger(o.irrigated)
+        ? Math.min(o.irrigated,n) : 0;
       return {
         t,
         done: !!o?.done,
         ...(productivity ? { productivity } : {}),
         ...(n > 1 ? { n } : {}),
+        ...(irrigated > 0 ? { irrigated } : {}),
         ...(s > 0 ? { s } : {}),
         ...(e > 0 ? { e } : {}),
         ...(o?.off ? { off: true as const } : {}),
@@ -930,6 +1172,17 @@ function parseIslandPop(raw: unknown): Record<string, Record<string, number>> {
   return out;
 }
 
+function parseWorkforceBonus(value: unknown) {
+  return value === 50 || value === 100 || value === 200 ? value : undefined;
+}
+
+function parseResourceTargets(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+  const entries = Object.entries(raw).filter(([, n]) =>
+    Number.isSafeInteger(n) && n >= 0 && n <= 9999);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 // The M8 consumption knobs, clamped to what the calculator's own controls
 // offer (cons slider 50–150, four 117 bands).
 function parsePopCfg(raw: unknown): PopCfg {
@@ -937,6 +1190,7 @@ function parsePopCfg(raw: unknown): PopCfg {
     cons?: unknown;
     lifestyle?: unknown;
     band?: unknown;
+    romePacks?: unknown;
     supply?: Record<string, { basic?: unknown; wants?: unknown; lifestyle?: unknown }>;
   };
   const selection = (raw: unknown): "all" | string[] =>
@@ -952,7 +1206,8 @@ function parsePopCfg(raw: unknown): PopCfg {
   const band = Math.floor(Number(o.band));
   return {
     ...(Object.keys(supply).length ? { supply } : {}),
-    cons: Number.isFinite(cons) ? Math.min(150, Math.max(50, cons)) : DEFAULT_POP_CFG.cons,
+    ...(typeof o.romePacks === "number" ? { romePacks: o.romePacks & 7 } : {}),
+    cons: Number.isFinite(cons) ? Math.min(typeof o.romePacks === "number" ? 175 : 150, Math.max(50, cons)) : DEFAULT_POP_CFG.cons,
     lifestyle: !!o.lifestyle,
     band: band >= 0 && band <= 3 ? band : DEFAULT_POP_CFG.band,
   };
@@ -985,6 +1240,17 @@ function parseRegions(raw: unknown): Record<string, string> {
   ) as Record<string, string>;
 }
 
+function parseFleetOrder(raw: unknown): Pick<QuestItem, "fleet"> {
+  const order = raw as QuestItem["fleet"];
+  if (!order || typeof order.batch !== "string" || !TASK_ID.test(order.batch)) return {};
+  const [after] = parseShips([order.after]);
+  const [before] = parseShips([order.before]);
+  if (!after || (order.before && before?.name !== after.name)) return {};
+  const purchaseTitle = before?.bought && after.bought && typeof order.purchaseTitle === "string"
+    ? order.purchaseTitle : undefined;
+  return { fleet: { batch: order.batch, ...(before && { before }), after, ...(purchaseTitle && { purchaseTitle }) } };
+}
+
 // Stored quests back into QuestItems, tolerating every older shape (see the
 // field comments on QuestItem). Timers that ran out while the data was at rest
 // ring on the way in — the point of a timer is that the task comes back on its
@@ -994,8 +1260,11 @@ function parseQuests(raw: unknown, sessions: number): QuestItem[] {
   const quests = raw
     .map((x) => ({
       t: String(x?.t ?? ""),
+      ...parseFleetOrder(x?.fleet),
       done: !!x?.done,
       added: Number(x?.added) || 0,
+      ...(Number.isSafeInteger(x?.passed) && x.passed > 0 ? { passed: x.passed } : {}),
+      ...(Number.isSafeInteger(x?.deferredAt) ? { deferredAt: x.deferredAt } : {}),
       // Items from before session-aging start aging from now.
       sess: Number.isFinite(Number(x?.sess)) ? Number(x.sess) : sessions,
       ...(x?.note ? { note: String(x.note) } : {}),
@@ -1114,6 +1383,10 @@ function loadLocal(game: Game = "anno1800", id = ""): CompanionData {
     islandPop,
     islandSetups: parseSetups(safeJSON(ls.get(k("anno_island_setups")))),
     islandTrade,
+    goodsPlans: parseGoodsPlans(safeJSON(ls.get(k("anno_goods_plans")))),
+    workforceBonus: parseWorkforceBonus(safeJSON(ls.get(k("anno_workforce_bonus")))),
+    plannedSites: parseSites(safeJSON(ls.get(k("anno_planned_sites")))),
+    resourceTargets: parseResourceTargets(safeJSON(ls.get(k("anno_resource_targets")))),
     popCfg,
     ships,
     islandLinks,
@@ -1138,6 +1411,10 @@ function saveLocal(d: CompanionData, game: Game = "anno1800", id = "") {
   ls.set(k("anno_island_pop"), JSON.stringify(d.islandPop || {}));
   ls.set(k("anno_island_setups"), JSON.stringify(d.islandSetups || {}));
   ls.set(k("anno_island_trade"), JSON.stringify(d.islandTrade || {}));
+  ls.set(k("anno_goods_plans"), JSON.stringify(d.goodsPlans ?? {}));
+  ls.set(k("anno_workforce_bonus"), JSON.stringify(d.workforceBonus ?? 0));
+  ls.set(k("anno_planned_sites"), JSON.stringify(d.plannedSites ?? []));
+  ls.set(k("anno_resource_targets"), JSON.stringify(d.resourceTargets ?? {}));
   ls.set(k("anno_pop_cfg"), JSON.stringify(d.popCfg || DEFAULT_POP_CFG));
   ls.set(k("anno_ships"), JSON.stringify(d.ships || []));
   ls.set(k("anno_island_links"), JSON.stringify(d.islandLinks || []));
@@ -1204,7 +1481,7 @@ function loadGame(game: Game): GameSaves {
   const list = stored.length ? stored : [{ id: "", name: DEFAULT_SAVE_NAME }];
   const want = ls.get(curSaveKey(game)) ?? "";
   const data: Record<string, CompanionData> = {};
-  for (const s of list) data[s.id] = loadLocal(game, s.id);
+  for (const s of list) data[s.id] = residentDefaults(loadLocal(game, s.id), game);
   return { list, cur: list.some((s) => s.id === want) ? want : list[0].id, data };
 }
 
@@ -1250,7 +1527,7 @@ function toBlob(all: Record<Game, GameSaves>): SyncBlob {
 }
 function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, GameSaves> {
   const { g117, saves, ...rest } = blob;
-  const norm = (d: CompanionData) => ({
+  const norm = (d: CompanionData, game: Game) => residentDefaults({
     ...d,
     // Server blobs bypass loadLocal, so re-run item normalization (e.g. the
     // legacy "(silo)" name → silo-flag migration).
@@ -1262,12 +1539,19 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     islandPop: parseIslandPop(d.islandPop),
     islandSetups: parseSetups(d.islandSetups),
     islandTrade: parseIslandGoods(d.islandTrade),
+    goodsPlans: parseGoodsPlans(d.goodsPlans),
+    workforceBonus: parseWorkforceBonus(d.workforceBonus),
+    plannedSites: parseSites(d.plannedSites),
+    resourceTargets: parseResourceTargets(d.resourceTargets),
     popCfg: parsePopCfg(d.popCfg),
     ships: parseShips(d.ships),
     islandLinks: parseLinks(d.islandLinks),
     userRecipes: parseRecipes(d.userRecipes),
-    quests: ringTimers(healBlockers(d.quests || [])),
-  });
+    quests: ringTimers(healBlockers((d.quests || []).map(q => {
+      const { fleet, ...rest } = q;
+      return fleet ? { ...rest, ...parseFleetOrder(fleet) } : q;
+    }))),
+  }, game);
   const forGame = (game: Game, legacy: CompanionData | undefined): GameSaves => {
     const lo = local[game];
     const srv = saves?.[game];
@@ -1275,7 +1559,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
     if (list.length) {
       const data: Record<string, CompanionData> = {};
       for (const s of list)
-        data[s.id] = norm({ ...(lo.data[s.id] || EMPTY_DATA), ...(srv?.data?.[s.id] || {}) });
+        data[s.id] = norm({ ...(lo.data[s.id] || EMPTY_DATA), ...(srv?.data?.[s.id] || {}) }, game);
       const cur = srv && list.some((s) => s.id === srv.cur) ? srv.cur : list[0].id;
       return { list, cur, data };
     }
@@ -1287,7 +1571,7 @@ function fromBlob(blob: SyncBlob, local: Record<Game, GameSaves>): Record<Game, 
         ? lo.list
         : [{ id: "", name: DEFAULT_SAVE_NAME }, ...lo.list],
       cur: lo.cur,
-      data: { ...lo.data, "": norm({ ...(lo.data[""] || EMPTY_DATA), ...legacy }) },
+      data: { ...lo.data, "": norm({ ...(lo.data[""] || EMPTY_DATA), ...legacy }, game) },
     };
   };
   // Which legacy mirror (if any) each game reads when the blob predates
@@ -1400,6 +1684,10 @@ function parseSaveData(raw: unknown): CompanionData {
     islandPop: parseIslandPop(o.islandPop),
     islandSetups: parseSetups(o.islandSetups),
     islandTrade: parseIslandGoods(o.islandTrade),
+    goodsPlans: parseGoodsPlans(o.goodsPlans),
+    workforceBonus: parseWorkforceBonus(o.workforceBonus),
+    plannedSites: parseSites(o.plannedSites),
+    resourceTargets: parseResourceTargets(o.resourceTargets),
     popCfg: parsePopCfg(o.popCfg),
     ships: parseShips(o.ships),
     islandLinks: parseLinks(o.islandLinks),
@@ -1419,7 +1707,7 @@ export function parseSaveExport(raw: unknown): ParsedImport | null {
   return {
     game: o.game,
     name: String(o.name ?? "").trim() || "Imported save",
-    data: parseSaveData(o.data),
+    data: residentDefaults(parseSaveData(o.data), o.game),
   };
 }
 
@@ -1431,14 +1719,14 @@ interface AuthCtx {
   status: AuthStatus;
   db: boolean;
   login: (password: string) => Promise<boolean>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthCtx>({
   status: "loading",
   db: false,
   login: async () => false,
-  logout: async () => {},
+  logout: async () => false,
 });
 
 export function useAuth() {
@@ -1464,10 +1752,12 @@ interface CompanionCtx {
   renameSave: (id: string, name: string) => void;
   /** Delete a save and its contents; refuses to remove the last one. */
   deleteSave: (id: string) => void;
+  importIslands: (matches: IslandMatch[], known: Set<string>, guide?: boolean, snapshot?: Snapshot) => void;
   /** Land a parsed backup (parseSaveExport's output) as a NEW save of its
    *  game and show it — never overwriting the save you're on (M6). */
   importSave: (p: ParsedImport) => void;
   sync: "local" | "syncing" | "synced" | "error";
+  retrySync: () => void;
   /** Build 196: the copies the server has kept of the whole synced state,
    *  newest first — null when the list could not be fetched. */
   listVersions: () => Promise<SaveVersion[] | null>;
@@ -1480,6 +1770,10 @@ interface CompanionCtx {
   resetShutdown: () => void;
   addParking: (t: string) => void;
   removeParking: (i: number) => void;
+  setFleetPurchase: (id: string, bought: boolean) => void;
+  queueFleet: (tasks: FleetTask[], completed?: number, appendTo?: string) => void;
+  reviseFleet: (original: QuestItem, task: FleetTask) => void;
+  closeFleet: (batch: string, undo: boolean) => void;
   addQuest: (t: string, note?: string) => void;
   /** `built` (build 198): how many buildings ticking this records, when the
    *  row's counter says other than what the task asked for. */
@@ -1501,24 +1795,32 @@ interface CompanionCtx {
   /** Build 163: "not doing this on that island" — removes an automatic task
    *  and stops it (and, for a build task, its whole chain) being asked again. */
   skipQuest: (i: number) => void;
-  swapQuests: (i: number, j: number) => void;
+  swapQuests: (i: number, j: number, visible?: number[]) => void;
+  chainUnlock: (island: string) => void;
+  chainQuests: (ids: string[]) => void;
   moveQuestAfter: (from: number, to: number) => void;
   /** Drop the completed tasks — all of them, or one island's. */
   clearDoneQuests: (island?: string) => void;
   /** Build 171: drop every open task the app wrote itself — all of them, or
    *  one island's. ⟳ Catch up brings back whatever is still owed. */
   clearAutoQuests: (island?: string) => void;
-  addIsland: (name: string, seed?: string[], region?: string) => void;
+  addIsland: (name: string, seed?: string[], region?: string, purpose?: IslandSetup["purpose"], roles?: IslandSetup["responsibilities"]) => void;
+  applyEmpireSetup: (before: Location[], draft: Location[]) => void;
+  applyRegionalPlan: (before: RegionalPlan, draft: RegionalPlan) => void;
+  setDistribution: (hub: string, extras: string[], enabled?: boolean, selective?: boolean) => void;
   setIslandSetup: (island: string, patch: Partial<IslandSetup>) => void;
   setIslandRegion: (island: string, region: string | null) => void;
+  unlinkChart: (name:string) => void;
+  renameIsland: (old:string,name:string) => void;
   removeIsland: (name: string) => void;
   addIslandCheck: (island: string, t: string, n?: number) => void;
   toggleIslandCheck: (island: string, i: number, v: boolean) => void;
   removeIslandCheck: (island: string, i: number) => void;
   bumpIslandCheck: (island: string, i: number, delta: 1 | -1) => void;
   setProductivity: (island: string, i: number, mod?: Productivity) => void;
-  recordBuilt: (island: string, building: string, count: number) => void;
+  recordBuilt: (island: string, building: string, count: number, newSilos?: number) => void;
   undoBuild: (island: string, after: CheckItem[], before: CheckItem[]) => void;
+  setIrrigated: (island: string, i: number, count: number) => void;
   setIslandSilo: (island: string, i: number, count: number) => void;
   setIslandElec: (island: string, i: number, count: number) => void;
   /** Pause (or resume) a built line (build 129) — off means the ledger skips it. */
@@ -1541,22 +1843,29 @@ interface CompanionCtx {
    *  stored too, for items newer than the pack. */
   setIslandItem: (island: string, socket: string, item: string, on: boolean) => void;
   /** Empty one socket building on one island. */
+  verifyBuilding: (island: string, name: string, count: number | null) => void;
   clearIslandItems: (island: string, socket: string) => void;
+  /** Add ordinary houses and their expected occupants in one edit. */
+  addHouses: (island: string, tier: string, count: number, starting?: number, average?: number) => void;
   /** Set one tier's headcount on one island (M8). 0 clears the entry. */
   setIslandPop: (island: string, tid: string, count: number) => void;
   /** Build 154: queue the shortfalls and passed unlocks that predate the watching. */
+  addMaintenance: (island:string,good:string) => void;
   catchUp: (island?: string | null) => void;
+  setGoodsPlan: (name: string, patch: GoodsPlan) => void;
+  setWorkforceBonus: (value: number) => void;
+  setResourceTargets: (values: Record<string, number>) => void;
   /** Adjust the save-wide consumption knobs residents are fed at (M8). */
   setPopCfg: (patch: Partial<PopCfg>) => void;
   /** Fleet list (build 75). Ships are named, so `name` is the row's identity;
    *  re-adding a name you already have is refused rather than silently
    *  duplicating it. */
-  addShip: (name: string, type?: string) => void;
+  addShip: (name: string, type?: string, route?: Required<Pick<ShipItem, "doing" | "from" | "to" | "cargo">> & Pick<ShipItem,"collection">) => void;
   setShip: (i: number, patch: Partial<ShipItem>) => void;
   removeShip: (i: number) => void;
   /** Link a good's flow between two islands (build 96): the source ledger
    *  shows it exported, the destination's deficit stops alarming. */
-  addIslandLink: (good: string, from: string, to: string) => void;
+  addIslandLink: (good: string, from: string, to: string, tpm?: number) => void;
   /** Build 186: `from` is asked to MAKE what `to` lacks of this good. */
   makeOn: (good: string, from: string, to: string) => void;
   removeIslandLink: (good: string, from: string, to: string) => void;
@@ -1595,7 +1904,91 @@ export function useCompanion(): CompanionCtx {
   return c;
 }
 
+// A single atomic checkpoint pairs the exact local copy with its server base.
+// Older tabs write the legacy per-field keys but cannot change this checkpoint.
+const CHECKPOINT = "anno_planner_checkpoint";
+type Checkpoint = SyncBase & { dirty: boolean; revision: string };
+
+function useSaveGuard() {
+  const [warning, setWarning] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  const guard = useRef<ReturnType<typeof createGuard> | null>(null);
+  function createGuard() {
+    let raw: string | null = null;
+    let stopped = false;
+    let copy: Checkpoint;
+    function stop(message: string) {
+      stopped = true;
+      queueMicrotask(() => { setBlocked(true); setWarning(message); });
+      return false;
+    }
+    const failed = () => stop("The browser could not verify the local save. Editing has stopped. Check available browser storage before reloading.");
+    function current() {
+      if (stopped || !copy) return false;
+      try {
+        return localStorage.getItem(CHECKPOINT) === raw ||
+          stop("Another tab changed this planner. Editing here has stopped to protect the newer save. Reload before continuing.");
+      } catch { return failed(); }
+    }
+    function load() {
+      try {
+        raw = localStorage.getItem(CHECKPOINT);
+        if (raw !== null) {
+          const saved: Checkpoint = JSON.parse(raw);
+          if (!saved?.saves || !Number.isSafeInteger(saved.updatedAt) || !saved.revision ||
+              !GAMES.every(g => saved.saves[g.id]?.data?.[saved.saves[g.id].cur])) throw Error();
+          copy = { ...saved, saves: fromBlob(toBlob(saved.saves), saved.saves) };
+        } else {
+          copy = { saves: loadAllGames(), updatedAt: Number(ls.get("anno_sync_ts") || 0),
+            dirty: ls.get("anno_dirty") === "1", revision: "" };
+        }
+        return copy.saves;
+      } catch { failed(); }
+    }
+    function write(saves: SyncBase["saves"], dirty: boolean, updatedAt = copy.updatedAt) {
+      if (!current()) return false;
+      try {
+        const next = { saves, dirty, updatedAt, revision: newSaveId() };
+        const value = JSON.stringify(next);
+        if (!current()) return false;
+        localStorage.setItem(CHECKPOINT, value);
+        raw = value;
+        if (!current()) return false;
+        copy = next;
+        return true;
+      } catch { return failed(); }
+    }
+    return { load, current, write, get copy() { return copy; }, get protected() { return raw !== null; } };
+  }
+  const gate = guard.current ??= createGuard();
+  useEffect(() => {
+    const check = (e: StorageEvent) => { if (!e.key || e.key === CHECKPOINT) gate.current(); };
+    const resume = () => { gate.current(); };
+    window.addEventListener("storage", check);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      window.removeEventListener("storage", check);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, [gate]);
+  useEffect(() => {
+    if (!warning || blocked) return;
+    const timer = window.setTimeout(() => setWarning(""), 12000);
+    return () => window.clearTimeout(timer);
+  }, [warning, blocked]);
+  return { gate, warn: setWarning, banner: warning && (
+    <div role="alert" className="fixed inset-x-0 top-0 z-[9999] flex items-center justify-center gap-3 bg-[#582e29] p-4 text-white">
+      <strong>{warning}</strong>
+      {blocked && <a className="underline text-white" href="" onClick={e => {
+        e.preventDefault();
+        window.location.reload();
+      }}>Reload planner</a>}
+    </div>
+  ), blocked };
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
+  const {gate, warn, banner, blocked} = useSaveGuard();
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [db, setDb] = useState(false);
   // Both games are held at once, with all their saves: the Tracker shows one,
@@ -1619,7 +2012,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   // Initial local load + auth probe.
   useEffect(() => {
-    setAll(loadAllGames());
+    const initial = gate.load();
+    if (!initial) return;
+    setAll(initial);
     const g = ls.get(GAME_KEY);
     // A stored game that has since been hidden (build 116) has no switcher
     // chip to leave by, so it restores to the default instead. Its data stays
@@ -1654,7 +2049,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     pushTimer.current = null;
     pending.current = false;
     pushSeq.current++;
-    const merged = fromBlob(blob, loadAllGames());
+    if (!gate.current()) return;
+    const merged = fromBlob(blob, gate.copy.saves);
+    if (!gate.write(merged, false, updatedAt)) return;
     setAll(merged);
     for (const g of GAMES) saveGame(g.id, merged[g.id]);
     rememberBase(updatedAt, merged);
@@ -1671,7 +2068,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     const seq = ++pushSeq.current;
     pending.current = true;
     const send = async () => {
-      if (seq !== pushSeq.current || !canSync.current) return;
+      if (seq !== pushSeq.current || !canSync.current || !gate.current()) return;
       try {
         setSync("syncing");
         const r = await fetch("/api/state", {
@@ -1679,9 +2076,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             data: toBlob(next),
-            base: Number(ls.get("anno_sync_ts") || 0),
+            base: gate.copy.updatedAt, protocol: "tab-base-v1",
           }),
         });
+        if (!gate.current()) return;
         if (r.status === 409) {
           // Someone else saved since this device last looked.
           if (seq !== pushSeq.current) return;
@@ -1690,8 +2088,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
-        if (seq === pushSeq.current || j.updatedAt > Number(ls.get("anno_sync_ts") || 0))
-          rememberBase(j.updatedAt, next);
+        if (!gate.current()) return;
+        // An earlier PUT can finish while the next edit is still queued.
+        // Acknowledge its version without replacing the pending edit.
+        if (!gate.write(gate.copy.saves, seq !== pushSeq.current && gate.copy.dirty, j.updatedAt)) return;
+        rememberBase(j.updatedAt, next);
         // An edit made while this was in the air has its own push coming.
         if (seq === pushSeq.current) {
           ls.set("anno_dirty", "");
@@ -1699,7 +2100,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           setSync("synced");
         }
       } catch {
-        if (seq !== pushSeq.current) return;
+        if (seq !== pushSeq.current || !gate.current()) return;
         pending.current = false;
         ls.set("anno_dirty", "1");
         setSync("error");
@@ -1711,22 +2112,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }, 1200);
   }, []);
 
-  // Compare this device with the server and settle it. `pushAnyway` (sign-in)
-  // sends the local copy up even when nothing is marked unsaved — the app's
-  // own on-load corrections are not marked, but should still reach the server.
+  // On first connection, migrate older saves. Reopening a clean, protected
+  // copy must not invalidate a different tab merely by visiting the planner.
   const reconcile = useCallback(
     async (pushAnyway: boolean, conflict = false) => {
       try {
+        if (!gate.current()) return;
         setSync("syncing");
         const seq = pushSeq.current;
         const r = await fetch("/api/state");
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
-        if (canSync.current && seq !== pushSeq.current) return;
-        const localTs = Number(ls.get("anno_sync_ts") || 0);
-        const dirty = ls.get("anno_dirty") === "1";
+        if (!gate.current() || (canSync.current && seq !== pushSeq.current)) return;
+        const { updatedAt: localTs, dirty, saves: local } = gate.copy;
         canSync.current = true;
-        const local = loadAllGames();
         // Copy once before switching keys. An old standalone page must not
         // overwrite tasks or island data on the next offline reconnect.
         if (ls.get("anno_tracker_split") !== "1") {
@@ -1741,6 +2140,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (match) {
               // Rebase on the exact server copy. Keep the merged work dirty
               // until its own conditional PUT succeeds, including on reload.
+              if (!gate.write(match.merged, true, j.updatedAt)) return;
               setAll(match.merged);
               for (const g of GAMES) saveGame(g.id, match.merged[g.id]);
               rememberBase(j.updatedAt, match.remote);
@@ -1757,7 +2157,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (seq !== pushSeq.current) return;
           }
           adopt(j.data as SyncBlob, j.updatedAt);
-        } else if (pushAnyway || dirty || !j.data) {
+        } else if (dirty || !j.data || (pushAnyway && !gate.protected)) {
           push(local);
         } else {
           setSync("synced");
@@ -1769,6 +2169,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     [adopt, push]
   );
   reconcileRef.current = reconcile;
+
+  // The debounce window is part of syncing. Report queued edits after
+  // the state update commits, before the delayed request starts.
+  useEffect(() => {
+    if (pending.current && status === "authed") setSync("syncing");
+  }, [all, status]);
 
   // On sign-in: reconcile local vs server.
   useEffect(() => {
@@ -1797,21 +2203,32 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     // work, so it can never be the reason an old copy beats a newer one.
     (fn: (d: CompanionData) => CompanionData, auto?: boolean) => {
       setAll((prev) => {
+        if (!gate.current()) return prev;
         const g = prev[game];
         const cur = g.cur;
         const was = g.data[cur] ?? EMPTY_DATA;
         // Build 144: an edit that moves an island's shortfalls writes (or
         // rewords, or ticks) the matching "build N× …" tasks in the same step.
-        // Build 161: …and ticking an island's last task queues a check-in.
         // Build 162: a Commuter Pier going up on a no-housing island is when
         // its "move the residents out" task appears.
         // Build 174: …and a milestone that moved on goes behind what it opened.
         // M14 2b: …and the list's keys, links and order keys are put in step.
-        const one = tidyTasks(checkInAfter(was, growthLast(was, pierChanged(was, withBuildTasks(was, fn(was), game), game))), was);
+        // Settle the construction first so the added population cannot turn
+        // a completed building into a withdrawn demand task.
+        const changed = fn(was);
+        if (changed === was) return prev;
+        const supplied = withBuildTasks(was, changed.ships===was.ships && changed.islandLinks===was.islandLinks
+          ? changed : syncPickupLinks(changed), game);
+        const edited = withBuildTasks(supplied, autoPopulation(was, supplied, game), game);
+        const ordered = growthLast(was, pierChanged(was, edited, game));
+        const tracked = game === "anno1800" ? rememberSupply(was, promotionOrder(was, ordered)) : ordered;
+        const counted = game === "anno1800" && !auto ? recordPasses(was, tracked) : tracked;
+        const one = refreshAudit(was, tidyTasks(counted, was));
         const next = {
           ...prev,
           [game]: { ...g, data: { ...g.data, [cur]: one } },
         } as Record<Game, GameSaves>;
+        if (!gate.write(next, !auto || gate.copy.dirty)) return prev;
         saveLocal(one, game, cur);
         if (!auto) ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
@@ -1859,6 +2276,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }
     if (!Object.keys(isles).length && !Object.keys(tasks).length && !untidy) return;
     setAll((prev) => {
+      if (!gate.current()) return prev;
       const next = { ...prev };
       const had = new Set<string>();
       for (const g of GAMES) {
@@ -1894,15 +2312,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const tidy = tidyTasks(hit ? { ...d, islandSetups, quests } : d);
           if (tidy === d) continue;
           data[sid] = tidy;
-          saveLocal(data[sid], g.id, sid);
           changed = true;
         }
         if (changed) next[g.id] = { ...gs, data };
       }
+      if (!gate.write(next, gate.copy.dirty)) return prev;
+      for (const g of GAMES) if (next[g.id] !== prev[g.id]) saveGame(g.id, next[g.id]);
       if (canSync.current) push(next);
       return next;
     });
-  }, [all, push]);
+  }, [all, push, gate]);
+
+  useEffect(() => {
+    if (recipeWaits(data, game) === data.quests) return;
+    update(d => ({ ...d, quests: recipeWaits(d, game) }), true);
+  }, [data, game, update]);
+
+  useEffect(() => {
+    if (game !== "anno1800" || !data.quests.some(q => upgradeChoice(q) !== q)) return;
+    update(d => ({ ...d, quests: d.quests.map(upgradeChoice) }), true);
+  }, [data, game, update]);
 
   // Build 175: Trade Union / Town Hall / Arctic Lodge unlock tasks are no
   // longer written; ones an earlier build queued are withdrawn on load.
@@ -1917,11 +2346,38 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }, true);
   }, [data, update]);
 
+  // A timed delivery can fall behind even with the original import task done.
+  useEffect(() => {
+    if (game !== "anno1800" || !deliveryTaskPlan(data)) return;
+    update(d => {
+      const result = deliveryTaskPlan(d);
+      if (!result) return d;
+      const { plan, retire } = result;
+      const next = applyTaskPlan(d, plan);
+      if (!retire.length) return next;
+      const titles = new Set(retire.map(q => q.t));
+      return { ...next, quests: next.quests.map(q =>
+        q.done && titles.has(q.t) && retire.some(old => old.note === q.note && old.t === q.t)
+          ? { ...q, note: undefined } : q) };
+    }, true);
+  }, [data, game, update]);
+
+  // Growth may stop while the residents and factories still need supplies.
+  useEffect(() => {
+    if (game !== "anno1800" || !supplyOrders(data)) return;
+    update(d => {
+      const orders = supplyOrders(d);
+      if (!orders) return d;
+      const next = { ...d, islandSetups: orders.setups };
+      return orders.add.length ? applyTaskPlan(next, { add: orders.add, retext: [], done: [], drop: [] }, game) : next;
+    }, true);
+  }, [data, game, update]);
+
   // Build 181: the app's own build tasks are brought back in line with the
   // ledger on load — a count reworded, a task nothing asks for withdrawn.
   useEffect(() => {
     const stale = staleBuildTasks(data, game);
-    if (!stale.retext.length && !stale.drop.length) return;
+    if (!stale.retext.length && !stale.drop.length && !stale.done.length) return;
     update((d) => applyTaskPlan(d, staleBuildTasks(d, game)), true);
   }, [data, game, update]);
 
@@ -1930,8 +2386,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const updateSaves = useCallback(
     (fn: (g: GameSaves) => GameSaves) => {
       setAll((prev) => {
+        if (!gate.current()) return prev;
         const g = fn(prev[game]);
         const next = { ...prev, [game]: g } as Record<Game, GameSaves>;
+        if (!gate.write(next, true)) return prev;
         saveGame(game, g);
         ls.set("anno_dirty", "1");
         if (canSync.current) push(next);
@@ -1967,6 +2425,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setGame,
       saves: gs.list,
       saveId: gs.cur,
+      // A snapshot already describes what was built. Bypass update's task
+      // generation, including check-ins, while keeping normal persistence.
+      importIslands: (matches, known, guide, snapshot) => {
+        if (game !== "anno1800" || !matches.length) return;
+        updateSaves((g) => {
+          if (g.cur !== gs.cur) return g;
+          const was = g.data[g.cur] ?? EMPTY_DATA;
+          const next = residentDefaults(mergeIslands(was, matches, known), game);
+          if (guide) {
+            const planned = guideImport(snapshot ? mergeFleet(next, matches, snapshot) : next, game, matches);
+            const one = refreshAudit(was, tidyTasks(planned, was));
+            return { ...g, data: { ...g.data, [g.cur]: one } };
+          }
+          const gone = new Set(importedTasks(was, matches));
+          next.quests = was.quests.filter(q => !gone.has(q));
+          for (const q of gone) next.quests = freeBlockedBy(next.quests, q);
+          const one = refreshAudit(was, tidyTasks(next, was));
+          return { ...g, data: { ...g.data, [g.cur]: one } };
+        });
+      },
       setSave: (id) =>
         updateSaves((g) => (g.list.some((s) => s.id === id) ? { ...g, cur: id } : g)),
       // The id is made OUTSIDE the updater (build 175): React's dev StrictMode
@@ -2022,7 +2500,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // backup lands in ITS OWN game's list, which may be the other one.
       importSave: ({ game: g, name, data: raw }) => {
         const id = newSaveId();
-        const d = stripIds(raw);
+        const d = residentDefaults(stripIds(raw), g);
         setAll((prev) => {
           const gsave = prev[g];
           // The save you're on is never touched: a name clash makes a new
@@ -2038,6 +2516,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             data: { ...gsave.data, [id]: d },
           };
           const next = { ...prev, [g]: gnext } as Record<Game, GameSaves>;
+          if (!gate.write(next, true)) return prev;
           saveGame(g, gnext);
           ls.set("anno_dirty", "1");
           if (canSync.current) push(next);
@@ -2046,6 +2525,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (g !== game) setGame(g);
       },
       sync,
+      retrySync: () => {
+        if (status === "authed" && sync === "error" && !pending.current)
+          void reconcile(!canSync.current);
+      },
       listVersions: async () => {
         try {
           const r = await fetch("/api/state/history");
@@ -2057,16 +2540,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
       },
       restoreVersion: async (id) => {
+        if (!gate.current() || gate.copy.dirty) return false;
+        const revision = gate.copy.revision;
         try {
           const r = await fetch("/api/state/history", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ restore: id }),
+            body: JSON.stringify({ restore: id, base: gate.copy.updatedAt, protocol: "tab-base-v1" }),
           });
           if (!r.ok) return false;
           const j = await r.json();
+          if (!gate.current() || gate.copy.revision !== revision) {
+            void reconcile(false);
+            return false;
+          }
           adopt(j.data as SyncBlob, j.updatedAt);
-          return true;
+          return gate.current();
         } catch {
           return false;
         }
@@ -2091,6 +2580,47 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         t.trim() ? update((d) => ({ ...d, parkinglot: [...d.parkinglot, t.trim()] })) : undefined,
       removeParking: (i) =>
         update((d) => ({ ...d, parkinglot: d.parkinglot.filter((_, j) => j !== i) })),
+      setFleetPurchase: (id, bought) => update(d => logPurchase(d, id, bought)),
+      reviseFleet: (original, task) => update(d => reviseOrder(d, original, task)),
+      queueFleet: (tasks, completed, appendTo) => {
+        const batch = appendTo ?? newTaskId(), added = Date.now();
+        const orders = tasks.map(({ title, note, before, after }) => ({
+          id: newTaskId(), t: title, note, done: false, added,
+          fleet: { batch, ...(before && { before }), after },
+        }));
+        update(d => {
+          if (!orders.length || d.quests.some(q => q.fleet && q.fleet.batch!==appendTo)) return d;
+          if (appendTo && !d.quests.some(q=>q.fleet?.batch===appendTo)) return d;
+          const taken=new Set(d.quests.flatMap(q=>q.fleet ? [q.fleet.after.name.toLowerCase()] : []));
+          for (const {fleet} of orders) {
+            const name=fleet.after.name.toLowerCase();
+            if (taken.has(name) || (appendTo && !recordOrder(d,fleet,true))) return d;
+            taken.add(name);
+          }
+          // The first tick saves the remaining list and records this hull atomically.
+          const first = completed == null ? undefined : orders[completed];
+          const next = first ? recordOrder(d, first.fleet, true) : d;
+          if (!next) return d;
+          const quests = d.quests.slice();
+          const sess = d.sessions || 0;
+          quests.splice(openEnd(quests), 0, ...orders.filter(q=>q!==first).map(q => ({ ...q, sess })));
+          if (first) quests.push({...first, sess, done:true});
+          return { ...next, quests };
+        });
+      },
+      closeFleet: (batch, undo) => update(d => {
+        const next = undo ? undoFleet(d, batch) : d;
+        if (!next) return d;
+        const removed = new Set(d.quests.filter(q => q.fleet?.batch === batch && (undo || !q.done)));
+        let quests = d.quests.filter(q => !removed.has(q)).map(q => {
+          if (q.fleet?.batch !== batch) return q;
+          const copy = { ...q };
+          delete copy.fleet;
+          return copy;
+        });
+        for (const q of removed) quests = freeBlockedBy(quests, q);
+        return { ...next, quests };
+      }),
       addQuest: (t, note) => {
         if (!t.trim()) return;
         // Minted here, outside the updater — a typed task has its id at once.
@@ -2113,12 +2643,23 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       toggleQuest: (i, done, built) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length) return d;
+          const target = d.quests[i];
+          // A recalculation between render and click can reorder the list.
+          if (data.quests[i]?.id !== target.id || data.quests[i]?.t !== target.t) {
+            queueMicrotask(() => warn("The task list changed. Check the current task before ticking it again."));
+            return d;
+          }
+          const updated = done ? completeConstruction(d, target, game, built) : unbuy(d, target);
+          if (done && !target.done && !target.fleet && !recordedBuild(d, updated, target, built)) {
+            queueMicrotask(() => warn("Could not verify the inventory change for " + target.t + ". The task was left open. Check the island count."));
+            return d;
+          }
           // Build 198: fewer built than the task asked for is not a finished
           // task. Record them and leave it open — the update wrapper rewords
           // it to what is still owed ("build 4×" → "build 3×").
           const asked = Number(/build (\d+)× /i.exec(d.quests[i].t)?.[1]);
           if (done && built !== undefined && d.quests[i].note === BUILD_TASK_NOTE && built < asked)
-            return completeConstruction(d, d.quests[i], game, built);
+            return updated;
           // Keep the array partitioned open → waiting → done: ticking sinks the
           // quest to the bottom (out of the way, completions read in order),
           // unticking re-surfaces it at the end of the open list, above the
@@ -2139,7 +2680,23 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           quests.splice(at, 0, next);
           // Anything queued behind this task frees itself the moment it's done.
           if (done) quests = freeBlockedBy(quests, q);
-          const updated = done ? completeConstruction(d, q, game, built) : unbuy(d, q);
+          if (q.fleet) {
+            // Tasks and the cargo planner can tick the same instructions.
+            // Enforce the replacement order there as well as in the optimiser.
+            const group=d.quests.filter(item=>item.fleet?.batch===q.fleet!.batch);
+            if (done && q.fleet.after.doing==="Idle" && q.t.startsWith("Release ") &&
+                group.some(item=>!item.done && item.fleet!.after.doing!=="Idle")) {
+              queueMicrotask(()=>warn("Assign the replacement ships before releasing any ships."));
+              return d;
+            }
+            if (!done && q.fleet.after.doing!=="Idle" && group.some(item=>item.done &&
+                item.fleet!.after.doing==="Idle" && item.t.startsWith("Release "))) {
+              queueMicrotask(()=>warn("Undo the releases before undoing the replacement."));
+              return d;
+            }
+            const recorded = recordOrder(d, q.fleet, done);
+            return recorded ? { ...recorded, quests } : d;
+          }
           // Build 158: ticking a "reach N" task sets the headcount to N.
           // Build 159: ticking "move the residents out" clears them.
           return done ? leftIsland(reachedGrowth({ ...updated, quests }, game, q), game, q) : { ...updated, quests };
@@ -2151,6 +2708,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setQuestWaiting: (i, w) =>
         update((d) => {
           if (i < 0 || i >= d.quests.length || d.quests[i].done) return d;
+          const blockers = d.quests[i].wb;
+          if (!w && blockers?.length) {
+            const members = recipeGroup(d, game, i);
+            const ready: QuestItem[] = [], rest: QuestItem[] = [];
+            d.quests.forEach((q, j) => {
+              if (j === i || (members.has(j) && q.w && !q.wn && !q.wt && !q.wq?.length &&
+                  q.wb?.length && q.wb.every(id => blockers.includes(id)))) {
+                const next = clearWait(q, "deps");
+                delete next.wr;
+                ready.push(next);
+              } else rest.push(q);
+            });
+            return { ...d, quests: [...ready, ...rest] };
+          }
           const quests = d.quests.slice();
           const [q] = quests.splice(i, 1);
           const next = { ...q };
@@ -2266,8 +2837,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           // `blocker` is the blocking task's id.
           const on = blockersOf(cur);
           if (!on.includes(blocker)) return d;
-          const quests = d.quests.slice();
-          quests[i] = withBlockers(cur, on.filter((b) => b !== blocker), pendingBlockers(cur));
+          const group = recipeGroup(d, game, i);
+          const quests = d.quests.map((q, j) => group.has(j) && q.wb?.includes(blocker)
+            ? withBlockers(q, q.wb.filter(b => b !== blocker), pendingBlockers(q)) : q);
           return { ...d, quests };
         }),
       // Waiting on time itself (build 68) — a ship crossing, a build finishing.
@@ -2330,26 +2902,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             islandSetups: { ...d.islandSetups, [sk.island]: { ...s, growth: { ...s?.growth, off } } },
           };
         }),
-      swapQuests: (i, j) =>
+      swapQuests: (i, j, visible) =>
         update((d) => {
           if (i < 0 || j < 0 || i >= d.quests.length || j >= d.quests.length || i === j)
             return d;
+          const batch = moveRecipe(d, game, i, j, visible ?? d.quests.flatMap((q, k) => q.done || q.w ? [] : [k]));
+          if (batch) return { ...d, quests: batch };
           const quests = d.quests.slice();
           [quests[i], quests[j]] = [quests[j], quests[i]];
           return { ...d, quests };
         }),
-      // Move the quest at `from` to sit immediately after the one at `to`,
-      // leaving everything between in order — "send to bottom" passes the
-      // last visible open quest, so filtered and hidden rows stay put.
+      chainUnlock: island => update(d => queueUnlock(d, game, island, newTaskId)),
+      chainQuests: ids => update(d => ({ ...d, quests: chainTasks(d.quests, ids) })),
       moveQuestAfter: (from, to) =>
-        update((d) => {
-          if (from < 0 || to < 0 || from >= d.quests.length || to >= d.quests.length)
-            return d;
-          const quests = d.quests.slice();
-          const [q] = quests.splice(from, 1);
-          quests.splice((to > from ? to - 1 : to) + 1, 0, q);
-          return { ...d, quests };
-        }),
+        update(d => ({ ...d, quests: deferChain(d, game, from, to) })),
       // Clearing the completed fold. With an island named, only that island's
       // are dropped (build 78) — the button sits under a filtered list, and
       // "clear" there has to mean what you can see. Island tags are an
@@ -2378,7 +2944,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           for (const g of gone) quests = freeBlockedBy(quests, g);
           return { ...d, quests };
         }),
-      addIsland: (name, seed, region) => {
+      addIsland: (name, seed, region, purpose, roles) => {
         const n = name.trim();
         if (!n) return;
         const id = newIslandId();
@@ -2387,7 +2953,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const next = {
             ...d,
             islands: [...(d.islands || []), n],
-            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], id } },
+            islandSetups: { ...d.islandSetups, [n]: { ...d.islandSetups?.[n], ...(purpose && { purpose }), ...(roles?.length && { responsibilities: roles }), id } },
           };
           // Starter tasks for the island's region, unticked — they show as
           // red gaps until built, then stay as inventory.
@@ -2402,10 +2968,58 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return next;
         });
       },
+      applyEmpireSetup: (before,draft) => update(d => {
+        if (game!=="anno1800" || JSON.stringify(empireLocations(d))!==JSON.stringify(before)) return d;
+        return applyEmpire(d,draft);
+      }),
+      applyRegionalPlan: (before, draft) => update(d => {
+        if (game !== "anno1800" || before.group !== draft.group) return d;
+        const current = regionalPlans(d).find(p => p.group === draft.group);
+        if (!current || JSON.stringify(current) !== JSON.stringify(before)) return d;
+        if (draft.capital && (!draft.group || !current.members.some(m => m.id === draft.capital))) return d;
+        const next = { ...d, islandSetups: { ...d.islandSetups } };
+        for (const { id, name, hold } of current.members) {
+          const member = draft.members.find(m => m.id === id);
+          if (!id || !member) return d;
+          const old = d.islandSetups[name];
+          const resume = islandPaused(old) && !member.paused;
+          next.islandSetups[name] = parseSetups({ [name]: {
+            ...old, ...(resume && pausePatch(old, false)), hold: member.hold, responsibilities: member.responsibilities,
+            capitalFor: draft.capital === id ? draft.group : undefined,
+          } })[name];
+          if ((resume || hold) && !member.hold)
+            next.quests = syncGrowth(next.quests, next, game, name, !old.hidePop);
+        }
+        return next;
+      }),
+      setDistribution: (hub, extras, enabled = true, limited) => update(d => {
+        const previous = d.islandSetups[configuredHub(d) ?? ""]?.distribution;
+        const selective = limited ?? previous?.selective;
+        if (game !== "anno1800" || (hub && !d.islands.includes(hub))) return d;
+        const islandSetups = { ...d.islandSetups };
+        for (const name of d.islands) {
+          if (islandSetups[name]?.distribution == null && name !== hub) continue;
+          islandSetups[name] = { ...islandSetups[name] };
+          if (name === hub) islandSetups[name].distribution = { ...(previous?.hubs && {hubs:previous.hubs}), enabled, extras: [...new Set(extras)], ...(selective && { selective: true }) };
+          else delete islandSetups[name].distribution;
+        }
+        return { ...d, islandSetups };
+      }),
       setIslandSetup: (island, patch) => update(d => {
+        const old = d.islandSetups?.[island];
+        let changes = patch;
+        // Editing an absolute house count re-enables the whole-tier estimate.
+        if (old?.estimatedPop && ("houses" in patch || "quarters" in patch)) {
+          const estimatedPop = { ...old.estimatedPop };
+          for (const tier of Object.keys(estimatedPop)) {
+            if (("houses" in patch && patch.houses?.[tier] !== old.houses?.[tier]) ||
+                ("quarters" in patch && patch.quarters?.[tier] !== old.quarters?.[tier])) delete estimatedPop[tier];
+          }
+          changes = { ...patch, estimatedPop };
+        }
         const next = {
           ...d,
-          islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...d.islandSetups?.[island], ...patch } }) },
+          islandSetups: { ...d.islandSetups, ...parseSetups({ [island]: { ...old, ...changes } }) },
         };
         // Build 159: becoming (or ceasing to be) a no-housing island swaps the
         // "reach …" task for "move the residents out", or back.
@@ -2414,6 +3028,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // Build 163: a new cap moves (or retires) the standing "reach …" task.
         // Build 165: so does pausing — the task goes, and comes back on resume.
         if (d.islandSetups?.[island]?.growth?.cap !== next.islandSetups[island]?.growth?.cap ||
+            old?.growth?.capCount !== next.islandSetups[island]?.growth?.capCount ||
             islandPaused(d.islandSetups?.[island]) !== islandPaused(next.islandSetups[island]))
           return { ...next, quests: syncGrowth(next.quests || [], next, game, island, true) };
         return next;
@@ -2423,8 +3038,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandRegions = { ...(d.islandRegions || {}) };
           if (region) islandRegions[island] = region;
           else delete islandRegions[island];
+          if (region && region!=="ow") d={...d,islandSetups:detachSite(d.islandSetups,island)};
+          const old = d.islandSetups[island];
+          if (old?.capitalFor && old.capitalFor !== planningRegion(region ?? ""))
+            return { ...d, islandRegions, islandSetups: { ...d.islandSetups, [island]: { ...old, capitalFor: undefined } } };
           return { ...d, islandRegions };
         }),
+      unlinkChart: name => update(d=>({...d,islandSetups:detachSite(d.islandSetups,name)})),
+      renameIsland: (old,name) => update(d=>renameMappedIsland(d,old,name.trim())),
       removeIsland: (name) =>
         update((d) => {
           const n = name.trim().toLowerCase();
@@ -2449,9 +3070,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const supply = { ...d.popCfg?.supply };
           for (const k of Object.keys(supply))
             if (k.toLowerCase() === n) delete supply[k];
-          const islandSetups = { ...d.islandSetups };
-          for (const k of Object.keys(islandSetups))
+          const islandSetups = { ...detachSite(d.islandSetups,d.islands.find(i=>i.toLowerCase()===n) ?? name) };
+          for (const [k,setup] of Object.entries(islandSetups)) {
             if (k.toLowerCase() === n) delete islandSetups[k];
+            else if (setup.traderStops) {
+              const traderStops = setup.traderStops.filter(s=>![...(s.via ?? []),s.to].some(port=>port.toLowerCase()===n));
+              if (traderStops.length !== setup.traderStops.length) islandSetups[k] = { ...setup, traderStops };
+            }
+          }
+          for (const [k,setup] of Object.entries(islandSetups)) {
+            if (setup.buildOn && Object.values(setup.buildOn).some(site=>site.toLowerCase()===n))
+              islandSetups[k] = {...setup, buildOn:Object.fromEntries(Object.entries(setup.buildOn).filter(([,site])=>site.toLowerCase()!==n))};
+            const rule=setup.distribution;
+            if (!rule?.hubs || !Object.values(rule.hubs).some(port=>port.toLowerCase()===n)) continue;
+            const hubs=Object.fromEntries(Object.entries(rule.hubs).filter(([,port])=>port.toLowerCase()!==n));
+            islandSetups[k]={...islandSetups[k],distribution:{...rule,hubs}};
+          }
           const islandTrade = { ...(d.islandTrade || {}) };
           for (const k of Object.keys(islandTrade))
             if (k.toLowerCase() === n) delete islandTrade[k];
@@ -2485,9 +3119,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const next =
             at >= 0
               ? cur.map((c, j) =>
-                  j === at ? { ...c, done: true, n: (c.n || 1) + by } : c
+                  j === at ? { ...c, done: true, n: (c.n || 1) + by, productivity: resizedProductivity(c, (c.n || 1) + by, d.islandItems?.[island]?.tu) } : c
                 )
-              : [...cur, { t: item, done: true, ...(by > 1 ? { n: by } : {}) }];
+              : [...cur, { t: item, done: true, productivity: resizedProductivity({ t: item, done: true }, by, d.islandItems?.[island]?.tu), ...(by > 1 ? { n: by } : {}) }];
           return {
             ...d,
             islandChecks: { ...(d.islandChecks || {}), [island]: next },
@@ -2525,7 +3159,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               const { n: _n, s: _s, e: _e, ...rest } = c;
               return {
                 ...rest,
-                ...(c.productivity && { productivity: { ...c.productivity, covered: Math.min(n, c.productivity.covered) } }),
+                ...(c.irrigated ? { irrigated: Math.min(n,c.irrigated) } : {}),
+                productivity: resizedProductivity(c, n, d.islandItems?.[island]?.tu),
                 ...(n > 1 ? { n } : {}),
                 ...(s > 0 ? { s } : {}),
                 ...(e > 0 ? { e } : {}),
@@ -2534,11 +3169,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           },
         })),
       setProductivity: (island, i, productivity) =>
-        update((d) => ({
-          ...d,
-          islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
-            i === j ? { ...c, productivity } : c) },
-        })),
+        update(d => {
+          const line = d.islandChecks[island][i];
+          if (game === "anno1800") {
+            const prev = farmSeed(line), next = seedItem(productivity?.specialist);
+            if (prev && !next) d = fitSeed(d, island, prev, false);
+            if (next && prev !== next) d = fitSeed(d, island, next, true);
+          }
+          return { ...d, islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c, j) =>
+            i === j ? { ...c, productivity } : c) } };
+        }),
       // Only reverse the most recent checklist edit. A later inventory edit
       // or incoming save replaces the array, invalidating the undo.
       undoBuild: (island, after, before) =>
@@ -2546,8 +3186,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ...d, islandChecks: { ...d.islandChecks, [island]: before },
         }),
       // Construction counts are absolute. A seeded, unticked ×4 starts at zero.
-      recordBuilt: (island, building, count) =>
-        update(d => recordConstruction(d, island, building, count)),
+      recordBuilt: (island, building, count, newSilos) =>
+        update(d => recordConstruction(d, island, building, count, newSilos)),
+      setIrrigated: (island, i, count) =>
+        update(d => ({
+          ...d,
+          islandChecks: { ...d.islandChecks, [island]: d.islandChecks[island].map((c,j) => {
+            if (j !== i || !irrigationCapable(c.t,game)) return c;
+            const irrigated = Math.min(c.n || 1,Math.floor(count));
+            const { irrigated: _old, ...rest } = c;
+            return irrigated > 0 ? { ...rest, irrigated } : rest;
+          }) },
+        })),
       setIslandSilo: (island, i, count) =>
         update((d) => ({
           ...d,
@@ -2650,6 +3300,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (!name) return;
         update((d) => {
           const all = { ...(d.islandItems || {}) };
+          const seed = game === "anno1800" && socket === "tu" && seedItem(name);
+          if (seed) return fitSeed(d, island, seed, on);
           const cur = all[island]?.[socket] || [];
           const has = cur.some((x) => x.toLowerCase() === name.toLowerCase());
           if (on === has) return d;
@@ -2664,8 +3316,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return { ...d, islandItems: all };
         });
       },
+      verifyBuilding: (island, name, count) => {
+        const date = new Date().toISOString();
+        update(d => verifyCount(d, island, name, count, date));
+      },
       clearIslandItems: (island, socket) =>
         update((d) => {
+          if (game === "anno1800" && socket === "tu") {
+            for (const item of d.islandItems?.[island]?.tu || []) {
+              const seed = seedItem(item);
+              if (seed) d = fitSeed(d, island, seed, false);
+            }
+          }
           const all = { ...(d.islandItems || {}) };
           if (!all[island]?.[socket]) return d;
           const byS = { ...all[island] };
@@ -2675,11 +3337,29 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return { ...d, islandItems: all };
         }),
       // Same empties-leave-no-key rules as the culture/items pairs above.
+      addHouses: (island, tier, count, starting, average) => update(d => {
+        const addition = houseAddition(d, game, island, tier, count, starting, average);
+        if (!addition || (!addition.increase && starting !== 0 && (game !== "anno1800" || addition.previous !== 0))) return d;
+        // Apply both sides of the upgrade in one edit, before pricing tasks.
+        d = addition.state;
+        const setup = d.islandSetups[island];
+        const housed = { ...d, islandSetups: { ...d.islandSetups, [island]: { ...setup,
+          houses: { ...setup?.houses, [tier]: addition.total },
+          estimatedPop: { ...setup?.estimatedPop, [tier]: addition.residents } } } };
+        const islandPop = { ...d.islandPop, [island]: { ...d.islandPop[island], [tier]: addition.residents } };
+        return syncLeave(advancePopulation(housed, { ...housed, islandPop }, game, island, tier, addition.residents), game, island);
+      }),
       setIslandPop: (island, tid, count) =>
         update((d) => {
           const all = { ...(d.islandPop || {}) };
           const n = Math.max(0, Math.floor(count) || 0);
           const byT = { ...(all[island] || {}) };
+          const setup = d.islandSetups[island];
+          if (setup?.estimatedPop?.[tid]) {
+            const estimatedPop = { ...setup.estimatedPop };
+            delete estimatedPop[tid];
+            d = { ...d, islandSetups:{ ...d.islandSetups, [island]:{ ...setup, estimatedPop } } };
+          }
           if ((byT[tid] || 0) === n) return d;
           if (n > 0) byT[tid] = n;
           else delete byT[tid];
@@ -2687,22 +3367,31 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           else delete all[island];
           return syncLeave(advancePopulation(d, { ...d, islandPop: all }, game, island, tid, n), game, island);
         }),
+      addMaintenance: (island,good) => update(d=>{
+        const gap=game==="anno1800" && maintenanceNeeds(d,island).find(g=>g.good===good);
+        return gap ? applyTaskPlan(d,gap.plan,game) : d;
+      }),
       catchUp: (island) => update((d) => applyTaskPlan(d, catchUpPlan(d, game, island))),
+      setGoodsPlan: (name, patch) => update(d => ({
+        ...d, goodsPlans: parseGoodsPlans({...d.goodsPlans, [name]: {...d.goodsPlans?.[name], ...patch}}),
+      })),
+      setWorkforceBonus: value => update(d => ({ ...d, workforceBonus: parseWorkforceBonus(value) })),
+      setResourceTargets: (values) => update(d => ({ ...d, resourceTargets: parseResourceTargets(values) })),
       setPopCfg: (patch) =>
         update((d) => ({
           ...d,
           popCfg: parsePopCfg({ ...(d.popCfg || DEFAULT_POP_CFG), ...patch }),
         })),
-      addShip: (name, type) => {
-        const n = name.trim();
-        if (!n) return;
+      addShip: (name, type, route) => {
+        if (!name.trim() && !type?.trim()) return;
         update((d) => {
           const ships = d.ships || [];
+          const n = name.trim() || nextShipLabel(ships,type ?? "");
           // You'd never own two ships of the same name, and a duplicate row is
           // worse than a refused tap — the fleet is read by name.
           if (ships.some((s) => s.name.toLowerCase() === n.toLowerCase())) return d;
           const t = (type || "").trim();
-          return { ...d, ships: [...ships, { name: n, ...(t ? { type: t } : {}) }] };
+          return { ...d, ships: [...ships, { name: n, ...(t ? { type: t } : {}), ...route }] };
         });
       },
       setShip: (i, patch) =>
@@ -2715,9 +3404,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             const v = String(patch[key] ?? "").trim();
             // A blanked name would leave an unidentifiable row, so it stands.
             if (key === "name") {
-              if (v) next.name = v;
+              if (v && !ships.some((s,j)=>j!==i && s.name.toLowerCase()===v.toLowerCase())) next.name = v;
             } else if (v) next[key] = v;
             else delete next[key];
+          }
+          // A manually edited route supersedes the last imported itinerary.
+          if (["doing", "from", "to", "cargo"].some(k => k in patch)) {
+            delete next.a7sRoute;
+            delete next.observed;
           }
           // Cargo is a list, so it takes the same trim-and-dedupe as loading.
           if ("cargo" in patch) {
@@ -2725,21 +3419,43 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             if (c.length) next.cargo = c;
             else delete next.cargo;
           }
+          if (next.from!==ships[i].from || next.to!==ships[i].to || next.doing!==ships[i].doing ||
+              JSON.stringify(next.cargo)!==JSON.stringify(ships[i].cargo) || patch.via?.length) delete next.collection;
+          if (patch.collection) next.collection = patch.collection;
           // Socketed items likewise — but never comma-split (names have them).
           if ("items" in patch) {
             const it = parseBlockers(patch.items);
             if (it.length) next.items = it;
             else delete next.items;
           }
+          if (next.from !== ships[i].from || next.to !== ships[i].to ||
+              next.doing !== ships[i].doing || !next.cargo?.length) delete next.returnCargo;
+          if (patch.returnCargo && next.from && next.to && next.cargo?.length) {
+            const back = parseCargo(patch.returnCargo);
+            if (back.length) next.returnCargo = back;
+            else delete next.returnCargo;
+          }
+          if (next.from!==ships[i].from || next.to!==ships[i].to || next.cargo?.length!==1) {
+            if (next.via?.length) { delete next.rt; delete next.laps; }
+            delete next.via;
+          }
+          if ("via" in patch) {
+            if (patch.via?.length) next.via=patch.via;
+            else delete next.via;
+          }
           // The lap time (build 135): a number, or gone. Clearing it is how you
           // say "I timed this and now the route has changed" — the run goes
           // back to being untimed rather than keeping a stale figure.
           if ("rt" in patch) {
+            delete next.laps;
             const v = Number(patch.rt);
-            if (Number.isFinite(v) && v > 0) next.rt = v;
+            if (Number.isFinite(v) && v > 0) {
+              next.rt = v;
+              if (patch.laps?.length && patch.laps.every(x=>Number.isFinite(x) && x>0)) next.laps=patch.laps.slice(-5);
+            }
             else delete next.rt;
           }
-          return { ...d, ships: ships.map((s, j) => (j === i ? next : s)) };
+          return { ...d, ships: updateTimedShip(ships, i, next, patch, d.islandSetups) };
         }),
       removeShip: (i) =>
         update((d) => ({ ...d, ships: (d.ships || []).filter((_, j) => j !== i) })),
@@ -2775,15 +3491,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           const islandTrade = { ...(d.islandTrade || {}) };
           if (kept.length) islandTrade[to] = kept;
           else delete islandTrade[to];
+          // A hub transfers available cargo. Preserve any existing cap and
+          // never turn the destination's gap into a factory order there.
+          const relay = game === "anno1800" && destination(d,good) === from;
           return { ...d, islandTrade: kept.length === cur.length ? d.islandTrade : islandTrade,
-            islandLinks: parseLinks([{ good, from, to, make: true }, ...rest]) };
+            islandLinks: parseLinks(relay ? [...rest, { good, from, to }] : [{ good, from, to, make: true }, ...rest]) };
         }),
-      addIslandLink: (good, from, to) =>
+      addIslandLink: (good, from, to, tpm) =>
         update((d) => ({
           ...d,
           // parseLinks dedupes and drops self-links, so adding is just
           // appending and re-parsing.
-          islandLinks: parseLinks([...(d.islandLinks || []), { good, from, to }]),
+          islandLinks: parseLinks([...(d.islandLinks || []), { good, from, to, tpm }]),
         })),
       removeIslandLink: (good, from, to) =>
         update((d) => {
@@ -2825,12 +3544,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 ? l
                 : tpm != null && Number.isFinite(tpm) && tpm >= 0
                   ? { ...l, tpm }
-                  : { good: l.good, from: l.from, to: l.to }
+                  : { good: l.good, from: l.from, to: l.to, ...(l.a7sVia ? { a7sVia: l.a7sVia } : {}) }
             ),
           };
         }),
     }),
-    [adopt, data, game, gs, push, setGame, sync, update, updateSaves]
+    [adopt, data, game, gs, push, reconcile, setGame, status, sync, update, updateSaves]
   );
 
   const auth = useMemo<AuthCtx>(
@@ -2853,11 +3572,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       },
       logout: async () => {
         try {
-          await fetch("/api/auth", { method: "DELETE" });
-        } catch {}
+          const r = await fetch("/api/auth", { method: "DELETE" });
+          if (!r.ok) return false;
+        } catch { return false; }
         canSync.current = false;
         setStatus("anon");
         setSync("local");
+        return true;
       },
     }),
     [status, db]
@@ -2865,7 +3586,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={auth}>
-      <CompanionContext.Provider value={companion}>{children}</CompanionContext.Provider>
+      {banner}
+      <CompanionContext.Provider value={companion}>{!blocked && children}</CompanionContext.Provider>
     </AuthContext.Provider>
   );
 }

@@ -57,6 +57,14 @@ check("a service the inventory offers counts only when ticked", e.est === 180 &&
 e = est("workers", 10, fed, ["school"]);
 check("…ticked, it counts", e.est === 200 && e.short.length === 0, JSON.stringify(e));
 
+// Ten homes with Market, Fish and Clothes + half the Sausages. Restoring
+// Sausages adds 15 people. Unopened Bread, Soap and School add nothing.
+const workerNeeds = [...fed.slice(0, 2), row("Sausages", 1, 2, { consumers: [{ tier: "workers", tpm: 2 }] })];
+e = est("workers", 10, workerNeeds);
+check("half-supplied sausages keep the 130 target separate from 115 available",
+  e.est === 115 && e.target === 130 && e.repairs.join() === "Sausages", JSON.stringify(e));
+e = est("workers", 10, [...fed.slice(0, 2), row("Sausages", 1, 2, { consumers: [{ tier: "artisans", tpm: 2 }] })]);
+check("another tier's demand does not increase the Worker target", e.est === 100 && e.target === 100 && !e.repairs.length);
 check("no houses → no estimate", est("farmers", 0, []) === null);
 check("a game without a pack → no estimate", H.estimatePop("anno117", "liberti", 10, [], []) === null);
 check("an unknown tier → no estimate", est("nobody", 10, []) === null);

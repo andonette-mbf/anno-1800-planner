@@ -1,5 +1,8 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
 
+import { Empty } from "./ui/empty";
+import { Card } from "./ui/card";
 /* Quick add (build 86) — on every tab, because that is where you are when you
  * decide something changed: you've just worked out you need four more
  * sawmills, bought a clipper, or read a new headcount off the city panel.
@@ -15,8 +18,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GAME_CONTENT, type Game } from "@/lib/games";
 import { buildingOptionsFor } from "@/lib/ledger";
-import { useCompanion } from "@/lib/store";
-import { GROWTH_TIERS_BY_GAME } from "./trackerShared";
+import { nextShipLabel, useCompanion } from "@/lib/store";
+import { growthTiers } from "./trackerShared";
 import { Dropdown } from "./ui/Dropdown";
 import { Suggest } from "./ui/Suggest";
 import { Chip } from "./ui/Chip";
@@ -66,6 +69,7 @@ function ringBell(ctx: AudioContext | null) {
 }
 
 export function QuickTimer() {
+  const {ask, dialog} = useActionDialog();
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [rang, setRang] = useState(false);
   const [, setTick] = useState(0);
@@ -150,7 +154,7 @@ export function QuickTimer() {
   if (rang)
     return (
       <Chip lit className="schip" title="Dismiss" onClick={() => setRang(false)}>
-        🔔 Time&rsquo;s up ✕
+        Time&rsquo;s up ×
       </Chip>
     );
   if (endsAt) {
@@ -159,34 +163,33 @@ export function QuickTimer() {
     const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
     return (
       <Chip lit className="schip" title="Press to cancel the timer" onClick={cancel}>
-        ⏲ {mm}:{ss}
+        {mm}:{ss}
       </Chip>
     );
   }
   return (
-    <Dropdown
+    <>{dialog}<Dropdown
       className="qisle"
       ariaLabel="Start a quick timer — it rings when the time is up"
-      placeholder="⏲ timer"
+      placeholder="Timer"
       title="A kitchen timer with a bell — rings in this browser when it's up"
       value=""
       onChange={(v) => {
         if (v === "c") {
-          const m = window.prompt("Minutes:", "10");
-          if (m != null) start(Number(m));
+          ask({title:"Custom timer",field:"Minutes",initial:"10",minutes:true,action:"Start timer",submit:m=>start(Number(m))});
         } else start(Number(v));
       }}
       options={[
         ...[5, 10, 15, 20, 30, 45, 60].map((m) => ({ value: String(m), label: `${m} min` })),
         { value: "c", label: "Custom…" },
       ]}
-    />
+    /></>
   );
 }
 
 /** Everything an island of this region might hold: the ledger's production
  *  buildings plus the public ones, which make nothing and so aren't in it. */
-function buildingsFor(game: Game, region: string): string[] {
+export function buildingsFor(game: Game, region: string): string[] {
   const C = GAME_CONTENT[game];
   const inRegion = (s: { regions?: string[] }) =>
     !s.regions || !region || s.regions.includes(region);
@@ -198,7 +201,7 @@ function buildingsFor(game: Game, region: string): string[] {
   ].sort();
 }
 
-export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
+export function QuickAdd({ go, preferred, visitIsland, visitShip }: { visitShip?:(name:string)=>void; visitIsland?: (name:string)=>void; preferred?: string; go: (tab: QuickTab) => void }) {
   const { game, data, addShip, addIslandCheck, setIslandPop } = useCompanion();
   const islands = data.islands || [];
   const [kind, setKind] = useState<Kind>("building");
@@ -211,7 +214,10 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const [tid, setTid] = useState("");
   // What just went where, kept until the next add so a glance confirms it
   // landed — you're not on that tab to see it happen.
-  const [said, setSaid] = useState<{ text: string; tab: QuickTab } | null>(null);
+  const [said, setSaid] = useState<{ text: string; tab: QuickTab; island?:string; ship?:string } | null>(null);
+  useEffect(() => {
+    if (preferred) setIsle(preferred);
+  }, [preferred]);
   // Islands come from storage after mount, and can be renamed or removed on
   // another tab, so the chosen one is re-checked rather than assumed.
   useEffect(() => {
@@ -221,7 +227,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const buildings = useMemo(() => buildingsFor(game, region), [game, region]);
   // The 👥 kind offers the same region-scoped tiers as the island's own
   // editor; a game with no growth model simply doesn't offer the kind.
-  const allTiers = GROWTH_TIERS_BY_GAME[game] ?? [];
+  const allTiers = growthTiers(game,data.popCfg?.romePacks);
   const regionNum = GAME_CONTENT[game].regionNum[region] || 0;
   const tiers = regionNum ? allTiers.filter((t) => t.region === regionNum) : allTiers;
   // A region switch can strand a tier pick from elsewhere (no Elders in the
@@ -236,7 +242,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   const canAdd =
     kind === "pop"
       ? !!isle && !!tid && count.trim() !== ""
-      : !!name.trim() && !dupe && (kind === "ship" || !!isle);
+      : kind === "ship" ? !!(name.trim() || type.trim()) && !dupe : !!name.trim() && !!isle;
   const add = () => {
     if (!canAdd) return;
     if (kind === "pop") {
@@ -245,7 +251,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
       const n = Math.max(0, Math.floor(Number(count)) || 0);
       setIslandPop(isle, tid, n);
       const lbl = tiers.find((t) => t.tid === tid)?.lbl || tid;
-      setSaid({ text: `${isle}: ${lbl} ${n}`, tab: "islands" });
+      setSaid({ text: `${isle}: ${lbl} ${n}`, tab: "islands", island:isle });
       setCount("");
       // The island and tier stay: correcting the next tier of the same
       // island is the common follow-up.
@@ -254,13 +260,14 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
     const n = name.trim();
     if (kind === "ship") {
       addShip(n, type);
-      setSaid({ text: `${n} joined the fleet`, tab: "ships" });
+      const ship = n || nextShipLabel(data.ships,type);
+      setSaid({ text: `${ship} joined the fleet`, tab: "ships", ship });
     } else {
       // Re-adding a building you already have bumps its count, which is what
       // ×4 (or tapping ＋ four times) for four sawmills should do.
       const by = Math.max(1, Math.floor(Number(count)) || 1);
       addIslandCheck(isle, n, by);
-      setSaid({ text: `${by > 1 ? `${by}× ` : ""}${n} added to ${isle}`, tab: "islands" });
+      setSaid({ text: `${by > 1 ? `${by}× ` : ""}${n} added to ${isle}`, tab: "islands", island:isle });
       setCount("");
     }
     setName("");
@@ -273,7 +280,7 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
   };
   const needsIsle = kind !== "ship";
   return (
-    <div className="card qacard">
+    <Card className="card qacard">
       <div className="bd qabar flex flex-wrap items-center gap-x-3 gap-y-2 px-3! py-2.5!">
         <h2 className="qatitle m-0 text-[12px] font-semibold tracking-wide whitespace-nowrap uppercase text-muted-foreground">Quick add</h2>
         <div className="chips qakind flex-nowrap!">
@@ -302,13 +309,13 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
           </Chip>
         </div>
         {needsIsle && !islands.length ? (
-          <div className="empty qaempty m-0 flex-[1_1_320px] p-0! text-left!">
+          <Empty className="empty qaempty m-0 flex-[1_1_320px] p-0! text-left!">
             No islands yet — {kind === "pop" ? "residents have" : "a building has"} to go
             somewhere.{" "}
             <Button variant="outline" className="linkbtn" onClick={() => go("islands")}>
               🏝 Add one
             </Button>
-          </div>
+          </Empty>
         ) : (
           <div className="plrow qarow min-w-0 flex-[1_1_420px] md:flex-nowrap!">
             {needsIsle && (
@@ -374,13 +381,13 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
                 options={kind === "building" ? buildings : []}
                 className="qaname"
                 placeholder={
-                  kind === "ship" ? "name it as the game does…" : "building… e.g. Sawmill"
+                  kind === "ship" ? "Ship name (optional)" : "building… e.g. Sawmill"
                 }
                 value={name}
                 aria-label={kind === "ship" ? "Name of the ship" : "Building to add"}
                 title={
                   kind === "ship"
-                    ? "What you called it in game — the fleet is read by name."
+                    ? "Leave blank to add by type. Rename in Fleet."
                     : "Adding one you already have bumps its count, so pressing it four times is four sawmills."
                 }
                 onChange={(e) => setName(e.target.value)}
@@ -426,13 +433,17 @@ export function QuickAdd({ go }: { go: (tab: QuickTab) => void }) {
         {said && (
           <div className="note qasaid qanote mt-0! basis-full">
             ✓ {said.text} —{" "}
-            <Button variant="outline" className="linkbtn" onClick={() => go(said.tab)}>
-              {said.tab === "ships" ? "🚢 Ships" : "🏝 Islands"}
+            <Button variant="outline" className="linkbtn" onClick={() => {
+              if (said.island && visitIsland) visitIsland(said.island);
+              else if (said.ship && visitShip) visitShip(said.ship);
+              else go(said.tab);
+            }}>
+              {said.ship && visitShip ? "Edit " + said.ship : said.tab === "ships" ? "🚢 Ships" : said.island && visitIsland ? "View " + said.island : "🏝 Islands"}
             </Button>
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 

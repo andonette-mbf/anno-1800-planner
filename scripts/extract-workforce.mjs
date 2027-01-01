@@ -22,7 +22,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const PACK = 1;
+const PACK = 2;
 const API = "https://anno1800.fandom.com/api.php";
 const UA = "anno-1800-planner/1.0 (data extraction; contact via repo)";
 
@@ -60,7 +60,9 @@ const pageOf = (name) => {
   return PAGE[bare] || PAGE[name] || bare;
 };
 
-const names = L.buildingOptions("anno1800");
+// Unlock tasks also include buildings without a production recipe, such as shipyards.
+const unlocks = require(path.join(root, "src/lib/unlocks-1800.json"));
+const names = [...new Set([...L.buildingOptions("anno1800"), ...unlocks.map(row => row[2])])];
 const pages = [...new Set(names.map(pageOf))];
 const found = new Map(); // page → { rev, tabs: [region, tier, workers] }
 for (let i = 0; i < pages.length; i += 40) {

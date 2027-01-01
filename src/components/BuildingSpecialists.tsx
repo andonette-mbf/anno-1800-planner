@@ -32,7 +32,7 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
 }) {
   const { data, setIslandItem } = useCompanion();
   const placed = data.islandItems?.[island];
-  const touching = useMemo(() => itemsTouching(game, building, region), [game, building, region]);
+  const touching = useMemo(() => itemsTouching(game, building, region,data.popCfg?.romePacks), [game, building, region,data.popCfg?.romePacks]);
   const sockets = islandSockets(game);
   const [draft, setDraft] = useState("");
   const [from, setFrom] = useState("");
@@ -62,7 +62,7 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
     setTo("");
   };
   return (
-    <div className="bspec order-[11] flex basis-full flex-wrap items-center gap-2 border-t border-(--line) pt-2">
+    <div className="bspec flex min-w-0 flex-wrap items-center gap-2 border-t border-(--line) pt-2">
       <strong>Specialists</strong>
       {fitted.map(({ socket, item }) => (
         <Chip key={item.n} className={"cuitem rar" + item.r.replace(/\W+/g, "")}
@@ -80,11 +80,11 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
           {m.to} instead of {m.from} ✕
         </Chip>
       ))}
-      <span className="flex min-w-[260px] flex-1 items-center gap-2">
+      <span className="flex min-w-0 basis-full items-center gap-2">
         <Suggest
           className="min-w-0 flex-1"
           aria-label={`Specialist working in ${building}`}
-          placeholder="Fit a specialist… pick one or type any name"
+          placeholder="Search or enter a name"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") add(); }}
@@ -94,7 +94,7 @@ export function BuildingSpecialists({ island, building, game, region, goods, onF
             node: (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="inline-block size-2 shrink-0 rounded-full"
+                  <span aria-hidden className="inline-block size-2 shrink-0"
                     style={{ background: RARITY_COLOR[item.r] || "#8a8a8a" }} />
                   <span>{item.n}</span>
                   <span className="text-xs font-bold" style={{ color: RARITY_COLOR[item.r] || "#8a8a8a" }}>{item.r}</span>

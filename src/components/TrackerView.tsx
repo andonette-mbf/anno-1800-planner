@@ -1,14 +1,27 @@
 "use client";
 import React, { useState } from "react";
+import type { RouteVisit } from "@/lib/supplyAlerts";
+import { Button } from "./ui/button";
+import type { IslandVisit } from "@/lib/advisor";
 import { CalcState } from "@/lib/engine";
-import { GAME_CONTENT } from "@/lib/games";
+import { GAME_CONTENT, gameKey } from "@/lib/games";
+import { UsagePage } from "./UsagePage";
+import { GoodsTab } from "./GoodsTab";
 import { settledLedgers } from "@/lib/autotasks";
+import { projectedCargo, surplusTrades } from "@/lib/surplus";
 import { suggestTrades } from "@/lib/ledger";
-import { routeBoard } from "@/lib/routes";
-import { ShippingPlanner } from "./ShippingPlanner";
-import { DECOMMISSIONED, DESTROYED, FleetCard, RouteBoardCard, TRADE_JOB } from "./FleetCard";
+import { destination as distributionHub } from "@/lib/distribution";
+import { shipFlows } from "@/lib/settlement";
+import { routeBoard, routeCards } from "@/lib/routes";
+import { DistributionView } from "./DistributionView";
+import { JourneyChecks } from "./JourneyChecks";
+import { PageStack, PageHeader } from "./ui/PageLayout";
+import { JourneyPrompt } from "./JourneyPrompt";
+import { ShipsView } from "./ShipsView";
+import { DECOMMISSIONED, DESTROYED, TRADE_JOB } from "./FleetCard";
 import { useCompanion } from "@/lib/store";
 import { savedLabelOf } from "./trackerShared";
+import { useTaskFocus } from "./TaskFocus";
 import { Overview } from "./Overview";
 import { TasksTab } from "./TasksTab";
 import { IslandsTab } from "./IslandsTab";
@@ -19,35 +32,51 @@ import { CultureTab } from "./CultureTab";
 // route board) once, and keeps every tab mounted so half-typed boxes survive
 // a tab change.
 export function TrackerView({
+  renamedShip,destination,islandDetail,screen,selectDestination,jump,onJump,onWorkingIsland,
   calcState,
   section,
   go,
 }: {
+  renamedShip?: (idx:number,name:string)=>void;
+  destination?: Partial<import("./PlannerMenu").Jump>;
+  islandDetail?: string;
+  screen?:import("./PlannerMenu").Screen | "";
+  selectDestination?:(target:import("./PlannerMenu").Target)=>void;
+  jump?:import("./PlannerMenu").Jump; onJump?:()=>void;
+  onWorkingIsland?: (name: string) => void;
   calcState: CalcState;
-  /** Which of the four the tab row is showing (build 84; Culture split out of
-   *  Islands in build 101). Only the one asked for is drawn — and on the
-   *  Calculator ("calc") none is: the tabs stay mounted, so their state
-   *  survives, but nothing is drawn behind a hidden pane (build 213: it used
-   *  to draw the whole Tasks page there, the slowest tab switch of all). */
-  section: "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
+  section: "goods" | "distribution" | "overview" | "tasks" | "islands" | "culture" | "ships" | "calc";
   /** Switch tab — the island blocks link across to 🏛 Culture with it. */
   go?: (v: "calc" | "tasks" | "islands" | "culture" | "ships") => void;
 }) {
-  const { data, game, sync, saveId, setShip } = useCompanion();
+  const { data, game, sync, saveId } = useCompanion();
+  const focus = useTaskFocus();
   const islands = data.islands || [];
-  // The island the Tasks list is filtered to — reported up by TasksTab so the
-  // Islands tab can narrow its suggested trades to it.
-  const [taskFilter, setTaskFilter] = useState<string | null>(null);
+  const selectionKey = gameKey(game, "anno_working_island_" + saveId);
+  const [selection, select] = useState({ key: "", id: "" });
+  React.useLayoutEffect(() => {
+    try { select({ key: selectionKey, id: localStorage.getItem(selectionKey) || "" }); } catch {}
+  }, [selectionKey]);
+  const islandId = (name: string) => data.islandSetups?.[name]?.id || name;
+  const selected = selection.key === selectionKey && islands.find(n => islandId(n) === selection.id);
+  const working = selected || (islands.length === 1 ? islands[0] : "");
+  React.useEffect(() => onWorkingIsland?.(working), [working, onWorkingIsland]);
+  const choose = (name: string) => {
+    const id = islandId(name);
+    select({ key: selectionKey, id });
+    try { localStorage.setItem(selectionKey, id); } catch {}
+  };
+  // A history visit also restores the island used by shortcuts and Quick Add.
+  React.useLayoutEffect(() => {
+    if (islandDetail && islandDetail !== working) choose(islandDetail);
+  }, [islandDetail, working, selectionKey]);
+  const [masterVisit, setMasterVisit] = useState(0);
   // Trade flows (build 96): the links ticked on ledger rows, plus every ship
   // route whose from/to/cargo are all filled in — a recorded route already
   // says the same thing, so it links up without any extra bookkeeping.
   const flows = [
     ...(data.islandLinks || []),
-    ...(data.ships || []).flatMap((s) =>
-      s.from && s.to && s.cargo?.length
-        ? s.cargo.map((g) => ({ good: g, from: s.from!, to: s.to! }))
-        : []
-    ),
+    ...(data.ships || []).flatMap(shipFlows),
   ];
   // Every island's ledger at once, because trade moves goods BETWEEN them:
   // an export subtracts from its source's surplus and lands on its
@@ -60,12 +89,20 @@ export function TrackerView({
   // M9 — suggested trade flows: pair one island's leftover with another's
   // shortfall, on the POST-trade ledgers, so accepted links and ship routes
   // are already subtracted and a spent surplus isn't offered twice. With the
-  // quest list filtered to one island, only its arrivals/departures show.
-  const suggestions = suggestTrades(allLedgers, flows);
+  // selected island open, only its arrivals/departures show.
+  const suggestions = game === "anno1800" ? surplusTrades(data, allLedgers, flows) : suggestTrades(allLedgers, flows);
+  const taskRoutes = game === "anno1800" ? projectedCargo(data, allLedgers, suggestions) : suggestions;
   // The route board (build 133) — the same links and ships `flows` was built
   // from, read back as runs. Off the settled ledgers, so its tonnages ARE the
   // island rows' import/export chips rather than a second opinion.
   const routes = routeBoard({
+    setups: data.islandSetups,
+    hubFor:game==="anno1800" ? good=>{
+      const plan=data.goodsPlans?.[good];
+      if (plan?.hubId && (plan.action==="Store" || plan.action==="Sell"))
+        return data.islands.find(n=>data.islandSetups[n]?.id===plan.hubId);
+      return distributionHub(data,good);
+    } : undefined,
     links: data.islandLinks || [],
     ships: data.ships || [],
     islands,
@@ -76,48 +113,118 @@ export function TrackerView({
     tradeJob: TRADE_JOB,
     gone: [DESTROYED, DECOMMISSIONED],
   });
-  // Which ship the board asked the manifest to open, by stored position. Reset
-  // once the manifest has taken it, so tapping the same hull twice works.
-  const [focusIsland, setFocusIsland] = useState<string | null>(null);
-  const [focusShip, setFocusShip] = useState<number | null>(null);
+  const [routeVisit, visitRoute] = useState<{ key: string; leg: RouteVisit }>();
+  const [focusIsland, setFocusIsland] = useState<IslandVisit | null>(null);
+  const [cultureTarget, setCultureTarget] = useState({ name: "", visit: 0 });
+  const reviewIsland = (name: string, panel?: IslandVisit["panel"]) => {
+    if (selectDestination) return selectDestination({view:"islands",island:{name,panel}});
+    setFocusIsland({ name, panel });
+    go?.("islands");
+  };
+  const reviewRoute = (route:RouteVisit) => {
+    if (selectDestination) return selectDestination({view:"ships",route:{from:route.from,to:route.to},ship:route.ship});
+    visitRoute({key:selectionKey,leg:route});
+    go?.("ships");
+  };
+  const collections = (name:string) => {
+    if (selectDestination) return selectDestination({view:"culture",collection:name});
+    setCultureTarget(t => ({ name, visit: t.visit + 1 }));
+    go?.("culture");
+  };
+  // Standalone tracker embeds omit screen and retain the combined layout.
+  // History restores a screen without replaying a menu action.
+  React.useLayoutEffect(()=>{
+    if (!screen) return;
+    const node=document.getElementById(section==="tasks" ? screen : "goto-"+screen);
+    if (node?.tagName==="DETAILS") (node as HTMLDetailsElement).open=true;
+    if (screen==="journeys") {
+      const prompt=document.querySelector<HTMLDetailsElement>("details[aria-label='Journey times']");
+      if (prompt) prompt.open=true;
+    }
+  },[screen,section,selectionKey,jump,islands.length,routes.legs.length]);
+  React.useEffect(()=>{
+    if (!jump || section!==jump.view) return;
+    if (jump.allTasks) setMasterVisit(v => v + 1);
+    if (jump.island) setFocusIsland(jump.island);
+
+    if (jump.anchor && !screen) {
+      const node=document.getElementById(section==="tasks" ? jump.anchor : "goto-"+jump.anchor);
+      if (node?.tagName==="DETAILS") (node as HTMLDetailsElement).open=true;
+      const focus=node?.tagName==="DETAILS" ? node.querySelector<HTMLElement>("summary") : node;
+      if (focus) {
+        if (focus.tabIndex<0) focus.tabIndex=-1;
+        focus.focus({preventScroll:true});
+        focus.scrollIntoView({block:"start"});
+      }
+    }
+    onJump?.();
+  },[jump,screen,section,selectionKey,onJump]);
+  const journeys = section==="ships" && game==="anno1800" && screen==="journeys";
   const savedLabel = savedLabelOf(sync);
   return (
-    <div className="docwrap">
+    <PageStack>
+      {journeys && <>
+        {selectDestination && <div><Button variant="ghost" onClick={()=>selectDestination({view:"ships",panel:"routes"})}>← Trade routes</Button></div>}
+        <PageHeader title="Journey times and route checks"/>
+      </>}
+      {game === "anno1800" && (journeys || screen===undefined && (section==="ships" || section==="distribution")) &&
+        <>
+          <JourneyPrompt key={"journeys-"+selectionKey} board={routes} ledgers={allLedgers} />
+          {(journeys || screen===undefined) && <JourneyChecks board={routes} ledgers={allLedgers} />}
+        </>}
+      {section === "goods" && game === "anno1800" && (screen==="usage"
+        ? <UsagePage key={selectionKey} ledgers={allLedgers} island={working || islands[0]} choose={choose} />
+        : <GoodsTab key={selectionKey} ledgers={allLedgers} destination={jump?.anchor} />)}
       {section === "overview" && go && (
-        <Overview ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} go={go}
-          review={name => { setFocusIsland(name); go("islands"); }} />
+        <Overview screen={screen} home={selectDestination && (()=>selectDestination({view:"overview"}))} focus={focus} ledgers={allLedgers} fullLedgers={fullLedgers} routes={routes} suggestions={suggestions}
+          go={view => { if (view === "ships" && selectDestination) return selectDestination({view:"ships",panel:"routes"}); if (view === "tasks") setMasterVisit(v => v + 1); go(view); }}
+          review={reviewIsland} reviewRoute={reviewRoute} />
       )}
-      <TasksTab active={section === "tasks"} allLedgers={allLedgers} onFilter={setTaskFilter} />
-      <IslandsTab
+      {section === "distribution" && game === "anno1800" && <DistributionView screen={screen} selectDestination={selectDestination} board={screen==="" ? {...routes,legs:routeCards(routes)} : routes} key={selectionKey}
+        review={go && reviewRoute}
+        ledgers={allLedgers} full={fullLedgers} suggestions={suggestions} working={working} />}
+      {section==="tasks" && screen==="taskpop" && !islands.length && <p>Add an island to record residents.</p>}
+      <TasksTab routeBoard={routes} screen={screen} menuTool={destination?.taskTool ?? jump?.taskTool} taskIsland={destination?.taskIsland} selectDestination={selectDestination} suggestions={taskRoutes} working={working} choose={choose} focus={focus} active={section === "tasks"} allLedgers={allLedgers} masterVisit={masterVisit} reviewIsland={go && reviewIsland} />
+      <IslandsTab detail={islandDetail} visitIsland={selectDestination && reviewIsland} addFromMenu={destination?.addIsland}
+        createIsland={selectDestination && (()=>selectDestination({view:"islands",addIsland:true}))}
+        importSave={selectDestination && (()=>selectDestination({view:"overview",anchor:"import"}))}
+        openUsage={game==="anno1800" && selectDestination ? name=>{
+          choose(name);
+          selectDestination({view:"goods",anchor:"usage"});
+        } : undefined}
+        working={working} choose={choose}
         active={section === "islands"}
         calcState={calcState}
         go={go}
+        openCulture={collections}
         focusIsland={focusIsland}
         onFocused={() => setFocusIsland(null)}
-        taskFilter={taskFilter}
+        focus={focus}
+        openMaster={() => { setMasterVisit(v => v + 1); go?.("tasks"); }}
         allLedgers={allLedgers}
         fullLedgers={fullLedgers}
+        taskRoutes={taskRoutes}
         suggestions={suggestions}
         routes={routes}
       />
-      <CultureTab active={section === "culture"} />
-      {section === "ships" && (
-        <>
-          <RouteBoardCard
-            planner={<ShippingPlanner key={JSON.stringify([game, saveId])} board={routes} game={game} suggestions={suggestions} ledgers={allLedgers} />}
-            board={routes}
-            game={game}
-            onShip={setFocusShip}
-            onTime={(i, rt) => setShip(i, { rt })}
-          />
-          <FleetCard
-            game={game}
-            savedLabel={savedLabel}
-            focus={focusShip}
-            onFocused={() => setFocusShip(null)}
-          />
-        </>
-      )}
-    </div>
+      <CultureTab key={JSON.stringify([game, saveId, destination?.collection, cultureTarget.visit])} active={section === "culture"}
+        selectIsland={selectDestination && collections} initialIsland={destination?.collection ?? cultureTarget.name} reviewIsland={go && reviewIsland} openIslands={() => go?.("islands")} />
+      <ShipWorkspace key={JSON.stringify([game, saveId])} active={section === "ships" && !journeys}>
+        <ShipsView renamedShip={renamedShip} destination={section==="ships" ? destination : undefined} selectDestination={selectDestination} jump={journeys ? undefined : jump} board={routes} suggestions={suggestions} ledgers={allLedgers}
+          visit={section === "ships" && routeVisit?.key === selectionKey ? routeVisit.leg : undefined}
+          onVisited={()=>visitRoute(undefined)}
+          savedLabel={savedLabel} reviewIsland={go && reviewIsland} />
+      </ShipWorkspace>
+    </PageStack>
   );
+}
+
+// Mount on first visit. Keep the cargo draft, route filters and editor when
+// checking an island and coming back. A different save starts a new workspace.
+function ShipWorkspace({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  React.useEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+  return active || visited ? <div hidden={!active}>{children}</div> : null;
 }

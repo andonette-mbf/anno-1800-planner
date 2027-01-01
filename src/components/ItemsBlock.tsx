@@ -1,4 +1,5 @@
 "use client";
+import { useActionDialog } from "./ui/ActionDialog";
 // M11b: who is socketed where. One panel per item building an island has
 // ticked — Trade Union, Town Hall, Harbourmaster's Office, Arctic Lodge —
 // listing the specialists you've put in it, because that is the thing you
@@ -11,6 +12,7 @@
 // deserves remembering, it just renders untinted.
 import React, { useMemo, useState } from "react";
 import {
+  eligibleSocket,
   itemIn,
   itemTitle,
   socketsOn,
@@ -53,6 +55,7 @@ function SocketPanel({
   dl: string;
 }) {
   const { data, setIslandItem, clearIslandItems } = useCompanion();
+  const {ask, dialog} = useActionDialog();
   const [draft, setDraft] = useState("");
   const placed = useMemo(
     () => (data.islandItems || {})[island]?.[s.id] || [],
@@ -73,6 +76,7 @@ function SocketPanel({
   return (
     <div className="itsock">
       <div className="ithd">
+      {dialog}
         <span className="itnm">
           {SOCKET_EMOJI[s.id] || "🎖"} {s.label}
         </span>
@@ -85,10 +89,7 @@ function SocketPanel({
           <Button variant="outline"
             className="linkbtn"
             title={`Take everything out of ${island}'s ${s.label}`}
-            onClick={() => {
-              if (window.confirm(`Empty ${island}'s ${s.label}?`))
-                clearIslandItems(island, s.id);
-            }}
+            onClick={() => ask({title:`Empty ${island}'s ${s.label}?`, action:"Empty", submit:()=>clearIslandItems(island, s.id)})}
           >
             Empty
           </Button>
@@ -157,7 +158,7 @@ function SocketPanel({
                   <span className="flex items-center gap-1.5">
                     <span
                       aria-hidden
-                      className="inline-block size-2 shrink-0 rounded-full"
+                      className="inline-block size-2 shrink-0"
                       style={{ background: RARITY_COLOR[i.r] || "#8a8a8a" }}
                     />
                     <span>{i.n}</span>
@@ -202,7 +203,7 @@ export default function ItemsBlock({
   // Build 216: a socket with something fitted shows even when its building
   // was never ticked — specialists can now be fitted from a building's popover.
   const on = new Set(socketsOn(items, game).map((s) => s.id));
-  const built = islandSockets(game).filter(
+  const built = islandSockets(game).map(s=>game==="anno117" ? eligibleSocket(s,data.popCfg?.romePacks??0) : s).filter(
     (s) => on.has(s.id) || ((data.islandItems || {})[island]?.[s.id] || []).length > 0);
   const region = (data.islandRegions || {})[island] || "";
   const pop = (data.islandPop || {})[island];

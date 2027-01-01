@@ -71,6 +71,7 @@ function settle(isles, flows) {
 
 /** The board, with the fleet's own defaults filled in. */
 function board({
+  hubFor,
   isles,
   links = [],
   ships = [],
@@ -88,6 +89,7 @@ function board({
     ),
   ];
   return R.routeBoard({
+    hubFor,
     links,
     ships,
     islands: islands || Object.keys(isles),
@@ -386,7 +388,7 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const leg = legOf(b, "Yard", "Town");
   const note = leg && leg.notes.find((n) => n.kind === "short");
   if (!note) fail(`a 600-minute lap cannot keep up: ${JSON.stringify(kinds(leg))}`);
-  else if (!note.text.includes("slower building rather than unhappy residents"))
+  else if (!note.detail?.includes("Slower construction"))
     fail(`a construction-only shortfall should say what it really costs: ${note.text}`);
   ok("short — a construction-only shortfall is time lost, not population");
 }
@@ -401,9 +403,40 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   });
   const leg = legOf(b, "Yard", "Town");
   const note = leg && leg.notes.find((n) => n.kind === "short");
-  if (!note || !note.text.includes("Bread (a need) is on it"))
+  if (!note || !note.detail?.includes("Bread (a need)"))
     fail(`the need at stake should be named: ${note && note.text}`);
   ok("short — a need on the run is named as what's at stake");
+}
+
+{
+  const ship={name:"Schooner #5",type:"Schooner",doing:TRADE,from:"Tally Ho",to:"Manchester",
+    cargo:["Glass","Windows"],returnCargo:["Red Peppers"],collection:{trader:"Eli Bleakworth",returnTrader:"Sir Archibald Blake",minimums:[10,100]}};
+  const links=[{good:"Red Peppers",from:ship.to,to:ship.from}];
+  const input={isles:{"Tally Ho":[],"Manchester":[]},ships:[ship],links};
+  const b=board(input);
+  const cards=R.routeCards(b);
+  if(cards.length!==1 || cards[0].ships[0].returnGoods[0]!=="Red Peppers" || b.legs.length!==2 ||
+    !R.carries(ship,ship.to,ship.from,"Red Peppers")) fail("show both directions on one ship and retain both ledger flows");
+  const mixed=board({...input,links:[...links,{...links[0],good:"Fish"}]});
+  const reverse=R.routeCards(mixed).find(l=>l.from===ship.to);
+  if(reverse?.goods.length!==1 || reverse.goods[0].good!=="Fish") fail("keep unrelated unassigned cargo visible");
+  ok("return cargo belongs to its original carrier");
+}
+{
+  const b=board({isles:{Fishlea:["Fishery","Sheep Farm"],Pantry:["Fishery","Sheep Farm"]},
+    ships:[{name:"Gull",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Fish","Wool"]}],
+    hubFor:g=>g==="Fish"?"Pantry":undefined});
+  const warning=legOf(b,"Fishlea","Pantry").notes.find(n=>n.kind==="covered");
+  if(!warning?.text.includes("Wool") || warning.text.includes("Fish")) fail("only the selected hub good is exempt");
+  ok("a goods hub can make its own stock");
+}
+
+{
+  const b=board({isles:{Fishlea:["Fishery","Sheep Farm"],Pantry:["Fishery","Sheep Farm"]},
+    ships:[{name:"Gull",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Fish"],collection:{trader:"Eli Bleakworth",minimums:[10]}},
+      {name:"Finch",type:"Schooner",doing:TRADE,from:"Fishlea",to:"Pantry",cargo:["Wool"]}]});
+  if(hasKind(legOf(b,"Fishlea","Pantry"),"covered")) fail("all arrivals at a collection hub are distribution stock");
+  ok("hub stock needs no current onward delivery");
 }
 
 // --- the destination makes its own now --------------------------------------
@@ -567,7 +600,9 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const leg = legOf(b, "Woodhaven", "Millport");
   const note = leg && leg.notes.find((n) => n.kind === "short");
   if (!note) fail(`3.33 t/min of hull against 4 t/min of cargo is short: ${JSON.stringify(kinds(leg))}`);
-  else if (!note.text.includes("0.67 short") || !note.text.includes("1 more Clipper"))
+  else if (note.text !== "Demand not met. Add a second ship or more slots.")
+    fail(`unexpected shortfall summary: ${note.text}`);
+  else if (!note.detail?.includes("0.67 t/min short") || !note.detail.includes("1 more Clipper"))
     fail(`the note should say how short and what would fix it: ${note.text}`);
   ok("capacity — a slow lap is called short, and priced in more hulls");
 }
@@ -747,9 +782,33 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   ok("empty — no links and no ships means no board");
 }
 
+// 4 Wood + 2 Wool over 5 min = 30/200 t, but two separate slots.
+// On a Schooner the first slot fills after 50/4 = 12:30, not 100/6.
+{
+  const isles = { A: ["Lumberjack's Hut", "Sheep Farm"], B: ["Sawmill", "Framework Knitters"] };
+  const ship = { name: "Big", type: "Clipper", from: "A", to: "B", cargo: ["Wood", "Wool"], rt: 5 };
+  const idle = { name: "Spare", type: "Schooner", doing: "Idle" };
+  const leg = (current, spare, opts = {}) => board({ isles, ships: [current, spare], ...opts }).legs[0];
+  const run = leg(ship, idle);
+  const load = run.ships[0].load;
+  if (load?.tons !== 30 || load.slots !== 2 || load.percent !== 15) fail("mixed load by weight and slots");
+  const swap = run.notes.find(n => n.kind === "swap");
+  if (!swap?.idea || !/Spare.*12:30.*160 gold/.test(swap.text)) fail("slot-limited replacement time and upkeep");
+  const wood = leg({...ship, cargo: ["Wood"]}, idle);
+  if (!wood.notes.some(n => n.text.includes("25:00"))) fail("both slots can carry wood");
+  for (const unsafe of [{doing: "Patrol"}, {rt: 4}, {from: "B"}, {a7sRoute: "Loop"}, {cargo: ["Fish"]}])
+    if (hasKind(leg(ship, {...idle, ...unsafe}), "swap")) fail("never poach an assigned ship");
+  if (hasKind(leg({...ship, rt: 13}, idle), "swap") ||
+      hasKind(leg(ship, idle, { upkeeps: null }), "swap") ||
+      hasKind(leg({...ship, cargo: ["Wood", "Unknown"]}, idle), "swap") ||
+      leg({...ship, rt: undefined}, idle).ships[0].load ||
+      leg(ship, {...ship, name: "Twin"}).ships.some(s => s.load)) fail("avoid speculative loads and swaps");
+  ok("efficiency — separate slots, spare ships, lap limits and missing data");
+}
+
 // 8 Wood + 2 Wool over 10 minutes is 100 t, but 80 + 20 occupy three slots.
 {
-  const { shippingPlan, lapMinutes } = require("./build/shipping.js");
+  const { shippingPlan, lapMinutes, routeInstructions } = require("./build/shipping.js");
   const isles = { A: ["Lumberjack's Hut", "Lumberjack's Hut", "Sheep Farm"],
     B: ["Sawmill", "Sawmill", "Framework Knitters"], Hub: [] };
   const ship = { name: "Tiny", type: "Schooner", from: "A", to: "B", cargo: ["Wood","Wool"], rt: 10 };
@@ -767,6 +826,39 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   const load = shippingPlan(input).plans[0].loads[0];
   if (load.name !== "Spare" || load.used !== 3 || !load.cargo.some(g => g.tons === 80 && g.slots === 2))
     fail("match idle ship to mixed cargo");
+  // Three slots over ten minutes. Two Schooners cost 30 vs 175 for
+  // one Clipper. A single Schooner must never be counted twice.
+  const cheap = [{name:"One",type:"Schooner"}, {name:"Two",type:"Schooner"}];
+  const fleet = [...input.fleet, ...cheap];
+  const plan = patch => shippingPlan({...input, fleet, ...patch}).plans[0];
+  const efficient = plan({});
+  if (efficient.loads.map(l=>l.name).join() !== "One,Two" || efficient.upkeepPerMinute !== 30 ||
+      efficient.loads.reduce((sum,l)=>sum+l.used,0) !== 3) fail("minimum upkeep for mixed cargo");
+  if (plan({fleet:fleet.slice(0,-1)}).upkeepPerMinute !== 175) fail("no duplicate hulls");
+  if (plan({upkeep:{...UPKEEP, Clipper:30}}).loads.length !== 1) fail("fewer ships break cost ties");
+  if (plan({upkeep:{...UPKEEP, Schooner:0}}).upkeepPerMinute !== 0) fail("zero upkeep is known");
+  if (plan({upkeep:{}}).upkeepPerMinute !== undefined || plan({upkeep:{}}).loads.length !== 1)
+    fail("unknown prices use hull count without quoting cost");
+  const assignedFleet = fleet.filter(s=>s.name!=="Busy").map(s=>({...ship,...s}));
+  const assignedRun = plan({board:board({isles,ships:assignedFleet}), suggestions:[], fleet:assignedFleet});
+  if (assignedRun.upkeepPerMinute !== 30 || assignedRun.loads.some(l=>l.kind !== "assigned"))
+    fail("optimize measured assigned ships too");
+  for (const unsafe of [{rt:4}, {observed:{}}, {a7sRoute:"Loop"}, {via:["Hub"]}, {laps:[4]}])
+    if (plan({fleet:[...input.fleet, cheap[0], {...cheap[1],...unsafe}]}).upkeepPerMinute !== 175)
+      fail("a recorded route or timing excludes a spare");
+  const sized = shippingPlan(input).plans;
+  const guide = routeInstructions(sized[0],sized,ledgers,50);
+  if (guide.loads[0].slots.map(c=>c.tons).join()!=="50,30,20" ||
+      guide.goods.find(g=>g.good==="Wood").destination.keep!==80)
+    fail("split cargo without mixing slot contents and cover local demand");
+  const big = shippingPlan({...input, fleet:[], suggestions:[{from:"A",to:"B",good:"Wood",tpm:23}]}).plans;
+  const multi = routeInstructions(big[0],big,{ A:[{name:"Wood",used:26,dockOut:1,exp:[{tpm:23}]}] },50);
+  if (multi.ships!==3 || multi.spacing!==10/3 || multi.loads[0].count!==2 || multi.loads[1].slots[0].tons!==30 ||
+      multi.goods[0].source.keep!==20) fail("stagger equal laps and exclude forwarded cargo from reserves");
+  const slower = { ...sized[0], loads: [{...load,minutes:15}] };
+  if (routeInstructions(sized[0],[...sized,slower],ledgers,50).goods.find(g=>g.good==="Wood").destination.keep!==120 ||
+      routeInstructions(sized[0],sized,ledgers,50,0).goods.some(g=>g.destination.keep))
+    fail("use the longest shared interval and allow zero reserve");
   input.hub = "Hub";
   for (const p of shippingPlan(input).plans) input.estimates[p.id] = "10";
   const via = shippingPlan(input);
@@ -774,11 +866,119 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
   if (via.plans.length !== 2 || via.missing.length || loads.filter(l => l.kind === "idle").length !== 1 ||
       loads.filter(l => l.kind === "extra").length !== 2 || loads.some(l => l.used > l.holds || l.name === "Busy"))
     fail("hub needs two legs, each idle ship can serve only one");
+  const hubLeg = via.plans.find(p=>p.from==="Hub");
+  if (routeInstructions(hubLeg,via.plans,ledgers,50).goods.some(g=>g.source.keep))
+    fail("a transfer hub has no local use for transiting cargo");
   const timed = shippingPlan({...input, board: active, suggestions: [], estimates: {[direct.id]: "20"}});
   if (timed.plans[0].loads[0].minutes !== 10) fail("measured times override estimates");
+  const both = [...input.suggestions,{from:"B",to:"A",good:"Fish",tpm:6},{from:"B",to:"A",good:"Beer",tpm:1}];
+  const round = shippingPlan({...input,hub:"",suggestions:both});
+  const trip = round.plans[0];
+  const instructions = routeInstructions(trip,round.plans,ledgers,50);
+  if (round.plans.length!==1 || trip.loads.length!==1 || trip.loads[0].name!=="Spare" ||
+      trip.loads[0].used!==3 || trip.loads[0].returnUsed!==3 ||
+      instructions.loads[0].returnSlots.map(x=>x.tons).join()!=="50,10,10")
+    fail("reuse the same clipper and its three slots after unloading");
+  const withStop = shippingPlan({...input,hub:"",central:"A",suggestions:[...both].reverse(),
+    setups:{A:{traderStops:[{to:"B",trader:"ketema"}]}}}).plans;
+  const sale = routeInstructions(withStop[0],withStop,ledgers,50);
+  if (withStop[0].from!=="A" || sale.trader?.id!=="ketema" || sale.ships!==2 ||
+      sale.loads[0].saleSlots.map(c=>c.good).join()!=="Wood,Wood,Wool" ||
+      sale.loads[0].returnSlots[0]?.slot!==4 || sale.loads[1].saleSlots.length ||
+      sale.loads.some(l=>l.used+l.returnUsed>l.holds) ||
+      sale.loads.flatMap(l=>l.returnSlots).reduce((n,c)=>n+c.tons,0)!==70)
+    fail("a trader protects all return slots even when feeder cargo was entered first");
+  const overlap=shippingPlan({...input,hub:"",suggestions:[
+    {from:"A",to:"B",good:"Wood",tpm:1},{from:"B",to:"A",good:"Wood",tpm:1}],
+    setups:{A:{traderStops:[{to:"B",trader:"archie"}]}}}).plans;
+  if (routeInstructions(overlap[0],overlap,ledgers,50).loads[0].saleSlots.length)
+    fail("do not sell a good also collected for home");
+  const heavy = shippingPlan({...input,hub:"",fleet:[],suggestions:[
+    {from:"A",to:"B",good:"Wood",tpm:23},{from:"B",to:"A",good:"Fish",tpm:31}]});
+  const trips = heavy.plans[0].loads;
+  if (trips.reduce((n,l)=>n+l.count,0)!==4 || trips[0].count!==2 ||
+      trips.reduce((n,l)=>n+l.count*l.returnCargo.reduce((a,c)=>a+c.tons,0),0)!==310 ||
+      trips[2].used!==0 || trips[2].returnUsed!==1)
+    fail("larger return determines fleet and grouped loads preserve tonnage");
+  const assigned = shippingPlan({...input,hub:"",board:active,suggestions:[{from:"B",to:"A",good:"Fish",tpm:2}]});
+  if (assigned.plans[0].loads[0].returnCargo[0]?.tons!==20 ||
+      assigned.plans[0].loads[0].name!=="Spare" || assigned.plans[0].upkeepPerMinute !== 175)
+    fail("one idle Clipper covers both directions for 15 less than keeping Tiny too");
+
+  // High-volume B needs only two slots at 5 min. The slower 20-minute
+  // C run needs four. Giving the only idle Clipper to B costs an extra
+  // Schooner on C. The idle Schooner covers B on its own.
+  const compete = { ...input, hub:"", board:board({isles}), estimates:{
+    '["a","b"]':"5", '["a","c"]':"20" },
+    suggestions:[{from:"A",to:"B",good:"Wood",tpm:16},{from:"A",to:"C",good:"Wood",tpm:9}],
+    fleet:[...input.fleet, cheap[0]], upkeep:{...UPKEEP,Clipper:0} };
+  const global = shippingPlan(compete);
+  if (global.plans.map(p=>p.loads.map(l=>l.name).join()).join() !== "One,Spare" || global.limited)
+    fail("reserve the large hull for the slower route even when it costs less");
+  const reverse = shippingPlan({...compete,suggestions:[...compete.suggestions].reverse()});
+  if (JSON.stringify(global.plans)!==JSON.stringify(reverse.plans)) fail("flow order cannot pick the winner");
+
+  // 80 Wood + 20 Wool fit a 10-minute Schooner only with a third
+  // slot. A slower 12-minute Clipper holds both and costs less than
+  // the pair. At six minutes the Schooner can carry 48+12 on its own.
+  const mixed = (ships,patch={}) => shippingPlan({...input,hub:"",suggestions:[],fleet:[],
+    board:board({isles,ships}), estimates:{}, ...patch}).plans[0];
+  const clipper = {...ship,name:"Large",type:"Clipper",rt:12};
+  const slowerOnly = mixed([ship,clipper]);
+  if (slowerOnly.loads.length!==1 || slowerOnly.loads[0].name!=="Large" || slowerOnly.upkeepPerMinute!==175)
+    fail("a slower ship may cover the entire run");
+  const cheaper = mixed([{...ship,rt:6},{...clipper,rt:4}]);
+  if (cheaper.loads.length!==1 || cheaper.loads[0].name!=="Tiny" || cheaper.upkeepPerMinute!==15)
+    fail("compare different measured speeds by actual upkeep");
+
+  // Keep the cheaper measured Schooner on A-B. Its spare Clipper
+  // can serve A-C at the new estimate of 20 min, never its old 4 min.
+  const directFleet = [{...ship,rt:6},{...clipper,rt:4}];
+  const move = fleet => shippingPlan({...input,hub:"",fleet,board:board({isles,ships:fleet}),
+    estimates:{'["a","c"]':"20"},suggestions:[{from:"A",to:"C",good:"Wood",tpm:9}]}).plans;
+  const moved = move(directFleet);
+  const transfer = moved.find(p=>p.to==="C").loads[0];
+  if (transfer.kind!=="transfer" || transfer.name!=="Large" || transfer.minutes!==20 ||
+      transfer.used!==4 || moved.find(p=>p.to==="B").loads.length!==1)
+    fail("reuse only a released hull and size it at the receiving route's estimate");
+  if (move([directFleet[0],{...directFleet[1],a7sRoute:"Loop"}]).some(p=>p.loads.some(l=>l.kind==="transfer")))
+    fail("imported ships must never move to a new run");
+
+  // A slow slot carries 2 t/min, a fast slot 5. For 6 and 5 t/min,
+  // use the two fast slots for different goods, leaving 1 for the slow one.
+  const {optimizeFleet} = require("./build/fleetOptimizer.js");
+  const split = optimizeFleet([{rates:[6,5],split:2,assigned:[
+    {name:"Fast",type:"Schooner",holds:2,minutes:10,cost:15},
+    {name:"Slow",type:"Gunboat",holds:1,minutes:25,cost:25}]}],[],50,2);
+  if (split.assignments[0].assigned.map(p=>p.slots.join()).join("|") !== "1,1|1,0")
+    fail("mixed speeds need per-good allocation across hulls");
+  ok("fleet optimization — competing routes, different speeds and mixed slot packing");
   ok("cargo planner — mixed loads, direct and hub, named idle ships, measured times");
 }
 
+{
+  const isles = { Home:["Fishery"] };
+  const sale = (to, cargo=["Fish"]) => ({name:"Seller",type:"Schooner",doing:TRADE,from:"Home",to,cargo});
+  for (const [to, name] of [[" el PUERTO ","Isabel Sarmento"],["High Clarence Hall","Sir Archibald Blake"],
+    ["Wormways Prison","Eli Bleakworth"],["Emporium Exotique","Madame Kahina"],
+    ["Emperor Ketema","Emperor Ketema"],["Old Nate","Old Nate"],["Isabel Sarmento","Isabel Sarmento"]]) {
+    const leg=board({isles,ships:[sale(to)]}).legs[0];
+    if (leg.directSale!==name || leg.notes.length || leg.goods[0].tpm!==undefined) fail("sale to "+to);
+  }
+  const {shippingPlan}=require("./build/shipping.js");
+  const planSale=to=>{
+    const fleet=[sale(to,["Beer","Weapons"])];
+    return shippingPlan({board:board({isles,ships:fleet}),fleet,holds:HOLDS,tons:50,
+      suggestions:[],ledgers:{Home:[]},estimates:{},extraType:"Schooner",hub:""}).plans;
+  };
+  if (planSale("El Puerto").length) fail("direct surplus sale requested production estimates");
+  if (planSale("El Puertoo")[0]?.unknown.length!==2) fail("unrecognised destinations still need checking");
+  const owned=board({isles:{...isles,"El Puerto":[]},ships:[sale("El Puerto")]}).legs[0];
+  if (owned.directSale || owned.goods[0].tpm!==2) fail("owned island wins over trader");
+  for (const [ship,kind] of [[sale("El Puertoo"),"orphan"],[sale("El Puerto",[]),"no-cargo"],
+    [sale("El Puerto",["Fish","Wood","Beer"]),"overloaded"]])
+    if (!board({isles,ships:[ship]}).legs[0].notes.some(n=>n.kind===kind)) fail("missing "+kind);
+}
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

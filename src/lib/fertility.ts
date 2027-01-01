@@ -196,7 +196,7 @@ export function depositCounts(placed: Record<string, string[]> | undefined): Rec
 }
 
 /** Deposit → the buildings that sit on one. Hand-typed like the table above;
- *  a deposit with no row (Oil, Helium, Gas — wells feed power plants, and the
+ *  a deposit with no row (Oil, Gas — wells feed power plants, and the
  *  data has no building for the others) is counted and shown, never capped. */
 const MINES: Partial<Record<Game, Record<string, string[]>>> = {
   anno1800: {
@@ -208,9 +208,14 @@ const MINES: Partial<Record<Game, Record<string, string[]>>> = {
     Zinc: ["Zinc Mine"],
     "Gold Ore": ["Gold Mine"],
     Bauxite: ["Bauxite Mine"],
+    Helium: ["Helium Extractor"],
     Minerals: ["Mineral Mine"],
   },
 };
+
+export function depositForBuilding(game: Game, building: string) {
+  return Object.entries(MINES[game] || {}).find(([, names]) => names.includes(building))?.[0];
+}
 
 interface Built { t: string; n?: number; done?: boolean }
 

@@ -1,10 +1,11 @@
+import { farmSeed, woodAshCoverage, withWoodAsh, type plannedSeeds } from "./seeds";
 // Island production ledger (M3): maps the island inventory's building names
 // back to the goods they produce and sums, per island, what its ticked
 // buildings make and what those buildings' own chains consume — in t/min at
 // base rates (100% productivity). Silos and electricity are bolt-on counters
 // on the item: `CheckItem.s` = how many of the line's farms have a silo (×2
-// output, SILO_FEED t/min of feed each), `CheckItem.e` = how many are powered
-// (×2, Old World only, no feed) — same multipliers as the engine's `effRate`.
+// cycles plus the 1800 third-cycle bonus, SILO_FEED t/min of feed each), `CheckItem.e` = how many are powered
+// (×2, Old World only, no feed).
 //
 // Building names repeat across regions (Lumberjack's Hut exists in three).
 // Where the rate is identical the entries are merged — the goods share a
@@ -24,9 +25,10 @@
 // one, and that is a fact about the building. Its Coal fuel has no 1800
 // counterpart: a fuel-burning building eats Coal per minute of RUN time whatever
 // it makes, so it is a consumption edge of its own rather than a rate modifier.
+import { knownSpecialist, normalRun, trackerPlan } from "./rome";
 import { lifestyleOpen, localGood } from "./lifestyle";
 import { CATLBL, GOODCAT, GOODS, SILO, SILO_FEED } from "./data";
-import { DATASETS, type Dataset, type DatasetState } from "./dataset";
+import { datasetFor, DATASETS, type Dataset, type DatasetState } from "./dataset";
 import { DEFAULT_STATE, popTargets, type CalcState } from "./engine";
 import { GAMES, GAME_CONTENT, type Game } from "./games";
 import type { CheckItem } from "./store";
@@ -35,6 +37,7 @@ interface Variant {
   good: string; // produced good id
   rate: number; // t/min per building at base productivity, WITHOUT silo
   inputs: { good: string; qty: number }[]; // this producer's own chain
+  moduleFactor?: number;
   silo?: boolean; // legacy "(silo)" name — implies the silo is fitted
   /** Feed good id when this building can take a silo, else undefined. */
   siloFeed?: string;
@@ -151,18 +154,21 @@ function build1800(): Index {
   for (const g of Object.values(GOODS).sort(
     (a, b) => a.region - b.region || a.name.localeCompare(b.name)
   )) {
+    // Keep exact cycle rates in the ledger. Three 90-second canneries
+    // use exactly 2 Iron and 2 Goulash per minute, not 2.000001.
+    const rate = 60 / g.time;
     const clash = ix.variants.get(g.building.toLowerCase());
-    const name = clash && clash.rate !== g.rate ? `${g.building} (${g.regionName})` : g.building;
+    const name = clash && clash.rate !== rate ? `${g.building} (${g.regionName})` : g.building;
     // 1800's silo is a fact about the GOOD (SILO's animals), so every building
     // that makes one — primary or alt — can take a silo.
     const siloFeed = SILO[g.id] || undefined;
-    if (register(name, { good: g.id, rate: g.rate, inputs: g.inputs, siloFeed }))
+    if (register(name, { good: g.id, rate, inputs: g.inputs, siloFeed }))
       ix.primaryName[g.id] = name;
     noteRegion(name, g.region);
-    if (!ix.producer[g.name]) ix.producer[g.name] = { building: name, rate: g.rate };
-    notePro(g.name, g.region, name, g.rate);
+    if (!ix.producer[g.name]) ix.producer[g.name] = { building: name, rate };
+    notePro(g.name, g.region, name, rate);
     for (const a of g.alts) {
-      register(a.building, { good: g.id, rate: a.rate, inputs: g.inputs, siloFeed });
+      register(a.building, { good: g.id, rate: 60 / a.time, inputs: g.inputs, siloFeed });
       noteRegion(a.building, g.region);
     }
   }
@@ -307,13 +313,14 @@ function buildFromDataset(D: Dataset): Index {
         const clash = ix.variants.get(rec.building.toLowerCase());
         const sameChain =
           clash &&
-          clash.rate === rec.rate &&
-          clash.inputs.map((i) => i.good).join("|") === rec.inputs.map((i) => i.good).join("|");
+          clash.good === g.id && clash.rate === rec.rate &&
+          JSON.stringify(clash.inputs) === JSON.stringify(rec.inputs);
         const name = clash && !sameChain ? `${rec.building} (${D.regions[r]})` : rec.building;
         const v: Variant = {
           good: g.id,
           rate: rec.rate,
           inputs: rec.inputs,
+          moduleFactor: rec.moduleFactor,
           siloFeed: rec.siloFeed ?? undefined,
           fuel: rec.fuel || undefined,
         };
@@ -346,7 +353,7 @@ function buildFromDataset(D: Dataset): Index {
 // "(silo)" entry names, hacienda modules and ALSO_IN regions predate the
 // dataset and exist in no pack; everything since reads its Dataset.
 const INDEX = Object.fromEntries(
-  GAMES.map((g) => [g.id, g.id === "anno1800" ? build1800() : buildFromDataset(DATASETS[g.id])])
+  GAMES.map((g) => [g.id, g.id === "anno1800" ? build1800() : buildFromDataset(datasetFor({game:g.id,rome:{packs:7}}))])
 ) as Record<Game, Index>;
 
 const ix = (game: Game = "anno1800") => INDEX[game];
@@ -458,6 +465,11 @@ export function canBuildHere(building: string, region: number, game: Game): bool
   return !region || !!ix(game).nameRegions.get(building.toLowerCase())?.has(region);
 }
 
+/** Irrigated pastures add one base cycle per cycle without consuming feed. */
+export function irrigationCapable(name: string, game: Game = "anno1800") {
+  return game === "anno1800" && /^(sanga|goat) farm( \(silo\))?$/i.test(name.trim());
+}
+
 /** Can this inventory item take a silo module? Animal farms in both games —
  *  1800's SILO goods, and 117's Sheep Farm / Pig Farm / Horse Breeder. */
 export function siloCapable(itemName: string, game: Game = "anno1800"): boolean {
@@ -519,7 +531,13 @@ export function itemGood(itemName: string, game: Game = "anno1800"): string | nu
   return ix(game).variants.get(itemName.trim().toLowerCase())?.good ?? null;
 }
 
+export type GrainUse = { building: string; count: number; tpm: number; silo?: boolean; planned?: boolean };
+
 export interface LedgerRow {
+  seedPercent?: number;
+  grainUses?: GrainUse[];
+  /** Actual production inputs after specialist substitutions, including silo feed. */
+  inputs?: string[];
   dockIn?: number;
   dockOut?: number;
   name: string; // good display name (regions merged: Wood is Wood)
@@ -529,6 +547,8 @@ export interface LedgerRow {
   // How much of `used` is residents eating (M8) — the 👥 counts × per-resident
   // need rates. Absent when no residents consume this good here.
   res?: number;
+  /** Tier and effective headcount used to price each resident need. */
+  consumers?: { tier: string; count: number; tpm: number }[];
   // End product (pop need/want or construction material) rather than a chain
   // intermediate — the UI dims these so the rows that should balance to 0
   // stand out. A final can still be consumed locally (Soap → shampoo).
@@ -562,6 +582,7 @@ export interface LedgerRow {
 /** The flows applyTrade reads: explicit links (ticked on a ledger row) and
  *  ship routes, which imply the same when from/to/cargo are all filled in. */
 export interface TradeFlow {
+  a7sVia?: { carrier: string; title: string };
   good: string;
   from: string;
   to: string;
@@ -579,11 +600,14 @@ function priceFix(
   I: Index,
   name: string,
   region: number,
-  deficit: number
+  deficit: number,
+  seedPercent = 100,
+  seeds?: ReturnType<typeof plannedSeeds>
 ): LedgerRow["fix"] {
   const pr = (region ? I.producerAt.get(`${name}|${region}`) : null) ?? I.producer[name];
   if (!pr) return undefined;
-  return { building: pr.building, count: Math.ceil(deficit / pr.rate - 1e-9) };
+  const percent = seeds?.get(pr.building.toLowerCase())?.percent ?? seedPercent;
+  return { building: pr.building, count: Math.ceil(deficit / (pr.rate * (percent / 100)) - 1e-9) };
 }
 
 /** Move goods along the trade flows, across ALL islands' ledgers at once.
@@ -615,7 +639,9 @@ export function applyTrade(
   ledgers: Record<string, LedgerRow[]>,
   regions: Record<string, number>,
   flows: TradeFlow[],
-  game: Game = "anno1800"
+  game: Game = "anno1800",
+  demandOnly = false,
+  localInputs?: ReadonlyMap<string, ReadonlyMap<string,number>>
 ): void {
   const I = ix(game);
   const byIsle = new Map<string, { rows: LedgerRow[]; name: string }>();
@@ -661,13 +687,19 @@ export function applyTrade(
     shipped.set(linkKey(f), (shipped.get(linkKey(f)) || 0) + amt);
     note(f, amt);
   };
+  // Standing consumers are already in net. During construction planning,
+  // also protect the proposed buildings' inputs across every outgoing leg.
+  const available = (f: TradeFlow, src: LedgerRow) => {
+    const name = byIsle.get(f.from.trim().toLowerCase())!.name;
+    return Math.max(0, src.net - (localInputs?.get(name)?.get(src.name) ?? 0));
+  };
   // Pass 1 — tracked shortfalls, in flow order.
   for (const f of valid) {
     const src = rowOf(f.from, f.good);
     const dst = rowOf(f.to, f.good);
     if (!src && !dst) continue;
     const amt = Math.min(
-      src ? Math.max(0, src.net) : 0,
+      src ? available(f, src) : 0,
       dst ? Math.max(0, -dst.net) : 0,
       room(f)
     );
@@ -676,10 +708,11 @@ export function applyTrade(
   }
   // Pass 2 — the leftovers ride the good's links in order, each capped link
   // up to its room, an uncapped one taking all that remains.
-  for (const f of valid) {
+  // Keep unclaimed hub stock available for the next destination.
+  if (!demandOnly) for (const f of valid) {
     const src = rowOf(f.from, f.good);
     if (!src || src.net <= 1e-9) continue;
-    const amt = Math.min(src.net, room(f));
+    const amt = Math.min(available(f, src), room(f));
     if (amt <= 1e-9) continue;
     const dst = ensureRow(f.to, src.name);
     if (!dst) continue;
@@ -699,7 +732,7 @@ export function applyTrade(
     const region = regions[name] || 0;
     for (const r of rows) {
       delete r.fix;
-      if (r.net < -1e-9) r.fix = priceFix(I, r.name, region, -r.net);
+      if (r.net < -1e-9) r.fix = priceFix(I, r.name, region, -r.net, r.seedPercent);
     }
   }
 }
@@ -818,6 +851,10 @@ export interface IslandSupply {
  *  empire-wide headcount (lifestyle needs unlock off OTHER tiers, often in
  *  another region) and the island's region number (for "local only"). */
 export interface ResidentCtx {
+  tu?: string[];
+  /** Task forecasts only. Live demand still includes every enabled need. */
+  deferFirstHouseLifestyle?: string[];
+  through?: { tier: string; at: number };
   /** Build 186: good display name → t/min another island has asked this one
    *  to make for it ("make it on…"). Counts as wanted here, like a resident. */
   extra?: Record<string, number>;
@@ -843,6 +880,7 @@ export interface ResidentCtx {
 }
 
 export interface PopSettings {
+  romePacks?: number;
   /** Consumption rate %, default 100 (item buffs lower it). */
   cons?: number;
   /** 1800: count lifestyle needs too. */
@@ -872,9 +910,13 @@ export function residentUse(
   houses?: Record<string, number>,
   /** Build 165: with `empire`, a lifestyle need only counts once the save has
    *  reached its unlock — so they arrive one at a time, like every other need. */
-  ctx?: ResidentCtx
+  ctx?: ResidentCtx,
+  consumers?: Record<string, NonNullable<LedgerRow["consumers"]>>
 ): Record<string, number> {
   const I = ix(game);
+  // A recorded house count supersedes any headcount, including empty homes.
+  // Direct demand queries supply household units. Saved ledgers pass explicit houses.
+  if (game === "anno117" && houses) pop = houses;
   let cur = ""; // the tier being priced, when going one tier at a time
   const st: CalcState = {
     ...DEFAULT_STATE,
@@ -882,12 +924,17 @@ export function residentUse(
     mode: "pop",
     sel: {},
     pop,
+    ...(game === "anno117" ? {rome: trackerPlan(cfg.romePacks)} : {}),
     cons: cfg.cons ?? 100,
     lifestyle: !!supply || !!cfg.lifestyle,
     ...(cfg.band != null ? { band: cfg.band } : {}),
   };
   const out: Record<string, number> = {};
   const include = (gid: string, category: number) => {
+    if (ctx?.through && cur === ctx.through.tier && category !== 2) {
+      const gate = DATASETS[game].pop[cur]?.n[gid];
+      if (gate && (gate[3] || 1) > ctx.through.at) return false;
+    }
     const name = I.goodName(gid);
     if (supply && DATASETS[game].needsModel === "thresholds") {
       if (category === 0 && !supply.basic) return false;
@@ -896,6 +943,9 @@ export function residentUse(
         ? !localGood(game, name, ctx?.region || 0)
         : supply.lifestyle !== "all" && !supply.lifestyle.includes(name))) return false;
     }
+    // A broad lifestyle setting shouldn't commission an entire production
+    // chain for the first house. Honour individually selected goods.
+    if (category === 2 && ctx?.deferFirstHouseLifestyle?.includes(cur)) return false;
     if (category === 2 && cur && ctx?.empire && !lifestyleOpen(game, cur, name, ctx.empire)) return false;
     priorities?.set(name, Math.min(category, priorities.get(name) ?? Infinity));
     return true;
@@ -904,12 +954,16 @@ export function residentUse(
     for (const gid in t) {
       const nm = I.goodName(gid);
       out[nm] = (out[nm] || 0) + t[gid] * k;
+      if (cur && consumers) (consumers[nm] ??= []).push({
+        tier: cur, count: Math.round(pop[cur] * k),
+        tpm: t[gid] * k * (ctx?.eatLess?.[nm.toLowerCase()] ?? 1),
+      });
     }
   };
   const scale = houseScale(pop, game, houses);
   const Q = QUARTERS[game];
   const hac = !!Q && Object.keys(pop).some((t) => Q[t] || TOWER_ONLY[game]?.[t]);
-  if (!scale && !ctx?.empire && !hac) add(popTargets(st, include));
+  if (!scale && !ctx?.empire && !ctx?.through && !hac) add(popTargets(st, include));
   else
     // One tier at a time, so each can be scaled by its own houses. The other
     // tiers stay readable (the unlock gates look them up) but are hidden from
@@ -1005,9 +1059,13 @@ export function lineInputs(t: string, game: Game = "anno1800"): string[] {
   const I = ix(game);
   return (I.variants.get(t.trim().toLowerCase())?.inputs || []).map((i) => I.goodName(i.good));
 }
+// Bright Harvest, Game Update 8.1: one extra good every third cycle.
+// https://www.anno-union.com/updates/game-update-8-1-june-17-2020/
+const SILO_BONUS = 1 / 3;
+
 /** t/min a whole inventory line makes as it stands, fully staffed. */
-export function lineOut(c: CheckItem, game: Game = "anno1800"): number {
-  return islandLedger([{ ...c, done: true, off: false }], game).reduce((a, r) => a + r.produced, 0);
+export function lineOut(c: CheckItem, game: Game = "anno1800", packs=0, region=0): number {
+  return islandLedger([{ ...c, done: true, off: false }], game,region,undefined,game==="anno117"?{romePacks:packs}:undefined).reduce((a, r) => a + r.produced, 0);
 }
 
 /** Sum one island's checklist into per-good makes/uses/net rows.
@@ -1029,6 +1087,7 @@ export function islandLedger(
   ctx?: ResidentCtx
 ): LedgerRow[] {
   const I = ix(game);
+  const grainUses: GrainUse[] = [];
   const produced: Record<string, number> = {};
   const used: Record<string, number> = {};
   // Display names of end-product goods seen on this island. Kept by name, not
@@ -1037,6 +1096,9 @@ export function islandLedger(
   const finals = new Set<string>();
   // Build 181: what each line CAN make and what a ton of it eats. How hard it
   // actually runs is settled below, once everything wanted is known.
+  const inputs = new Map<string, Set<string>>();
+  const ash = game === "anno1800" ? woodAshCoverage(items, ctx?.tu) : undefined;
+  const seedRates = new Map<string, number>();
   const lines: { g: string; out: number; inputs: { nm: string; q: number }[] }[] = [];
   const note = (goodId: string, name: string) => {
     if (I.finalGood(goodId)) finals.add(name);
@@ -1047,7 +1109,34 @@ export function islandLedger(
     if (!c.done || c.off) continue;
     const v = I.variants.get(c.t.trim().toLowerCase());
     if (!v) continue;
-    const n = Math.max(1, c.n || 1);
+    if (game === "anno117" && cfg?.romePacks != null) {
+      const D = datasetFor({game,rome:trackerPlan(cfg.romePacks)});
+      if (!D.goods[v.good] || !D.regions[region] && region) continue;
+      const name=c.t.replace(/ \(.*\)$/,"").trim().toLowerCase();
+      if (!Object.keys(D.regions).some(r=>D.recipes({...DEFAULT_STATE,regionFilter:+r},v.good).some(x=>x.building.toLowerCase()===name))) continue;
+    }
+    let n = Math.max(1, c.n || 1);
+    const ashCount = ash?.get(c);
+    let mod = withWoodAsh(c, ashCount).productivity;
+    if (game==="anno117" && mod?.specialist && knownSpecialist(mod.specialist)) {
+      const run=normalRun(mod.specialist,c.t,region,cfg?.romePacks??0);
+      if (run) {
+        const covered=Math.min(n,mod.covered);
+        const g=I.goodName(v.good);
+        const out=covered*run[3];
+        produced[g]=(produced[g]||0)+out;
+        note(v.good,g);
+        lines.push({g,out,inputs:Object.entries(run[4]).map(([id,q])=>({nm:I.goodName(id),q}))});
+        if (run[5] && I.fuelGood) {
+          const fuel=I.goodName(I.fuelGood);
+          used[fuel]=(used[fuel]||0)+covered*run[5];
+        }
+        n-=covered;
+        if(!n) continue;
+      }
+      // Never stack the stored display percentage on a verified recipe.
+      mod=undefined;
+    }
     const feedGood = v.siloFeed ?? null;
     // sc of the line's n farms have a silo (make ×2, eat feed) — a line can
     // be part-silo'd. Legacy "(silo)" names mean all of them.
@@ -1061,8 +1150,9 @@ export function islandLedger(
     // Covered buildings overlap powered and silo-equipped ones first.
     // Specialists add percentage points of base output. An observed total
     // replaces all multipliers for those buildings, avoiding double counting.
-    let units = n + sc + ec + Math.min(sc, ec);
-    const mod = c.productivity;
+    const extra = (v.moduleFactor ?? 2) - 1;
+    const watered = irrigationCapable(c.t,game) ? Math.min(n,Math.max(0,Math.floor(c.irrigated || 0))) : 0;
+    let units = n + watered + sc * extra + ec + Math.min(sc, ec) * extra;
     // Build 210: a total read off the game (typed as a % or as t/min) already
     // has a worker shortage in it, so those buildings are not slowed again.
     let seen = 0;
@@ -1070,12 +1160,23 @@ export function islandLedger(
       const k = Math.min(n, mod.covered);
       units += k * (mod.percent / 100 - 1);
       if (!mod.specialist) {
-        units -= Math.min(k, sc) + Math.min(k, ec) + Math.min(k, sc, ec);
+        units -= Math.min(k, watered) + Math.min(k, sc) * extra + Math.min(k, ec) + Math.min(k, sc, ec) * extra;
         seen = k * (mod.percent / 100);
       }
     }
+    // Only silo-equipped cycles earn the bonus. An explicit observed
+    // output already includes it. Feed is still per silo, not per good.
+    if (game === "anno1800" && sc) {
+      const covered = Math.min(sc, mod?.covered ?? 0);
+      const cycles = sc * 2 + Math.min(sc, watered) + 2 * Math.min(sc, ec);
+      const observed = mod && !mod.specialist ? 2 * covered + Math.min(covered, watered) + 2 * Math.min(covered, ec) : 0;
+      const boost = mod?.specialist ? covered * (mod.percent / 100 - 1) : 0;
+      units += (cycles - observed + boost) * SILO_BONUS;
+    }
     const out = ((units - seen) * (ctx?.staff?.(c.t) ?? 1) + seen) * v.rate;
     const gname = I.goodName(v.good);
+    const seed = game === "anno1800" && farmSeed(c);
+    if (seed && mod?.covered === (c.n || 1)) seedRates.set(gname, ashCount === n ? mod.percent : seed.percent);
     produced[gname] = (produced[gname] || 0) + out;
     note(v.good, gname);
     const line = { g: gname, out, inputs: [] as { nm: string; q: number }[] };
@@ -1085,12 +1186,22 @@ export function islandLedger(
       const nm = I.goodName(inp.good);
       const to = swapped?.[nm.toLowerCase()];
       line.inputs.push({ nm: to ?? nm, q: inp.qty });
+      if (game === "anno1800" && (to ?? nm) === "Grain" && out > 0)
+        grainUses.push({ building: c.t, count: n, tpm: out * inp.qty });
       if (!to) note(inp.good, nm);
     }
     if (sc > 0 && feedGood) {
       const nm = I.goodName(feedGood);
       used[nm] = (used[nm] || 0) + sc * I.siloFeedRate;
+      if (game === "anno1800" && nm === "Grain")
+        grainUses.push({ building: c.t.replace(/ \(silo\)$/i, ""), count: sc, tpm: sc * I.siloFeedRate, silo: true });
       note(feedGood, nm);
+    }
+    if (game === "anno1800" && out > 0 && (line.inputs.length || sc)) {
+      const names = inputs.get(gname) ?? new Set<string>();
+      for (const input of line.inputs) names.add(input.nm);
+      if (sc && feedGood) names.add(I.goodName(feedGood));
+      inputs.set(gname, names);
     }
     // Fuel (117's Coal) is burnt per minute of RUN time, not per ton made, so
     // it scales with the building count and NOT with the silo/power multipliers
@@ -1105,47 +1216,52 @@ export function islandLedger(
   // Everything popTargets emits is a pop good — final by definition — so the
   // rows dim like other end products, and a shortfall prices a fix as usual.
   const priorities = new Map<string, number>();
-  const resUse = pop && Object.keys(pop).length ? residentUse(pop, game, cfg, supply, priorities, houses, ctx) : {};
+  const consumers: Record<string, NonNullable<LedgerRow["consumers"]>> = {};
+  const resUse = (pop && Object.keys(pop).length || game === "anno117" && houses) ? residentUse(pop ?? {}, game, cfg, supply, priorities, game === "anno117" ? houses ?? {} : houses, ctx, consumers) : {};
   for (const nm in resUse) {
     used[nm] = (used[nm] || 0) + resUse[nm];
     finals.add(nm);
   }
   for (const nm in ctx?.extra || {}) used[nm] = (used[nm] || 0) + ctx!.extra![nm];
-  // Build 181 — a building eats for what is WANTED from it, not for its top
-  // speed. In the game a brewery whose beer nobody drinks fills the warehouse
-  // and stops, so over time it uses hops for the beer that is drunk and no
-  // more. `produced` stays what the buildings CAN make (so the net is the
-  // spare capacity and trade still sees a surplus); only what they eat is
-  // scaled. Flat out, as before, for a good nothing on the island uses
-  // (stock, building material, an island with no residents typed) and for one
-  // that is shipped away. Settled by repetition: each pass prices the inputs
-  // on the last pass's pace, and a chain is only a few buildings deep.
-  const fixed = { ...used };
-  const wantedBy = new Set(Object.keys(fixed).filter((k) => fixed[k] > 1e-9));
-  for (const l of lines) for (const i of l.inputs) wantedBy.add(i.nm);
-  const pace: Record<string, number> = {};
-  let want: Record<string, number> = {};
-  for (let pass = 0; pass < 40; pass++) {
-    want = { ...fixed };
-    for (const l of lines)
-      for (const i of l.inputs) want[i.nm] = (want[i.nm] || 0) + l.out * (pace[l.g] ?? 1) * i.q;
-    let moved = false;
-    for (const g in produced) {
-      const p = !wantedBy.has(g) || ctx?.flatOut?.has(g.toLowerCase()) || produced[g] <= 1e-9
-        ? 1 : Math.min(1, (want[g] || 0) / produced[g]);
-      if (Math.abs(p - (pace[g] ?? 1)) > 1e-9) moved = true;
-      pace[g] = p;
+  if (GAME_CONTENT[game].fullProductionInputs) {
+    // Low demand for the output never releases ingredients. Two running
+    // Bakeries reserve two tonnes of Flour before Farmers take their share.
+    // Each line already accounts for pauses, productivity, power and staff.
+    for (const line of lines) for (const input of line.inputs)
+      used[input.nm] = (used[input.nm] || 0) + line.out * input.q;
+  } else {
+    // Demand-paced games propagate consumption back through the chain.
+    // Stock and exported goods still run at capacity.
+    const fixed = { ...used };
+    const wantedBy = new Set(Object.keys(fixed).filter((k) => fixed[k] > 1e-9));
+    for (const l of lines) for (const i of l.inputs) wantedBy.add(i.nm);
+    const pace: Record<string, number> = {};
+    let want: Record<string, number> = {};
+    for (let pass = 0; pass < 40; pass++) {
+      want = { ...fixed };
+      for (const l of lines)
+        for (const i of l.inputs) want[i.nm] = (want[i.nm] || 0) + l.out * (pace[l.g] ?? 1) * i.q;
+      let moved = false;
+      for (const g in produced) {
+        const p = !wantedBy.has(g) || ctx?.flatOut?.has(g.toLowerCase()) || produced[g] <= 1e-9
+          ? 1 : Math.min(1, (want[g] || 0) / produced[g]);
+        if (Math.abs(p - (pace[g] ?? 1)) > 1e-9) moved = true;
+        pace[g] = p;
+      }
+      if (!moved) break;
     }
-    if (!moved) break;
+    for (const k in want) used[k] = want[k];
   }
-  for (const k in want) used[k] = want[k];
   return [...new Set([...Object.keys(produced), ...Object.keys(used)])]
     .sort()
     .map((name) => {
       const p = produced[name] || 0;
       const u = used[name] || 0;
       const row: LedgerRow = { name, produced: p, used: u, net: p - u };
+      if (name === "Grain" && grainUses.length) row.grainUses = grainUses;
+      if (inputs.has(name)) row.inputs = [...inputs.get(name)!];
       if (resUse[name]) row.res = resUse[name];
+      if (consumers[name]) row.consumers = consumers[name];
       if (finals.has(name)) row.final = true;
       const cat = priorities.get(name) ?? I.goodCat(name);
       if (cat !== null) {
@@ -1153,7 +1269,8 @@ export function islandLedger(
         const lbl = I.catLabel(cat);
         if (lbl) row.catLbl = lbl;
       }
-      if (row.net < -1e-9) row.fix = priceFix(I, name, region, u - p);
+      if (seedRates.has(name)) row.seedPercent = seedRates.get(name);
+      if (row.net < -1e-9) row.fix = priceFix(I, name, region, u - p, row.seedPercent);
       return row;
     });
 }
@@ -1188,10 +1305,18 @@ export function siloRoom(
 }
 
 export interface BuildStep {
+  /** Portion to source via the hub before sizing new production. */
+  pooled?: number;
+  grainUses?: GrainUse[];
+  /** Additional t/min used by planned production, beyond the standing ledger. */
+  plannedUse?: number;
   good: string;
   building?: string;
   /** Build 176: not a new building — `count` silos to bolt onto `building`. */
   silo?: boolean;
+  /** Silos included with newly recommended farms, not retrofits. */
+  newSilos?: number;
+  feed?: string;
   count: number;
   forGoods: string[];
   importTpm: number;
@@ -1223,20 +1348,33 @@ export function constructionSteps(
   /** Build 209: `depositRoom()` — mines (lower case) → deposits still free.
    *  A mine beyond them is not asked for: the rest is a Charcoal Kiln for
    *  coal, and a "ship in" for everything else. Counted down as it is spent. */
-  mines?: Record<string, number>
+  mines?: Record<string, number>,
+  importOnly: string[] = [],
+  seeds?: ReturnType<typeof plannedSeeds>,
+  pool?: ReadonlyMap<string,number>,
+  inputs?: Map<string,number>
 ): BuildStep[] {
   const ctx: ResidentCtx | undefined = swap ? { swap } : undefined;
   const alone = (items: CheckItem[]) =>
     islandLedger(items, game, region, undefined, undefined, undefined, undefined, ctx);
   const index = ix(game);
+  const rates = new Map(rows.filter(r => r.seedPercent).map(r => [r.name, r.seedPercent]));
   const balances = new Map(rows.map(r => [r.name, r.net]));
   const external = new Set(bought.map(g => g.toLowerCase()));
   for (const r of rows) if (r.traded) external.add(r.name.toLowerCase());
   const steps = new Map<string, BuildStep>();
+  const plannedUse = inputs ?? new Map<string, number>();
+  const transfers = new Map<string, BuildStep>();
+  // Record demand even when a previous whole farm already covers it.
+  const grainUses: GrainUse[] = [];
+  const grainFor = (name: string, building: string, tpm: number, count: number, silo = false) => {
+    if (game === "anno1800" && name === "Grain" && tpm > 0)
+      grainUses.push({ building, count, tpm, silo, planned: true });
+  };
   const visiting = new Set<string>();
   function cover(good: string, priority: number, parent?: string) {
     if (external.has(good.toLowerCase()) || visiting.has(good)) return;
-    const deficit = -(balances.get(good) || 0);
+    let deficit = -(balances.get(good) || 0);
     const existing = steps.get(good);
     if (parent && existing && !existing.forGoods.includes(parent)) existing.forGoods.push(parent);
     if (deficit <= 1e-9) return;
@@ -1245,7 +1383,25 @@ export function constructionSteps(
       balances.set(good, 0);
       return;
     }
-    const fix = priceFix(index, good, region, deficit);
+    // Spend each island's allocation once, even when several chains use
+    // the same input. A transfer creates no local input requirements.
+    const transfer = transfers.get(good);
+    const take = Math.min(deficit, (pool?.get(good) ?? 0) - (transfer?.importTpm ?? 0));
+    if (take > 1e-9) {
+      const order = transfer ?? { good, priority, forGoods: [] as string[], count: 0, importTpm: 0, pooled: 0 };
+      if (parent && !order.forGoods.includes(parent)) order.forGoods.push(parent);
+      order.importTpm += take;
+      order.pooled = order.importTpm;
+      transfers.set(good,order);
+      deficit -= take;
+      balances.set(good,-deficit);
+      if (deficit <= 1e-9) return;
+    }
+    const fix = importOnly.includes(good) ? null : priceFix(index, good, region, deficit, rates.get(good), game === "anno1800" ? seeds : undefined);
+    // Price both the rounded farm count and its actual contribution at the
+    // seed rate, even when the crop is only needed by a future factory.
+    const seed = game === "anno1800" && fix ? seeds?.get(fix.building.toLowerCase()) : undefined;
+    const percent = seed?.percent ?? rates.get(good);
     const step: BuildStep = existing ?? {
       good, priority, forGoods: parent ? [parent] : [], count: 0, importTpm: 0,
     };
@@ -1267,11 +1423,14 @@ export function constructionSteps(
           const d = net - (before.get(name) || 0);
           if (Math.abs(d) < 1e-9) continue;
           balances.set(name, (balances.get(name) || 0) + d);
+          grainFor(name, fix.building, -d, k, true);
+          if (inputs && d < 0) inputs.set(name, (inputs.get(name) ?? 0) - d);
           if (name !== good && (balances.get(name) || 0) < -1e-9) cover(name, priority, good);
         }
         visiting.delete(good);
         steps.set(good + "|silo", {
-          good, priority, forGoods: step.forGoods, count: k, importTpm: 0, building: fix.building, silo: true,
+          good, priority, forGoods: step.forGoods, count: k + (steps.get(good + "|silo")?.count || 0),
+          importTpm: 0, building: fix.building, silo: true,
         });
       }
       // Whatever the silos leave uncovered is priced as new farms.
@@ -1281,18 +1440,21 @@ export function constructionSteps(
       }
       return;
     } else {
-      // Build 181: the new buildings only have to make the missing amount, so
-      // that is all their inputs are priced for — one brewery for 0.45 t of
-      // beer wants 0.45 t of hops, not a brewery's full 1 t.
+      // A proposed building must reserve the same inputs as a recorded one.
       const raise = (building: string, n: number, want: number) => {
-        const added = alone([{ t: building, n, done: true }]);
+        const productivity = percent ? { percent, covered: n, specialist: seed?.name } : undefined;
+        const added = alone([{ t: building, n, done: true, productivity }]);
         visiting.add(good);
         const made = added.find((r) => r.name === good)?.net || 0;
-        const share = made > 1e-9 ? Math.min(1, want / made) : 1;
+        const share = !GAME_CONTENT[game].fullProductionInputs && made > 1e-9 ? Math.min(1, want / made) : 1;
         for (const r of added) {
           const d = r.net < 0 ? r.net * share : r.net;
           balances.set(r.name, (balances.get(r.name) || 0) + d);
-          if (d < 0) cover(r.name, priority, good);
+          if (d < 0) {
+            grainFor(r.name, building, -d, n);
+            if (game === "anno1800") plannedUse.set(r.name, (plannedUse.get(r.name) || 0) - d);
+            cover(r.name, priority, good);
+          }
         }
         visiting.delete(good);
       };
@@ -1302,8 +1464,35 @@ export function constructionSteps(
       if (mines && room !== undefined) mines[key] = room - n;
       if (n > 0) {
         step.building = fix.building;
-        step.count += n;
-        raise(fix.building, n, deficit);
+        // Size the fewest farms, then fit only the silos
+        // needed for the precise remaining demand across all consumers.
+        const feed = silos && siloCapable(fix.building, game) && index.variants.get(key)?.siloFeed;
+        if (feed) {
+          const plain = index.variants.get(key)!.rate * (percent ?? 100) / 100;
+          const gain = game === "anno1800" ? 2 * (1 + SILO_BONUS) - 1 : 1;
+          const prior = step.newSilos || 0;
+          const units = step.count + prior * gain + deficit / plain;
+          const farms = Math.ceil(units / (1 + gain) - 1e-9);
+          const fitted = Math.max(prior, Math.ceil((units - farms) / gain - 1e-9));
+          const extra = fitted - prior;
+          const added = farms - step.count;
+          step.count = farms;
+          if (fitted) step.newSilos = fitted;
+          balances.set(good, (balances.get(good) || 0) + plain * (added + extra * gain));
+          if (extra) {
+            const name = index.goodName(feed);
+            step.feed = name;
+            grainFor(name, fix.building, extra * index.siloFeedRate, extra, true);
+            if (inputs) inputs.set(name, (inputs.get(name) ?? 0) + extra * index.siloFeedRate);
+            balances.set(name, (balances.get(name) || 0) - extra * index.siloFeedRate);
+            visiting.add(good);
+            cover(name, priority, good);
+            visiting.delete(good);
+          }
+        } else {
+          step.count += n;
+          raise(fix.building, n, deficit);
+        }
       }
       // Build 209: out of deposits. What the mines that fit leave uncovered
       // is a kiln's job for coal, and otherwise has to arrive by ship.
@@ -1332,6 +1521,23 @@ export function constructionSteps(
   const rank = (r: LedgerRow) => r.res ? r.cat ?? 4 : 4;
   for (const row of rows.slice().sort((a, b) => rank(a) - rank(b))) {
     if (row.net < -1e-9) cover(row.name, rank(row));
+  }
+  // A non-local recipe or exhausted deposit may also require imports
+  // beyond the pool. Keep one ship-in task for the entire quantity.
+  for (const [good,order] of transfers) {
+    const existing = steps.get(good+"|in") ?? steps.get(good);
+    if (existing && !existing.building) {
+      existing.importTpm += order.importTpm;
+      existing.pooled = order.pooled;
+    } else steps.set(good+"|pool",order);
+  }
+  for (const step of steps.values()) {
+    if (step.good === "Grain" && step.building && game === "anno1800") {
+      const standing = rows.find(r => r.name === step.good)?.grainUses ?? [];
+      if (standing.length || grainUses.length) step.grainUses = [...standing, ...grainUses];
+    }
+    const extra = plannedUse.get(step.good);
+    if (extra) step.plannedUse = extra;
   }
   return [...steps.values()];
 }

@@ -1140,11 +1140,89 @@ is in CLAUDE.md.
 
 - [x] Build 218 added a separate calculator and playthrough overview
   with post-trade shortages, suggested building counts, tasks and routes.
-- [ ] Add population and island totals, workforce gaps, a global goods
-  balance and island comparisons. Show where each number came from.
-- [ ] Rank urgent resident shortages and overloaded routes. Link each
-  recommendation to the relevant island, task, production plan or ship.
-  Use the existing ledger and route calculations throughout.
+- [x] Build 297 added Empire Advisor phase 1 to the Anno 1800 Overview.
+  Choose one capital per planning region, assign several responsibilities
+  per island and review a handover before applying it. Old World and Cape
+  Trelawney share a development capital. Hold hides routine growth goals
+  while preserving the housing mix, task links and maintenance checks.
+  Pause tasks remains independent. Run `npm run test:empire`.
+- [x] Build 298 added Empire Advisor phase 2. Overview ranks visits using
+  supply risk, trade capacity, staffing, island responsibilities and regional
+  capitals. Personal tasks and urgent repairs retain their controls. Island
+  purpose shares roles with Overview and previews optional targets from
+  post-trade demand. Multiple goods share one workforce and production plan.
+  Run `npm run test:empire` for the Lady Penny Blake scenario.
+- [x] Build 300 added Empire Advisor phase 3. Surplus management in Overview
+  and Islands separates post-trade rates and recurring sales from warehouse
+  counts, reserves and committed loads. Preview one-off deliveries by priority,
+  destination target and physical space. Recount after deliveries. The preview
+  creates no links or ships. Run `npm run test:surplus`.
+- [x] Build 303 added Empire Advisor phase 4. Compare direct, producer
+  and transfer circuits per good in Ships or Surplus management. Preview
+  one pass in ship order, with measured laps, shared warehouse limits and
+  independent slot returns. Only confirmed hub stock can go onward.
+  One hub preference per save stays on this device across goods. The planned
+  industrial island in Cape Trelawney carries no stock and creates no island.
+  Trip inputs are temporary. Run `npm run test:circuits` for slot and UI checks.
+- [x] Build 308 added Empire Advisor phase 5. Empire balance compares
+  recorded population, staffing by commuter network and local shortages.
+  Per-good totals trace post-trade rates to island ledgers, external needs
+  and additional sales. Fertilities & deposits sits below the island heading
+  and opens from both Empire balance and Resources to secure.
+  Run `npm run test:balance` for accounting and Taborime navigation.
+- [x] Build 310 added Empire Advisor phase 6. Supply priorities ranks
+  resident gaps and overloaded runs from the live ledgers and route board.
+  It respects paused islands, compares full staffing, and opens an existing
+  repair task, the production ledger, the exact run or an assigned ship.
+  Run `npm run test:priorities` for ranking and navigation checks.
+- [x] Build 312 added Empire Advisor phase 7. Supply priorities gives a
+  specific repair or an optional choice. Where to check back flags threatened
+  reserves, untimed deliveries and capitals that can cover their own needs.
+  Checks clear when the current ledger, route or stock record resolves them.
+  They create no tasks or trade links. Run `npm run test:priorities`.
+- [x] Build 313 added Empire Advisor phase 8. Compare buying, producing
+  locally and importing one good at a time. Preview additional buildings,
+  jobs, reserve limits and cargo needs using the settled ledgers and trial
+  trip times. Run `npm run test:comparison` for the Pennytown Rum scenario.
+- [x] Build 314 added Empire Advisor phase 9. Compare the same population
+  increase across eligible islands in Overview. Preview housing, demand,
+  additional builds, jobs and deliveries without changing goals or tasks.
+  Run `npm run test:expansion` for growth and fleet estimates.
+
+- [x] Build 315 added Central dist under Ships → Distribution circuits.
+  Select a hub per save for all resident goods, import-only goods and
+  manual additions. Compare shortages with spare producers, then link
+  feeders and deliveries in either order. The hub distributes available
+  rates against demand and keeps leftovers. Run `npm run test:circuits`.
+
+- [x] Build 317 added Empire Advisor phase 10. Compare population growth
+  checks resources on each supplier, totals known construction materials
+  and lets the player add selected tasks. Free stock trials stay in the
+  preview. Refresh regional costs with `node scripts/extract-construction.mjs`.
+  Run `npm run test:expansion` for shopping lists and duplicate prevention.
+
+- [x] Build 320 added Empire Advisor phase 11. Growth and supply
+  comparisons now show production costs. Try a delivered price
+  and extra shipping or input costs to compare buying the remaining
+  shortage with running new production. Unknown costs stay visible.
+  Trials are temporary. Run `npm run test:comparison` and
+  `npm run test:expansion` for the Rum and housing scenarios.
+
+- [x] Build 322 added Empire Advisor phase 12. Overview → Plan empire
+  works before the first settlement. Set main and regional capitals, one
+  central hub, roles and scouting targets. Future sites live in each save
+  separately from settled islands. Match one to a real island to hand over
+  distribution. Run `npm run test:setup` for previews, ranking and handover.
+
+- [x] Build 325 added Empire Advisor phase 13. Distribution → Distribution
+  strategy compares direct deliveries and circuits with routing goods through
+  the hub. Preview feeders, return cargo, fleet needs and reserves without
+  recording routes. Run `npm run test:strategy` for the planner and UI.
+
+- [x] Build 330 added Empire Advisor phase 14. Distribution → Recorded
+  shipments → Check loads and reserves checks each ship’s assigned cargo,
+  longest feasible round trip and home reserves. A trial time fills missing
+  times for that route without changing the fleet. Run `npm run test:circuits`.
 
 ### M17 — Improve Anno reference data
 
@@ -1167,11 +1245,11 @@ is in CLAUDE.md.
 
 ### M18 — Preview an expansion before committing
 
-- [ ] Pick an island and a population increase, such as 2,000 Engineers.
+- [x] Pick an island and a population increase, such as 2,000 Engineers.
   Compare the current and proposed plans, reusing spare capacity and
   available imports. Include housing, resident demand, production chains,
   workforce, trade capacity, extra ships and maintenance where known.
-- [ ] Compare possible islands using fertility, deposits, labour and
+- [x] Compare possible islands using fertility, deposits, labour and
   supply. Produce a construction shopping list by island, highlighting
   materials to ship. Preview without changing the save, then let the
   player create selected tasks without duplicating existing ones.

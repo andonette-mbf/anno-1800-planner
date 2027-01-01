@@ -38,6 +38,47 @@ const AR = 4;
 const EN = 5;
 const rows = (items, region) => L.islandLedger(items, "anno1800", region);
 
+// A seed can be fitted before the first farm. The normal, quality and
+// hybrid variants have 85%, 100% and 125% of one standard farm's output.
+{
+  const S = require("./build/seeds.js");
+  const variants = [...S.seeds.values()].filter(s => [85,100,125].includes(s.percent));
+  if (variants.length !== 39) fail("expected all 13 crops in three seed grades");
+  for (const seed of variants) {
+    const percent = seed.name.startsWith("Hybrid ") ? 125 : seed.name.startsWith("Quality ") ? 100 : 85;
+    for (const t of seed.targets) {
+      const base = L.lineBase(t);
+      const line = { t, done:true };
+      const mod = S.resizedProductivity(line,1,[seed.name]);
+      if (!base || !mod || Math.abs(L.lineOut({...line, productivity:mod}) - base*percent/100)>1e-9)
+        fail(seed.name + " failed on " + t);
+    }
+  }
+  const demand = [{name:"Red Peppers",net:-2,used:2,produced:0}];
+  for (const [name, count] of [["Red Pepper Seeds",5],["Quality Red Pepper Seeds",4],["Hybrid Red Pepper Seeds",4]]) {
+    const steps = L.constructionSteps(demand,"anno1800",OW,[],undefined,undefined,undefined,undefined,[],S.newFarmSeeds([],[name]));
+    if (steps[0]?.count !== count) fail(name + " gave " + JSON.stringify(steps));
+  }
+  const partial = {t:"Red Pepper Farm",done:true,n:2,productivity:{specialist:"Red Pepper Seeds",percent:85,covered:1}};
+  if (S.resizedProductivity(partial,3).covered !== 1 || S.newFarmSeeds([partial]).size ||
+    Math.abs(L.lineOut(partial)-0.925)>1e-9) fail("partial seed coverage must stay limited");
+  const farm = { ...partial, productivity:{ ...partial.productivity, covered:2 } };
+  const tu = ["Wood Ash","Red Pepper Seeds"];
+  const crops = [farm,{ t:"Potato Farm",done:true },{ t:"Cattle Farm",done:true }];
+  const ledger = (lines, items) => L.islandLedger(lines,"anno1800",OW,undefined,undefined,undefined,undefined,{tu:items});
+  const pepper = lines => ledger(lines,tu).find(r=>r.name==="Red Peppers").produced;
+  const covered = k => ({...farm,productivity:{...farm.productivity,ashCovered:k}});
+  if (Math.abs(pepper(crops)-1.15)>1e-9 || pepper([covered(1)])!==1 || pepper([covered(0)])!==0.85 ||
+      S.newFarmSeeds(crops,tu).get("red pepper farm").percent!==115)
+    fail("Wood Ash stacks only over covered seeds");
+  for (const row of ledger(crops,tu).filter(r=>r.name!=="Red Peppers"))
+    if (row.produced!==ledger(crops,[]).find(r=>r.name===row.name).produced) fail("unrelated "+row.name);
+  const potato = {t:"Potato Farm",done:true,productivity:{specialist:"Potato Sprouts",percent:85,covered:1}};
+  if (pepper([farm,potato])!==0.85 || Math.abs(pepper([covered(2),potato])-1.15)>1e-9)
+    fail("pooled Wood Ash needs explicit coverage for multiple seeded lines");
+  ok("seeded farm yields, new farm counts and partial coverage");
+}
+
 // --- switched-off lines (build 129): paused = invisible to the ledger -------
 {
   const off = rows([{ t: "Sawmill", done: true, off: true }], 1);
@@ -150,6 +191,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 }
 
 // --- nothing else moved ---------------------------------------------------
+{
+  for (const t of ["Sanga Farm","Goat Farm"]) {
+    const farm = {t,done:true,irrigated:1};
+    if (L.lineOut(farm)!==2 || L.lineOut({...farm,n:3})!==4) fail(t+" irrigated coverage");
+    if (!near(L.lineOut({...farm,s:1}),4) || rows([{...farm,s:1}],5).find(r=>r.name==="Teff")?.used!==0.2)
+      fail(t+" irrigation stacks additively with silo and keeps feed unchanged");
+    if (L.lineOut({...farm,productivity:{percent:130,specialist:"test",covered:1}})!==2.3 ||
+        L.lineOut({...farm,s:1,productivity:{percent:200,covered:1}})!==2) fail(t+" productivity overlap");
+    if (rows([{...farm,off:true}],5).length || rows([farm],5).some(r=>r.name==="Teff")) fail(t+" paused or unneeded feed");
+  }
+  const dry = {t:"Sheep Farm",done:true};
+  if (L.lineOut({...dry,irrigated:1})!==L.lineOut(dry) || L.irrigationCapable("Goat Farm","anno117")) fail("irrigation leaked");
+  const cattle = rows([{t:"Sanga Farm",done:true,irrigated:1},{t:"Dry-House",done:true}],5).find(r=>r.name==="Sanga Cattle");
+  if (cattle?.used!==2 || cattle.net!==0) fail("irrigated Sanga Farm balances a Dry-House");
+  ok("irrigated pasture coverage, feed and overrides");
+}
+
 // The ledger's existing behaviour, in one line each: a chain, the silo, power.
 {
   const bakery = rows([{ t: "Bakery", done: true }], OW);
@@ -172,10 +230,10 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const rum = rows([{ t: "Rum Distillery", n: 2, e: 1, done: true }], NW);
   if (!near(rum.find((r) => r.name === "Rum").produced, 6))
     fail("2 Rum Distilleries, 1 fuelled should make 6 t/min Rum");
-  // 2 Sheep Farms, 1 silo'd: (2 + 1) x 2 = 6 t/min, and 0.2 t/min of Grain feed.
+  // 2 Sheep Farms, 1 silo'd: 2 + 4 × 4/3 = 22/3 t/min, and 0.2 t/min of Grain feed.
   const sheep = rows([{ t: "Sheep Farm", n: 2, s: 1, done: true }], OW);
-  if (!near(sheep.find((r) => r.name === "Wool").produced, 6))
-    fail("2 Sheep Farms, 1 silo'd should make 6 t/min Wool");
+  if (!near(sheep.find((r) => r.name === "Wool").produced, 22/3))
+    fail("2 Sheep Farms, 1 silo'd should make 22/3 t/min Wool");
   if (!near(sheep.find((r) => r.name === "Grain").used, 0.2))
     fail("one silo should eat 0.2 t/min of Grain");
   ok("chains, silos, electricity and fuel stations behave");
@@ -418,9 +476,16 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   if (r0.Bread || r0.Beer) fail("band 0 must not serve band-1 needs");
   // The default band (2, like the calculator's) adds them.
   const r2 = L.residentUse({ liberti: 100 }, "anno117");
-  if (!near(r2.Bread, 100 * 0.016185) || !near(r2.Beer, 100 * 0.01428))
-    fail(`the default band should add Bread and Beer, got ${JSON.stringify(r2)}`);
-  ok("117 residents are gated by the supply band");
+  if (r2.Bread || !near(r2.Beer, 100 * 0.01428))
+    fail(`the default band should add Beer but keep Bread gated, got ${JSON.stringify(r2)}`);
+  for (const liberti of [10,50]) {
+    const home=L.islandLedger([],"anno117",1,{liberti},{cons:125},undefined,{liberti:1});
+    if (!near(home.find(r=>r.name==="Sardines").used,.01785*1.25)) fail("Rome demand changed with occupancy");
+  }
+  if (L.islandLedger([],"anno117",1,{liberti:50}).length) fail("Missing houses interpreted as residents");
+  const mixed=L.islandLedger([{t:"Loom Weavery",n:2,done:true,productivity:{specialist:"Tiranna, Dyed-In-The-Wool Polychromist",percent:135,covered:1}}],"anno117",1);
+  if(!near(mixed.find(r=>r.name==="Pigments").used,.675)||!near(mixed.find(r=>r.name==="Tyrian Purple").used,1)) fail("Rome partial specialist coverage");
+  ok("117 household demand, supply bands and mixed specialist coverage");
 }
 
 // --- residents land BEFORE trade, so links serve real shortfalls -----------
@@ -727,22 +792,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   const shared = chain([{ name: "Pigs", net: -1 }]);
   if (shared.length !== 2 || shared[0].count !== 2) fail("merge current and future pig use");
   const bread = L.constructionSteps([{ name: "Bread", net: -0.1 }], "anno1800", OW);
-  // Build 181: the mill only has to grind for the missing 0.1 t of bread, so
-  // it wants 0.1 t of grain — one farm, not the two a mill at full tilt eats.
-  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 1)
-    fail("a mill grinding 0.1 t needs one grain farm");
-  // …and a whole chain's worth still asks for the whole chain: 2 t of bread
-  // is 2 bakeries, 1 mill (2 t/min) and 2 grain farms (1 t/min each).
+  // A whole mill always consumes two tonnes of Grain per minute.
+  if (bread.map(s => s.building).join() !== "Grain Farm,Flour Mill,Bakery" || bread[0].count !== 2)
+    fail("even a small Bread deficit requires a fully supplied mill");
   const loaf = L.constructionSteps([{ name: "Bread", net: -2 }], "anno1800", OW);
   if (loaf.map(s => s.count).join() !== "2,1,2") fail("full demand prices the full chain: " + loaf.map(s => s.count).join());
-  // The ledger itself: a brewery whose beer is only part drunk eats hops for
-  // what is drunk. 29 Worker houses drink 29/65 = 0.446 t/min; the brewery
-  // could make 1. Hops used = 0.446, not 1 — and with nobody recorded the
-  // brewery is taken to run flat out, as before.
+  // Andonville: 51 Farmer houses consume 510 × .0024 Flour on top of
+  // the 2 t/min reserved by two Bakeries, even with little demand for Bread.
+  const flour = (lifestyle, off = false) => L.islandLedger([
+    { t: "Bakery", n: 2, done: true, off }, { t: "Flour Mill", done: true }
+  ], "anno1800", OW, { farmers: 561, workers: 496 }, { cons: 100, lifestyle }, undefined,
+    { farmers: 51, workers: 31 }, { empire: { workers: 496 } }).find(r => r.name === "Flour");
+  if (Math.abs(flour(true).net + 1.224) > 1e-9 || Math.abs(flour(false).net) > 1e-9 ||
+      Math.abs(flour(true, true).used - 1.224) > 1e-9) fail("Flour for Farmers and running Bakeries: " + JSON.stringify(flour(true)));
   const pub = [{ t: "Brewery", done: true }, { t: "Hop Farm", done: true }, { t: "Malthouse", done: true }];
   const drunk = L.islandLedger(pub, "anno1800", OW, { workers: 580 }, { cons: 100 }, undefined, { workers: 29 });
   const hops = (rows) => rows.find(r => r.name === "Hops");
-  if (Math.abs(hops(drunk).used - 29 / 65) > 1e-3) fail("hops follow the beer drunk: " + hops(drunk).used);
+  if (Math.abs(hops(drunk).used - 1) > 1e-9) fail("hops follow brewery capacity: " + hops(drunk).used);
   if (Math.abs(drunk.find(r => r.name === "Beer").produced - 1) > 1e-9) fail("the brewery's capacity is still shown");
   if (Math.abs(hops(L.islandLedger(pub, "anno1800", OW)).used - 1) > 1e-9) fail("no residents typed: flat out");
   // Shipped away = flat out: the whole surplus leaves, so the brewery runs.
@@ -880,21 +946,36 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
   if (L.siloRoom(farm, "anno1800", "nw", { workers: 300 }) !== undefined) fail("the New World waits for an Obrero");
   if (!L.siloRoom(farm, "anno1800", "nw", { obreros: 1 })) fail("…and gets it at 1");
   if (L.siloRoom(farm, "anno117", "la", { workers: 9999 }) !== undefined) fail("no unlock row, no offer (117)");
-  // Pigs 0.5 short. A Pig Farm makes 1 t/min, so ONE silo (+1) covers it; the
+  // Pigs 0.5 short. A Pig Farm makes 1 t/min, so ONE silo (+5/3) covers it; the
   // silo eats 0.2 Grain, and a Grain Farm makes 1 t/min → 1 Grain Farm first.
   const short = (net) => [{ name: "Pigs", net }];
   const plain = L.constructionSteps(short(-0.5), "anno1800", OW);
   if (plain.map(s => `${s.count} ${s.building}`).join() !== "1 Pig Farm") fail("without silos: another farm");
+  // Both silo upgrades and new silo-equipped farms reserve feed in the
+  // shared distribution forecast, even when a different island supplies it.
+  for (const [gap, free] of [[0.5,room()],[2,{}]]) {
+    const inputs = new Map();
+    L.constructionSteps(short(-gap),"anno1800",OW,[],free,undefined,undefined,undefined,[],undefined,undefined,inputs);
+    if (inputs.get("Grain") !== 0.2) fail("missing planned silo feed for "+gap+" Pigs");
+  }
   const withSilo = L.constructionSteps(short(-0.5), "anno1800", OW, [], room());
   if (withSilo.map(s => `${s.count} ${s.silo ? "silo " : ""}${s.building}`).join() !== "1 Grain Farm,1 silo Pig Farm")
     fail("with a bare farm: its feed, then the silo — got " + JSON.stringify(withSilo));
-  // 1.5 short with one bare farm: the silo gives 1, the last 0.5 is a new farm.
-  const both = L.constructionSteps(short(-1.5), "anno1800", OW, [], room());
+  // 1.8 short with one bare farm: the silo adds 5/3, the rest needs a new farm.
+  const both = L.constructionSteps(short(-1.8), "anno1800", OW, [], room());
   if (!both.some(s => s.silo && s.count === 1) || !both.some(s => !s.silo && s.building === "Pig Farm" && s.count === 1))
     fail("silo first, then a farm for the rest — got " + JSON.stringify(both));
   // Grain already spare: the feed costs nothing extra.
   const fed = L.constructionSteps([...short(-0.5), { name: "Grain", net: 1 }], "anno1800", OW, [], room());
   if (fed.length !== 1 || !fed[0].silo) fail("spare grain feeds the silo");
+  const beef = (need,grain,room={}) => L.constructionSteps([{name:"Beef",net:-need},{name:"Grain",net:grain}],"anno1800",1,[],room);
+  const cattle = beef(1.95,0.39);
+  if (cattle[0].building !== "Grain Farm" || cattle[1].count !== 2 || cattle[1].newSilos !== 2 ||
+      beef(1.95,0.4).length !== 1) fail("two siloed Cattle Farms require 0.4 t/min Grain");
+  if (beef(1.2,1)[0].count !== 1 || beef(1.2,1)[0].newSilos !== 1 || beef(0.5,1)[0].newSilos)
+    fail("only include silos that save a farm");
+  if (L.constructionSteps([{name:"Beef",net:-1.95}],"anno1800",1)[0].count !== 4)
+    fail("keep plain farms below the silo gate");
   ok("silos: offered on an existing farm before a new one");
 }
 

@@ -1,3 +1,8 @@
+import { constructionImports } from "@/lib/localSupply";
+import { destination, usePoolFor } from "@/lib/distribution";
+import { shareableRate } from "@/lib/surplus";
+import { spareRate } from "@/lib/stock";
+import { plannedSeeds } from "@/lib/seeds";
 import { useEffect, useState } from "react";
 import { DATASETS } from "@/lib/dataset";
 import { fmt, POP } from "@/lib/data";
@@ -6,9 +11,10 @@ import { constructionSteps, siloRoom, type LedgerRow } from "@/lib/ledger";
 import { depositRoom } from "@/lib/fertility";
 import { empirePop } from "@/lib/lifestyle";
 import { placedSwaps, swapOptions } from "@/lib/items";
-import { buildingWorkforce, islandWorkforce, poolWorkforce } from "@/lib/workforce";
+import { buildingWorkforce, labourPool, localWorkforce, poolWorkforce } from "@/lib/workforce";
+import { productionPlan, pooledConstruction, constructionRows } from "@/lib/productionPlan";
 import { madeFor } from "@/lib/autotasks";
-import { isShort, shortRate } from "./trackerShared";
+import { isShort, shortRate, siloLabel } from "./trackerShared";
 import { useCompanion, type CheckItem, type CompanionData } from "@/lib/store";
 import { Fa, faArrowLeft, faXmark } from "@/lib/fa";
 import { GoodIcon } from "./GoodIcon";
@@ -24,10 +30,10 @@ export function supplySteps(data: CompanionData, game: Game, island: string, reg
   const items = data.islandChecks?.[island] || [];
   // Build 176: once silos are unlocked, one on a farm you already have is
   // offered before another farm.
-  return constructionSteps(rows, game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
+  return productionPlan(data, game, island)?.steps ?? constructionSteps(constructionRows(data,game,island,rows), game, region, [...(data.islandTrade?.[island] || []), ...madeFor(data, island)],
     siloRoom(items, game, data.islandRegions?.[island] || "", empirePop(data.islandPop)),
     placedSwaps(game, data.islandItems?.[island]), undefined,
-    depositRoom(game, data.islandItems?.[island], items));
+    depositRoom(game, data.islandItems?.[island], items), constructionImports(data,island,game,rows), plannedSeeds(data,island), pooledConstruction(data,game)?.get(island));
 }
 
 /** The compact checklist and the grouped view share the same controls. */
@@ -61,13 +67,13 @@ export function BuildList({ island, game, region, rows, all }: {
   // "here" is the whole network, added up.
   const regionKey = data.islandRegions?.[island] || "";
   const pool = poolWorkforce(data, island, game);
-  const work = pool ? pool.rows : islandWorkforce(items, data.islandPop?.[island] || {}, regionKey, game);
+  const work = pool ? pool.rows : localWorkforce(data, island, game);
   const spare: Record<string, number> = {};
   for (const w of work) spare[w.tier] = w.have - w.need;
   const staff = (building: string | undefined, count: number, silo?: boolean) => {
     const w = building && !silo ? buildingWorkforce(building, regionKey, game) : null;
     if (!w) return null;
-    const have = spare[w.tier] ?? (pool ? pool.have[w.tier] || 0 : data.islandPop?.[island]?.[w.tier] || 0);
+    const have = spare[w.tier] ?? (pool ? pool.have[w.tier] || 0 : labourPool(data, island, game)[w.tier] || 0);
     const need = w.n * count;
     return { text: `needs ${need} ${POP[w.tier]?.lbl || w.tier}`, over: need > have, have: Math.max(0, have) };
   };
@@ -112,7 +118,7 @@ export function BuildList({ island, game, region, rows, all }: {
     }
     return [...result];
   }
-  const renderStep = ({ good, building, count, forGoods, importTpm, silo, full }: typeof steps[number]) => {
+  const renderStep = ({ good, building, count, forGoods, importTpm, silo, newSilos, full, pooled }: typeof steps[number]) => {
     const index = items.findIndex(c => c.t.trim().toLowerCase() === building?.toLowerCase());
     const line = items[index];
     const built = line?.done ? line.n || 1 : 0;
@@ -121,18 +127,19 @@ export function BuildList({ island, game, region, rows, all }: {
     // Build 195: the menu was a bare list of islands, with no way to tell
     // which one has any. Each row now says what that island has spare, best
     // first — a link only ever carries what is spare.
+    const hub = game === "anno1800" && usePoolFor(data,island,good) ? destination(data, good) : undefined;
     const sources = data.islands.filter(n => n !== island &&
       !row?.imp?.some(i => i.from.toLowerCase() === n.toLowerCase()))
       .map(n => {
         const theirs = all?.[n]?.find(r => r.name === good);
-        const spare = theirs && theirs.net > 0.005 ? theirs.net : 0;
+        const spare = theirs && theirs.net > 0.005 ? hub ? shareableRate(data,n,theirs) : spareRate(theirs, data.islandSetups[n]?.stocks?.[good]) : 0;
         return { n, spare, makes: !!theirs && theirs.produced > 1e-9 };
       })
-      .sort((a, b) => b.spare - a.spare || Number(b.makes) - Number(a.makes));
+      .sort((a, b) => Number(b.n === hub) - Number(a.n === hub) || b.spare - a.spare || Number(b.makes) - Number(a.makes));
     const anySpare = sources.some(o => o.spare > 0);
     const hint = forGoods.length ? `For ${forGoods.join(", ")}` : `Makes ${good}`;
     const can = !!building && !paused;
-    const what = silo ? `silo on ${building}` : building;
+    const what = silo ? `silo on ${building}` : building + siloLabel(count, newSilos);
     const text = can ? `${count}× ${what}` : paused ? `Resume ${building}` : `Source ${good}`;
     // Build 209: one good can now have a mine, a kiln and an import side by side.
     const id = good + "|" + (silo ? "silo" : building || "in");
@@ -140,9 +147,9 @@ export function BuildList({ island, game, region, rows, all }: {
     const isOpen = open === id;
     // A silo goes onto farms already listed: the first lines with room.
     const record = (n: number) => {
-      setLast({ text: `Recorded ${n} × ${what} on ${island}`, before: items });
+      setLast({ text: `Recorded ${n} × ${newSilos ? building + siloLabel(n, newSilos) : what} on ${island}`, before: items });
       setOpen(null);
-      if (!silo) return recordBuilt(island, building!, built + n);
+      if (!silo) return recordBuilt(island, building!, built + n, Math.min(n, newSilos || 0));
       let left = n;
       items.forEach((c, i) => {
         if (!left || !c.done || c.off || c.t.trim().toLowerCase() !== building!.toLowerCase()) return;
@@ -195,7 +202,7 @@ export function BuildList({ island, game, region, rows, all }: {
               {can ? `${count} × ${what}` : paused ? building : good}
             </div>
             <div className="text-muted-foreground">
-              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${full ? "every deposit here is taken" : "nothing here can make it"}`}
+              {silo ? `${hint} — a silo doubles a farm you already have, for a little feed. Cheaper than another farm.` : can || paused ? hint : `${fmt(importTpm)} t/min${forGoods.length ? " · " + hint : ""} — ${pooled ? fmt(pooled,3) + " t/min planned via distribution" : full ? "every deposit here is taken" : "nothing here can make it"}`}
             </div>
             {!can && !paused && !silo && swapOptions(game, good, around, data.islandItems?.[island]).slice(0, 2).map(a => (
               <div key={a.item} className="text-muted-foreground">
@@ -215,7 +222,7 @@ export function BuildList({ island, game, region, rows, all }: {
                 </Button>
               )}
               {can && count > 1 && (
-                <Button variant="outline" aria-label={`Build one ${what}`}
+                <Button variant="outline" aria-label={`Build one ${newSilos ? building + siloLabel(1, newSilos) : what}`}
                   onClick={() => record(1)}>+1</Button>
               )}
               {paused && (
@@ -230,13 +237,13 @@ export function BuildList({ island, game, region, rows, all }: {
                   onChange={v => v && addIslandLink(good, v, island)}
                   options={sources.map(o => ({
                     value: o.n,
-                    label: !all ? o.n : o.n + (o.spare ? ` — ${fmt(o.spare)} spare` : o.makes ? " — makes it, none spare" : " — makes none"),
+                    label: o.n === hub ? o.n + " · Central distribution" : !all ? o.n : o.n + (o.spare ? ` — ${fmt(o.spare)} spare` : o.makes ? " — makes it, none spare" : " — makes none"),
                   }))} />
               )}
             </div>
             {sources.length > 0 && (
               <div className="buildimphelp text-foreground">
-                {!all ? "" : anySpare
+                {hub && hub !== island ? `Choose ${hub} even with no surplus. Record a shipment to ${hub} from another island. Any remaining gap stays here.` : !all ? "" : anySpare
                   ? `Pick the island that sends its spare ${good} here. It then shows under “Shipped in” below.`
                   : `No island has ${good} spare yet. Pick where it will come from anyway, then build more of it there — the link only carries what is spare.`}
               </div>
@@ -317,8 +324,9 @@ export function BuildList({ island, game, region, rows, all }: {
                 l.to.toLowerCase() === island.toLowerCase());
               const none = i.tpm <= 1e-9;
               const lack = r.net < -0.005 ? -r.net : 0;
+              const relay = game === "anno1800" && destination(data,r.name) === i.from;
               const say = `${r.name} from ${i.from}: ` +
-                (none ? `nothing spare there yet — make more ${r.name} on ${i.from}`
+                (none && relay ? "check incoming supply at the hub" : none ? `nothing spare there yet — make more ${r.name} on ${i.from}`
                   : `${fmt(i.tpm)} t/min` + (lack ? `, still ${fmt(lack)} short` : ""));
               return (
                 <span key={r.name + "|" + i.from} aria-label={say}
@@ -328,7 +336,7 @@ export function BuildList({ island, game, region, rows, all }: {
                   <GoodIcon name={r.name} game={game} />
                   {r.name} <Fa icon={faArrowLeft} /> {i.from}
                   <span className="whitespace-nowrap">
-                    {none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
+                    {none && relay ? "⚠ check deliveries to the hub" : none ? "⚠ nothing spare there" : `+${fmt(i.tpm)}`}{!none && lack ? ` · ⚠ still ${fmt(lack)} short` : ""}
                   </span>
                   {link ? (
                     <Button variant="ghost" className="px-1! py-0.5!"

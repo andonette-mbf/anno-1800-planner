@@ -27,6 +27,9 @@ export const Fa = memo(function Fa({ icon, className }: { icon: IconDefinition; 
 });
 
 export {
+  faWheatAwn, faHammer, faPalette, faGears, faGraduationCap, faSuitcaseRolling,
+  faSeedling, faIndustry, faMasksTheater, faCompass, faScrewdriverWrench, faPaw, faScroll,
+  faLeaf, faWater, faFire, faHorse, faScaleBalanced, faCrown,
   faAnglesDown, faArrowDown, faArrowLeft, faArrowUp, faArrowUpRightFromSquare, faEllipsis, faForwardStep, faXmark,
   faHouse, faCalculator, faCoins, faChevronDown, faClockRotateLeft, faChevronRight, faEye, faLandmark, faLink, faListCheck, faMinus, faPlus,
   faRotate, faShip, faTriangleExclamation, faUmbrellaBeach, faUsers,

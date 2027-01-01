@@ -1,0 +1,92 @@
+.goods-page {width:100%;margin:16px auto;padding:clamp(12px,2vw,24px);max-width:1150px;background:var(--panel,#fff);border:1px solid #8885;border-radius:10px;font-size:15px}
+.goods-page header,.goods-tools,.goods-tools label,.goods-good,.goods-uses {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.goods-page header {justify-content:space-between}
+.goods-page h1 {font-size:28px;font-weight:650;margin:0}
+.goods-page p,.goods-page header span {font-size:14px;line-height:1.4;margin:10px 0;color:var(--muted)}
+.goods-tools {margin-top:18px}
+.goods-tools input {width:min(100%,250px)}
+.goods-tools [role=combobox] {width:165px}
+.goods-tools label {margin-left:auto;cursor:pointer}
+.goods-page table {width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+.goods-page :is(td,th) {padding:5px 10px;text-align:left;border-bottom:1px solid #8884;white-space:normal}
+.goods-page th {background:var(--panel2,#eee);color:inherit;position:sticky;top:var(--pinned,0);z-index:1;font-size:13px;letter-spacing:normal;text-transform:none}
+.goods-page th:first-child {width:25%}
+.goods-page th:nth-child(2) {width:23%}
+.goods-page :is(td,th):nth-child(3) {width:15%;text-align:right;font-variant-numeric:tabular-nums}
+.goods-page td:nth-child(3) button {font-size:16px;padding:5px}
+.goods-page .goods-local {height:auto;max-width:100%;text-align:right;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.goods-page td [role=combobox] {height:34px;width:100%;min-width:0;max-width:100%;font-size:14px}
+.goods-page small {display:block;color:#974610}
+.goods-good>span {display:grid;place-items:center;width:30px;height:30px}
+.goods-grey {filter:grayscale(1);opacity:.46}
+.goods-uses {gap:4px}
+.goods-uses button {cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.goods-uses [data-use] {border-radius:5px;padding:3px 7px;font-size:12px;font-weight:600;background:#e9e7e1;color:#544e41}
+.goods-uses [data-use=Need] {background:#dceee5;color:#165743}
+.goods-uses [data-use=Want] {background:#f9eac9;color:#804d08}
+.goods-uses [data-use=Lifestyle] {background:#eee6fa;color:#67428d}
+.goods-uses [data-use=Construction] {background:#e0ebf7;color:#235986}
+.goods-positive {color:#087450}
+.goods-negative {color:#ad3327}
+.goods-dim {color:#686868}
+.goods-page .goods-detail td {padding:15px;background:#8585850d}
+.goods-figures {display:grid;grid-template-columns:2fr repeat(4,1fr);text-align:right;font-variant-numeric:tabular-nums;max-width:640px;margin-top:8px}
+.goods-figures>* {padding:5px 2px;border-top:1px solid #8884}
+.goods-figures>:nth-child(5n+1) {text-align:left;overflow-wrap:anywhere}
+@media(max-width:800px) {
+  .goods-tools label {margin-left:0}
+  .goods-tools input {flex:1;min-width:128px}
+  .goods-tools [role=combobox] {width:134px}
+  .goods-page table,.goods-page tbody,.goods-page .goods-detail {display:block}
+  .goods-page thead {display:none}
+  .goods-page tr {display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-top:1px solid #8885}
+  .goods-page tr td {display:block;border:none;padding:0;min-width:0}
+  .goods-page td:nth-child(3) {grid-area:1/2;width:auto}
+  .goods-page td:nth-child(2) {grid-column:1/-1}
+  .goods-page td:nth-child(3)::before {content:"Before shipping";display:block;font-size:12px}
+  .goods-figures {font-size:12px}
+}
+
+.goods-collections {margin-top:14px;border-block:1px solid #97764e66;padding:12px 0}
+.goods-settings,.goods-run-head {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.goods-settings label {display:grid;gap:4px;font-size:13px;flex:1;min-width:155px}
+.goods-run {margin:12px 0;padding:12px;border:1px solid #97764e66;background:var(--panel2,#fff);border-radius:6px}
+.goods-run-head {justify-content:space-between}
+.goods-run-head span {font-size:14px;font-weight:600}
+.goods-manifest {display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:16px;max-width:640px;margin-top:10px;font-variant-numeric:tabular-nums}
+.goods-manifest>b {font-size:13px}
+.goods-manifest>div {display:contents}
+.goods-manifest>div>* {display:flex;align-items:center;gap:6px;border-top:1px solid #8884;padding:5px 0;align-self:stretch}
+.goods-manifest>div>:nth-child(n+3) {justify-content:flex-end}
+.goods-run p {margin-bottom:3px}
+@media(max-width:550px){
+  .goods-run {padding:8px}
+  .goods-manifest {column-gap:7px;font-size:13px}
+  .goods-manifest>b {font-size:12px}
+}
+
+.usagePage {--used:#276b62;--spare:#d7e5c9;--missing:repeating-linear-gradient(120deg,#bb482d 0 5px,#df795a 5px 8px)}
+.usagePage .goods-tools {justify-content:space-between}
+.usageKey,.usageKey span,.usageName {display:flex;align-items:center;gap:8px}
+.usageKey {gap:20px;margin:20px 0 10px;font-size:14px}
+.usageKey span:before {content:"";width:18px;height:11px;background:var(--used);border-radius:3px}
+.usageKey span:nth-child(2):before {background:var(--spare);box-shadow:inset 0 0 0 1px #34593533}
+.usageKey span:last-child:before,.usageLine[data-level="0"] .usageTrack {background:var(--missing)}
+.usageLine {border-top:1px solid #93795755}
+.usageLine summary {cursor:pointer;display:grid;align-items:center;gap:16px;grid-template-columns:minmax(155px,24%) 1fr 108px;padding:11px 0}
+.usageLine summary::-webkit-details-marker {display:none}
+.usageName {font-weight:600;overflow-wrap:anywhere}
+.usageName:before {content:"›";font-size:20px;line-height:1;color:var(--muted)}
+.usageLine[open] .usageName:before {transform:rotate(90deg)}
+.usageTrack {height:17px;background:var(--spare);border-radius:5px;overflow:hidden;box-shadow:inset 0 0 0 1px #34593522}
+.usageTrack span {display:block;height:100%;background:var(--used)}
+.usageLine strong {text-align:right;font-variant-numeric:tabular-nums;color:var(--used)}
+.usageLine[data-level="0"] strong,.usageInfo b {color:#9e351f}
+.usageLine[data-level="1"] strong {color:#865000}
+.usageLine[data-level="3"] .usageTrack {background:#d6c8b5}
+.usageInfo {padding:0 0 12px 24px;line-height:1.6;font-size:14px}
+@media(max-width:650px){
+  .usageLine summary {grid-template-columns:1fr auto;gap:6px}
+  .usageTrack {grid-row:2;grid-column:1/-1}
+  .usageKey {gap:12px}
+}

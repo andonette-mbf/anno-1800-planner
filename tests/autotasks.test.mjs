@@ -40,6 +40,250 @@ const A = await import(path.join(out, "lib/autotasks.js"));
 const results = [];
 const check = (name, cond, detail = "") => results.push({ name, ok: !!cond, detail });
 
+{
+  const name = "Crown Falls";
+  const d = {
+    islands:[name,"Capital"], islandRegions:{[name]:"ct",Capital:"ow"},
+    islandPop:{[name]:{farmers:1000,workers:2400},Capital:{artisans:200}},
+    islandSetups:{[name]:{purpose:{output:{good:"Windows",tpm:2}}}},
+    islandChecks:{[name]:[{t:"Cattle Farm",done:true}]}, popCfg:{lifestyle:true},
+    ships:[], islandLinks:[], islandTrade:{}, quests:[],
+  };
+  const {productionPlan} = await import(path.join(out,"lib/productionPlan.js"));
+  const steps = A.taskBuildSteps(d,"anno1800")[name];
+  const farm = steps["Cattle Farm"];
+  // 2400 Workers eat 1.5 t/min. The existing 0.5 farm gains 0.5
+  // from a silo. The balance needs one more plain farm.
+  check("future Artisan jobs stay in the export forecast", productionPlan({...d,projectWorkforce:true},"anno1800",name).steps.some(s=>s.good==="Canned Food") &&
+    !steps.Cannery && !steps["Artisanal Kitchen"] && farm?.root==="Beef" && farm.count===1 &&
+    !farm.newSilos && steps["Silo on Cattle Farm"]?.count===1, farm);
+  const quests = ["2× Cattle Farm","1× Cannery"].map(b=>({t:name+": build "+b,note:A.BUILD_TASK_NOTE,done:false}));
+  const stale=A.staleBuildTasks({...d,quests},"anno1800");
+  check("repair existing cattle count and withdraw the projected cannery",stale.retext[0]?.to===name+": build 1× Cattle Farm" && stale.drop.includes(quests[1]));
+  check("local Artisans activate the canned food chain",!!A.taskBuildSteps({...d,islandPop:{...d.islandPop,[name]:{...d.islandPop[name],artisans:100}}},"anno1800")[name].Cannery);
+}
+
+{
+  const old = {t:"Tallulaville: build 1× Red Pepper Farm",note:A.BUILD_TASK_NOTE,done:false};
+  const town = ash => ({
+    islands:["Tallulaville"], islandRegions:{Tallulaville:"ow"}, islandPop:{Tallulaville:{farmers:100}},
+    islandItems:{Tallulaville:{tu:ash ? ["Red Pepper Seeds","Wood Ash"] : ["Red Pepper Seeds"]}},
+    islandChecks:{Tallulaville:[
+      {t:"Red Pepper Farm",n:2,done:true,productivity:{specialist:"Red Pepper Seeds",percent:85,covered:2}},
+      {t:"Artisanal Kitchen",n:2,done:true}
+    ]}, quests:[old],ships:[],islandLinks:[],islandTrade:{}
+  });
+  const row = A.settledLedgers(town(true),"anno1800",true).Tallulaville.find(r=>r.name==="Red Peppers");
+  check("Wood Ash supplies both kitchens at full staffing",Math.abs(row.produced-1.15)<1e-9 && row.used===1);
+  check("withdraw obsolete pepper task only while covered",
+    A.staleBuildTasks(town(true),"anno1800").drop.includes(old) &&
+    A.buildNeeds(town(false),"anno1800",true).Tallulaville["Red Pepper Farm"]===1);
+}
+
+// One Artisan residence can tip an exactly balanced wool supply over
+// capacity. Only defer the optional part, never the running knitters.
+{
+  const town = (houses, wool = 2, lifestyle = "all") => ({
+    islands:["Port"], islandRegions:{Port:"ow"}, islandPop:{Port:{workers:750,farmers:250,artisans:20}},
+    islandSetups:{Port:{houses:{artisans:houses}}}, ships:[], islandLinks:[], islandTrade:{},
+    islandChecks:{Port:[{t:"Framework Knitters",n:2,done:true},{t:"Sheep Farm",n:wool,done:true}]},
+    popCfg:{supply:{Port:{basic:true,wants:"all",lifestyle}}}, quests:[]
+  });
+  const woolPlan = d => Object.values(A.taskBuildSteps(d,"anno1800").Port || {}).find(s=>s.good==="Wool");
+  const one = town(1);
+  const live = A.settledLedgers(one,"anno1800",true).Port.find(r=>r.name==="Wool");
+  check("one house keeps optional Wool in the ledger without a build task",
+    Math.abs(live.res - 0.06)<1e-8 && !woolPlan(one) && !woolPlan(town(1,2,"local")));
+  check("one house still needs the knitters' wool",!!woolPlan(town(1,1)));
+  check("specific Wool selection and a second house both allow a task",
+    !!woolPlan(town(1,2,["Wool"])) && !!woolPlan(town(2)));
+  const old = {t:"Port: build 1× Silo on Sheep Farm",note:A.BUILD_TASK_NOTE,done:false};
+  const penny = {...town(1,2,"local"),islandPop:{Port:{farmers:684,workers:1020,artisans:1}},
+    islandSetups:{Port:{houses:{farmers:57,workers:51}}},
+    islandChecks:{Port:[{t:"Sheep Farm",n:2,s:2,done:true},{t:"Framework Knitters",n:3,done:true}]},
+    quests:[{...old,t:"Port: build 1× Sheep Farm"}]};
+  check("Pennytown milestone without recorded Artisan houses withdraws the spare Sheep Farm",
+    !woolPlan(penny) && A.staleBuildTasks(penny,"anno1800").drop.includes(penny.quests[0]));
+  const { supplyPriorities } = await import(path.join(out,"lib/taskPriority.js"));
+  const woolRank = produced => supplyPriorities({}, {Port:[
+    {name:"Wool",produced:8,used:8.002,net:-0.002,res:0.002,cat:2},
+    {name:"Work Clothes",produced,used:4.89,net:produced-4.89,res:4.89,cat:0,inputs:["Wool"]}
+  ]})("Port","Wool");
+  check("Wool inherits Work Clothes priority only if the knitters cannot cover demand",
+    woolRank(6).rank===2 && woolRank(4.89).rank===0);
+  const stale = A.staleBuildTasks({...one,quests:[old,{...old,note:"Personal"}]},"anno1800");
+  check("withdraws only the old automatic silo suggestion",stale.drop.length===1 && stale.drop[0]===old && !stale.done.length);
+}
+
+// A mill uses 2 Grain/min and a framework knitter 2 Wool/min.
+// Recorded cargo can only take what remains after the proposed buildings.
+{
+  const P = await import(path.join(out,"lib/productionPlan.js"));
+  const game="anno1800";
+  const building=(t,n=1)=>({t,n,done:true});
+  const row=(d,n,good)=>P.constructionRows(d,game,n,A.settledLedgers(d,game,true)[n]).find(r=>r.name===good);
+  const old={t:"Home: build 2× Grain Farm",done:false,note:A.BUILD_TASK_NOTE};
+  for (const hub of [false,true]) {
+    const d={islands:["Home","Port"],islandRegions:{Home:"ow",Port:"ow"},
+      islandChecks:{Home:[building("Grain Farm",3),building("Bakery"),building("Sheep Farm",2)]},
+      islandPop:{Home:{farmers:200}},islandSetups:hub?{Port:{distribution:{enabled:true,extras:[]}}}:{},
+      ships:[{from:"Home",to:"Port",cargo:["Grain","Wool"]}],islandLinks:[],islandTrade:{},popCfg:{},quests:[old]};
+    const steps=A.taskBuildSteps(d,game).Home;
+    check("an outgoing route leaves grain for a proposed mill, hub="+hub,
+      steps["Flour Mill"]?.count===1 && !steps["Grain Farm"] && row(d,"Home","Grain").exp[0].tpm===1 &&
+      row(d,"Port","Grain").produced===1 && A.staleBuildTasks(d,game).drop.includes(old),steps);
+    check("planned knitters reserve wool too, hub="+hub,
+      row(d,"Port","Wool").produced===2 && !steps["Sheep Farm"],steps);
+    check("forecast leaves current exports untouched, hub="+hub,
+      A.settledLedgers(d,game,true).Home.find(r=>r.name==="Grain").exp[0].tpm===3);
+    const built={...d,islandChecks:{Home:[...d.islandChecks.Home,building("Flour Mill")]}};
+    check("recording the mill takes its grain exactly once, hub="+hub,
+      row(built,"Port","Grain").produced===1 && !A.taskBuildSteps(built,game).Home["Grain Farm"]);
+    const short={...d,islandChecks:{Home:[building("Grain Farm"),building("Bakery")]}};
+    check("only the real local deficit needs another farm, hub="+hub,
+      A.taskBuildSteps(short,game).Home["Grain Farm"]?.count===1 && !row(short,"Port","Grain")?.produced);
+  }
+}
+
+// Each furnace makes 2 Steel/min. Each sewing machine factory uses 2.
+// Use full-staffing construction rates, independently of live deliveries.
+{
+  const home = {farmers:10};
+  const factory = n => [{t:"Sewing Machine Factory",done:true,n}];
+  const setup = {enabled:true,extras:[]};
+  const localPlan = {
+    islands:["Mill","Hub","Town","Cape"], islandRegions:{Mill:"ow",Hub:"ct",Town:"ow",Cape:"ct"},
+    islandSetups:{Hub:{distribution:setup}}, islandPop:{Town:home,Cape:home}, ships:[], islandTrade:{},
+    islandChecks:{Mill:[{t:"Furnace",done:true,n:4}],Town:factory(5)}, quests:[], islandLinks:[], popCfg:{}
+  };
+  const steps = data => A.taskBuildSteps(data,"anno1800");
+  const localSteps=steps(localPlan);
+  check("a hub and a remote furnace do not override local steel production",
+    localSteps.Town.Furnace?.count===5 && !localSteps.Mill.Furnace && !localSteps.Town["Ship in Steel"]);
+  const d={...localPlan,islandSetups:{...localPlan.islandSetups,Town:{importOnly:["Steel"]},Cape:{importOnly:["Steel"]}},
+    islandLinks:[{good:"Steel",from:"Mill",to:"Hub"}]};
+  check("an import preference alone cannot expand an unrelated producer",
+    !steps({...d,islandLinks:[]}).Mill.Furnace);
+  const partial = steps(d);
+  check("8 spare against 10 expands the existing mill by one furnace",
+    !partial.Town.Furnace && partial.Town["Ship in Steel"]?.tpm===10 &&
+    partial.Mill.Furnace?.count===1 && partial.Mill["Iron Mine"]?.count===3,partial);
+  const full = {...d,islandChecks:{...d.islandChecks,Town:factory(3)}};
+  const alternate = {...full,islandLinks:[],islandSetups:{...d.islandSetups,Hub:{distribution:{...setup,hubs:{"ow/industry":"Cape"}}}}};
+  const viaCape = steps(alternate).Town;
+  check("steel can use a different industrial hub", !viaCape.Furnace && viaCape["Ship in Steel"]?.tpm===6);
+  const covered = steps(full).Town;
+  check("no furnace or furnace inputs when the pool covers the whole gap",
+    !covered.Furnace && !covered["Iron Mine"] && !covered["Charcoal Kiln"] && covered["Ship in Steel"]?.tpm===6);
+  check("no imaginary shipments in live ledger",A.settledLedgers(full,"anno1800",true).Town.find(r=>r.name==="Steel").net===-6);
+  for (const extra of [{Hub:{distribution:{...setup,enabled:false}}},{Mill:{keepLocal:["Steel"]}},
+    {Town:{noPool:["Steel"]}},{Mill:{stocks:{Steel:{policy:"local"}}}},
+    {Mill:{stocks:{Steel:{reserve:5,stock:3,sales:"none"}}}}]) {
+    const local = steps({...full,islandLinks:[],islandSetups:{...localPlan.islandSetups,...extra}}).Town;
+    check("disabled mode or excluded steel stays local "+JSON.stringify(extra),local.Furnace?.count===3 && !local["Ship in Steel"]);
+  }
+  const shared = steps({...full,islandChecks:{...full.islandChecks,Cape:factory(3)}});
+  check("two islands spend the eight tonnes once and expand by four",
+    [shared.Town,shared.Cape].every(r=>r["Ship in Steel"]?.tpm===6 && !r.Furnace) &&
+    shared.Mill.Furnace?.count===2);
+  const P = await import(path.join(out,"lib/productionPlan.js"));
+  const {deliveryLegs} = await import(path.join(out,"lib/productionOrders.js"));
+  const linkedDemand = {...localPlan,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]};
+  const orders = P.productionOrders(linkedDemand,"anno1800");
+  check("a loaded feeder and onward run only ask for the missing two",
+    deliveryLegs(orders.deliveries).filter(l=>l.good==="Steel").map(l=>l.tpm).join(",")==="2,2" &&
+    steps(linkedDemand).Mill.Furnace?.count===1);
+  const capped = {...linkedDemand,islandLinks:linkedDemand.islandLinks.map(l=>({...l,tpm:8}))};
+  check("a route at its limit cannot fund a remote expansion",
+    !steps(capped).Mill.Furnace && steps(capped).Town.Furnace?.count===1);
+  const upstream = {...d, islandSetups:{...d.islandSetups,Mill:{importOnly:["Iron"]}},
+    islandLinks:[...d.islandLinks,{good:"Iron",from:"Mine",to:"Hub"}], islands:[...d.islands,"Mine"],islandRegions:{...d.islandRegions,Mine:"ow"},
+    islandChecks:{...d.islandChecks,Mine:[{t:"Iron Mine",done:true}]}};
+  const more = steps(upstream);
+  check("unpopulated producers expand inputs across islands",
+    more.Mine["Iron Mine"]?.count===2 && more.Mill["Ship in Iron"]?.tpm===10 && !more.Mill["Iron Mine"]);
+  const expanded = {...upstream,islandChecks:{...upstream.islandChecks,Mill:[{t:"Furnace",done:true,n:5}]}};
+  check("recording the extra furnace retires the build but keeps delivery and inputs",
+    !steps(expanded).Mill.Furnace && steps(expanded).Town["Ship in Steel"]?.tpm===10 &&
+    steps(expanded).Mine["Iron Mine"]?.count===2);
+  const small = {...d,islandChecks:{...d.islandChecks,Town:factory(2),Cape:factory(2),
+    Mill:[{t:"Furnace",done:true,n:4,productivity:{percent:90,covered:4}}]}};
+  check("round only the combined deficit",steps(small).Mill.Furnace?.count===1);
+  const off = {...localPlan,islandChecks:{...d.islandChecks,Mill:[{t:"Furnace",done:true,off:true}]}};
+  check("a paused furnace is not an established supplier",steps(off).Town.Furnace?.count===5);
+  const bought = {...d,islandTrade:{Town:["Steel"]}};
+  check("external supply generates no expansion",!steps(bought).Mill.Furnace);
+  const change = A.buildTaskPlan(full,d,"anno1800");
+  check("a larger town creates the mill task",change?.add.some(q=>q.t==="Mill: build 1× Furnace"));
+  const start = {...localPlan,islandChecks:{Town:factory(2),Cape:factory(1)}};
+  const combined = steps(start);
+  check("two islands without a supplier each start their own production",
+    combined.Town.Furnace?.count===2 && combined.Cape.Furnace?.count===1 && !combined.Cape["Ship in Steel"]);
+  const oreLimit = {...upstream,islandItems:{ Mine:{deposits:["Iron:1"]} }};
+  check("an exhausted mine can send its output but cannot expand",
+    !steps(oreLimit).Mine?.["Iron Mine"] && P.productionOrders(oreLimit,"anno1800").deliveries.find(o=>o.good==="Iron" && o.to==="Mill")?.tpm===4);
+  const noDemand = {...d,islandChecks:{Mill:d.islandChecks.Mill}};
+  check("no customers means no planned movement of surplus Steel",
+    !P.productionOrders(noDemand,"anno1800").deliveries.some(o=>o.good==="Steel"));
+  const cans = { ...d,islands:["Mill","Hub","Town"],islandRegions:{Mill:"ow",Hub:"ow",Town:"en"},
+    islandChecks:{Mill:[{t:"Cannery",done:true}]},islandPop:{Town:{shepherds:1200},Mill:{artisans:700}},
+    islandLinks:[{from:"Mill",to:"Hub",good:"Canned Food"}],popCfg:{lifestyle:true} };
+  // 79 Shepherds need 0.079 t/min. A saved site and the +100 labour
+  // bonus must not start a Cannery chain on a Workers-only island.
+  const remote = {...cans, workforceBonus:100, islandLinks:[],
+    islandRegions:{...cans.islandRegions,Mill:"ct"},
+    islandSetups:{Hub:{distribution:setup},Town:{buildOn:{"Canned Food":"Mill"}}},
+    islandPop:{Town:{shepherds:79},Mill:{farmers:540,workers:360},Hub:{artisans:200}},
+    islandChecks:{Mill:[{t:"Cattle Farm",done:true}]}};
+  const tasks = steps(remote);
+  check("a remote preference cannot commission a new chain before the tier settles",
+    !tasks.Mill.Cannery && !tasks.Mill["Artisanal Kitchen"] && !tasks.Mill["Cattle Farm"] &&
+    tasks.Town["Ship in Canned Food"]?.tpm===0.079,tasks);
+  const {startSupply}=await import(path.join(out,"lib/supplyStart.js"));
+  const source=startSupply({...remote,islandItems:{}},A.settledLedgers(remote,"anno1800"),"Town","Canned Food");
+  check("the first ingredient picker checks the final factory's tier",source.site?.from==="Hub",source);
+  check("the site becomes available with local Artisans",!!steps({...remote,islandPop:{...remote.islandPop,
+    Mill:{...remote.islandPop.Mill,artisans:50}}}).Mill.Cannery);
+  const food = steps(cans);
+  check("imported lifestyle demand expands a Cannery and its upstream farms",
+    food.Mill.Cannery && food.Mill["Artisanal Kitchen"] && food.Mill["Red Pepper Farm"] &&
+    food.Mill["Cattle Farm"] && food.Town["Ship in Canned Food"]?.tpm>1);
+  check("opting out of lifestyle imports cancels that expansion",
+    !steps({...cans,popCfg:{lifestyle:false}}).Mill.Cannery);
+  const linked = steps({...full,islandLinks:[{good:"Steel",from:"Mill",to:"Hub"},{good:"Steel",from:"Hub",to:"Town"}]}).Town;
+  check("recorded inbound and outbound settle once",!linked.Furnace && !linked["Ship in Steel"]);
+  const goal = {...full,islandChecks:{Mill:d.islandChecks.Mill},
+    islandSetups:{...d.islandSetups,Town:{importOnly:["Steel"],purpose:{output:{good:"Sewing Machines",tpm:4}}}}};
+  const future = P.productionPlan({...goal,projectWorkforce:true},"anno1800","Town").steps;
+  check("the staffing forecast includes future workforce demand",future.find(s=>s.building==="Sewing Machine Factory")?.count===3 &&
+    !future.some(s=>s.building==="Furnace") && future.find(s=>s.good==="Steel")?.importTpm===6,future);
+  const current = steps(goal).Town;
+  check("tasks price only the explicit export and current residents",current["Sewing Machine Factory"]?.count===2 &&
+    !current.Furnace && current["Ship in Steel"]?.tpm===4,current);
+}
+
+// A mill elsewhere is not an assignment. Keep even tiny lifestyle
+// needs local, unless a route or a choice says to import the good.
+{
+  const g="anno1800";
+  const d={islands:["Mill","Hub","Cape"],islandRegions:{Mill:"ow",Hub:"ow",Cape:"ct"},
+    islandSetups:{Hub:{distribution:{enabled:true,extras:[]}}},
+    islandChecks:{Mill:[{t:"Flour Mill",done:true,n:3}]},islandItems:{Cape:{fert:["Grain"]}},
+    islandPop:{Mill:{farmers:1392,workers:1000},Hub:{farmers:100},Cape:{farmers:50}},
+    popCfg:{lifestyle:true},islandTrade:{},quests:[],ships:[],islandLinks:[]};
+  const steps=x=>A.taskBuildSteps(x,g);
+  const local=steps(d);
+  check("hub and Cape each mill flour for their own farmers",local.Hub["Flour Mill"] && local.Cape["Flour Mill"] &&
+    !local.Mill["Flour Mill"] && !local.Cape["Ship in Flour"],local);
+  const without={...d,islandItems:{Cape:{fert:["Hops"]}}};
+  check("missing fertility imports grain but keeps the mill local",steps(without).Cape["Ship in Grain"] &&
+    !steps(without).Cape["Grain Farm"] && steps(without).Cape["Flour Mill"]);
+  const seeded={...d,islandItems:{Cape:{fert:["Hops"],tu:["Grain Seeds"]}}};
+  check("seeds restore a local crop",steps(seeded).Cape["Grain Farm"] && !steps(seeded).Cape["Ship in Grain"]);
+  const chosen=steps({...d,islandSetups:{...d.islandSetups,Cape:{importOnly:["Flour"]}}});
+  check("import only overrides a local mill",chosen.Cape["Ship in Flour"] && !chosen.Cape["Flour Mill"]);
+}
+
 // --- the pure plan -----------------------------------------------------------
 {
   const q = (t, extra = {}) => ({ t, done: false, added: 0, sess: 0, ...extra });
@@ -216,12 +460,8 @@ await complete("Crown Falls: build 2× Fishery");
 check("a handwritten build task never mutates inventory", builtFish() === 1 + additional);
 
 // --- build 176: a silo before another farm -----------------------------------
-// Siloton: 1 Pig Farm (1 t/min) + 2 Slaughterhouses, and 1,500 Workers — past
-// the 300 that unlock silos (wiki "Silo" rev 30209). With no house counts
-// they eat as 1500 / 20 = 75 houses: Sausages 75 / 50 = 1.5 t/min, so the
-// slaughterhouses want 1.5 Pigs (build 181: what is eaten, not their full 2).
-// Pigs are short — the first answer is a silo on the farm, not a second
-// farm; ticking it fits the silo and never adds a building.
+// Siloton: two Slaughterhouses use 2 Pigs/min. One Soap Factory
+// needs two Rendering Works using another 2 Pigs/min in total.
 await act(async () => api.addIsland("Siloton", [], "ow"));
 await act(async () => api.addIslandCheck("Siloton", "Pig Farm", 1));
 await act(async () => api.setIslandPop("Siloton", "workers", 1500));
@@ -229,10 +469,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
 {
   const mine = () => open().filter((t) => t.startsWith("Siloton: build "));
   check("short of pigs with a bare farm: the task is a silo", mine().includes("Siloton: build 1× Silo on Pig Farm"), mine().join(" / "));
-  // They also want Soap: 75 / 120 = 0.625 t/min, which is 0.625 Tallow and
-  // so 0.625 more Pigs. 2.125 wanted against 1 made — the silo gives 1, and
-  // the last 0.125 is ONE new farm where it would have been two.
-  check("…and the silo saves one farm: 1 more, not 2", mine().includes("Siloton: build 1× Pig Farm"), mine().join(" / "));
+  // Both the existing farm and the new farm take one silo.
+  check("one more farm with a silo covers the remaining 2 Pigs", mine().includes("Siloton: build 1× Pig Farm"), mine().join(" / "));
   const lines = api.data.islandChecks.Siloton.length;
   await act(async () => api.toggleQuest(api.data.quests.findIndex((q) => q.t === "Siloton: build 1× Silo on Pig Farm" && !q.done), true));
   const farm = api.data.islandChecks.Siloton.find((c) => c.t === "Pig Farm");
@@ -282,6 +520,14 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("one pier alone shares nothing", Math.abs(made(lone) - 2) < 1e-9, String(made(lone)));
   {
     const W = await import(path.join(out, "lib/workforce.js"));
+    const forecast = (n, count = 1) => W.buildStaffing(net("Commuter pier", n), "Homeby", "Fishery", count, "anno1800");
+    check("existing commuter deficit plus a Fishery", forecast(35).extra === 60);
+    check("spare commuters cover one Fishery but not two", forecast(100).extra === 0 && forecast(100, 2).extra === 20);
+    const yard = { islands: ["Dock"], islandRegions: { Dock: "ct" }, islandPop: { Dock: { workers: 180 } },
+      islandChecks: { Dock: [{ t: "Sailing Shipyard", done: true }, { t: "Clay Pit", done: true, off: true }] } };
+    check("count the running yard but ignore the paused pit", W.buildStaffing(yard, "Dock", "Sailing Shipyard", 1, "anno1800").extra === 20);
+    check("a tier with no current jobs still supplies residents", W.buildStaffing({...yard, islandChecks:{}}, "Dock", "Sailing Shipyard", 1, "anno1800").extra === 0);
+    check("unknown buildings do not claim a workforce figure", !W.buildStaffing(yard, "Dock", "Unknown", 1, "anno1800"));
     const pool = W.poolWorkforce(net("Commuter pier", 35), "Homeby", "anno1800");
     check("the pool names its islands and adds them up", !!pool && pool.members.join() === "Thinby,Homeby" &&
       pool.rows.find((r) => r.tier === "farmers")?.need === 140 && pool.rows.find((r) => r.tier === "farmers")?.have === 105, JSON.stringify(pool));
@@ -289,13 +535,8 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
   check("being short of workers asks for no extra distillery", !Object.keys(A.buildNeeds(half, "anno1800").Thinby || {}).includes("Schnapps Distillery"), JSON.stringify(A.buildNeeds(half, "anno1800")));
 }
 
-// --- build 181: sized by what is eaten; old tasks corrected -------------------
-// Hopton: 580 Workers in 29 houses drink 29 / 65 = 0.446 t/min of Beer and
-// nothing is built. One Brewery covers it, running at 45%: it wants 0.446 Hops
-// (one Hop Farm makes 0.667) and 0.446 Malt (one Malthouse), which wants
-// 0.446 Grain (one Grain Farm). The old rule priced the brewery flat out —
-// 2 Hop Farms. A task queued under the old rule is reworded, one for a
-// building no longer asked for is taken back, a typed task is left alone.
+// Each proposed Brewery uses 1 Hops/min, so two farms at 2/3 are
+// needed. The Malthouse and Flour Mill each reserve 2 Grain/min.
 {
   const d = {
     islands: ["Hopton"], islandRegions: { Hopton: "ow" }, islandLinks: [], ships: [], islandTrade: {},
@@ -303,17 +544,33 @@ await act(async () => api.addIslandCheck("Siloton", "Slaughterhouse", 2));
     islandSetups: { Hopton: { houses: { workers: 29 } } },
     popCfg: { cons: 100, lifestyle: false, band: 2 },
     quests: [
-      { t: "Hopton: build 2× Hop Farm", done: false, note: A.BUILD_TASK_NOTE },
+      { t: "Hopton: build 1× Hop Farm", done: false, note: A.BUILD_TASK_NOTE },
       { t: "Hopton: build 9× Coffee Roaster", done: false, note: A.BUILD_TASK_NOTE },
       { t: "Hopton: build 5× Hop Farm for fun", done: false },
       { t: "Hopton: build 1× Brewery", done: false, note: A.BUILD_TASK_NOTE },
     ],
   };
   const need = A.buildNeeds(d, "anno1800").Hopton;
-  check("beer for 29 houses: 1 Brewery, 1 Hop Farm, 1 Malthouse, 1 Grain Farm",
-    need.Brewery === 1 && need["Hop Farm"] === 1 && need.Malthouse === 1 && need["Grain Farm"] === 1, JSON.stringify(need));
+  check("beer for 29 houses: 1 Brewery, 2 Hop Farms, 1 Malthouse and 5 Grain Farms including Flour and silo feed",
+    need.Brewery === 1 && need["Hop Farm"] === 2 && need.Malthouse === 1 && need["Grain Farm"] === 5, JSON.stringify(need));
+  const later = { ...d, quests: [...d.quests.slice(0,-1), {t:"Hopton: build 5× Grain Farm", done:false, note:A.BUILD_TASK_NOTE}] };
+  const parked = { ...later, quests:[...later.quests,{ ...d.quests.at(-1), w:true }] };
+  const ready = { ...later, quests:[...later.quests,d.quests.at(-1)] };
+  const grain = save => A.taskBuildSteps(save,"anno1800").Hopton["Grain Farm"];
+  check("unlisted or waiting Brewery contributes no extra grain", grain(later).count === 3 && grain(parked).count === 3 &&
+    !grain(later).grainUses.some(u => u.building === "Malthouse"));
+  check("an old shared grain count is corrected without beer", A.staleBuildTasks(later,"anno1800").retext.some(r=>r.to==="Hopton: build 3× Grain Farm"));
+  check("resuming beer restores the full grain order", grain(ready).count === 5 &&
+    A.buildTaskPlan({...parked,quests:[{...parked.quests.at(-2),t:"Hopton: build 3× Grain Farm"},parked.quests.at(-1)]},
+      {...ready,quests:[{...ready.quests.at(-2),t:"Hopton: build 3× Grain Farm"},ready.quests.at(-1)]},"anno1800")?.retext.some(r=>r.to==="Hopton: build 5× Grain Farm"));
+  const built = {...later,islandChecks:{Hopton:[{t:"Malthouse",done:true}]}};
+  check("a running Malthouse still uses grain", grain(built).count === 5 && grain(built).grainUses.some(u=>u.building==="Malthouse" && !u.planned));
+  const lifestyle = {...later,islandPop:{Hopton:{farmers:510,workers:340}},islandSetups:{},popCfg:{...d.popCfg,lifestyle:true}};
+  check("five farms with one Bakery and no beer can feed two mills and silos", grain(lifestyle).count === 5 &&
+    grain(lifestyle).grainUses.some(u=>u.building==="Flour Mill" && u.count===2 && u.tpm===4) &&
+    !grain(lifestyle).grainUses.some(u=>u.building==="Malthouse"));
   const plan = A.staleBuildTasks(d, "anno1800");
-  check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 1× Hop Farm", JSON.stringify(plan));
+  check("an old count is reworded", plan.retext.length === 1 && plan.retext[0].to === "Hopton: build 2× Hop Farm", JSON.stringify(plan));
   check("a task nothing asks for is taken back", plan.drop.map((x) => x.t).join() === "Hopton: build 9× Coffee Roaster", JSON.stringify(plan));
   check("…and nothing is ever added", plan.add.length === 0 && plan.done.length === 0);
 }

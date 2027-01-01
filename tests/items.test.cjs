@@ -149,8 +149,8 @@ const RARITY = new Set(P.rarity);
 
     // Both games carry a pack since M11c; 117's sockets share one item list.
     const s117 = I.itemsFor("anno117");
-    if (!s117 || s117.map((s) => s.id).join() !== "villa,gh")
-      fail(`itemsFor('anno117') is ${s117 && s117.map((s) => s.id).join()}, expected villa,gh`);
+    if (!s117 || s117.map((s) => s.id).join() !== "villa,gh,ship")
+      fail(`itemsFor('anno117') is ${s117 && s117.map((s) => s.id).join()}, expected villa,gh,ship`);
     else if (s117[0].items !== s117[1].items || !s117[0].items.length)
       fail("117's Villa and Guesthouse should share the one item list");
     if ((I.itemsFor("anno1800") || []).length !== 5) fail("itemsFor('anno1800') lost a socket");
@@ -160,7 +160,7 @@ const RARITY = new Set(P.rarity);
     if (isl.join() !== "tu,th,hm,al") fail(`islandSockets: ${isl.join()}`);
     const ship = I.shipSocket("anno1800");
     if (!ship || ship.id !== "ship") fail("shipSocket lost");
-    if (I.shipSocket("anno117") !== null) fail("shipSocket('anno117') should be null");
+    if (I.shipSocket("anno117")?.items.length !== 75) fail("expected 75 Rome ship specialists");
 
     // Only a BUILT (ticked) socket building shows its panel.
     const on = I.socketsOn(

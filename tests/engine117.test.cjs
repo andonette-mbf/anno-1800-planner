@@ -145,18 +145,18 @@ const ALBION = 2;
 // ---------------------------------------------------------------------------
 // 5. Silos. Only Sheep Farm / Pig Farm / Horse Breeder take one, at +100%
 //    output for 0.2 t/min of Wheat each. Two Pileus Felters still need 2 t/min
-//    of Sheep, but a silo'd farm makes 4/min, so that is half a farm eating
-//    0.5 × 0.2 = 0.1 t/min of Wheat. The felter itself is not silo-capable and
+//    of Sheep, but each farm makes 16/3 per minute including the bonus every third cycle. Feed is
+//    3/8 × 0.2 = 0.075 t/min of Wheat. The felter itself is not silo-capable and
 //    keeps its 1/min.
 // ---------------------------------------------------------------------------
 {
   const st = rome({ sel: { pileus: { mode: "fac", val: 2 } }, silo: true, round: false });
-  eq(eng.effRate(st, "sheep"), 4, "silo'd sheep rate");
+  eq(eng.effRate(st, "sheep"), 16 / 3, "silo'd sheep rate");
   eq(eng.effRate(st, "pileus"), 1, "pileus rate unaffected by silo");
   const { demand } = eng.compute(st);
   eq(demand.sheep, 2, "sheep demand with silo");
-  eq(demand.wheat, 0.1, "silo feed");
-  ok("Silo: Sheep Farm ×2 for 0.1 t/min of Wheat at half a farm");
+  eq(demand.wheat, 0.075, "silo feed");
+  ok("Silo: Sheep Farm ×8/3 for 0.075 t/min of Wheat at 3/8 of a farm");
 }
 
 // ---------------------------------------------------------------------------
@@ -387,3 +387,4 @@ if (failures) {
   process.exit(1);
 }
 console.log("\nANNO 117 ENGINE TESTS PASSED");
+require("./rome-verified.cjs");

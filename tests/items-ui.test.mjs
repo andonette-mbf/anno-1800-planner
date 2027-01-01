@@ -37,8 +37,6 @@ global.localStorage = dom.window.localStorage;
 dom.window.fetch = () => Promise.reject(new Error("no server"));
 global.fetch = dom.window.fetch;
 // Empty asks first.
-let confirmAnswer = true;
-dom.window.confirm = () => confirmAnswer;
 
 // A Trade Union built on Ditchwater; the Town Hall only planned.
 localStorage.setItem("anno_islands", JSON.stringify(["Ditchwater"]));
@@ -218,6 +216,7 @@ check(
 
 // --- emptying -------------------------------------------------------------
 await click([...$(".ithd .linkbtn")][0]);
+await click(document.querySelector('[role="dialog"] form button[type="submit"]'));
 check(
   "Empty clears the socket and drops the key",
   !api.data.islandItems?.Ditchwater && text().includes("nothing socketed"),

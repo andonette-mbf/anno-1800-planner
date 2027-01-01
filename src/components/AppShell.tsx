@@ -2,36 +2,40 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cultureFor } from "@/lib/culture";
 import { datasetFor } from "@/lib/dataset";
-import { CalcState, defaultStateFor } from "@/lib/engine";
+import { CalcState, defaultStateFor, targets } from "@/lib/engine";
 import { GAMES, GAME_CONTENT, type Game } from "@/lib/games";
 import { decodeHash, encodeHash } from "@/lib/hash";
-import {
-  DEFAULT_SAVE_NAME,
-  makeSaveExport,
-  parseSaveExport,
-  useAuth,
-  useCompanion,
-} from "@/lib/store";
+import { useCompanion } from "@/lib/store";
+import { DLC } from "@/lib/rome";
+import { Chip } from "./ui/Chip";
 import { LeftPanel } from "./calc/LeftPanel";
 import { Results } from "./calc/Results";
 import { QuickAdd, QuickTimer } from "./QuickAdd";
-import { SaveHistory } from "./SaveHistory";
+import { SaveManager, SaveButton, SyncButton, type SavePage } from "./SaveManager";
+import { GoTo } from "./GoTo";
 import { TrackerView } from "./TrackerView";
-import { Dropdown } from "./ui/Dropdown";
+import { PageHeader, PageStack } from "./ui/PageLayout";
 import { Button } from "./ui/button";
+import { PlannerMenu, screenFor, type Screen, type Jump, type Target } from "./PlannerMenu";
 import { Segmented } from "./ui/Segmented";
 
 import {
-  Fa, faLink, faPlus, faHouse, faShip, faListCheck, faLandmark, faCalculator, faUmbrellaBeach,
+  Fa, faWheatAwn, faLink, faScaleBalanced, faPlus, faHouse, faShip, faListCheck, faLandmark, faCalculator, faUmbrellaBeach,
 } from "@/lib/fa";
 
-export type TrackerSection = "overview" | "islands" | "tasks" | "ships" | "culture";
+export type TrackerSection = "goods" | "overview" | "islands" | "tasks" | "ships" | "distribution" | "culture";
+type IslandPage = { game: Game; save: string; name: string; id?: string };
 type View = "calc" | TrackerSection;
-const VIEW_KEY = "anno_view";
+
+// Store destinations separately from one-shot commands like opening a form or resetting filters.
+type Destination = Pick<Jump, "panel" | "route" | "ship" | "collection" | "taskTool" | "taskIsland" | "addIsland">;
+type SavedDestination = { scope: string; target: Destination };
 const SECTIONS: [TrackerSection, string, typeof faHouse][] = [
-  ["overview", "Overview", faHouse],
-  ["islands", "Islands", faUmbrellaBeach],
   ["tasks", "Tasks", faListCheck],
+  ["islands", "Islands", faUmbrellaBeach],
+  ["goods", "Goods", faWheatAwn],
+  ["overview", "Overview", faHouse],
+  ["distribution", "Distribution", faScaleBalanced],
   ["ships", "Trade & Ships", faShip],
   ["culture", "Culture", faLandmark],
 ];
@@ -54,8 +58,27 @@ function initialStates(): Record<Game, CalcState> {
 }
 
 export function AppShell() {
-  const { game, setGame, saveId } = useCompanion();
-  const [view, setView] = useState<View>("overview");
+  const { game, setGame, saveId, data:saveData, setPopCfg } = useCompanion();
+  const [screen,setScreen] = useState<Screen>();
+  const scope = JSON.stringify([game,saveId]);
+  const [savedDestination,setDestination] = useState<SavedDestination>();
+  const destination = savedDestination?.scope === scope ? savedDestination.target : undefined;
+  const [islandPage,setIslandPage] = useState<IslandPage>();
+  const detail = islandPage?.game === game && islandPage.save === saveId
+    ? saveData.islands.find(name => islandPage.id ? saveData.islandSetups[name]?.id === islandPage.id : name === islandPage.name)
+    : undefined;
+  // Creation and navigation can share a render. Bind the new name to its stable ID once available.
+  useEffect(() => {
+    if (!islandPage) return;
+    const id = detail && saveData.islandSetups[detail]?.id;
+    if (!detail) setIslandPage(undefined);
+    else if (id && !islandPage.id) setIslandPage({...islandPage,id});
+  }, [islandPage, detail, saveData.islandSetups]);
+  const [jump,setJump] = useState<Jump>();
+  const [view, setView] = useState<View>("islands");
+  const [firstVisit, setFirstVisit] = useState(true);
+  const [savePage, setSavePage] = useState<SavePage | null>(null);
+  const [workingIsland, setWorkingIsland] = useState("");
   const [quick, setQuick] = useState(false);
   const [states, setStates] = useState<Record<Game, CalcState>>(initialStates);
   const st = states[game];
@@ -63,7 +86,7 @@ export function AppShell() {
   const [hydrated, setHydrated] = useState(false);
 
   // Load state from the URL hash once (legacy-compatible links) and restore
-  // the last active view. A shared calc link should open on the calculator —
+  // the current history entry. New saves start on Islands. Returning players resume Tasks. A shared calc link should open on the calculator —
   // and, since the hash carries a game marker now, on that game.
   useEffect(() => {
     const fromHash = decodeHash(window.location.hash);
@@ -75,12 +98,15 @@ export function AppShell() {
     }
     // Reloading a tracker page with a calculation in the URL should resume
     // the tracker. A link opened in a new history entry belongs to Calculator.
-    if (fromHash && history.state?.trackerHash !== location.hash) {
+    setFirstVisit(!fromHash && !normalizeView(history.state?.plannerView));
+    if (fromHash && history.state?.trackerHash !== location.hash && history.state?.plannerView !== "calc") {
       setView("calc");
     } else {
       try {
-        const v = normalizeView(localStorage.getItem(VIEW_KEY));
-        if (v) setView(v);
+        const v = normalizeView(history.state?.plannerView ?? null);
+        if (v) setDestination(history.state?.plannerDestination);
+        if (v === "islands") setIslandPage(history.state?.plannerIsland);
+        if (v) { setView(v); setScreen(screenFor(v,history.state?.plannerScreen)); }
       } catch {}
     }
     setHydrated(true);
@@ -88,74 +114,16 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A saved position belongs to this game and playthrough only. The
-  // calculator is independent of saves. Re-selecting a view goes to its top.
-  const positions = useRef(new Map<string, number>());
-  const pendingScroll = useRef<number | null>(null);
-  const navigate = useCallback((v: View, back = false, reset = false) => {
-    const key = (id: View) => JSON.stringify([game, id === "calc" ? null : saveId, id]);
-    if (v === view) {
-      window.scrollTo(0, 0);
-      return;
+  useEffect(() => {
+    if (firstVisit && hydrated) {
+      setFirstVisit(false);
+      if (saveData.islands.length) setView("tasks");
     }
-    positions.current.set(key(view), window.scrollY);
-    pendingScroll.current = reset ? 0 : positions.current.get(key(v)) ?? 0;
-    if (!back) {
-      try { history.pushState({ plannerView: v }, "", location.href); } catch {}
-    }
-    setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch {}
-  }, [game, saveId, view]);
-  const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
+  }, [firstVisit, hydrated, saveData.islands.length]);
+
   useLayoutEffect(() => {
-    if (pendingScroll.current !== null) {
-      window.scrollTo(0, pendingScroll.current);
-      pendingScroll.current = null;
-    }
-  }, [view]);
-  useEffect(() => {
-    const previous = history.scrollRestoration;
-    history.scrollRestoration = "manual";
-    const restore = (event: PopStateEvent) => {
-      const v = normalizeView(event.state?.plannerView);
-      if (v) navigate(v, true);
-    };
-    window.addEventListener("popstate", restore);
-    return () => {
-      history.scrollRestoration = previous;
-      window.removeEventListener("popstate", restore);
-    };
-  }, [navigate]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const h = encodeHash(st);
-    const hash = h === encodeHash(initialStates()[game]) ? "" : "#" + h;
-    try {
-      history.replaceState(
-        { ...history.state, plannerView: view, trackerHash: view === "calc" ? null : hash },
-        "", location.pathname + location.search + hash
-      );
-    } catch {
-      // Browsers can throttle history changes during rapid slider edits.
-    }
-  }, [st, game, view, hydrated]);
-
-  const patch = useCallback(
-    (p: Partial<CalcState>) => setStates((s) => ({ ...s, [game]: { ...s[game], ...p } })),
-    [game]
-  );
-  const bumpGen = useCallback(() => setGen((g) => g + 1), []);
-  const loadState = useCallback(
-    (data: CalcState) => {
-      const g = data.game ?? "anno1800";
-      setStates((s) => ({ ...s, [g]: { ...defaultStateFor(g), ...data } }));
-      if (g !== game) setGame(g);
-      setGen((x) => x + 1);
-      go("calc");
-    },
-    [go, game, setGame]
-  );
+    if (quick) document.getElementById("quick-tools")?.scrollIntoView({block:"nearest"});
+  }, [quick]);
 
   // Title, logo and lead wording are the game's own (M12).
   const C = GAME_CONTENT[game];
@@ -171,249 +139,205 @@ export function AppShell() {
   // switched games while on it) — calc falls to Tasks, culture to Islands,
   // where that tab's things live.
   const shown: View =
+    (view === "goods" || view === "distribution") && game !== "anno1800" ? "islands" :
     !hasCalc && view === "calc" ? "tasks" : !hasCulture && view === "culture" ? "islands" : view;
   const calculating = shown === "calc";
+  const resultsOnly = screen === "calc-results";
+  const destinations: [View, string, typeof faHouse][] = SECTIONS.filter(([id]) =>
+    (id !== "culture" || hasCulture) && ((id !== "goods" && id !== "distribution") || game === "anno1800"));
+  if (hasCalc) destinations.push(["calc", "Calculator", faCalculator]);
+
+  // A saved position belongs to this game and playthrough only. The
+  // calculator is independent of saves. Re-selecting a view goes to its top.
+  const positions = useRef(new Map<string, number>());
+  const pendingScroll = useRef<number | null>(null);
+  const navigate = useCallback((v: View, back = false, reset = false, next?:Screen, island?:IslandPage, target?:Destination) => {
+    setFirstVisit(false);
+    setQuick(false);
+    const key = (id: View, page?:Screen, place?:IslandPage, item?:Destination) =>
+      JSON.stringify([game, id === "calc" ? null : saveId, id, page, place?.id ?? place?.name, item]);
+    const before = key(shown,screen,islandPage,destination);
+    const after = key(v,next,island,target);
+    if (before === after) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    positions.current.set(before, window.scrollY);
+    pendingScroll.current = reset ? 0 : positions.current.get(after) ?? 0;
+    const entry = target && {scope,target};
+    if (!back) {
+      try { history.pushState({ plannerView: v, plannerScreen:next, plannerIsland:island, plannerDestination:entry }, "", location.href); } catch {}
+    }
+    setDestination(entry);
+    setIslandPage(island);
+    setScreen(next);
+    setView(v);
+  }, [game, saveId, shown, screen, islandPage, destination, scope]);
+  // Renaming a ship changes its identity in place. Keep the current history entry.
+  function renamedShip(idx:number, name:string) {
+    if (destination) setDestination({scope,target:{...destination,ship:{idx,name}}});
+  }
+  function selectDestination(target:Target) {
+    if (typeof target==="string") { setSavePage(target); return; }
+    const {view,anchor,island,route,ship,panel,collection,taskTool,taskIsland,addIsland} = target;
+    const filter = view==="tasks" && taskTool ? taskIsland ?? destination?.taskIsland : taskIsland;
+    const item = route || ship || panel || collection || taskTool || taskIsland || addIsland
+      ? {panel,route,ship,collection,taskTool,taskIsland:filter,addIsland} : undefined;
+    navigate(view,false,true,screenFor(view,anchor),island && {
+      game,save:saveId,name:island.name,id:saveData.islandSetups[island.name]?.id
+    },item);
+    if (island || target.allTasks || anchor && view!=="calc") setJump({...target});
+  }
+  const go = useCallback((v: View) => navigate(v, false, true), [navigate]);
+  useLayoutEffect(() => {
+    if (pendingScroll.current !== null) {
+      window.scrollTo(0, pendingScroll.current);
+      pendingScroll.current = null;
+    }
+  }, [view,screen,islandPage,destination]);
+  useEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    const restore = (event: PopStateEvent) => {
+      const v = normalizeView(event.state?.plannerView);
+      setSavePage(null);
+      const entry: SavedDestination | undefined = event.state?.plannerDestination;
+      if (v) navigate(v, true, false, screenFor(v,event.state?.plannerScreen), event.state?.plannerIsland,
+        entry?.scope === scope ? entry.target : undefined);
+    };
+    window.addEventListener("popstate", restore);
+    return () => {
+      history.scrollRestoration = previous;
+      window.removeEventListener("popstate", restore);
+    };
+  }, [navigate,scope]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const h = encodeHash(st);
+    const hash = h === encodeHash(initialStates()[game]) ? "" : "#" + h;
+    try {
+      history.replaceState(
+        { ...history.state, plannerView: view, plannerScreen:screen, plannerIsland:islandPage, plannerDestination:savedDestination, trackerHash: view === "calc" ? null : hash },
+        "", location.pathname + location.search + hash
+      );
+    } catch {
+      // Browsers can throttle history changes during rapid slider edits.
+    }
+  }, [st, game, view, screen, islandPage, savedDestination, hydrated]);
+
+  const patch = useCallback(
+    (p: Partial<CalcState>) => setStates((s) => ({ ...s, [game]: { ...s[game], ...p } })),
+    [game]
+  );
+  const bumpGen = useCallback(() => setGen((g) => g + 1), []);
+  const loadState = useCallback(
+    (data: CalcState) => {
+      const g = data.game ?? "anno1800";
+      setStates((s) => ({ ...s, [g]: { ...defaultStateFor(g), ...data, ...(g==="anno117" && !data.rome ? {rome:{packs:3}} : {}) } }));
+      if (g !== game) setGame(g);
+      setGen((x) => x + 1);
+      go("calc");
+    },
+    [go, game, setGame]
+  );
+
   return (
     <>
-      {/* Build 89: one black bar across the top, and the game switch lives in
-          it. Which game you're in changes every number on the page, so it
-          belongs beside the title rather than in a row of chips below it. */}
       <header className="topbar">
-        <div className="topbarin">
-          <div className="logo">{C.logo}</div>
-          <h1>
-            {label} <span>Production Planner</span>
+        <div className="topbarin mx-auto grid! min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4">
+          <SaveButton open={() => setSavePage("saves")} />
+          <h1 title={datasetFor(st).version}>
+            <span className="edition">{label}</span> <span className="plannerTitle">Production Planner</span>
           </h1>
           {/* Each game keeps its own quests, islands and inventory. Hidden
               games (registered, unplayed) get no chip — see games.ts. */}
-          <Segmented
-            id="gamenav"
-            aria-label="Game"
-            variant="bar"
-            className="gameswitch shrink-0"
-            value={game}
-            onPick={(g) => {
-              setGame(g);
-              window.scrollTo(0, 0);
-            }}
-            options={GAMES.filter((g) => !g.hidden).map((g) => ({
-              value: g.id,
-              label: g.short,
-              title: `Switch to ${g.label} — separate quests, islands and inventory`,
-            }))}
-          />
-          <span className="badge" id="verBadge">
-            {datasetFor(st).version}
-          </span>
-          <AuthChip />
+          <div className="editionTools flex min-w-0 items-center gap-2">
+            <Segmented
+              id="gamenav"
+              aria-label="Game"
+              variant="bar"
+              className="gameswitch shrink-0"
+              value={game}
+              onPick={(g) => {
+                setGame(g);
+                window.scrollTo(0, 0);
+              }}
+              options={GAMES.filter((g) => !g.hidden).map((g) => ({
+                value: g.id,
+                label: g.label.replace(/^Anno /, ""),
+                title: `Switch to ${g.label} — separate quests, islands and inventory`,
+              }))}
+            />
+            <span className="badge" id="verBadge">
+              {datasetFor(st).version}
+            </span>
+            <SyncButton open={() => setSavePage("sync")} />
+          </div>
         </div>
       </header>
-      <nav aria-label="Planner" id="appnav">
-        <div className="playNav">
-          <span className="navGroup">My Playthrough</span>
-          {SECTIONS.filter(([id]) => id !== "culture" || hasCulture).map(([id, title, icon]) => (
-            <Button key={id} variant="nav" aria-current={shown === id ? "page" : undefined}
-              title={shown === id ? "Back to top" : title}
-              onClick={() => navigate(id)}>
-              <Fa icon={icon} />
-              {id === "ships" ? <span><span className="tradePrefix">Trade &amp; </span>Ships</span> : title}
-            </Button>
-          ))}
-          {hasCalc && (
-            <Button variant="nav" className="calculatorNav" aria-current={calculating ? "page" : undefined}
-              onClick={() => navigate("calc")}>
-              <Fa icon={faCalculator} />Calculator
-            </Button>
-          )}
-        </div>
-      </nav>
-      <div className={calculating ? "wrap" : "wrap playthrough"}>
-        <div className="workspaceTools">
-          {calculating ? <ShareButton st={st} /> : <SaveMenu />}
+      <SaveManager page={savePage} change={setSavePage}
+        openSave={empty=>{ setSavePage(null); go(empty ? "islands" : "overview"); }}
+        openImport={()=>{ setSavePage(null); selectDestination({view:"overview",anchor:"import"}); }} />
+      <div className="plannerBar">
+        <PlannerMenu shown={shown} pages={destinations} select={selectDestination}/>
+        <div className="workspaceTools flex-wrap">
+          <GoTo pages={destinations.map(([v,title])=>[v,title])} manage={setSavePage}
+            pick={selectDestination} />
           <Button variant="outline" className="ml-auto" aria-expanded={quick}
             aria-controls="quick-tools" onClick={() => setQuick(!quick)}>
             <Fa icon={faPlus} className="mr-1.5" />Quick add
           </Button>
-          <QuickTimer />
+          <div className="timerSlot"><QuickTimer /></div>
         </div>
+      </div>
+      <div className="wrap" data-game={game} data-view={shown}>
         <div id="quick-tools" hidden={!quick}>
-          {calculating && <div className="quickSave">Editing playthrough <SaveMenu /></div>}
-          <QuickAdd go={go} />
+          <QuickAdd key={scope} visitShip={name=>{
+            const idx = saveData.ships.findIndex(s=>s.name===name);
+            selectDestination({view:"ships",panel:"fleet",ship:idx<0 ? undefined : {idx,name}});
+          }} visitIsland={name=>selectDestination({view:"islands",island:{name}})} go={go} preferred={workingIsland} />
         </div>
-        {calculating && (
-          <div className="sub lead">
-            Plan production without changing your islands. {C.lead}
-          </div>
-        )}
         <main>
+          <PageStack>
+          {!calculating && game === "anno117" && <div className="chips mb-3 items-center">
+            <strong>Save expansions</strong>
+            {DLC.map(([bit,name])=>{
+              const packs=saveData.popCfg?.romePacks??0;
+              return <Chip key={bit} on={!!(packs&bit)} onClick={()=>setPopCfg({romePacks:packs^bit})}>{name}</Chip>;
+            })}
+          </div>}
+          {calculating && (
+            <PageHeader title={resultsOnly ? "Calculation results" : "Calculator"}
+              description={resultsOnly ? undefined : C.lead} actions={<ShareButton st={st}/>}/>
+          )}
           <div
             className="grid"
-            id="view-calc"
+            id="view-calc" data-results-only={resultsOnly}
             style={{ display: shown === "calc" ? undefined : "none" }}
           >
-            <LeftPanel st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
-            <Results st={st} patch={patch} />
+            {calculating && <nav className="calcJump" aria-label="Calculator sections">
+              <Button variant="outline" onClick={() => selectDestination({view:"calc",anchor:"calc-inputs"})}>Edit inputs</Button>
+              {!resultsOnly && <Button variant="primary" onClick={() => selectDestination({view:"calc",anchor:"calc-results"})}>
+                {Object.keys(targets(st)).length ? "View results" : "Try an example"}
+              </Button>}
+            </nav>}
+            <LeftPanel key={game} st={st} patch={patch} gen={gen} bumpGen={bumpGen} loadState={loadState} />
+            <Results key={"results-" + game} st={st} patch={patch} bumpGen={bumpGen} />
           </div>
           {/* Kept mounted rather than swapped, so the boxes you were half way
               through typing in survive a tab change. */}
           <div style={{ display: shown === "calc" ? "none" : "block" }}>
-            <TrackerView
+            <TrackerView renamedShip={renamedShip} destination={destination} islandDetail={detail} screen={screen ?? ""} selectDestination={selectDestination} jump={jump} onJump={()=>setJump(undefined)}
+              onWorkingIsland={setWorkingIsland}
               calcState={st}
               section={shown}
               go={go}
             />
           </div>
+          </PageStack>
         </main>
       </div>
-    </>
-  );
-}
-
-// One save per Anno save game (build 67). Saves belong to the game you're on,
-// so an 1800 playthrough and a 117 one never appear in the same list. The
-// calculator is deliberately outside this: its plans are blueprints you reuse
-// across playthroughs, not part of one.
-function SaveMenu() {
-  const {
-    saves,
-    saveId,
-    setSave,
-    addSave,
-    duplicateSave,
-    renameSave,
-    deleteSave,
-    importSave,
-    data,
-    game,
-  } = useCompanion();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const name = saves.find((s) => s.id === saveId)?.name ?? DEFAULT_SAVE_NAME;
-  const ask = (q: string, fallback: string, run: (v: string) => void) => {
-    const v = window.prompt(q, fallback);
-    if (v !== null && v.trim()) run(v);
-  };
-  // One save = one JSON file (M6). A Blob URL download, so it works offline
-  // and never touches the server.
-  const doExport = () => {
-    const json = JSON.stringify(makeSaveExport(game, name, data), null, 2);
-    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    const slug =
-      name
-        .toLowerCase()
-        .replace(/[^\w]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "save";
-    a.download = `anno-${GAME_CONTENT[game].fileSlug}-${slug}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
-  const onImportFile = async (f: File | null) => {
-    if (!f) return;
-    let parsed = null;
-    try {
-      parsed = parseSaveExport(JSON.parse(await f.text()));
-    } catch {}
-    if (!parsed) {
-      window.alert(
-        "That file isn't a backup made by this app — expected a JSON export from the save menu."
-      );
-      return;
-    }
-    // A 117 blob imported into 1800 would show ids nothing can parse, so a
-    // mismatch imports into ITS game (switching to it) or not at all.
-    if (parsed.game !== game) {
-      const label = GAMES.find((g) => g.id === parsed.game)?.label ?? parsed.game;
-      if (
-        !window.confirm(
-          `This backup is from ${label}. Switch to ${label} and import it there?`
-        )
-      )
-        return;
-    }
-    importSave(parsed);
-  };
-  return (
-    <>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".json,application/json"
-        style={{ display: "none" }}
-        onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          // Cleared before the async read, so picking the same file again
-          // still fires a change event. The File handle stays readable.
-          e.target.value = "";
-          onImportFile(f);
-        }}
-      />
-      <Dropdown
-      className="savemenu"
-      ariaLabel="Active playthrough save"
-      title="One save per Anno save game — each keeps its own quests, islands and inventory. Saves belong to the game above; the calculator is shared."
-      placeholder={`📖 ${name}`}
-      value={saveId}
-      onChange={(v) => {
-        if (v === "__new") ask("Name the new save:", `Save ${saves.length + 1}`, addSave);
-        else if (v === "__dup") ask("Name the copy:", `${name} copy`, duplicateSave);
-        else if (v === "__export") doExport();
-        else if (v === "__import") fileRef.current?.click();
-        else if (v === "__rename")
-          ask("Rename this save:", name, (n) => renameSave(saveId, n));
-        else if (v === "__delete") {
-          // Deleting your only save isn't refused — it clears the tracker for
-          // the next playthrough, which is what "delete" means when there's
-          // one of them.
-          const last = saves.length < 2;
-          if (
-            window.confirm(
-              `Delete “${name}” — its quests, islands and inventory?` +
-                (last ? " You'll be left with an empty tracker." : "") +
-                " This can't be undone."
-            )
-          )
-            deleteSave(saveId);
-        } else if (v !== saveId) {
-          setSave(v);
-          window.scrollTo(0, 0);
-        }
-      }}
-      options={[
-        {
-          group: "Switch to",
-          options: saves.map((s) => ({ value: s.id, label: `📖 ${s.name}` })),
-        },
-        {
-          group: name,
-          options: [
-            { value: "__new", label: "＋ New save…", title: "An empty tracker for a new game" },
-            { value: "__dup", label: "⧉ Duplicate…", title: "Copy this save's quests and islands" },
-            { value: "__rename", label: "✎ Rename…" },
-            {
-              value: "__export",
-              label: "⬇ Export…",
-              title: "Download this save as a JSON backup file",
-            },
-            {
-              value: "__import",
-              label: "⬆ Import…",
-              title: "Load a backup file as a NEW save — never over this one",
-            },
-            {
-              value: "__delete",
-              label: "✕ Delete…",
-              title:
-                saves.length > 1
-                  ? "Removes it and its contents"
-                  : "Clears this save — quests, islands and inventory — ready for a new game",
-            },
-          ],
-        },
-      ]}
-      />
     </>
   );
 }
@@ -437,30 +361,5 @@ function ShareButton({ st }: { st: CalcState }) {
       <Fa icon={faLink} className="mr-1.5" />
       {label}
     </Button>
-  );
-}
-
-function AuthChip() {
-  const { status, login, logout } = useAuth();
-  if (status === "loading" || status === "off") return null;
-  if (status === "anon")
-    return (
-      <Button variant="outline"
-        className="linkbtn"
-        onClick={async () => {
-          const pw = window.prompt("Passphrase to enable sync:");
-          if (pw && !(await login(pw))) window.alert("Wrong passphrase.");
-        }}
-      >
-        ☁️ Sign in to sync
-      </Button>
-    );
-  return (
-    <>
-      <SaveHistory />
-      <Button variant="outline" className="linkbtn" title="Signed in — click to sign out" onClick={() => logout()}>
-        ☁️ Synced ✓
-      </Button>
-    </>
   );
 }

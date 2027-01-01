@@ -18,6 +18,7 @@ export interface Selection {
 }
 
 export interface CalcState {
+  rome?: import("./rome").RomePlan;
   /** Which game's data this plan is in. Absent = Anno 1800 (old links/plans). */
   game?: Game;
   sel: Record<string, Selection>;
@@ -60,7 +61,7 @@ export const DEFAULT_STATE: CalcState = {
 /** A blank plan for a game — where it opens is the dataset's `startRegion`
  *  (117: Latium, since it has no "All"). */
 export function defaultStateFor(game: Game): CalcState {
-  return { ...DEFAULT_STATE, game, regionFilter: DATASETS[game].startRegion, sel: {}, pop: {} };
+  return { ...DEFAULT_STATE, game, ...(DATASETS[game].initialRome ? { rome: { ...DATASETS[game].initialRome! } } : {}), regionFilter: DATASETS[game].startRegion, sel: {}, pop: {} };
 }
 
 export function electrifiable(st: CalcState, id: string): boolean {
@@ -73,7 +74,7 @@ export function effRate(st: CalcState, id: string): number {
   let t = r.rate;
   t *= st.prod / 100;
   if (st.electricity && D.electrifiable(id)) t *= 2;
-  if (st.silo && r.siloFeed) t *= 2;
+  if (st.silo && r.siloFeed) t *= r.moduleFactor ?? D.moduleFactor ?? 2;
   return t;
 }
 
@@ -149,7 +150,7 @@ function edges(st: CalcState, id: string, tpm: number): [string, number][] {
   const er = effRate(st, id);
   if (er > 0) {
     if (st.silo && r.siloFeed) out.push([r.siloFeed, (tpm * D.siloFeedRate) / er]);
-    if (r.fuel && D.fuelGood) out.push([D.fuelGood, (tpm * D.fuelPerMin) / er]);
+    if (r.fuel && D.fuelGood) out.push([D.fuelGood, (tpm * (r.fuelRate ?? D.fuelPerMin)) / er]);
   }
   return out;
 }
@@ -224,11 +225,30 @@ export interface OptimPlanResult {
   util: number;
 }
 
-export function optimPlan(st: CalcState): OptimPlanResult | null {
+// Legacy rates are rounded to six decimals. Six 90s canneries then
+// appear to consume 4.000002 peppers/min, forcing a ninth farm. Keep
+// legacy figures unless the cycle times change a whole-building decision.
+// Recompute the entire chain together so shared inputs and utilisation agree.
+function wholeDemand(st: CalcState) {
+  const { demand } = compute(st);
+  const exact = { ...st, exactCycles: true };
+  if ("exactCycles" in st && st.exactCycles) return { state: st, demand };
+  const precise = compute(exact).demand;
+  for (const id in demand) {
+    const rate = effRate(st, id);
+    if (rate <= 0) continue;
+    const count = Math.ceil(demand[id] / rate - 1e-9);
+    if (count !== Math.ceil(precise[id] / effRate(exact, id) - 1e-9))
+      return { state: exact, demand: precise };
+  }
+  return { state: st, demand };
+}
+
+export function optimPlan(input: CalcState, includeExtras = true): OptimPlanResult | null {
+  const { state: st, demand } = wholeDemand(input);
   const T = targets(st);
   const ids = Object.keys(T);
   if (!ids.length) return null;
-  const { demand } = compute(st);
   const counts: Record<string, number> = {};
   const cap: Record<string, number> = {};
   for (const g in demand) {
@@ -252,7 +272,7 @@ export function optimPlan(st: CalcState): OptimPlanResult | null {
   const dem = { ...demand };
   const added: Record<string, number> = {};
   let guard = 0;
-  while (guard++ < 300) {
+  while (includeExtras && guard++ < 300) {
     let best: { f: string; u: Record<string, number> } | null = null;
     let bestScore = 0;
     for (const f of ids) {

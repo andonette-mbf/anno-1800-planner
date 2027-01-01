@@ -26,8 +26,13 @@
 // rule `applyTrade` and `suggestTrades` use, because these names are typed by
 // hand in three different places.
 
+import { neutralTrader } from "./traderStops";
+import { collectionPorts } from "./distributionPorts";
 import type { LedgerRow, TradeFlow } from "./ledger";
-import { cargoSlots } from "./shipping";
+import { availableCarrier, cargoSlots } from "./shipping";
+export { availableCarrier } from "./shipping";
+import { fleetTimes, lapKey, lapPorts } from "./routeTiming";
+import { lapEstimate } from "./tradeHistory";
 import type { ShipItem } from "./store";
 
 const norm = (s: string | undefined) => (s || "").trim().toLowerCase();
@@ -55,11 +60,13 @@ export type RouteNoteKind =
   /** The timed hulls on this run can't move what it has to move. */
   | "short"
   /** IDEA: these ships' cargo fits in one of them. */
-  | "merge";
+  | "merge"
+  | "swap";
 
 export interface RouteNote {
   kind: RouteNoteKind;
   text: string;
+  detail?: string;
   /** A suggestion rather than a fault — counted and tinted apart. */
   idea?: boolean;
 }
@@ -67,19 +74,26 @@ export interface RouteNote {
 /** One ship running a leg, carrying its stored position so a tap can open it
  *  in the fleet list (the list sorts, the store doesn't — build 82's rule). */
 export interface RouteShipRef {
+  timingKey?: string;
+  stops?: string[];
   name: string;
   type?: string;
   /** Its cargo on this leg, in the order it was typed. */
   goods: string[];
+  returnGoods?: string[];
   /** Cargo slots for its type, when the game knows the hull. */
   holds?: number;
   /** Minutes for one lap of the run, as timed in game (build 135). */
   rt?: number;
+  measured?: boolean;
+  via?: string[];
   /** Gold a minute it costs to keep, when the game knows the hull (build 136). */
   upkeep?: number;
   /** What it can actually shift, t/min — `holds × slotTons ÷ rt`. Needs both
    *  a known hull and a lap time, so it's absent until the run is timed. */
   moves?: number;
+  /** Ledger demand per lap, only when cargo can be attributed to this ship. */
+  load?: { tons: number; slots: number; percent: number };
   /** Position in the stored `ships` array. */
   idx: number;
 }
@@ -105,6 +119,7 @@ export interface RouteGood {
 }
 
 export interface RouteLeg {
+  directSale?: string;
   from: string;
   to: string;
   goods: RouteGood[];
@@ -128,7 +143,32 @@ export interface RouteBoard {
   ideas: number;
 }
 
+// Keep directional legs for ledger calculations. In lists, put a return
+// delivery on the carrier's own row and keep genuinely unassigned goods.
+export function routeCards(board:RouteBoard) {
+  const carriers=new Map(board.legs.flatMap(l=>l.ships.map(s=>[s.name,{leg:l,ship:s}] as const)));
+  return board.legs.flatMap(leg=>{
+    const goods=leg.goods.filter(g=>!g.ships.length || !g.ships.every(name=>{
+      const item=carriers.get(name);
+      return item && norm(item.leg.from)===norm(leg.to) && norm(item.leg.to)===norm(leg.from) &&
+        item.ship.returnGoods?.some(x=>norm(x)===norm(g.good));
+    }));
+    if (goods.length===leg.goods.length) return [leg];
+    return goods.length || leg.ships.length ? [{...leg,goods}] : [];
+  });
+}
+
+export function carries(s:ShipItem,from:string,to:string,good:string) {
+  if (s.doing==="Destroyed" || s.doing==="Decommissioned") return false;
+  const match=(v:string)=>norm(v)===norm(good);
+  return !!((norm(s.from)===norm(from) && (norm(s.to)===norm(to) || s.via?.some(n=>norm(n)===norm(to))) && s.cargo?.some(match)) ||
+    (norm(s.to)===norm(from) && norm(s.from)===norm(to) && s.returnCargo?.some(match)));
+}
+
 export interface RouteBoardInput {
+  game?: import("./games").Game;
+  setups?: Record<string, import("./islandSetup").IslandSetup>;
+  hubFor?: (good:string)=>string|undefined;
   /** Ticked links — `islandLinks`, the same rows `applyTrade` is fed. */
   links: TradeFlow[];
   ships: ShipItem[];
@@ -159,27 +199,26 @@ export interface RouteBoardInput {
 /** A leg's identity: direction matters, case doesn't. */
 const legKey = (from: string, to: string) => `${norm(from)}\u0000${norm(to)}`;
 
-function rowsOf(ledgers: Record<string, LedgerRow[]>, isle: string) {
-  const want = norm(isle);
-  for (const [name, rows] of Object.entries(ledgers)) if (norm(name) === want) return rows;
-  return undefined;
-}
-
-function rowOf(ledgers: Record<string, LedgerRow[]>, isle: string, good: string) {
-  const want = norm(good);
-  return rowsOf(ledgers, isle)?.find((r) => norm(r.name) === want);
+// Build only the indexes touched by this board. A single source can
+// feed several destinations, and each row also supplies urgency and load.
+function ledgerLookup(ledgers: RouteBoardInput["ledgers"]) {
+  const ports = new Map(Object.entries(ledgers).map(([name, rows]) => [norm(name), rows]));
+  const indexed = new Map<string, Map<string, LedgerRow>>();
+  return (island: string, good: string) => {
+    const key = norm(island);
+    let rows = indexed.get(key);
+    if (!rows) {
+      rows = new Map((ports.get(key) ?? []).map(row => [norm(row.name), row]));
+      indexed.set(key, rows);
+    }
+    return rows.get(norm(good));
+  };
 }
 
 /** What actually sails: the source row's exports to this destination. Several
  *  flows can share a leg (a link AND a ship, or two ships), and `applyTrade`
  *  records one `exp` entry each, so they sum. */
-function movedOn(
-  ledgers: Record<string, LedgerRow[]>,
-  from: string,
-  good: string,
-  to: string
-): number | undefined {
-  const r = rowOf(ledgers, from, good);
+function movedOn(r: LedgerRow | undefined, to: string): number | undefined {
   if (!r?.exp) return undefined;
   const want = norm(to);
   let total = 0;
@@ -201,12 +240,7 @@ function movedOn(
  *  production above zero — and that production already covers its local use.
  *  An island that re-exports the good is a relay, not a dead end, so it is
  *  never flagged either. */
-function coversItsOwn(
-  ledgers: Record<string, LedgerRow[]>,
-  isle: string,
-  good: string
-): boolean {
-  const r = rowOf(ledgers, isle, good);
+function coversItsOwn(r: LedgerRow | undefined): boolean {
   if (!r) return false;
   const exported = (r.exp || []).reduce((a, e) => a + e.tpm, 0);
   if (exported > EPS) return false;
@@ -224,22 +258,14 @@ function coversItsOwn(
  *  category (a need above a want), then industry, then construction last. That
  *  last place is the whole point — a building that waits costs time, a
  *  resident that goes without costs population. */
-function urgencyOf(
-  ledgers: Record<string, LedgerRow[]>,
-  isle: string,
-  good: string,
-  /** Where to look if the destination's row can't say — see below. */
-  fallback?: string
-): { urgency: RouteGood["urgency"]; catLbl?: string; rank: number } {
+function urgencyOf(destination: LedgerRow | undefined, source: LedgerRow | undefined): { urgency: RouteGood["urgency"]; catLbl?: string; rank: number } {
   // A good's nature is the good's, not the island's — Bread is a need
   // wherever it lands. That matters here because a row created purely by an
   // arrival (`ensureRow` in applyTrade, for a good the destination neither
   // makes nor uses) carries no classification at all, which is exactly the
   // case a trade run is most likely to be. The source made the thing, so its
   // row knows what it is; fall back to that rather than shrugging.
-  const r =
-    pickClassified(rowOf(ledgers, isle, good)) ??
-    (fallback ? pickClassified(rowOf(ledgers, fallback, good)) : undefined);
+  const r = pickClassified(destination) ?? pickClassified(source);
   if (!r) return { urgency: undefined, rank: 50 };
   if (r.cat !== undefined)
     return {
@@ -269,6 +295,19 @@ const list = (xs: string[]) =>
     ? xs.join("")
     : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
+// With one slot per good, the shortest time to fill any allocation
+// limits the lap. Only adding a slot to that bottleneck can raise the limit.
+export function maxLapSeconds(rates: number[], holds: number, tons: number) {
+  if (!rates.length || holds < rates.length) return 0;
+  const slots = rates.map(() => 1);
+  for (let used = rates.length; used < holds; used++) {
+    const tightest = rates.reduce((best, rate, i) =>
+      rate / slots[i] > rates[best] / slots[best] ? i : best, 0);
+    slots[tightest]++;
+  }
+  return Math.floor(Math.min(...rates.map((rate, i) => slots[i] * tons * 60 / rate)) + EPS);
+}
+
 /** Every run you have going, with what's wrong with it.
  *
  *  Legs come from two places and are keyed the same way: a ticked link makes a
@@ -282,6 +321,13 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   );
   const gone = new Set((input.gone || []).map(norm));
   const holds = new Map(Object.entries(input.holds || {}).map(([k, v]) => [norm(k), v]));
+  const hubs=new Set(collectionPorts(ships).map(norm));
+  const idleShips = ships.filter(availableCarrier);
+  const spare = idleShips.flatMap(s => {
+    const size = holds.get(norm(s.type));
+    const cost = upkeeps.get(norm(s.type));
+    return size && cost !== undefined ? [{ ship: s, size, cost }] : [];
+  }).sort((a, b) => a.cost - b.cost || b.size - a.size);
   const held = new Map(islands.map((n) => [norm(n), n]));
   // Prefer the island list's spelling for a name typed three different ways.
   const display = (n: string) => held.get(norm(n)) || n.trim();
@@ -312,11 +358,12 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
   for (const l of links) {
     if (!l?.good || !l.from || !l.to) continue;
     addGood(leg(l.from, l.to), l.good, "link");
+    if (l.a7sVia) addGood(leg(l.from, l.to), l.good, l.a7sVia.carrier);
   }
 
   const loose: RouteNote[] = [];
-  let traders = 0;
-  let idlers = 0;
+  const idlers = idleShips.length;
+  const sharedTime = fleetTimes(ships.filter(s=>s && !gone.has(norm(s.doing))), input.setups);
   ships.forEach((s, idx) => {
     if (!s?.name) return;
     const job = (s.doing || "").trim();
@@ -324,11 +371,6 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     const isTrader = norm(job) === norm(tradeJob);
     const cargo = (s.cargo || []).filter((g) => norm(g));
     const ends = !!(s.from && s.to);
-    if (isTrader) traders++;
-    // A hull with nothing to do is one the board can offer to a leg that has
-    // no carrier. "Said nothing" counts: an untagged ship is usually one you
-    // forgot about, which is the same problem.
-    else if (!job || norm(job) === "idle") idlers++;
     if (!ends) {
       // Only a declared trader is missing something by having no route — a
       // frigate is not a broken trade run.
@@ -342,35 +384,60 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       return;
     }
     // from/to are filled in, so this ship IS a run whatever its job says.
+    for (const pickup of s.collection?.pickups?.slice(1) ?? [])
+      for(const good of pickup.goods) addGood(leg(pickup.from,s.to!),good,s.name);
     const d = leg(s.from!, s.to!);
     const hold = holds.get(norm(s.type));
-    const rt = Number(s.rt) > 0 ? Number(s.rt) : undefined;
+    const rt = Number(s.rt) > 0 ? Number(s.rt) : sharedTime(s) ?? lapEstimate(s.observed)?.mean;
     // What a lap is worth: a full hold, delivered once per lap. Needs the hull
     // size, the game's tons-per-slot and a lap time — any one missing and the
     // run simply isn't sized rather than being sized on a guess.
     const moves =
       hold !== undefined && rt !== undefined && slotTons ? (hold * slotTons) / rt : undefined;
+    // Additional deliveries use existing links, just like imported loops.
+    // Only the last island owns the hull, so capacity is counted once.
+    const via = cargo.length===1 ? s.via?.filter(to=>{
+      const other=legs.get(legKey(s.from!,to));
+      if (!other?.goods.get(norm(cargo[0]))?.linked) return false;
+      addGood(other,cargo[0],s.name);
+      return true;
+    }) : undefined;
     d.ships.push({
+      timingKey: lapKey(s, input.setups), stops: lapPorts(s, input.setups),
+      ...(via?.length ? {via} : {}),
       name: s.name,
       ...(s.type ? { type: s.type } : {}),
       goods: cargo,
+      ...(s.returnCargo?.length && {returnGoods:s.returnCargo}),
       ...(hold === undefined ? {} : { holds: hold }),
       ...(rt === undefined ? {} : { rt }),
+      ...(!s.rt && rt ? { measured: true } : {}),
       ...(moves === undefined ? {} : { moves }),
       ...(upkeeps.has(norm(s.type)) ? { upkeep: upkeeps.get(norm(s.type)) } : {}),
       idx,
     });
     for (const g of cargo) addGood(d, g, s.name);
+    // The same hull unloads before collecting its return goods. Attribute
+    // the reverse flow without giving the planner a second copy of the ship.
+    for (const g of s.returnCargo ?? []) addGood(leg(s.to!, s.from!), g, s.name);
   });
 
+  const rowOf = ledgerLookup(ledgers);
+  const trader = (name:string) => (input.game ?? "anno1800")==="anno1800" && !held.has(norm(name))
+    ? neutralTrader(name) : undefined;
   const out: RouteLeg[] = [];
   for (const d of legs.values()) {
+    const directSale = trader(d.to);
     const notes: RouteNote[] = [];
+    const ranks = new Map<string, number>();
     const goods: RouteGood[] = [...d.goods.values()]
       .sort((a, b) => a.good.localeCompare(b.good))
       .map((g) => {
-        const tpm = movedOn(ledgers, d.from, g.good, d.to);
-        const u = urgencyOf(ledgers, d.to, g.good, d.from);
+        const source = rowOf(d.from, g.good);
+        // Sales have no receiving island ledger from which to infer a rate.
+        const tpm = directSale ? undefined : movedOn(source, d.to);
+        const u = urgencyOf(rowOf(d.to, g.good), source);
+        ranks.set(g.good, u.rank);
         return {
           good: g.good,
           ...(tpm === undefined ? {} : { tpm }),
@@ -387,14 +454,13 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // advice is stable.
     const byUrgency = [...goods].sort(
       (a, b) =>
-        urgencyOf(ledgers, d.to, a.good, d.from).rank -
-          urgencyOf(ledgers, d.to, b.good, d.from).rank ||
+        ranks.get(a.good)! - ranks.get(b.good)! ||
         a.good.localeCompare(b.good)
     );
     const dispensable = [...byUrgency].reverse();
 
     // --- an end that isn't yours any more -------------------------------
-    const lost = [d.from, d.to].filter((n) => !held.has(norm(n)));
+    const lost = [d.from, d.to].filter((n) => !held.has(norm(n)) && !trader(n));
     if (lost.length)
       notes.push({
         kind: "orphan",
@@ -406,18 +472,8 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
 
     // --- goods with nobody carrying them --------------------------------
     const uncarried = goods.filter((g) => !g.ships.length).map((g) => g.good);
-    if (uncarried.length && !d.ships.length)
-      notes.push({
-        kind: "no-ship",
-        text: `No ship on this run — ${list(uncarried)} ${
-          uncarried.length === 1 ? "is" : "are"
-        } linked but nothing is carrying ${uncarried.length === 1 ? "it" : "them"}.`,
-      });
-    else if (uncarried.length)
-      notes.push({
-        kind: "no-ship",
-        text: `${list(uncarried)} ${uncarried.length === 1 ? "is" : "are"} linked but not in any ship's hold on this run.`,
-      });
+    if (uncarried.length)
+      notes.push({ kind: "no-ship", text: `No ship · ${list(uncarried)}` });
 
     // --- a trader here that never said what it carries ------------------
     for (const s of d.ships)
@@ -446,7 +502,8 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       });
 
     // --- the destination makes its own now ------------------------------
-    const stale = goods.filter((g) => coversItsOwn(ledgers, d.to, g.good)).map((g) => g.good);
+    const stale = directSale || hubs.has(norm(d.to)) ? [] : goods.filter(g => norm(input.hubFor?.(g.good))!==norm(d.to) &&
+      coversItsOwn(rowOf(d.to,g.good))).map(g=>g.good);
     if (stale.length)
       notes.push({
         kind: "covered",
@@ -484,19 +541,35 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // otherwise capacity is a floor, and calling a run short because you
     // hadn't got round to timing the second ship would be crying wolf. The
     // untimed ones are reported instead, and the card asks for their times.
-    const needed = goods.reduce((a, g) => a + (g.tpm ?? 0), 0);
+    // A charter or another leg of a loop carries its own cargo. Don't
+    // charge that tonnage to a timed hull sharing the same island pair.
+    const sizedGoods = goods.filter(g => !g.ships.length || d.ships.some(s => g.ships.includes(s.name)));
+    // Reuse the same rate for total demand, each trial lap and ship loads.
+    const ratesByGood = new Map(sizedGoods.map(g => {
+      let rate = g.tpm ?? 0;
+      for (const ship of d.ships) {
+        if (!ship.via || !ship.goods.some(name => norm(name) === norm(g.good))) continue;
+        const source = rowOf(d.from, g.good);
+        for (const stop of ship.via) rate += movedOn(source, stop) ?? 0;
+      }
+      return [g, rate] as const;
+    }));
+    const sizedRate = (g: RouteGood) => ratesByGood.get(g)!;
+    const needed = sizedGoods.reduce((sum, g) => sum + sizedRate(g), 0);
     const capacity = d.ships.reduce((a, sh) => a + (sh.moves ?? 0), 0);
     const untimed = d.ships.filter((sh) => sh.moves === undefined).map((sh) => sh.name);
-    const slotsFor = (minutes: number) => goods.reduce((sum, g) =>
-      sum + cargoSlots(g.tpm ?? 0, minutes, slotTons!), 0);
+    const slotsFor = (minutes: number) => sizedGoods.reduce((sum, g) =>
+      sum + cargoSlots(sizedRate(g), minutes, slotTons!), 0);
     const lap = d.ships[0]?.rt;
+    const shortText = `Demand not met. Add ${d.ships.length === 1 ? "a second" : "another"} ship or more slots.`;
     if (slotTons && lap && !untimed.length && d.ships.every(sh => sh.rt === lap) &&
         capacity + EPS >= needed) {
       const slots = slotsFor(lap);
       const available = d.ships.reduce((sum, sh) => sum + (sh.holds || 0), 0);
       if (slots > available) notes.push({
         kind: "short",
-        text: `Separate goods need ${slots} slots per lap. This run has ${available}.`,
+        text: shortText,
+        detail: `${slots} slots needed · ${available} available`,
       });
     }
     if (!untimed.length && d.ships.length && needed > EPS && capacity + EPS < needed) {
@@ -513,22 +586,45 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       // stalled brick run as an emergency — and stops it burying a real one.
       const popGoods = byUrgency.filter((g) => g.urgency === "pop");
       const stake = popGoods.length
-        ? ` ${list(popGoods.map(withCat))} ${popGoods.length === 1 ? "is" : "are"} on it.`
-        : byUrgency.some((g) => g.urgency === "build") &&
-            byUrgency.every((g) => g.urgency !== "pop")
-          ? " Nothing here is a population good, so this is slower building rather than unhappy residents."
-          : "";
+        ? list(popGoods.map(withCat))
+        : byUrgency.some((g) => g.urgency === "build") ? "Slower construction" : "";
       notes.push({
         kind: "short",
-        text:
-          `This run has to shift ${round(needed)} t/min and its ${
-            d.ships.length === 1 ? "hull moves" : "hulls move"
-          } ${round(capacity)} — ${round(gap)} short.` +
-          (more
-            ? ` ${plural(more, `more ${best.type || "hull"}`, `more ${best.type || "hull"}s`)} would cover it.`
-            : "") +
+        text: shortText,
+        detail: [
+          `${round(gap)} t/min short`,
+          more ? plural(more, `more ${best.type || "ship"}`, `more ${best.type || "ship"}s`) : "",
           stake,
+        ].filter(Boolean).join(" · "),
       });
+    }
+
+    // A shared good has no recorded split. Never count its full rate on
+    // both ships or infer a replacement for an incomplete manifest.
+    if (slotTons && !untimed.length && !lost.length) {
+      for (const sh of d.ships) {
+        const cargo = goods.filter(g => g.ships.includes(sh.name));
+        if (!cargo.length || cargo.length !== sh.goods.length ||
+            cargo.some(g => g.tpm === undefined || g.ships.length !== 1)) continue;
+        const rates = cargo.map(sizedRate);
+        const tons = rates.reduce((a, rate) => a + rate * sh.rt!, 0);
+        const slots = rates.reduce((a, rate) => a + cargoSlots(rate, sh.rt!, slotTons), 0);
+        sh.load = { tons, slots, percent: 100 * tons / (sh.holds! * slotTons) };
+        if (notes.length || sh.upkeep === undefined || d.ships.length !== 1 ||
+            sh.goods.length !== goods.length || ships[sh.idx].returnCargo?.length || ships[sh.idx].a7sRoute) continue;
+        const alternative = spare.find(c => c.cost < sh.upkeep! && c.size >= slots);
+        if (!alternative) continue;
+        const seconds = maxLapSeconds(rates, alternative.size, slotTons);
+        if (!seconds) continue;
+        const limit = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        notes.push({
+          kind: "swap", idea: true,
+          text: `Time idle ${alternative.ship.name} (${alternative.ship.type}) on this run. ` +
+            `It can replace ${sh.name} if a round trip including loading takes ${limit} or less. ` +
+            `Route upkeep would fall by ${round(sh.upkeep - alternative.cost)} gold/min. ` +
+            `Fleet upkeep only falls if you retire a ship.`,
+        });
+      }
     }
 
     // --- IDEA: one hull could do the lot --------------------------------
@@ -547,7 +643,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
     // holds one good, so it needs at least as many as the run has goods. And
     // tonnage, WHEN the run is timed — a cheap small hull that can't shift
     // what the run has to shift is not a saving, it's a blocked run.
-    if (d.ships.length > 1) {
+    if (d.ships.length > 1 && !d.ships.some(s => ships[s.idx].returnCargo?.length)) {
       const all = new Set<string>();
       for (const sh of d.ships) for (const g of sh.goods) all.add(norm(g));
       const sized = !untimed.length && needed > EPS;
@@ -589,7 +685,7 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
       }
     }
 
-    out.push({ from: d.from, to: d.to, goods, ships: d.ships, notes, needed, capacity, untimed });
+    out.push({ ...(directSale && {directSale}), from: d.from, to: d.to, goods, ships: d.ships, notes, needed, capacity, untimed });
   }
 
   // --- hulls doing nothing while a leg goes uncarried --------------------
@@ -601,7 +697,6 @@ export function routeBoard(input: RouteBoardInput): RouteBoard {
         uncarried === 1 ? "it" : "them"
       }, and ${plural(idlers, "ship is", "ships are")} sitting idle.`,
     });
-  void traders;
 
   // Problems first — this board exists to be read top-down when you've lost
   // the thread — then ideas, then the runs that are simply fine.

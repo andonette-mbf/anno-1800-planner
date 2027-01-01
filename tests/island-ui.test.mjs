@@ -108,17 +108,17 @@ const ledgTile = (n, good) =>
 const ledgText = (n, good) => ledgTile(n, good)?.getAttribute("aria-label") || "";
 
 // --- Cape Trelawney settles as its own island (build 84) ------------------
-const addIsleRow = () => $(".card")[0].querySelector(".plrow");
-await fire(addIsleRow().querySelector(".ddbtn"));
-const kits = $(".ddpop .ddopt").map((el) => el.textContent.trim());
+const addIsleRow = () => document.querySelector("#createIsland .plrow");
+const kits = [...addIsleRow().querySelectorAll(".qisle .chip")].map(el => el.textContent.trim());
 check(
   "the new-island menu offers Cape Trelawney on its own",
   kits.includes("Cape Trelawney") && kits.includes("Old World"),
   kits.join(" | ")
 );
-await fire(document.querySelector(".ddbtn.open"));
+await fire(addIsleRow().querySelector(".qisle .chip"));
 
-// --- both start open, as they always were --------------------------------
+check("a multi-island save starts with summaries", $(".isleblk.shut").length === 2);
+await fire(document.querySelector(".foldall"));
 check("two island blocks", blocks().length === 2, String(blocks().length));
 check("Crown Falls lists its buildings", bodyOf("Crown Falls") === 2, String(bodyOf("Crown Falls")));
 check("its ledger is on screen", !!blockFor("Crown Falls").querySelector(".iledger"));
@@ -139,7 +139,7 @@ check("its ledger survives the fold", !!blockFor("Crown Falls").querySelector(".
 check("so is the add-building row", !blockFor("Crown Falls").querySelector(".plrow input"));
 check(
   "the built count stays",
-  blockFor("Crown Falls").querySelector(".muted")?.textContent === "2/2",
+  blockFor("Crown Falls").querySelector(".muted")?.textContent === "3 built",
   blockFor("Crown Falls").querySelector(".muted")?.textContent
 );
 check(
@@ -151,11 +151,22 @@ check(
   blockFor("Crown Falls").querySelector(".iledger")?.textContent
 );
 check(
-  "✕ and 👁 wait for the island to be opened; ⏸ Pause stays",
+  "management actions stay behind the island menu",
   !blockFor("Crown Falls").querySelector(".qeye") &&
     ![...blockFor("Crown Falls").querySelectorAll("button")].some((b) => b.textContent.trim() === "✕") &&
-    !!blockFor("Crown Falls").querySelector(".qsleep")
+    !!blockFor("Crown Falls").querySelector(".islandMore")
 );
+const pauseCrown = () => blockFor("Crown Falls").querySelector(".islandTools .qsleep");
+check("pause is visible outside the menu",pauseCrown()?.getAttribute("aria-label")==="Pause Crown Falls");
+await fire(pauseCrown());
+check("resume is available while folded",pauseCrown()?.getAttribute("aria-label")==="Resume Crown Falls" &&
+  !bodyOf("Crown Falls") && document.querySelector(".islandStrip").textContent.includes("Crown Falls · Paused"));
+await fire(pauseCrown());
+check("resume restores the active state",pauseCrown()?.getAttribute("aria-label")==="Pause Crown Falls");
+await fire(blockFor("Crown Falls").querySelector(".islandMore"));
+check("check-in stays in the menu without unfolding the island",
+  !!blockFor("Crown Falls").querySelector(".qsleep") && !!blockFor("Crown Falls").querySelector(".qeye") && !bodyOf("Crown Falls"));
+await fire(blockFor("Crown Falls").querySelector(".islandMore"));
 check(
   "the other island is untouched",
   bodyOf("Ditchwater") === 2 && !blocks()[1].classList.contains("shut"),
@@ -215,6 +226,7 @@ check(
 check("Crown Falls has no zoo, so no link row", !culink("Crown Falls"));
 
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
+await fire(blockFor("Ditchwater").querySelector(".islandMore"));
 check(
   "folded up, the header still says what's in the zoo",
   blockFor("Ditchwater").querySelector(".isleculture")?.textContent.includes("2/133"),
@@ -252,10 +264,10 @@ const popToggle = (n) => popRow(n).querySelector(".ipoptgl");
 check("every island grew a 👥 row", !!popRow("Crown Falls") && !!popRow("Ditchwater"));
 check(
   "with nobody home it just offers itself",
-  popToggle("Crown Falls").textContent.includes("Residents…"),
+  popToggle("Crown Falls").textContent.includes("Resident details"),
   popToggle("Crown Falls").textContent
 );
-await fire(popToggle("Crown Falls"));
+if (popToggle("Crown Falls").getAttribute("aria-expanded") !== "true") await fire(popToggle("Crown Falls"));
 const tierInput = (lbl) =>
   [...popRow("Crown Falls").querySelectorAll(".ipoptier")]
     .find((l) => l.textContent.trim().startsWith(lbl))
@@ -394,9 +406,10 @@ check(
   localStorage.getItem("anno_island_items") + " / " + gapNames().length
 );
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
+await fire(blockFor("Ditchwater").querySelector(".islandMore"));
 check(
-  "a folded island's header carries its 🌱 count",
-  /🌱 1\/14/.test(blockFor("Ditchwater").textContent),
+  "a folded island menu carries its resources count",
+  /Resources 1\/14/.test(blockFor("Ditchwater").textContent),
   blockFor("Ditchwater").textContent.slice(0, 80)
 );
 await fire(blockFor("Ditchwater").querySelector(".isletog"));
@@ -449,8 +462,8 @@ check(
 );
 check(
   "…but the head keeps a row count and the short count",
-  /Ledger · \d+ rows/.test(ledgTog("Crown Falls").textContent) &&
-    /⚠ \d+ short/.test(ledgOf("Crown Falls").textContent),
+  /Production · \d+ rows/.test(ledgTog("Crown Falls").textContent) &&
+    /\d+ short/.test(ledgOf("Crown Falls").textContent),
   ledgOf("Crown Falls").textContent
 );
 check(
@@ -480,7 +493,7 @@ check(
 
 // --- switch a building off (build 129) ---------------------------------------
 // The ⏸ on a built row pauses the line: it stays in the inventory (still
-// built, still 2/2) but leaves the ledger — its output AND its inputs. Press
+// built, still 3 built) but leaves the ledger — its output AND its inputs. Press
 // ▶ and it's back. Crown Falls' Sawmill: pausing drops Timber (+4); the Wood
 // row stays — the trade link still lands Ditchwater's surplus as stock.
 const tileOf = (isle, t) =>
@@ -513,7 +526,7 @@ const ledgNames = (isle) =>
   ledgTiles(isle).map((b) => b.getAttribute("aria-label").split(":")[0]);
 if (ledgOf("Crown Falls").classList.contains("shut")) await fire(ledgTog("Crown Falls"));
 await openRow("Crown Falls", "Sawmill");
-check("the built Sawmill carries a ⏸", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "⏸");
+check("the built Sawmill offers Pause", popFor("Sawmill")?.querySelector(".qoff")?.textContent === "Pause");
 await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
   "pausing marks the tile off and stores the flag",
@@ -528,9 +541,16 @@ check(
   !ledgNames("Crown Falls").some((n) => n.includes("Timber")),
   ledgNames("Crown Falls").join()
 );
+{
+  const card = blockFor("Crown Falls");
+  const inventory = card.querySelector(".isletuck");
+  const ledger = card.querySelector(".productionLedger");
+  check("inventory comes before production chains", !!ledger && !!(inventory.compareDocumentPosition(ledger) & 4));
+  check("the island omits Look ahead", !card.textContent.includes("Look ahead"));
+}
 check(
   "the island still counts it as built",
-  blockFor("Crown Falls").textContent.includes("2/2")
+  blockFor("Crown Falls").querySelector(".isletuck > summary").textContent.includes("3 built")
 );
 await fire(popFor("Sawmill").querySelector(".qoff"));
 check(
@@ -675,7 +695,7 @@ check("…with the tick", !!bakery().querySelector("[role=checkbox]"));
 check("…the ⏸", !!bakery().querySelector(".qoff"));
 check("…the counter for what it can have fitted", !!bakery().querySelector(".schip"), bakery().textContent);
 check("…the −/＋ count buttons", bakery().querySelectorAll(".qmove").length === 2);
-check("…the remove", !!btnIn(bakery(), "✕"));
+check("…the remove", !!btnIn(bakery(), "Remove building"));
 check("…and a ✓ Done to shut it", !!bakery().querySelector(".shipdone"));
 check(
   "nothing fitted, so it says nothing rather than showing empty words",
@@ -727,16 +747,17 @@ const addBldg = () =>
   [...blockFor("Crown Falls").querySelectorAll(".plrow input")].find((el) =>
     (el.placeholder || "").startsWith("Add building")
   );
+const farmQty = blockFor("Crown Falls").querySelector('[aria-label="Building quantity on Crown Falls"]');
+await setValue(farmQty, "2");
 await setValue(addBldg(), "Sheep Farm");
 await act(async () => {
   addBldg().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 });
 const sheepTile = () => tileOf("Crown Falls", "Sheep Farm");
 const sheep = () => popFor("Sheep Farm");
-check("the farm is listed", !!sheepTile(), blockFor("Crown Falls").textContent);
+check("the farm batch is listed and quantity resets", farmQty.value === "1" && sheepTile()?.getAttribute("aria-label").includes("×2"), blockFor("Crown Falls").textContent);
 await openRow("Crown Falls", "Sheep Farm");
-// Two more farms, then two of the three silo'd.
-await fire(countUp(sheep()));
+// One more farm, then two of the three silo'd.
 await fire(countUp(sheep()));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));
 await fire(sheep().querySelector('.schip button[aria-label="One silo more"]'));
@@ -757,7 +778,7 @@ check(
 // pointing at the building you pressed — the lesson build 82 learnt on the
 // fleet.
 await openRow("Crown Falls", "Sheep Farm");
-const azBtn = [...$(".card")[0].querySelectorAll(".linkbtn")].find(
+const azBtn = [...blockFor("Crown Falls").querySelectorAll(".linkbtn")].find(
   (b) => b.textContent.trim() === "A→Z"
 );
 await fire(azBtn);
@@ -781,7 +802,7 @@ await fire(azBtn);
 // Removing from the popover clears it rather than leaving the next building
 // open in its place.
 await openRow("Crown Falls", "Sheep Farm");
-await fire(btnIn(sheep(), "✕"));
+await fire(btnIn(sheep(), "Remove building"));
 check("✕ removes the item", !sheepTile(), blockFor("Crown Falls").textContent);
 check(
   "…and leaves no popover open behind it",
@@ -860,12 +881,12 @@ await commitNumber(control("Total productivity for Bakery"), 200);
 await commitNumber(control("Buildings covered for Bakery"), 1);
 await shutRow();
 check("manual productivity and coverage survive remount", left() === "1" && tileOf("Crown Falls", "Bakery").getAttribute("aria-label").includes("200%"));
-// Build 181: the one mill makes 2 and the residents' bread only wants 0.91 of
-// flour, so the mill is NOT short any more — the grain it and the brewery
-// chain would eat is. Tick that.
-check("a mill that covers what is eaten is not asked for again", !control("Build 1 × Flour Mill"));
-await tick(control("Build 2 × Grain Farm"));
-check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 2 && !control("Build 2 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
+// Two Bakeries, one at 200%, need 3 Flour/min. One mill makes 2.
+// Both mills and the Malthouse reserve 2 Grain/min each, plus silo feed.
+check("the boosted bakery needs a second mill", !!control("Build 1 × Flour Mill"));
+await tick(control("Build 7 × Grain Farm"));
+check("ledger tick fills the shortage", saved().find(c => c.t === "Grain Farm")?.n === 7 &&
+  !control("Build 7 × Grain Farm") && !control("Build 1 × Grain Farm"), JSON.stringify(saved()));
 
 const { planCheck } = await import(path.join(out, "lib/plancheck.js"));
 const breadPlan = { ...E.DEFAULT_STATE, sel: { bread: { mode: "fac", val: 4 } } };
@@ -874,6 +895,98 @@ const afterTrade = planCheck(breadPlan, [], [
 ]);
 check("plan credits imports once and reserves exports", afterTrade.rows.find(r => r.good === "Bread").remaining === 1);
 
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow" }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ "Crown Falls": [
+  { t:"Red Pepper Farm", done:true, n:2 }, { t:"Artisanal Kitchen", done:true, n:2 }
+]}));
+app = await mount();
+if (popToggle("Crown Falls").getAttribute("aria-expanded") !== "true") await fire(popToggle("Crown Falls"));
+const chooseCap = async label => {
+  await fire(blockFor("Crown Falls").querySelector(".taskpopcap"));
+  await fire($(".ddpop .ddopt").find(o => o.textContent.includes(label)));
+};
+await chooseCap("Artisans");
+const maxArtisans = () => blockFor("Crown Falls").querySelector('[aria-label="Population cap for Artisans on Crown Falls"]');
+const capSetting = () => JSON.parse(localStorage.getItem("anno_island_setups"))["Crown Falls"].growth;
+await act(async () => { const input = maxArtisans(); input.focus(); input.value="700"; input.blur(); });
+check("resident details save an Artisan cap",capSetting().capCount===700 && maxArtisans().value==="700");
+await chooseCap("Workers");
+check("changing tier clears the previous headcount",!maxArtisans() && !capSetting().capCount);
+await chooseCap("any tier");
+await fire(popToggle("Crown Falls"));
+await openRow("Crown Falls", "Red Pepper Farm");
+const selectSeed = async name => {
+  await fire(control("Specialist for Red Pepper Farm"));
+  await fire($(".ddpop .ddopt").find(o => o.textContent.startsWith(name)));
+};
+const socket = () => JSON.parse(localStorage.getItem("anno_island_items"))["Crown Falls"] || {};
+await selectSeed("Red Pepper Seeds");
+check("standard seeds supply fertility separately and reduce output",saved()[0].productivity?.percent === 85 &&
+  socket().tu.includes("Red Pepper Seeds") && !socket().fert &&
+  blockFor("Crown Falls").textContent.includes("Red Peppers 85%"),JSON.stringify(saved()));
+check("two seeded farms leave one more to build",!!control("Build 1 × Red Pepper Farm"));
+const ashInput = control("Specialist working in Red Pepper Farm");
+await act(async () => {
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set.call(ashInput,"Wood Ash");
+  ashInput.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+});
+await fire(control("Fit specialist in Red Pepper Farm"));
+const ashBox = () => control("Wood Ash coverage for Red Pepper Farm");
+const outputPepper = () => control("Tonnes per minute for Red Pepper Farm").placeholder;
+check("Wood Ash covers both seeded farms",ashBox().value==="2" && outputPepper()==="1.15" &&
+  !control("Build 1 × Red Pepper Farm") && blockFor("Crown Falls").textContent.includes("Red Peppers 115%"));
+await commitNumber(ashBox(),1);
+check("one covered pepper farm balances two kitchens",outputPepper()==="1");
+await commitNumber(ashBox(),0);
+check("zero coverage keeps the seed penalty",outputPepper()==="0.85" && !!control("Build 1 × Red Pepper Farm"));
+await commitNumber(ashBox(),2);
+await fire(control("Remove Wood Ash from Red Pepper Farm"));
+check("removing Wood Ash retains the seed",!ashBox() && outputPepper()==="0.85" && !!control("Build 1 × Red Pepper Farm"));
+await selectSeed("Quality Red Pepper Seeds");
+check("quality seeds replace ordinary seeds and clear the extra farm",saved()[0].productivity?.percent === 100 &&
+  socket().tu.length === 1 && !control("Build 1 × Red Pepper Farm"));
+await selectSeed("Hybrid Red Pepper Seeds");
+check("hybrid seed applies its bonus",saved()[0].productivity?.percent === 125);
+await fire(control("Remove Hybrid Red Pepper Seeds from Red Pepper Farm"));
+check("removing seeds restores normal output and removes supplied fertility",!saved()[0].productivity && !socket().tu);
+await selectSeed("Red Pepper Seeds");
+await shutRow();
+await tick(control("Build 1 × Red Pepper Farm"));
+check("new pepper farms inherit full seed coverage",saved()[0].n === 3 && saved()[0].productivity?.covered === 3,JSON.stringify(saved()));
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Taborime"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({Taborime:"en"}));
+localStorage.setItem("anno_island_checks", JSON.stringify({Taborime:[
+  {t:"Sanga Farm",done:true}, {t:"Goat Farm",done:true,n:2}, {t:"Dry-House",done:true}
+]}));
+app = await mount();
+const enFarms = () => JSON.parse(localStorage.getItem("anno_island_checks")).Taborime;
+const enControl = label => document.querySelector(`[aria-label="${label}"]`);
+check("a dry Sanga Farm leaves the Dry-House short",!!enControl("Build 1 × Sanga Farm"));
+const pastureOut = t => enControl("Tonnes per minute for "+t).placeholder;
+await openRow("Taborime","Sanga Farm");
+await fire(btnIn(popFor("Sanga Farm"),"Irrigated"));
+check("one irrigated Sanga doubles and removes the dry-house shortfall",enFarms()[0].irrigated===1 &&
+  pastureOut("Sanga Farm")==="2" && !enControl("Build 1 × Sanga Farm"));
+await fire(btnIn(popFor("Sanga Farm"),"Irrigated"));
+check("turning off irrigation restores normal production",!enFarms()[0].irrigated && pastureOut("Sanga Farm")==="1");
+await openRow("Taborime","Goat Farm");
+await fire(enControl("One irrigated farm more"));
+check("a pair of goat farms can have one irrigated pasture",enFarms()[1].irrigated===1 && pastureOut("Goat Farm")==="3");
+await shutRow();
+await act(async () => app.unmount());
+app = await mount();
+await openRow("Taborime","Goat Farm");
+check("partial irrigation survives reload",pastureOut("Goat Farm")==="3");
+await fire(enControl("One irrigated farm fewer"));
+check("removing irrigation clears only the water bonus",pastureOut("Goat Farm")==="2");
+await openRow("Taborime","Dry-House");
+check("the Dry-House cannot be irrigated",!btnIn(popFor("Dry-House"),"Irrigated"));
+await shutRow();
 await act(async () => app.unmount());
 localStorage.clear();
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls"]));
@@ -903,6 +1016,7 @@ check("recording the factory does not ask for the same farms twice", !toBuild("P
 // remains the default until each island gets its own priorities.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 // (Build 165: lifestyle needs unlock off the SAVE's headcount — Workers' Rum
 // at 500 Artisans, Beef at 1 — so a third island supplies the Artisans.)
@@ -953,6 +1067,7 @@ check("legacy disabled wants stay off without changing lifestyle", !showsGood(cr
 // Each harbour settles its own exchanges, even on an empty industry island.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify([crown, "Foundry", "Farm", "Old", "Manola"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({
   [crown]: "ct", Foundry: "ct", Farm: "ct", Old: "ow", Manola: "nw",
@@ -987,7 +1102,9 @@ const field = label => port().querySelector(`[aria-label="${label}"]`);
 await tick(field("Commuter pier built on Foundry"));
 await commitNumber(field("Foundry local Workers balance"), -200);
 check("commuter totals only include connected Cape islands", port().textContent.includes("Pool +200"), port().textContent);
+check("planning a harbour leaves the contract form closed", !field("Export good") && port().textContent.includes("Docklands contracts"));
 await tick(field("Docklands built on Foundry"));
+check("building a harbour opens its contract editor", !!field("Export good"));
 for (const [label, value] of [["Minutes per visit at Foundry","20"],["Export good","Wool"],["Tonnes exported","20"],
   ["Import good","Fish"],["Tonnes imported","40"]]) await setValue(field(label), value);
 await fire(btnIn(port(), "Add contract"));
@@ -1013,7 +1130,10 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
 }));
 app = await mount();
 const plusSaved = () => JSON.parse(localStorage.getItem("anno_island_checks"))["Crown Falls"];
+const inventorySummary = () => blockFor("Crown Falls").querySelector(".isletuck > summary").textContent;
+check("inventory counts quantities and separates plans", inventorySummary().includes("2 built · 1 planned"));
 await fire(blockFor("Crown Falls").querySelector('[aria-label="Add another Bakery"]'));
+check("inventory total follows the stepper", inventorySummary().includes("3 built · 1 planned"));
 check("＋ on the tile adds a bakery", plusSaved()[0].n === 3, JSON.stringify(plusSaved()[0]));
 check("…without opening the popover", !document.querySelector(".invpop"));
 check("the ＋ is not counted as a tile", bodyOf("Crown Falls") === 2, String(bodyOf("Crown Falls")));
@@ -1027,6 +1147,7 @@ check("＋ on an unbuilt tile ticks it built, one of them", plusSaved()[1].done 
 // plainly when the source has nothing spare.
 await act(async () => app.unmount());
 localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 localStorage.setItem("anno_island_regions", JSON.stringify({ "Crown Falls": "ow", Ditchwater: "ow" }));
 localStorage.setItem("anno_island_pop", JSON.stringify({ "Crown Falls": { farmers: 200 } }));
@@ -1046,6 +1167,126 @@ check("a link with nothing behind it says so",
 await fire(blockFor("Crown Falls").querySelector('[aria-label="Stop importing Schnapps from Ditchwater"]'));
 check("✕ on the line unlinks it", !incs().some(t => t.startsWith("Schnapps")) &&
   JSON.parse(localStorage.getItem("anno_island_links")).length === 1, incs().join(" | "));
+
+// Island audit works with actual stock, including paused groups, on an
+// unpopulated island. Verifying a zero must never create a building.
+await act(async () => app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_isle_shut", "[]"); // Exercise the saved Open all preference.
+localStorage.setItem("anno_islands", JSON.stringify(["Cape", "Manola"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Cape: "ct", Manola: "nw" }));
+localStorage.setItem("anno_island_checks", JSON.stringify({ Cape: [
+  { t: "Bakery", done: true, off: true, n: 2, e: 1 },
+  { t: "bakery", done: true, n: 3, productivity: { percent: 120, covered: 2 } },
+  { t: "Flour Mill", done: false, n: 7 },
+  { t: "My warehouse", done: true },
+  { t: "Sheep Farm", done: true, off: true, s: 1 },
+] }));
+app = await mount();
+const auditControl = label => document.querySelector(`[aria-label="${label}"]`);
+const auditClick = label => fire(auditControl(label));
+const verified = name => auditControl("Verify " + name)?.getAttribute("aria-checked") === "true";
+const recorded = name => auditControl("Recorded " + name)?.textContent;
+const capeLines = () => JSON.parse(localStorage.getItem("anno_island_checks")).Cape;
+await auditClick("Manage Cape");
+await auditClick("Audit Cape");
+check("Cape uses Old World options and keeps custom entries",
+  recorded("Fishery") === "0" && !recorded("Hacienda Potato Farm") && recorded("My warehouse") === "1");
+check("paused and running groups count once each, planned quantities count as zero",
+  recorded("Bakery") === "5" && recorded("Flour Mill") === "0");
+const beforeAudit = JSON.stringify(capeLines());
+await auditClick("Verify Fishery");
+await auditClick("Verify Bakery");
+check("verification including zero leaves inventory untouched",
+  verified("Fishery") && verified("Bakery") && JSON.stringify(capeLines()) === beforeAudit);
+await act(async () => app.unmount());
+app = await mount();
+await auditClick("Manage Cape");
+await auditClick("Audit Cape");
+check("checks and date survive reload", verified("Fishery") && verified("Bakery") &&
+  document.querySelector('[role="dialog"] time')?.dateTime.startsWith(new Date().toISOString().slice(0,10)));
+await auditClick("Decrease Bakery");
+await auditClick("Increase Bakery");
+check("an edited count needs rechecking even after reversing it",
+  !verified("Bakery") && verified("Fishery") && recorded("Bakery") === "5");
+check("mixed groups retain pause, power and productivity",
+  capeLines()[0].off && capeLines()[0].e === 1 && capeLines()[1].productivity.covered === 2);
+await auditClick("Increase Sheep Farm");
+check("a paused group stays paused with its silo", capeLines()[4].off && capeLines()[4].s === 1 && recorded("Sheep Farm") === "2");
+await auditClick("Increase Flour Mill");
+check("one mill built from a proposed seven", recorded("Flour Mill") === "1");
+await auditClick("Increase Fishery");
+check("first addition clears verified zero", !verified("Fishery") && recorded("Fishery") === "1");
+check("correcting the last verified count retains the date", !!document.querySelector('[role="dialog"] time'));
+await auditClick("Decrease Fishery");
+await auditClick("Verify Fishery");
+check("can return to verified zero", verified("Fishery") && recorded("Fishery") === "0" && auditControl("Decrease Fishery").disabled);
+const auditButton = text => $('[role="dialog"] button').find(b => b.textContent === text);
+await fire(auditButton("Unchecked only"));
+check("filter hides verified zero and leaves outstanding entries", !recorded("Fishery") && recorded("Bakery") === "5");
+await fire(auditButton("Unchecked only"));
+const beforeReset = JSON.stringify(capeLines());
+await fire(auditButton("Start over"));
+await fire(document.querySelector('[role="dialog"] form button[type="submit"]'));
+check("reset clears only audit progress", !verified("Fishery") && !document.querySelector('[role="dialog"] time') &&
+  JSON.stringify(capeLines()) === beforeReset);
+await auditClick("Verify Fishery");
+await fire(document.querySelector('[data-slot="dialog-close"]'));
+await auditClick("Manage Manola");
+await auditClick("Audit Manola");
+check("a second island has its own region and progress", recorded("Hacienda Potato Farm") === "0" &&
+  !document.querySelector('[role="dialog"] time') && !recorded("Bakery"));
+await act(async () => app.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Reef"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Reef: "en" }));
+app = await mount();
+const goUpTo = () => blockFor("Reef").querySelector('[aria-label="Go up to"]');
+await fire(goUpTo());
+await fire($(".ddpop .ddopt").find(el => el.textContent.includes("Goat Milk")));
+check("Go up to saves directly without an island role",
+  JSON.parse(localStorage.getItem("anno_island_setups")).Reef.purpose?.through === "shepherds/goat_milk");
+await fire(goUpTo());
+await fire($(".ddpop .ddopt").find(el => el.textContent === "No limit"));
+check("No limit clears the stopping point", !JSON.parse(localStorage.getItem("anno_island_setups")).Reef.purpose);
+const purposePanel = blockFor("Reef").querySelector(".purposePlan:not(.houseAddition)");
+await act(async () => {
+  purposePanel.open = true;
+  purposePanel.dispatchEvent(new dom.window.Event("toggle"));
+});
+await fire(purposePanel.querySelector('[aria-label="Production goal"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Lobsters"));
+await setValue(purposePanel.querySelector('[aria-label="Export tonnes per minute"]'), "2");
+check("workforce is visible before saving", purposePanel.textContent.includes("100 needed") &&
+  !JSON.parse(localStorage.getItem("anno_island_setups") || "{}").Reef?.purpose);
+await fire(btnIn(purposePanel, "Save purpose"));
+check("island purpose shows the workers supplying themselves", purposePanel.textContent.includes("100 needed"));
+await fire(purposePanel.querySelector('[aria-label="Only import on Reef"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Goat Milk"));
+check("an import-only pick replans staffing immediately", purposePanel.textContent.includes("70 needed") &&
+  purposePanel.textContent.includes("Import Goat Milk"));
+await act(async () => app.unmount());
+
+localStorage.clear();
+localStorage.setItem("anno_islands", JSON.stringify(["Steelworks"]));
+localStorage.setItem("anno_island_regions", JSON.stringify({ Steelworks: "ow" }));
+localStorage.setItem("anno_island_setups", JSON.stringify({ Steelworks: { houses: { farmers: 1, workers: 1 } } }));
+app = await mount();
+const steel = blockFor("Steelworks").querySelector(".purposePlan:not(.houseAddition)");
+await act(async () => {
+  steel.open = true;
+  steel.dispatchEvent(new dom.window.Event("toggle"));
+});
+await fire(steel.querySelector('[aria-label="Production goal"]'));
+await fire($(".ddpop .ddopt").find(el => el.textContent.trim() === "Steel"));
+const rate = steel.querySelector('[aria-label="Export tonnes per minute"]');
+await setValue(rate, "6");
+check("steel includes new housing beyond recorded houses", steel.textContent.includes("830 needed") &&
+  steel.textContent.includes("660 needed"), steel.textContent);
+await setValue(rate, "4");
+check("less steel needs fewer people", steel.textContent.includes("630 needed") && steel.textContent.includes("530 needed"), steel.textContent);
+await act(async () => app.unmount());
 
 let bad = 0;
 for (const x of results) {

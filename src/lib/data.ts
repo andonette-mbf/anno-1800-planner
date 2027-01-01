@@ -59,7 +59,13 @@ export const SILO_FEED = data.siloFeed;
 export const PRESETS = data.presets;
 
 export const GOODS: Record<string, Good> = {};
-for (const [id, name, region, tier, building, time, inputs] of _C.g) {
+// Empire of the Skies supplement. Keep the legacy JSON intact.
+// NiHoel/Anno1800Calculator 61ab6df, factory GUIDs 1418 and 1353.
+const skyRecipes: GoodTuple[] = [
+  ["industrial_lubricant","Industrial Lubricant",2,"","Industrial Oil Press",30,"fish_oil|saltpeter"],
+  ["helium","Helium",2,"obreros","Helium Extractor",15,"industrial_lubricant|clay_nw"],
+];
+for (const [id, name, region, tier, building, time, inputs] of [..._C.g,...skyRecipes]) {
   GOODS[id] = {
     id,
     name,

@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureTitle } from "./ui/PageLayout";
 import { residentUse, type IslandSupply } from "@/lib/ledger";
 import type { Game } from "@/lib/games";
 import { DATASETS } from "@/lib/dataset";
@@ -50,8 +51,8 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
     };
     const count = options.filter(g => selected.has(g)).length;
     return (
-      <details>
-        <summary>{title} <span>{count} of {options.length} selected</span></summary>
+      <Disclosure>
+        <DisclosureTitle>{title} <span>{count} of {options.length} selected</span></DisclosureTitle>
         {options.length ? <>
           <div className="supplyGoods">
             {options.map(good => (
@@ -80,7 +81,7 @@ export function SupplyPriorities({ game, island, pop, cfg, setPopCfg, empire, re
             {mode === "local" && <span>Local goods only, as they unlock</span>}
           </div>
         </> : <p>Available goods appear as residents move in and unlock them.</p>}
-      </details>
+      </Disclosure>
     );
   };
   return (

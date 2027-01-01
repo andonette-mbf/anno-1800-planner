@@ -40,8 +40,6 @@ global.fetch = dom.window.fetch;
 // Two islands, so a trade route has both ends to pick from.
 localStorage.setItem("anno_islands", JSON.stringify(["Crown Falls", "Ditchwater"]));
 // Removing a ship asks first.
-let confirmAnswer = true;
-dom.window.confirm = () => confirmAnswer;
 
 const React = (await import("react")).default;
 const { act } = await import("react");
@@ -107,7 +105,7 @@ check("the ship tab's two cards are there", $(".card").length === 2, String($(".
 check(
   "the route board sits above the manifest",
   $(".card h2")[0].textContent.includes("Trade routes") &&
-    $(".card h2")[1].textContent.includes("Ship Manifest"),
+    ["Ship Manifest", "Fleet"].includes($(".card h2")[1].textContent.trim()),
   $(".card h2").map((h) => h.textContent).join(" | ")
 );
 check("nothing running yet, so no runs are drawn", legs().length === 0, String(legs().length));
@@ -225,6 +223,8 @@ check(
   rows()[0].className
 );
 await edit();
+// Let the job menu restore focus before focusing the port input.
+await act(async () => new Promise(resolve=>setTimeout(resolve,0)));
 const ends = await offered(rows()[0].querySelector(".shipfrom"), "");
 check(
   "your islands are suggested for the route's ends",
@@ -314,9 +314,9 @@ check(
   // Goods are listed A–Z, not in the order the hold was filled — the board is
   // scanned, and a stable order is what makes two runs comparable.
   "both goods are on it A\u2013Z, with their pictures",
-  [...legs()[0].querySelectorAll(".routegoods .cargochip")].map((c) => c.textContent).join("|") ===
+  [...legs()[0].querySelectorAll(".routegoods .cargochip b")].map((c) => c.textContent).join("|") ===
     "Cotton|Rum" && !!legs()[0].querySelector(".routegoods img.gicon"),
-  [...legs()[0].querySelectorAll(".routegoods .cargochip")].map((c) => c.textContent).join("|")
+  [...legs()[0].querySelectorAll(".routegoods .cargochip b")].map((c) => c.textContent).join("|")
 );
 check(
   "the hull is named with its type",
@@ -350,7 +350,9 @@ await closeEditorAt(0);
 // the run is sized — a Clipper's 4 slots x 50 t, lapped every 4.5 minutes, is
 // 4 x 50 / 4.5 = 44.44 t/min.
 const lapChip = () => legs()[0].querySelector(".laptime");
-check("an untimed hull asks for a lap", lapChip().textContent.includes("time a lap"), lapChip().textContent);
+check("storage cargo shows its timing control", lapChip()?.textContent==="+ Time");
+await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
+check("an untimed hull offers a short time button", lapChip().textContent==="+ Time", lapChip().textContent);
 await fire(lapChip());
 const lapBox = () => document.querySelector(".laptime input");
 check("it opens a box to type into", !!lapBox());
@@ -371,7 +373,10 @@ check(
 await fire(lapChip());
 await fire([...document.querySelectorAll(".laptime button")].find((b) => b.textContent === "\uD83D\uDDD1"));
 check("the bin forgets it", stored()[0]?.rt === undefined, JSON.stringify(stored()[0]));
-check("and the chip goes back to asking", lapChip().textContent.includes("time a lap"), lapChip().textContent);
+check("and the chip goes back to asking", lapChip().textContent.includes("+ Time"), lapChip().textContent);
+
+const reminder = () => document.querySelector('details[aria-label="Journey times"]');
+check("no automatic prompt for a trader without residents", !reminder());
 
 // --- a name you already own ----------------------------------------------
 await setValue(addRow().querySelectorAll("input")[1], "bessie");
@@ -651,11 +656,11 @@ await done(0);
 check("ships with no status get their own chip", !!showChip("Not saying"), "no Not saying chip");
 
 // --- losing one -----------------------------------------------------------
-confirmAnswer = false;
 await fire([...rows()[0].querySelectorAll("button")].find((b) => b.textContent.trim() === "✕"));
+await fire(document.querySelector('[role="dialog"] form button[type="button"]'));
 check("saying no keeps it", rows().length === 2, String(rows().length));
-confirmAnswer = true;
 await fire([...rows()[0].querySelectorAll("button")].find((b) => b.textContent.trim() === "✕"));
+await fire(document.querySelector('[role="dialog"] form button[type="submit"]'));
 check(
   "saying yes sinks it",
   rows().length === 1 && stored()[0]?.name === "The Seagull",
@@ -670,16 +675,276 @@ localStorage.setItem("anno_island_checks", JSON.stringify({
 }));
 localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
 app = await mount();
-await fire(document.querySelector(".shipPlanner summary"));
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 await setValue(document.querySelector(".shipPlanner input"), "4:30");
+check("shows planned route upkeep", document.querySelector(".shipment").textContent.includes("15 gold/min"));
 const preview = document.querySelector(".shipLoad")?.textContent || "";
 check("preview assigns the idle schooner 9 tonnes of wool", preview.includes("Spare") && preview.includes("9 t per lap"), preview);
+await fire($(".shipPlanner button").find(b => b.textContent === "Set up route"));
+const orders = () => document.querySelector(".portOrders")?.textContent || "";
+check("guided setup repeats the cargo preview at the measured interval",
+  orders().includes("Send every 4 min 30 sec") && orders().includes("Load 9 t") && orders().includes("Unload 9 t") &&
+  orders().includes("Keep 0 t") && orders().includes("Keep 9 t") && orders().includes("Wool 9 t in stock"),orders());
+await setValue(document.querySelector('input[aria-label="Reserve minutes"]'), "6");
+check("custom reserve uses destination consumption without changing the load",
+  orders().includes("Keep 12 t") && orders().includes("Load 9 t"), orders());
+await setValue(document.querySelector('input[aria-label="Estimated lap from A to B"]'), "");
+check("no invented departure time without an estimate",!orders());
+await setValue(document.querySelector('input[aria-label="Estimated lap from A to B"]'), "4:30");
 check("preview does not edit fleet or links", stored()[0].doing === "Idle" && !JSON.parse(localStorage.getItem("anno_island_links") || "[]").length);
 
 await act(async () => app.unmount());
 app = await mount();
+check("fleet skips the hidden cargo planner", !document.querySelector(".shipPlanner"));
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
 check("lap estimate survives returning to Ships", document.querySelector(".shipPlanner input").value === "4:30");
 
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("route setup restores the reserve and lap",orders().includes("Keep 12 t") && orders().includes("Load 9 t"),orders());
+
+// Reuse the same schooner on the way home. At 4:30, 4 Wood/min
+// takes 18 t and the opposite 2 Wool/min takes 9 t.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  A: [{t:"Sheep Farm",done:true},{t:"Sawmill",done:true}],
+  B: [{t:"Framework Knitters",done:true},{t:"Lumberjack's Hut",done:true}],
+}));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+const round = document.querySelector(".shipLoad")?.textContent || "";
+check("one ship carries both directions", $(".shipLoad").length===1 && round.includes("9 t per lap") &&
+  round.includes("18 t per lap") && round.includes("Return"),round);
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("both ports unload before reloading",orders().includes("Unload 9 t") && orders().includes("Load 18 t") &&
+  orders().includes("Unload 18 t") && orders().includes("Load 9 t") && !orders().includes("Return empty"),orders());
+const fleetButton = text => $(".fleetChecklist button").find(b => b.textContent.startsWith(text));
+const fleetTick = () => document.querySelector('.fleetChecklist [role="checkbox"]');
+const fleetQuests = () => JSON.parse(localStorage.getItem("anno_quests") || "[]").filter(q=>q.fleet);
+await fire(fleetButton("Apply as tasks"));
+check("apply queues an open task without pretending the ship has sailed",
+  fleetQuests().length===1 && !fleetQuests()[0].done && stored()[0].doing==="Idle" &&
+  fleetQuests()[0].note.includes("Wood 18 t") && fleetQuests()[0].note.includes("Wool 9 t"));
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+check("pending orders survive reload and cannot be duplicated", fleetTick() && !fleetButton("Apply as tasks"));
+await fire(fleetTick());
+check("in-game confirmation records outbound and return without inventing a lap",
+  stored()[0].cargo?.[0]===(stored()[0].from==="A" ? "Wool" : "Wood") &&
+  stored()[0].returnCargo?.[0]===(stored()[0].to==="A" ? "Wool" : "Wood") &&
+  !stored()[0].rt && fleetQuests()[0].done,
+  JSON.stringify(stored()));
+await fire(fleetTick());
+check("unticking restores the former assignment",stored()[0].doing==="Idle" && !stored()[0].cargo);
+await fire(fleetTick());
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Undo fleet plan"));
+check("undo restores the ship and removes only the fleet batch across reload",
+  !fleetQuests().length && stored()[0].doing==="Idle" && !stored()[0].returnCargo);
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Apply as tasks"));
+check("no existing fleet still produces a build task", !stored().length && fleetQuests()[0].t.includes("Build or buy and assign Cargo Ship #1"));
+await fire(fleetButton("Log as bought"));
+check("buying adds an idle hull and leaves its route pending",stored()[0].bought && stored()[0].doing==="Idle" &&
+  !stored()[0].from && !fleetQuests()[0].done && fleetQuests()[0].t.includes("(bought)"));
+await act(async () => app.unmount());
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Undo purchase"));
+check("a purchase can be undone across reload", !stored().length && fleetQuests()[0].t.startsWith("Build or buy"));
+await fire(fleetButton("Log as bought"));
+await fire(fleetTick());
+check("assignment reuses the purchased hull",stored().length===1 && stored()[0].bought &&
+  stored()[0].doing==="Trade route" && !!stored()[0].cargo && fleetQuests()[0].done);
+await fire(fleetButton("Undo fleet plan"));
+check("undoing assignments keeps a purchased ship idle",stored().length===1 && stored()[0].doing==="Idle" &&
+  stored()[0].bought && !fleetQuests().length);
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+await fire(fleetButton("Apply as tasks"));
+await fire(fleetTick());
+check("only a confirmed build creates a ship", stored().length===1 && stored()[0].name==="Cargo Ship #1");
+await fire(fleetButton("Undo fleet plan"));
+check("undo removes the confirmed new hull", !stored().length && !fleetQuests().length);
+// At 180 minutes the larger direction needs 720 t, or 15 slots
+// across three six-slot Cargo Ships. Confirming one leaves two pending.
+await setValue(document.querySelector(".shipPlanner input"), "180");
+await fire(fleetButton("Apply as tasks"));
+check("a grouped load creates separate named builds",fleetQuests().length===3 &&
+  new Set(fleetQuests().map(q=>q.fleet.after.name)).size===3 && stored().length===0);
+await fire(fleetTick());
+check("partial builds only count confirmed hulls",stored().length===1 && fleetQuests().filter(q=>!q.done).length===2);
+await fire(fleetButton("Undo fleet plan"));
+check("one undo clears confirmed and pending builds",!stored().length && !fleetQuests().length);
+await setValue(document.querySelector(".shipPlanner input"), "4:30");
+await fire(fleetButton("Apply as tasks"));
+await fire(fleetTick());
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships", JSON.stringify([{...stored()[0], items:["Later edit"]}]));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Cargo planner"));
+check("batch undo protects later ship edits",fleetButton("Undo fleet plan").disabled && fleetTick().disabled);
+await fire(fleetButton("Finish plan"));
+check("finishing leaves edits and the completed task in place",stored()[0].items[0]==="Later edit" &&
+  JSON.parse(localStorage.getItem("anno_quests")).some(q=>q.done && q.t.includes("Build or buy and assign Cargo Ship #1") && !q.fleet));
+localStorage.setItem("anno_ships", JSON.stringify([{ name: "Spare", type: "Schooner", doing: "Idle" }]));
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_setups", JSON.stringify({
+  A:{distribution:{enabled:true,extras:[]},traderStops:[{to:"B",trader:"ketema"}]},
+}));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent === "Route setup"));
+check("final stop sells only the remaining outbound load",orders().includes("Emperor Ketema") &&
+  orders().includes("Slot 1 · Sell remaining Wool") && orders().includes("Slot 2 · Keep Wood aboard for A") &&
+  !orders().includes("Sell remaining Wood"),orders());
+localStorage.removeItem("anno_island_setups");
+localStorage.setItem("anno_island_checks", JSON.stringify({
+  A: [{ t: "Sheep Farm", done: true }], B: [{ t: "Framework Knitters", done: true }],
+}));
+
+// Assign a new ship without opening Fleet or entering a name.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_links", JSON.stringify(["Rum","Wool","Fish"].map(good=>({from:"A",to:"B",good}))));
+localStorage.setItem("anno_ships","[]");
+app = await mount();
+const addByType = () => document.querySelector('[aria-label="Add ship by type from A to B"]');
+check("unassigned goods have one short warning and an inline action",addByType() &&
+  !legs()[0].textContent.includes("linked but") && !legs()[0].textContent.includes("Manage ships") &&
+  legs()[0].textContent.includes("No ship"));
+const addSchooner = async () => {
+  await fire(addByType());
+  await fire($(".ddpop .ddopt").find(b=>b.textContent.startsWith("Schooner")));
+};
+await addSchooner();
+check("a type-only ship fills two slots and stays on the route", stored().length===1 &&
+  stored()[0].name==="Schooner #1" && stored()[0].doing==="Trade route" &&
+  stored()[0].from==="A" && stored()[0].to==="B" && stored()[0].cargo.length===2 && !!addByType());
+await addSchooner();
+check("another ship takes only the remaining good", stored()[1].name==="Schooner #2" &&
+  stored()[1].cargo.length===1 && stored().flatMap(s=>s.cargo).sort().join()==="Fish,Rum,Wool" &&
+  !addByType() && !legs()[0].textContent.includes("No ship"));
+
+// The route shortcut must never replace an existing assignment or saved time.
+await act(async () => app.unmount());
+localStorage.setItem("anno_island_links", JSON.stringify([{ from: "A", to: "B", good: "Wool" }]));
+localStorage.setItem("anno_ships", JSON.stringify([
+  { name: "Timed", doing: "Idle", rt: 3 },
+  { name: "Spare", type: "Schooner", doing: "Idle" },
+  { name: "Busy", doing: "Patrol" },
+  { name: "Stored", from: "B", doing: "Idle" },
+]));
+app = await mount();
+const current = () => $(".shipsView nav button[aria-pressed=true]")[0]?.textContent;
+check("routes open first when a shipment needs a ship", current()?.startsWith("Trade routes"));
+const search = $(".routeTools input")[0];
+await setValue(search, "cotton");
+check("route search hides other goods", !legs().length);
+await setValue(search, "wOoL");
+check("cargo search ignores case", legs().length === 1);
+await fire($(".carrierTools .ddbtn")[0]);
+const available = $(".ddpop .ddopt");
+check("adding by type is available alongside unused ships", !!addByType());
+check("only an unused ship is offered", available.length === 1 && available[0].textContent.includes("Spare"));
+await fire(available[0]);
+check("choosing a carrier is a preview", stored()[1].doing === "Idle");
+await fire($(".carrierTools button").find(b => b.textContent === "Assign ship"));
+const assigned = stored()[1];
+check("assigning transfers the linked cargo to the chosen ship",
+  assigned.doing === "Trade route" && assigned.from === "A" && assigned.to === "B" &&
+  assigned.cargo.join() === "Wool" && stored()[0].rt === 3 && stored()[3].from === "B");
+await fire($(".routeship")[0]);
+check("the ship opens in Fleet", current()?.startsWith("Fleet") && $(".shipname")[0]?.value === "Spare");
+await fire($(".shipEditor button").find(b => b.textContent === "Back to routes"));
+check("return preserves the route search", current()?.startsWith("Trade routes") && search.value === "wOoL");
+await fire($(".shipsView nav button")[0]);
+await setValue($(".fleetSearch")[0], "wool");
+check("fleet search can find a ship by cargo", rows().length === 1 && names()[0] === "Spare");
+
+await act(async () => app.unmount());
+localStorage.setItem("anno_ships", JSON.stringify([
+  { ...assigned, name: "Big", type: "Clipper", rt: 5 },
+  { name: "Spare", type: "Schooner", doing: "Idle" },
+]));
+app = await mount();
+await fire($(".shipsView nav button").find(b => b.textContent.startsWith("Trade routes")));
+check("planned load shows both limits", legs()[0].textContent.includes("10 t/lap · 5% by weight · 1/4 slots"), legs()[0].textContent);
+check("a cheaper ship needs a timed trial", notes().some(t => /Spare.*50:00.*160 gold/.test(t)), notes().join(" | "));
+check("suggesting a ship leaves it idle", stored()[1].doing === "Idle");
+
+await act(async()=>app.unmount()); localStorage.clear();
+localStorage.setItem("anno_islands",JSON.stringify(["Home","Town"]));
+localStorage.setItem("anno_island_regions",JSON.stringify({Home:"ow",Town:"ow"}));
+localStorage.setItem("anno_island_pop",JSON.stringify({Town:{farmers:200}}));
+localStorage.setItem("anno_ships",JSON.stringify([{name:"Bessie",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Fish","Timber"]}]));
+app=await mount();
+check("reminder names the ship and its cargo", reminder()?.textContent.includes("Bessie") && reminder().textContent.includes("Fish") && !reminder().textContent.includes("Timber"));
+await fire(reminder().querySelector("summary"));
+const previous = reminder().querySelector('input[aria-label="Bessie previous drop"]');
+const latest = reminder().querySelector('input[aria-label="Bessie latest drop"]');
+const record = reminder().querySelector("button");
+await setValue(previous, "4:30");
+check("one drop leaves the trip pending", record.disabled && !stored()[0].rt);
+await setValue(latest, "5");
+check("reversed ages cannot be saved", record.disabled);
+await setValue(latest, "0:60");
+check("invalid seconds cannot be saved", record.disabled);
+await setValue(latest, "1:15");
+check("the preview subtracts the latest age", record.textContent.includes("3.25"));
+await setValue(latest, "0");
+await fire(record);
+check("a drop just now is valid and clears the reminder", stored()[0].rt === 4.5 && !reminder());
+await fire(lapChip());
+await fire(document.querySelector('.laptime button[title^="Forget"]'));
+check("clearing a trip restores the prompt", !!reminder());
+await setValue(reminder().querySelector('[aria-label="Bessie oldest drop"]'),"97");
+await setValue(reminder().querySelector('[aria-label="Bessie previous drop"]'),"54");
+await setValue(reminder().querySelector('[aria-label="Bessie latest drop"]'),"5");
+await fire(reminder().querySelector("button"));
+check("three observations save the average and both intervals",stored()[0].rt===46 && stored()[0].laps.join()==="43,49");
+
+await act(async()=>app.unmount());
+localStorage.setItem("anno_island_checks",JSON.stringify({Home:[{t:"Fishery",done:true},{t:"Sawmill",done:true}]}));
+localStorage.setItem("anno_ships",JSON.stringify([
+  {name:"Rio Grande",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Fish"]},
+  {name:"Ganges",type:"Clipper",from:"Home",to:"Town",doing:"Trade route",cargo:["Timber","Wood"]},
+]));
+app=await mount();
+const manifest=name=>document.querySelector('.carrierPair[aria-label="'+name+'"]');
+check("cargo is grouped by hull with timing for each ship",
+  manifest("Rio Grande")?.textContent.includes("Fish") && !manifest("Rio Grande").textContent.includes("Wood") &&
+  manifest("Rio Grande").textContent.includes("+ Time") && manifest("Ganges").textContent.includes("+ Time"));
+check("plain supply states come before rates",manifest("Ganges").textContent.includes("No surplus") &&
+  manifest("Ganges").textContent.includes("For storage") && !manifest("Ganges").textContent.includes("t/min"));
+await fire($(".routeBoard button").find(b=>b.textContent==="Show rates"));
+check("rates and optional timing are available together",manifest("Ganges").textContent.includes("t/min") &&
+  manifest("Ganges").textContent.includes("+ Time"));
+
+await act(async()=>app.unmount());
+localStorage.clear();
+localStorage.setItem("anno_islands",JSON.stringify(["Manchester","Manola","St Matthew"]));
+localStorage.setItem("anno_island_regions",JSON.stringify({Manchester:"ow",Manola:"nw","St Matthew":"nw"}));
+localStorage.setItem("anno_island_pop",JSON.stringify({Manola:{jornaleros:100}}));
+localStorage.setItem("anno_island_links",JSON.stringify([{from:"Manchester",to:"Manola",good:"Work Clothes"}]));
+localStorage.setItem("anno_ships",JSON.stringify([{name:"New World",type:"Schooner",doing:"Trade route",
+  from:"Manchester",via:["Manola"],to:"St Matthew",cargo:["Work Clothes"],rt:46}]));
+app=await mount();
+const stopTime=to=>document.querySelector('.routeleg[aria-label="Manchester → '+to+'"] .laptime');
+check("both stops show the same round trip without a No flags label",
+  ["Manola","St Matthew"].every(to=>stopTime(to)?.textContent.includes("46 min round trip")) &&
+  !legs().some(l=>l.textContent.includes("No flags")));
+await fire(stopTime("Manola"));
+await setValue(document.querySelector(".laptime input"),"42");
+await fire(document.querySelector('.laptime button[title="Save this lap time"]'));
+check("editing an intermediate stop updates one hull and both times",stored().length===1 &&
+  stored()[0].rt===42 && ["Manola","St Matthew"].every(to=>stopTime(to)?.textContent.includes("42 min")));
+await act(async()=>app.unmount());
 let bad = 0;
 for (const x of results) {
   console.log(`${x.ok ? "ok  " : "FAIL"} - ${x.name}${x.ok || !x.detail ? "" : "  << " + x.detail}`);
