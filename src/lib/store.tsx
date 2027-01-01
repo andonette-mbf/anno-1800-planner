@@ -43,6 +43,7 @@ import { GAMES, gameKey, isGame, type Game } from "./games";
 // Runtime import is safe: ledger.ts takes only TYPES from this file, so there
 // is no import cycle once TypeScript erases them.
 import { irrigationCapable, SILO_ON, teachRecipes, type IslandSupply, type PopSettings, type UserRecipe } from "./ledger";
+import { deliveryTaskPlan } from "./deliveryTasks";
 import { maintenanceNeeds, raisedTargetTasks, supplyOrders } from "./maintenanceNeeds";
 import { BUILD_TASK_NOTE, buildSteps, settledLedgers, buildNeeds, buildTaskText, buildTaskPlan, SHIP_IN, catchUpPlan, islandIdOf, planBuildTasks, isAutoTask, keyTasks, skipTarget, staleBuildTasks, taskBuilding, taskIsle, type TaskPlan } from "./autotasks";
 import { mergeTaskEdits } from "./taskMerge";
@@ -2343,6 +2344,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       return { ...d, quests };
     }, true);
   }, [data, update]);
+
+  // A timed delivery can fall behind even with the original import task done.
+  useEffect(() => {
+    if (game !== "anno1800" || !deliveryTaskPlan(data)) return;
+    update(d => {
+      const result = deliveryTaskPlan(d);
+      if (!result) return d;
+      const { plan, retire } = result;
+      const next = applyTaskPlan(d, plan);
+      if (!retire.length) return next;
+      const titles = new Set(retire.map(q => q.t));
+      return { ...next, quests: next.quests.map(q =>
+        q.done && titles.has(q.t) && retire.some(old => old.note === q.note && old.t === q.t)
+          ? { ...q, note: undefined } : q) };
+    }, true);
+  }, [data, game, update]);
 
   // Growth may stop while the residents and factories still need supplies.
   useEffect(() => {

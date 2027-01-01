@@ -1,3 +1,4 @@
+import { deliveryChange, deliveryGaps } from "./deliveryTasks";
 import { pickupReview } from "./pickupReview";
 import { unlockedShips } from "./unlockedShips";
 import { permanentPlan } from "./permanentCargo";
@@ -22,6 +23,14 @@ export function shippingChecklist(data:CompanionData, ledgers:Record<string,Ledg
   const {routes}=collectionRoutes(data,goodsOverview(data,ledgers),unlockedShips(data));
   const pickups=pickupReview(data,ledgers,routes);
   const pendingReview=pickups.map(item=>({...item,replacement:undefined,task:undefined}));
+  // Repair one confirmed shortfall at a time, then reprice the remaining
+  // fleet so two routes cannot both claim the same spare slot.
+  const gaps = deliveryGaps(data, ledgers);
+  for (const gap of gaps) {
+    const {order,advice} = deliveryChange(data,ledgers,gap);
+    if (order) return {tasks:[order],checks:[...checks],timings:[],pickups:pendingReview};
+    checks.add(advice);
+  }
   // Resolve the fixed runs first, then recalculate any displaced cargo
   // against the confirmed fleet before proposing another ship.
   for (const ship of data.ships) {

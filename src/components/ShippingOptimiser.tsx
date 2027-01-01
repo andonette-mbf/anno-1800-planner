@@ -1,3 +1,4 @@
+import { deliveryGaps } from "@/lib/deliveryTasks";
 import { localSurplus } from "@/lib/surplus";
 import { saleRate } from "@/lib/stock";
 import { ShipmentSurplus } from "./ShipmentSurplus";
@@ -60,6 +61,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
     return slots && slotTons ? type+" · "+slots+" slots · "+slots*slotTons+" t" : type;
   };
   const idle=data.ships.filter(s=>availableCarrier(s) && s.type && shipHolds?.[s.type]);
+  const gaps=deliveryGaps(data,ledgers);
   const saved=fleetBatch(data.quests);
   const batch=saved[0]?.fleet?.batch;
   const {tasks:proposed,checks,timings:pending,pickups,optional=[]}=batch ? {tasks:[],checks:[],timings:[],pickups:[],optional:[]} :
@@ -74,27 +76,7 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
     tasks.map((t,i)=>({title:t.title,note:t.note,done:false,order:t,tick:()=>queueFleet(tasks,i)}));
   const left=rows.filter(r=>!r.done).length;
   const assigning=rows.some(r=>!r.done && r.order.after.doing!=="Idle");
-  return <section aria-label="Shipping Optimiser" className="mx-auto w-full box-border max-w-5xl px-2 py-3 sm:px-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
-      {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
-    </div>
-    <div className="my-3 grid gap-3 border-y border-(--line) py-3 text-sm sm:grid-cols-2">
-      <div>
-        <strong className="mb-1 flex items-center gap-2"><Sailboat size={17} aria-hidden/>Available ships</strong>
-        {idle.length ? idle.map(s=><div key={s.name}>{s.name} · {describe(s.type!)}</div>) : <div>No idle ships</div>}
-      </div>
-      <div>
-        <strong className="mb-1 flex items-center gap-2"><Anchor size={17} aria-hidden/>Can build or buy</strong>
-        {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
-      </div>
-    </div>
-    {!batch && <CollectionEditor ledgers={ledgers}/>}
-    <ShipmentSurplus ledgers={ledgers}/>
-    <PickupReview items={pickups} suggested={tasks[0]}/>
-    {!batch && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
-    {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
-    {!!rows.length && <>
+  const checklist=!!rows.length && <>
       <div className="mt-5 flex flex-wrap items-center gap-x-3">
         <ListChecks size={22} aria-hidden/><h2 className="m-0! text-lg!">{batch?"In-game checklist":"Suggested changes"}</h2>
         {left>0 && <span className="text-sm text-muted-foreground">Tick after making each change in game.</span>}
@@ -116,7 +98,36 @@ export function ShippingOptimiser({plans,ledgers,estimate}:{plans:ReturnType<typ
         </div>;
       })}
       {batch && <Button variant="outline" onClick={()=>closeFleet(batch,false)}>{left?"Refresh list and keep completed changes":"Check for more changes"}</Button>}
-    </>}
+    </>;
+  return <section aria-label="Shipping Optimiser" className="mx-auto w-full box-border max-w-5xl px-2 py-3 sm:px-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-xl font-semibold">Shipping Optimiser</h1>
+      {!!rows.length && <strong>{left ? left+" left" : "All done"}</strong>}
+    </div>
+    {gaps.map(({from,to,good,extra})=>
+      <div key={JSON.stringify([from,to,good])} className="my-2 flex flex-wrap items-center gap-2 border border-(--line) bg-card p-3">
+        <GoodIcon name={good} size={30}/>
+        <strong>{good} · {from} → {to}</strong>
+        <span className="text-[#9a311d]">{extra < .005 ? "<0.01" : Number(extra.toFixed(2))} t/min short</span>
+        {batch && <span>Refresh the checklist to see the latest changes.</span>}
+      </div>)}
+    {!!gaps.length && checklist}
+    <div className="my-3 grid gap-3 border-y border-(--line) py-3 text-sm sm:grid-cols-2">
+      <div>
+        <strong className="mb-1 flex items-center gap-2"><Sailboat size={17} aria-hidden/>Available ships</strong>
+        {idle.length ? idle.map(s=><div key={s.name}>{s.name} · {describe(s.type!)}</div>) : <div>No idle ships</div>}
+      </div>
+      <div>
+        <strong className="mb-1 flex items-center gap-2"><Anchor size={17} aria-hidden/>Can build or buy</strong>
+        {unlockedShips(data).map(type=><div key={type}>{describe(type)} · {GAME_CONTENT.anno1800.shipUpkeep?.[type]} gold/min</div>)}
+      </div>
+    </div>
+    {!batch && <CollectionEditor ledgers={ledgers}/>}
+    <ShipmentSurplus ledgers={ledgers}/>
+    <PickupReview items={pickups} suggested={tasks[0]}/>
+    {!batch && !gaps.length && <HarbourTraffic ledgers={ledgers} otherOrders={tasks.map(t=>t.after.name)}/>}
+    {(!batch || data.ships.some(s=>s.collection?.returnTrader)) && <TwoWayRoute ledgers={ledgers}/>}
+    {!gaps.length && checklist}
     {!!optional.length && !configuring && <section aria-label="Optional hub pickups" className="my-4 border border-(--line) bg-card p-3">
       <h2 className="m-0! text-lg!">Optional hub pickups</h2>
       <p className="text-sm">Estimated extra stock in 30 minutes, before storage limits. One cargo slot holds 50 t.</p>

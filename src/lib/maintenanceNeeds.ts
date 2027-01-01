@@ -68,8 +68,7 @@ const lifestyle=new Map(Object.entries(POP).map(([tier,t])=>[tier,new Set(Object
 
 // Show live supply even when growth is paused or a building task already exists.
 // These observations never queue work, change a pause or price extra buildings.
-export function supplyWatch(data:CompanionData,only?:string|null) {
-  const rows=settledLedgers(data,"anno1800");
+export function supplyWatch(data:CompanionData,only?:string|null, rows=settledLedgers(data,"anno1800")) {
   const imports=arrangedImports(data);
   const ceiling=deliveryCeiling(data,imports.routes);
   return data.islands.flatMap(island=>{
@@ -77,11 +76,15 @@ export function supplyWatch(data:CompanionData,only?:string|null) {
     const setup=data.islandSetups?.[island];
     return (rows[island] ?? []).flatMap(row=>{
       if (row.traded || setup?.growth?.off?.includes(row.name)) return [];
-      const delayed=(row.imp ?? []).reduce((sum,i)=>sum+Math.max(0,i.tpm-ceiling(i.from,island,row.name)),0);
+      const bottlenecks=(row.imp ?? []).flatMap(i=>{
+        const limit=ceiling(i.from,island,row.name);
+        return i.tpm>limit+1e-9 ? [{from:i.from,limit,allocated:i.tpm}] : [];
+      });
+      const delayed=bottlenecks.reduce((sum,b)=>sum+b.allocated-b.limit,0);
       const net=row.net-delayed;
       const short=net < -1e-9;
       if (!short && (imports.has(island,row.name) || !thinRow(row))) return [];
-      return [{island,good:row.name,short,net,delayed,paused:islandPaused(setup),
+      return [{island,good:row.name,short,net,delayed,bottlenecks,paused:islandPaused(setup),
         supply:row.produced-delayed,used:row.used}];
     });
   }).sort((a,b)=>a.net-b.net);
