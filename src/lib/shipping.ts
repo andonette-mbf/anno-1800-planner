@@ -105,6 +105,8 @@ export function shippingPlan(input: Inputs) {
   const combined=new Set(fleet.filter(s=>s.collection?.returnTrader && s.returnCargo?.length).map(s=>s.name));
   const collectors=new Map(fleet.filter(s=>s.collection?.pickups).map(s=>[s.name,s]));
   for (const leg of board.legs) {
+    // A neutral buyer takes surplus without an island demand or delivery target.
+    if (leg.directSale) continue;
     run(leg.from,leg.to).ships = leg.ships.filter(s=>!combined.has(s.name));
     for (const g of leg.goods) {
       if (g.ships.length && g.ships.every(name=>combined.has(name))) continue;

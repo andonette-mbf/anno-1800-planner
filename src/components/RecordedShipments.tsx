@@ -35,12 +35,12 @@ export function RecordedShipments({board, review, ledgers}: {ledgers:Ledgers; bo
             <div key={g.good}>{g.good} · carried by {g.ships.join(", ")} on a shared route</div>)}
           {goods.some(g=>!g.ships.length) && <div className="my-2">No ship assigned · {goods.filter(g=>!g.ships.length).map(g=>g.good).join(", ")}</div>}
           {!!goods.length && <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-muted p-2 tabular-nums">
-            <b>Estimated per minute</b>
-            {goods.map(({good,tpm})=><span key={good}>{good} · {tpm == null ? "Rate unknown" :
+            <b>{leg.directSale ? "Sell surplus to "+leg.directSale : "Estimated per minute"}</b>
+            {!leg.directSale && goods.map(({good,tpm})=><span key={good}>{good} · {tpm == null ? "Rate unknown" :
               tpm <= 1e-9 ? <b>None moving</b> : (tpm < 0.001 ? "<0.001" : fmt(tpm,3))+" t"}</span>)}
           </div>}
           {ships.some(s=>s.via?.length) && <p>See Route checks above for the shared load across stops.</p>}
-          {ships.some(s=>s.goods.length && !s.via?.length) && <CheckLoads leg={leg} ledgers={ledgers}/>}
+          {!leg.directSale && ships.some(s=>s.goods.length && !s.via?.length) && <CheckLoads leg={leg} ledgers={ledgers}/>}
         </div>);
       })}
       <p>Rates use the spare supply in your planner. Check your ships in game for actual deliveries.</p>

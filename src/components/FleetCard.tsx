@@ -203,6 +203,7 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
     const short=row && !row.traded && row.net < -1e-9;
     const idle=g.tpm!==undefined && g.tpm<=1e-9;
     const state = !g.ships.length ? ["warn","No ship"] :
+      leg.directSale ? ["covered","Sell surplus"] :
       g.tpm===undefined ? ["unknown","No estimate"] :
       idle ? ["warn",origin && origin.net<=1e-9 ? "No surplus" : "No transfer"] :
       short ? ["warn","Still short"] :
@@ -227,7 +228,7 @@ function RouteManifest({leg,game,ledgers,onShip,onTime,rates,multiStop}:{
           {!goods.length && <span className="muted">No cargo selected</span>}
           {goods.map(({g,state:[tone,label]})=>
             <span key={g.good} className="cargochip" data-tone={tone}
-              title={g.good+" · "+label+" at "+(label==="No surplus" ? leg.from : leg.to)+(g.ships.length>1 ? " · Shared by "+g.ships.join(", ") : "")}>
+              title={g.good+" · "+label+" at "+(label==="No surplus" ? leg.from : leg.to)+(leg.directSale ? " · "+leg.directSale : "")+(g.ships.length>1 ? " · Shared by "+g.ships.join(", ") : "")}>
               <GoodIcon name={g.good} game={game} size={24}/>
               <span><b>{g.good}</b><small>{sh?.returnGoods?.length && <>To {leg.to} · </>}{tone==="warn" && "⚠ "}{label}</small>
                 {rates && g.tpm!==undefined && <em>{g.tpm>1e-9 && g.tpm<0.01 ? "<0.01" : fmt(g.tpm)} t/min{g.ships.length>1 && " total"}</em>}

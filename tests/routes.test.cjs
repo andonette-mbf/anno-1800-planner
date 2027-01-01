@@ -965,6 +965,14 @@ const hasKind = (leg, k) => !!leg && leg.notes.some((n) => n.kind === k);
     const leg=board({isles,ships:[sale(to)]}).legs[0];
     if (leg.directSale!==name || leg.notes.length || leg.goods[0].tpm!==undefined) fail("sale to "+to);
   }
+  const {shippingPlan}=require("./build/shipping.js");
+  const planSale=to=>{
+    const fleet=[sale(to,["Beer","Weapons"])];
+    return shippingPlan({board:board({isles,ships:fleet}),fleet,holds:HOLDS,tons:50,
+      suggestions:[],ledgers:{Home:[]},estimates:{},extraType:"Schooner",hub:""}).plans;
+  };
+  if (planSale("El Puerto").length) fail("direct surplus sale requested production estimates");
+  if (planSale("El Puertoo")[0]?.unknown.length!==2) fail("unrecognised destinations still need checking");
   const owned=board({isles:{...isles,"El Puerto":[]},ships:[sale("El Puerto")]}).legs[0];
   if (owned.directSale || owned.goods[0].tpm!==2) fail("owned island wins over trader");
   for (const [ship,kind] of [[sale("El Puertoo"),"orphan"],[sale("El Puerto",[]),"no-cargo"],
